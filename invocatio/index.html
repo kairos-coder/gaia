@@ -66,8 +66,13 @@ let CFG=null, hist=[], record=null, entityName='The Intelligence', vesselUsed='n
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
 function addMsg(who,text,cls){const d=document.createElement('div');d.className='msg '+(cls||'');d.innerHTML='<div class="who">'+esc(who)+'</div>'+esc(text);$('log').appendChild(d);d.scrollIntoView({behavior:'smooth',block:'end'});return d;}
+const FALLBACK_VESSELS=[
+ {id:'pollinations',label:'Pollinations — anonymous, swift when its pool has room'},
+ {id:'puter',label:'Puter — free in-browser intelligences'},
+ {id:'horde',label:'AI Horde — the volunteer swarm; slow, boundless, answers through the queue'}];
 async function loadCfg(){
-  CFG=await (await fetch('rites.json')).json();
+  try{ CFG=await (await fetch('rites.json?cb='+Date.now())).json(); }catch(e){ CFG=null; }
+  if(!CFG||!Array.isArray(CFG.vessels)||!CFG.frame){ CFG=Object.assign({},CFG||{},{vessels:FALLBACK_VESSELS}); }
   $('vessels').textContent='The cascade: '+CFG.vessels.map(v=>v.label).join(' · ');
 }
 /* ---- vessel 1: Pollinations, anonymous ---- */
