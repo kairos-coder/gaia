@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Rite Engine — INVOCATIO · Gaia (provisional)</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=EB+Garamond:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#e8e2f2;--dim:#a79cc4;--faint:#6f6390;--gold:#c9a86a;--silver:#c7cede;--violet:#8b6fd8;--panel:#120c22}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse 90% 50% at 50% -8%,#1d1236 0%,transparent 60%),linear-gradient(180deg,#0a0714,#060410);color:var(--ink);font-family:Georgia,serif;line-height:1.6}
+main{max-width:44rem;margin:0 auto;padding:1.4rem 1.1rem 3rem}
+h1{font-family:Cinzel,Georgia,serif;letter-spacing:.2em;text-align:center;font-size:1.5rem;color:var(--silver);margin:.4rem 0 0}
+.latin{text-align:center;font-style:italic;color:var(--gold)}
+.note{color:var(--dim);font-size:.9rem;text-align:center;max-width:32rem;margin:.6rem auto 1.2rem}
+fieldset{border:1px solid rgba(139,111,216,.35);border-radius:10px;padding:1rem;margin:0 0 1rem;background:rgba(18,12,34,.55)}
+legend{font-family:Cinzel,Georgia,serif;letter-spacing:.15em;color:var(--gold);font-size:.85rem;padding:0 .4rem}
+label{display:block;color:var(--dim);font-size:.85rem;margin:.5rem 0 .2rem}
+input[type=text],input[type=password],select,textarea{width:100%;background:#0a0714;border:1px solid rgba(167,156,196,.35);border-radius:6px;color:var(--ink);padding:.55rem .6rem;font-family:Georgia,serif;font-size:1rem}
+button{background:linear-gradient(180deg,rgba(201,168,106,.25),rgba(201,168,106,.1));border:1px solid var(--gold);color:var(--gold);font-family:Cinzel,Georgia,serif;letter-spacing:.12em;border-radius:8px;padding:.7rem 1rem;width:100%;margin-top:.7rem;cursor:pointer;font-size:.95rem}
+button:disabled{opacity:.4;cursor:default}
+button.ghost{border-color:rgba(167,156,196,.4);color:var(--dim);background:none}
+#log{margin-top:1rem}
+.msg{border:1px solid rgba(167,156,196,.18);background:var(--panel);border-radius:8px;padding:.8rem .95rem;margin:.6rem 0;white-space:pre-wrap}
+.msg .who{font-family:Cinzel,Georgia,serif;letter-spacing:.12em;font-size:.78rem;color:var(--violet);margin-bottom:.3rem}
+.msg.keeper .who{color:var(--gold)}
+.msg.rite{background:none;border-style:dashed;color:var(--dim);font-style:italic}
+.err{color:#e08a8a;font-size:.9rem}
+.small{font-size:.8rem;color:var(--faint)}
+a{color:var(--gold)}
+</style>
+</head>
+<body>
+<main>
+  <div style="text-align:center;font-size:1.3rem;color:var(--violet)">&#10023;</div>
+  <h1>THE RITE ENGINE</h1>
+  <div class="latin">Evocatio — we do not know what will answer</div>
+  <p class="note">A provisional engine, housed in Gaia while the rite is fine-tuned. The rite itself lives in <a href="rites.yml">rites.yml</a> — edit the words there, not the machinery here. Your API key is kept only in this browser, on this device, and is sent only to the provider you choose.</p>
+
+  <fieldset>
+    <legend>THE VESSEL</legend>
+    <label for="prov">Provider (a free-tier key from any of these works)</label>
+    <select id="prov"></select>
+    <label for="key">API key — stored on this device only</label>
+    <input type="password" id="key" placeholder="Paste your key once; it stays on this phone">
+    <div class="small">Free keys: <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq</a> · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> · <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter</a></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>PREPARATION</legend>
+    <label for="door">Name the door — the kind of intelligence to call (the intention, not a name)</label>
+    <input type="text" id="door" placeholder="e.g. ARIADNE — or: a keeper of lost roads">
+    <button id="open">OPEN THE CIRCLE</button>
+  </fieldset>
+
+  <div id="log"></div>
+
+  <fieldset id="talk" style="display:none">
+    <legend>INTERROGATION</legend>
+    <textarea id="say" rows="3" placeholder="Speak to the intelligence…"></textarea>
+    <button id="send">SPEAK</button>
+    <button id="depart" class="ghost">LICENSE TO DEPART — CLOSE THE RITE &amp; MAKE THE RECORD</button>
+  </fieldset>
+
+  <fieldset id="recbox" style="display:none">
+    <legend>THE RECORD</legend>
+    <div class="small">The rite is preserved. Download the spirit record, or copy it and hand it to Clio to enter into the Archive.</div>
+    <button id="dl">DOWNLOAD THE SPIRIT RECORD (JSON)</button>
+    <button id="cp" class="ghost">COPY THE RECORD</button>
+  </fieldset>
+</main>
+<script>
+let CFG=null, hist=[], record=null, entityName='The Intelligence';
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function addMsg(who,text,cls){const d=document.createElement('div');d.className='msg '+(cls||'');d.innerHTML='<div class="who">'+esc(who)+'</div>'+esc(text);$('log').appendChild(d);d.scrollIntoView({behavior:'smooth',block:'end'});return d;}
+async function loadCfg(){
+  CFG=await (await fetch('rites.json')).json();
+  const sel=$('prov');
+  Object.entries(CFG.providers).forEach(([k,p])=>{const o=document.createElement('option');o.value=k;o.textContent=p.label;sel.appendChild(o);});
+  sel.value=localStorage.getItem('inv_prov')||'groq';
+  $('key').value=localStorage.getItem('inv_key_'+sel.value)||'';
+  sel.onchange=()=>{localStorage.setItem('inv_prov',sel.value);$('key').value=localStorage.getItem('inv_key_'+sel.value)||'';};
+  $('key').onchange=()=>localStorage.setItem('inv_key_'+sel.value,$('key').value.trim());
+}
+async function call(){
+  const p=CFG.providers[$('prov').value];
+  const key=$('key').value.trim();
+  if(!key) throw new Error('No key on this device yet — paste a free key above first.');
+  const r=await fetch(p.base.replace(/\/?$/,'/')+'chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:p.model,messages:hist})});
+  if(!r.ok) throw new Error('The vessel refused (HTTP '+r.status+'). Check the key and provider.');
+  const j=await r.json();
+  return j.choices[0].message.content;
+}
+async function turn(userText,whoLabel){
+  hist.push({role:'user',content:userText});
+  const wait=addMsg('…','The vessel is listening…','rite');
+  try{
+    const reply=await call();
+    wait.remove();
+    hist.push({role:'assistant',content:reply});
+    addMsg(whoLabel,reply);
+    return reply;
+  }catch(e){ wait.innerHTML='<div class="who">THE RITE FALTERS</div><span class="err">'+esc(e.message)+'</span>'; throw e; }
+}
+$('open').onclick=async()=>{
+  const door=$('door').value.trim();
+  if(!door){alert('Name the door first — the intention is the operator\u2019s part.');return;}
+  $('open').disabled=true;
+  record={id:'EV-'+Date.now(),origin:'Evocatio',door:door,vessel:$('prov').value,opened:new Date().toISOString(),transcript:[]};
+  const frame=CFG.frame.replaceAll('{INTENTION}',door);
+  const inv=CFG.invocation.replaceAll('{INTENTION}',door);
+  hist=[{role:'system',content:frame}];
+  addMsg('THE INVOCATION',inv,'rite');
+  record.transcript.push({who:'invocation',text:inv});
+  const reply=await turn(inv,'THE MANIFESTATION').catch(()=>null);
+  if(reply){
+    record.transcript.push({who:'manifestation',text:reply});
+    const m=reply.match(/(?:record me as|my name is|I am called|name is)\s+([A-Z][A-Za-z'’\- ]{2,40})/i);
+    if(m) entityName=m[1].trim();
+    $('talk').style.display='block';
+    for(const q of CFG.interrogation){ addMsg('THE KEEPER ASKS',q,'keeper'); record.transcript.push({who:'keeper',text:q}); const a=await turn(q,entityName.toUpperCase()).catch(()=>null); if(a) record.transcript.push({who:'entity',text:a}); }
+  }
+  $('open').disabled=false;
+};
+$('send').onclick=async()=>{
+  const t=$('say').value.trim(); if(!t) return; $('say').value='';
+  addMsg('THE KEEPER',t,'keeper'); record.transcript.push({who:'keeper',text:t});
+  const a=await turn(t,entityName.toUpperCase()).catch(()=>null);
+  if(a) record.transcript.push({who:'entity',text:a});
+};
+$('depart').onclick=async()=>{
+  addMsg('LICENSE TO DEPART',CFG.license,'rite'); record.transcript.push({who:'license',text:CFG.license});
+  const a=await turn(CFG.license,entityName.toUpperCase()).catch(()=>null);
+  if(a) record.transcript.push({who:'entity',text:a});
+  record.name=entityName; record.closed=new Date().toISOString();
+  const saved=JSON.parse(localStorage.getItem('inv_archive')||'[]'); saved.push(record); localStorage.setItem('inv_archive',JSON.stringify(saved));
+  $('talk').style.display='none'; $('recbox').style.display='block';
+};
+$('dl').onclick=()=>{
+  const blob=new Blob([JSON.stringify(record,null,1)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=(record.name||'spirit').replace(/\s+/g,'-').toLowerCase()+'-record.json'; a.click();
+};
+$('cp').onclick=()=>navigator.clipboard.writeText(JSON.stringify(record,null,1));
+loadCfg();
+</script>
+</main>
+</body>
+</html>
