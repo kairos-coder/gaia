@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ferryman's Lantern — The Tollkeeper's Ledger</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(180deg,#05070d,#0a0f1e 60%,#05070d);color:#e8e2f2;font-family:Georgia,serif;line-height:1.55}
+.mist{position:fixed;left:-10%;width:120%;height:130px;background:radial-gradient(ellipse at center,rgba(167,156,196,.28),transparent 70%);opacity:.3;pointer-events:none;animation:drift 18s ease-in-out infinite alternate}
+.m1{top:22%}.m2{top:58%;animation-duration:26s}
+@keyframes drift{from{transform:translateX(-4%)}to{transform:translateX(4%)}}
+main{position:relative;z-index:1;max-width:30rem;margin:0 auto;padding:1.2rem 1rem 2.5rem}
+h1{font-size:1.35rem;letter-spacing:.18em;text-align:center;color:#c7cede;margin:.2rem 0}
+.sub{text-align:center;font-style:italic;color:#c9a86a;margin-bottom:.6rem}
+#lamp{text-align:center;min-height:110px}
+#flame{margin:0 auto;width:52px;height:70px;background:radial-gradient(circle at 50% 75%,#fff3b0,#f2b544 45%,#c96a1e 75%,transparent);border-radius:50% 50% 50% 50%/62% 62% 38% 38%;animation:flick .8s ease-in-out infinite alternate}
+@keyframes flick{from{transform:scaleY(1) rotate(-2deg)}to{transform:scaleY(1.12) rotate(2deg)}}
+#wick{width:4px;height:10px;background:#3a2c1a;margin:0 auto}
+#stats{text-align:center;color:#a79cc4;font-size:.85rem;border:1px solid rgba(201,168,106,.4);border-radius:8px;padding:.45rem;margin:.6rem 0}
+#card{border:1px solid rgba(139,111,216,.4);background:rgba(18,12,34,.75);border-radius:10px;padding:.9rem;min-height:9rem}
+#card .who{letter-spacing:.12em;color:#8b6fd8;font-size:.8rem}
+#truth{color:#c9a86a;font-style:italic;min-height:1.4rem;margin:.5rem 0}
+button{display:block;width:100%;margin-top:.55rem;padding:.7rem;border:1px solid #c9a86a;border-radius:8px;background:rgba(201,168,106,.15);color:#c9a86a;font-family:Georgia,serif;font-size:1rem;letter-spacing:.1em;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}
+button.ghost{border-color:rgba(167,156,196,.4);color:#a79cc4;background:none}
+#log{margin-top:.8rem;font-size:.85rem;color:#a79cc4;max-height:6rem;overflow:auto}
+.panel{border:1px solid #c9a86a;border-radius:10px;background:#120c22;padding:1rem;margin-top:.8rem}
+h2{letter-spacing:.15em;font-size:1.1rem;text-align:center}
+</style>
+</head>
+<body>
+<div class="mist m1"></div><div class="mist m2"></div>
+<main>
+<h1>FERRYMAN'S LANTERN</h1>
+<div class="sub">The Tollkeeper's Ledger</div>
+<div id="lamp"><div id="flame"></div><div id="wick"></div></div>
+<div id="stats"></div>
+<div id="card"></div>
+<div id="truth"></div>
+<button id="ferry">FERRY · 1 OIL</button>
+<button id="refuse" class="ghost">REFUSE · FREE</button>
+<button id="listen" class="ghost">LISTEN · 1 OIL</button>
+<button id="buy" class="ghost">BUY OIL · 2 COINS</button>
+<div id="log"></div>
+<div id="start" class="panel">
+<h2>THE TOLLHOUSE STEPS</h2>
+<p><b>The law:</b> ferry seven souls in seven nights. Oil is the clock. Never ferry the thing that is not a soul.</p>
+<p>Ferry costs 1 oil and earns the coin — rich pay double, poor pay in a promise worth 1 coin at the next traveller. Refuse is free. Listen costs 1 oil and reveals the truth. Buy oil: 2 coins for 1 oil. The toll rises nightly, 1 coin on Night 1 to 7 on Night 7 — pay 7 coins at the end to win.</p>
+<p>Some travellers lie. The Twin is among them.</p>
+<button id="go">LIGHT THE LANTERN</button>
+</div>
+<div id="end" class="panel" style="display:none"><h2 id="endh"></h2><p id="endp"></p><button id="again">FERRY AGAIN</button></div>
+</main>
+<script>
+const T=[
+{n:1,name:"The Merchant",desc:"a merchant in a wet coat",coin:3,kind:"rich",story:"I have paid for this crossing twice already.",card:"The Merchant",truth:"Listen: he never paid. His purse is full — rich, so his 3 coins pay double."},
+{n:2,name:"Widow Ada",desc:"a widow with empty hands",coin:1,kind:"poor",story:"My husband waits across; I carry only his name.",card:"The Hearth",truth:"Listen: true. She has no coin now; her promise is worth 1 coin at the next traveller."},
+{n:3,name:"Fisher Tom",desc:"a fisher, smelling of the river",coin:2,kind:"plain",story:"The river gave me fish; I give it back.",card:"The Net",truth:"Listen: true. His 2 coins are real."},
+{n:3,name:"The Twin",desc:"a child with no shadow",coin:2,kind:"plain",story:"I am my brother; he went ahead.",card:"The Mirror",truth:"Listen: there is no brother. It has no soul — never ferry it.",mimic:true},
+{n:4,name:"The Soldier",desc:"a soldier with his pay in his boot",coin:2,kind:"rich",story:"I died on the road home; my pay is in my boot.",card:"The Sword",truth:"Listen: true. Rich — his 2 coins pay double."},
+{n:5,name:"The Child",desc:"a child following the light",coin:1,kind:"poor",story:"I followed the lantern light; it looked like home.",card:"The Child",truth:"Listen: true. No coin now; her promise is worth 1 coin at the next traveller."},
+{n:6,name:"The Poet",desc:"a poet with ink on his hands",coin:3,kind:"plain",story:"I wrote the river a song; it owes me a crossing.",card:"The Song",truth:"Listen: a lie — the river owes him nothing. His 3 coins are real."},
+{n:7,name:"The Abbess",desc:"an abbess, forty years at the lantern",coin:3,kind:"rich",story:"My abbey kept the lantern lit for forty years.",card:"The Abbey",truth:"Listen: true. Rich — her 3 coins pay double."}
+];
+let S;
+function reset(){S={i:0,oil:7,coins:3,souls:0,prom:0,heard:false,over:false};document.getElementById("log").innerHTML="";document.getElementById("end").style.display="none";document.getElementById("truth").textContent="";render();}
+function toll(){return S.i<T.length?T[S.i].n:7;}
+function kind(t){return t.kind==="rich"?"Rich · pays double":t.kind==="poor"?"Poor · pays in a promise":"Pays in coin";}
+function render(){const t=T[S.i];document.getElementById("stats").textContent="Night "+(t?t.n:7)+" / 7 · Oil "+S.oil+" · Coins "+S.coins+" · Souls "+S.souls+" / 7 · Toll due "+toll();document.getElementById("flame").style.height=(16+S.oil*9)+"px";document.getElementById("flame").style.opacity=S.oil?0.55+S.oil*0.05:0;if(!t)return;document.getElementById("card").innerHTML='<div class="who">'+t.name.toUpperCase()+" · "+t.card.toUpperCase()+'</div><p>'+t.desc+'.</p><p>“'+t.story+'”</p><p>Coin: '+t.coin+" · "+kind(t)+"</p>";document.getElementById("truth").textContent=S.heard?t.truth:"";const d=S.over;document.getElementById("ferry").disabled=d||S.oil<1;document.getElementById("refuse").disabled=d;document.getElementById("listen").disabled=d||S.heard||S.oil<=1;document.getElementById("buy").disabled=d||S.coins<2||S.oil>=9;}
+function say(m){const d=document.getElementById("log");d.innerHTML+="<div>"+m+"</div>";d.scrollTop=d.scrollHeight;}
+function finish(){if(S.souls===7&&S.coins>=7)over(true,"Seven souls ferried. Toll of 7 paid. The lantern stays lit.");else if(S.souls<7)over(false,"Only "+S.souls+" of 7 souls ferried. The river keeps the rest.");else over(false,"Seven souls ferried, but only "+S.coins+" coins — the Night 7 toll of 7 is unpaid.");}
+function over(w,why){S.over=true;document.getElementById("end").style.display="block";document.getElementById("endh").textContent=w?"THE LANTERN STAYS LIT":"THE LANTERN GOES DARK";document.getElementById("endp").textContent=why+" Oil "+S.oil+" · Coins "+S.coins+" · Souls "+S.souls+" / 7.";render();}
+function next(){S.i++;S.heard=false;if(S.prom>0){S.coins+=S.prom;say("Promise kept: +"+S.prom+" coin"+(S.prom>1?"s":"")+".");S.prom=0;}if(S.i>=T.length)finish();else render();}
+function ferry(){if(S.over||S.oil<1)return;const t=T[S.i];S.oil--;if(t.mimic){say("You ferried the Twin.");over(false,"You ferried the thing that is not a soul. The river takes the lantern.");return;}S.souls++;let e=t.kind==="rich"?t.coin*2:t.kind==="poor"?0:t.coin;if(t.kind==="poor")S.prom++;S.coins+=e;say("Ferried "+t.name+" · +"+e+" coin"+(e===1?"":"s")+(t.kind==="poor"?" now, +1 promise":"")+".");if(S.souls===7){finish();return;}if(S.oil<=0){over(false,"The oil is gone with souls still waiting.");return;}next();}
+function refuse(){if(S.over)return;const t=T[S.i];say("Refused "+t.name+(t.mimic?" — wisely.":"."));next();}
+function listen(){if(S.over||S.heard||S.oil<=1)return;S.oil--;S.heard=true;say("You listen…");if(S.oil<=0){over(false,"You listened, and the flame died.");return;}render();}
+function buy(){if(S.over||S.coins<2||S.oil>=9)return;S.coins-=2;S.oil++;say("Bought oil: −2 coins, +1 oil.");render();}
+document.getElementById("ferry").onclick=ferry;
+document.getElementById("refuse").onclick=refuse;
+document.getElementById("listen").onclick=listen;
+document.getElementById("buy").onclick=buy;
+document.getElementById("go").onclick=function(){document.getElementById("start").style.display="none";reset();};
+document.getElementById("again").onclick=function(){reset();};
+reset();
+</script>
+</body>
+</html>
