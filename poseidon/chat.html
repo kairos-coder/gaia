@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+    <html lang="en">
+    <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>THE TIDE CHART — Poseidon</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        height: 100%;
+        background: #03070a;
+        color: #c8d6e0;
+        font-family: Georgia, 'Times New Roman', serif;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 0 0.75rem 1.5rem 0.75rem;
+        position: relative;
+        min-height: 100vh;
+      }
+      #tide-canvas {
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        pointer-events: none;
+        z-index: 0;
+        opacity: 0.5;
+      }
+      .tide-container {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        max-width: 640px;
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 100vh;
+        padding-top: 0.5rem;
+      }
+      .tide-header {
+        text-align: center;
+        padding: 0.75rem 0.5rem 0.25rem 0.5rem;
+        border-bottom: 1px solid #1a3a4a;
+        margin-bottom: 0.75rem;
+      }
+      .tide-header h1 {
+        font-size: 1.6rem;
+        letter-spacing: 0.1em;
+        color: #d4b45a;
+        text-shadow: 0 0 10px #2a5a7a;
+        font-weight: normal;
+        text-transform: uppercase;
+      }
+      .tide-header .sub {
+        font-size: 0.75rem;
+        color: #6a8a9a;
+        letter-spacing: 0.12em;
+        margin-top: 0.2rem;
+        font-style: italic;
+      }
+      .sea-state-bar {
+        text-align: center;
+        padding: 0.4rem 0.5rem;
+        margin-bottom: 0.5rem;
+        background: #0a1520;
+        border: 1px solid #1a3a4a;
+        border-radius: 6px;
+        font-size: 0.85rem;
+        color: #a8bcc8;
+        letter-spacing: 0.05em;
+      }
+      .sea-state-bar .state-name {
+        color: #d4b45a;
+        font-weight: bold;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+      }
+      .sea-state-bar .formula {
+        font-size: 0.7rem;
+        color: #5a7a8a;
+        margin-top: 0.15rem;
+        font-style: italic;
+      }
+      .messages {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+        padding: 0.25rem 0.1rem 0.5rem 0.1rem;
+        scroll-behavior: smooth;
+      }
+      .msg {
+        padding: 0.65rem 0.9rem;
+        border-radius: 8px;
+        max-width: 92%;
+        line-height: 1.5;
+        font-size: 1rem;
+        word-wrap: break-word;
+        animation: fadeIn 0.25s ease;
+      }
+      .msg.poseidon {
+        align-self: flex-start;
+        background: #0a1520;
+        border-left: 3px solid #2a6a8a;
+        color: #c8d6e0;
+        box-shadow: 0 2px 12px rgba(30, 80, 120, 0.1);
+      }
+      .msg.user {
+        align-self: flex-end;
+        background: #142430;
+        border-right: 3px solid #d4b45a;
+        color: #e8e0d0;
+      }
+      .msg.system {
+        align-self: center;
+        background: #060e14;
+        border: 1px solid #1a3a4a;
+        color: #8aa8b8;
+        font-size: 0.9rem;
+        max-width: 98%;
+        padding: 0.55rem 0.8rem;
+      }
+      .msg .depth-label {
+        display: inline-block;
+        font-size: 0.65rem;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        color: #d4b45a;
+        background: #0a1a24;
+        padding: 0.1rem 0.5rem;
+        border-radius: 12px;
+        margin-bottom: 0.25rem;
+        font-family: Georgia, serif;
+      }
+      .msg .choices {
+        margin-top: 0.5rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+      }
+      .msg .choices button {
+        background: #0a1a24;
+        border: 1px solid #2a6a8a;
+        border-radius: 6px;
+        color: #a8c8d8;
+        font-family: Georgia, serif;
+        font-size: 0.9rem;
+        padding: 0.4rem 0.8rem;
+        cursor: pointer;
+        transition: background 0.2s;
+      }
+      .msg .choices button:hover {
+        background: #1a3a4a;
+        color: #d4e8f0;
+      }
+      .msg .choices button:active {
+        background: #2a5a7a;
+      }
+      .msg .chart {
+        background: #060e14;
+        border: 1px dashed #2a6a8a;
+        padding: 0.75rem;
+        border-radius: 6px;
+        margin-top: 0.4rem;
+        font-size: 0.95rem;
+      }
+      .msg .chart h3 {
+        color: #d4b45a;
+        font-size: 1.1rem;
+        margin-bottom: 0.3rem;
+        font-weight: normal;
+        letter-spacing: 0.04em;
+      }
+      .msg .chart .section { margin: 0.35rem 0; }
+      .msg .chart .section-title {
+        color: #6a9aba;
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+      }
+      .msg .chart ul { padding-left: 1.1rem; margin: 0.15rem 0; }
+      .msg .chart li { margin: 0.1rem 0; font-size: 0.92rem; }
+      .msg .doors {
+        margin-top: 0.5rem;
+        font-size: 0.85rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1rem;
+      }
+      .msg .doors a {
+        color: #d4b45a;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .msg .doors a:hover { color: #f0d070; }
+      .input-bar {
+        display: flex;
+        gap: 0.4rem;
+        padding: 0.65rem 0 0.15rem 0;
+        border-top: 1px solid #1a3a4a;
+        margin-top: 0.25rem;
+        flex-shrink: 0;
+      }
+      .input-bar input {
+        flex: 1;
+        background: #0a1520;
+        border: 1px solid #1a3a4a;
+        border-radius: 6px;
+        padding: 0.7rem 0.8rem;
+        color: #e8e0d0;
+        font-family: Georgia, serif;
+        font-size: 1rem;
+        outline: none;
+        min-width: 0;
+      }
+      .input-bar input:focus {
+        border-color: #2a6a8a;
+        box-shadow: 0 0 8px rgba(30, 80, 120, 0.3);
+      }
+      .input-bar input::placeholder { color: #5a7a8a; font-style: italic; }
+      .input-bar button {
+        background: #1a4a6a;
+        border: none;
+        border-radius: 6px;
+        color: #e8e0d0;
+        font-family: Georgia, serif;
+        font-size: 1rem;
+        font-weight: bold;
+        padding: 0 1rem;
+        cursor: pointer;
+        transition: background 0.2s;
+        white-space: nowrap;
+      }
+      .input-bar button:hover { background: #2a6a8a; }
+      .input-bar button:active { background: #0a2a3a; }
+      .input-bar button:disabled { opacity: 0.4; cursor: default; }
+      .messages::-webkit-scrollbar { width: 6px; }
+      .messages::-webkit-scrollbar-track { background: #03070a; }
+      .messages::-webkit-scrollbar-thumb { background: #1a3a4a; border-radius: 3px; }
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(4px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @media (max-width: 480px) {
+        .tide-header h1 { font-size: 1.3rem; }
+        .msg { font-size: 0.95rem; max-width: 95%; }
+        .msg .chart { font-size: 0.9rem; }
+        .input-bar input { font-size: 0.95rem; padding: 0.6rem 0.7rem; }
+        .input-bar button { font-size: 0.95rem; padding: 0 0.8rem; }
+      }
+    </style>
+    </head>
+    <body>
+    <canvas id="tide-canvas"></canvas>
+    <div class="tide-container">
+      <div class="tide-header">
+        <h1>THE TIDE CHART</h1>
+        <div class="sub">Poseidon · The Tower</div>
+      </div>
+      <div class="sea-state-bar" id="sea-state-bar"></div>
+      <div class="messages" id="messages"></div>
+      <div class="input-bar">
+        <input type="text" id="user-input" placeholder="Speak to the sea…" autocomplete="off" />
+        <button id="send-btn">Send</button>
+      </div>
+    </div>
+    
+    <script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+    
+    <script>
+    (function() {
+      "use strict";
+    
+      // ---------- TIDE CANVAS (light waves) ----------
+      const canvas = document.getElementById('tide-canvas');
+      const ctx = canvas.getContext('2d');
+      let w, h;
+      let waveOffset = 0;
+    
+      function resizeCanvas() {
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = w;
+        canvas.height = h;
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+    
+      function drawWaves() {
+        ctx.clearRect(0, 0, w, h);
+        waveOffset += 0.008;
+    
+        const waves = [
+          { amp: 12, freq: 0.008, speed: 1.0, color: 'rgba(30,70,100,0.25)', yBase: h * 0.92 },
+          { amp: 8,  freq: 0.012, speed: 1.5, color: 'rgba(40,90,120,0.18)', yBase: h * 0.95 },
+          { amp: 5,  freq: 0.018, speed: 2.0, color: 'rgba(80,140,170,0.12)', yBase: h * 0.98 }
+        ];
+    
+        waves.forEach(wv => {
+          ctx.beginPath();
+          ctx.moveTo(0, h);
+          for (let x = 0; x <= w; x += 4) {
+            const y = wv.yBase + Math.sin(x * wv.freq + waveOffset * wv.speed) * wv.amp;
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(w, h);
+          ctx.closePath();
+          ctx.fillStyle = wv.color;
+          ctx.fill();
+        });
+    
+        requestAnimationFrame(drawWaves);
+      }
+      requestAnimationFrame(drawWaves);
+    
+      // ---------- GOATCOUNTER ----------
+      function gcEvent(name) {
+        if (window.goatcounter && typeof window.goatcounter.count === 'function') {
+          try {
+            window.goatcounter.count({ path: name, title: name, event: true });
+          } catch (e) {}
+        }
+      }
+    
+      // ---------- DOORS ----------
+      function doorsHtml() {
+        return `<div class="doors">
+          <a href="https://kairos-coder.github.io/divination/store/water.html" target="_blank" rel="noopener" class="door-link">🌊 Water Gallery</a>
+          <a href="https://kairos-coder.github.io/divination/cards/Water16.html" target="_blank" rel="noopener" class="door-link">🗼 The Tower — Poseidon</a>
+        </div>`;
+      }
+    
+      function attachDoorListeners(container) {
+        if (!container) return;
+        container.querySelectorAll('.door-link').forEach(a => {
+          a.addEventListener('click', function() { gcEvent('tide-door'); });
+        });
+      }
+    
+      // ---------- SEA STATE ENGINE ----------
+      // Deterministic: hour (0-23) + day-of-year (1-366)
+      // Formula:
+      //   hourScore = hour / 24        (0.0 – 0.96)
+      //   dayScore  = dayOfYear / 366  (0.003 – 1.0)
+      //   combined  = (hourScore * 0.6) + (dayScore * 0.4)
+      //   seaState  = Ebb     if combined < 0.25
+      //               Calm    if combined < 0.50
+      //               Swell   if combined < 0.75
+      //               Storm   otherwise
+      function getSeaState() {
+        const now = new Date();
+        const hour = now.getHours();
+        const dayOfYear = getDayOfYear(now);
+        const hourScore = hour / 24;
+        const dayScore = dayOfYear / 366;
+        const combined = (hourScore * 0.6) + (dayScore * 0.4);
+    
+        let state, stateName;
+        if (combined < 0.25) { state = 'ebb'; stateName = 'Ebb'; }
+        else if (combined < 0.50) { state = 'calm'; stateName = 'Calm'; }
+        else if (combined < 0.75) { state = 'swell'; stateName = 'Swell'; }
+        else { state = 'storm'; stateName = 'Storm'; }
+    
+        return {
+          state,
+          stateName,
+          hour,
+          dayOfYear,
+          hourScore: hourScore.toFixed(3),
+          dayScore: dayScore.toFixed(3),
+          combined: combined.toFixed(3)
+        };
+      }
+    
+      function getDayOfYear(date) {
+        const start = new Date(date.getFullYear(), 0, 0);
+        const diff = date - start;
+        const oneDay = 1000 * 60 * 60 * 24;
+        return Math.floor(diff / oneDay);
+      }
+    
+      // ---------- EBB REGISTER — four original whisper lines ----------
+      const EBB_WHISPERS = [
+        "The tide goes out. What remains on the sand is what you actually own.",
+        "Still water hides the current. Do not mistake quiet for safety.",
+        "The sea does not hurry. It arrives.",
+        "What you build against the tide, build twice."
+      ];
+    
+      // ---------- TIDE MATRIX: [seaState][questionType] → register text ----------
+      // questionType: 'practical' | 'emotional' | 'relational' | 'existential'
+      const TIDE_MATRIX = {
+        calm: {
+          practical:  "Calm water. The work is straightforward. Do the next right thing, then the next. Sail on the next tide — you have time.",
+          emotional:  "Calm water. The feeling is real but the sea is flat. Do not confuse stillness with absence. Sail on the next tide — sit with it first.",
+          relational: "Calm water. The other person is not a storm. Approach plainly. Sail on the next tide — speak before the wind shifts.",
+          existential:"Calm water. The question is large but the sea is small today. Do not force an answer. Sail on the next tide — let it come to you."
+        },
+        swell: {
+          practical:  "Swell rising. The work will resist. Break it into smaller pieces and tie them down. Sail on the next tide — before the swell peaks.",
+          emotional:  "Swell rising. The feeling has weight. Do not fight the water; move with it. Sail on the next tide — after the first crest passes.",
+          relational: "Swell rising. The other person feels the same water. Do not shout across the swell. Sail on the next tide — wait for the trough.",
+          existential:"Swell rising. The question moves under you. Do not anchor to a single answer. Sail on the next tide — the shape will be clearer."
+        },
+        storm: {
+          practical:  "Storm. Do not start new work. Batten down what you have. Sail on the next tide — this is not the tide to sail.",
+          emotional:  "Storm. The feeling is the weather, not the truth. Do not make decisions in the wind. Sail on the next tide — after the eye passes.",
+          relational: "Storm. The other person is not your enemy; they are also in the water. Do not speak now. Sail on the next tide — when the wind drops.",
+          existential:"Storm. The question is too large for this sea. Do not answer it now. Sail on the next tide — the storm will answer for you."
+        },
+        ebb: {
+          practical:  "Ebb tide. The water is leaving. Do not chase it. What remains on the sand is yours. Sail on the next tide — the flood will return.",
+          emotional:  "Ebb tide. The feeling is receding. Do not hold it back. What stays is what matters. Sail on the next tide — let the water go.",
+          relational: "Ebb tide. The other person is receding. Do not call them back. What returns is real. Sail on the next tide — the flood brings its own.",
+          existential:"Ebb tide. The question is withdrawing. Do not follow it into the deep. What remains is the answer. Sail on the next tide — it will return."
+        }
+      };
+    
+      // Ebb register — use the four whisper lines
+      function getEbbWhisper() {
+        const idx = Math.floor(Math.random() * EBB_WHISPERS.length);
+        return EBB_WHISPERS[idx];
+      }
+    
+      // ---------- QUESTION TYPE CLASSIFIER ----------
+      function classifyQuestion(text) {
+        const lower = text.toLowerCase();
+        const practicalKeywords = ['build', 'make', 'fix', 'work', 'job', 'money', 'buy', 'sell', 'start', 'finish', 'plan', 'how do i', 'how to', 'what should i do'];
+        const emotionalKeywords = ['feel', 'sad', 'angry', 'afraid', 'scared', 'lonely', 'grief', 'loss', 'hurt', 'anxious', 'depressed', 'happy', 'joy'];
+        const relationalKeywords = ['friend', 'partner', 'wife', 'husband', 'mother', 'father', 'brother', 'sister', 'family', 'relationship', 'love', 'trust', 'betray', 'argument', 'fight with'];
+        const existentialKeywords = ['meaning', 'purpose', 'why', 'death', 'die', 'god', 'universe', 'soul', 'afterlife', 'truth', 'real', 'exist', 'who am i'];
+    
+        let scores = { practical: 0, emotional: 0, relational: 0, existential: 0 };
+        practicalKeywords.forEach(k => { if (lower.includes(k)) scores.practical++; });
+        emotionalKeywords.forEach(k => { if (lower.includes(k)) scores.emotional++; });
+        relationalKeywords.forEach(k => { if (lower.includes(k)) scores.relational++; });
+        existentialKeywords.forEach(k => { if (lower.includes(k)) scores.existential++; });
+    
+        let best = 'practical';
+        let bestScore = 0;
+        for (const [type, score] of Object.entries(scores)) {
+          if (score > bestScore) { bestScore = score; best = type; }
+        }
+        return best;
+      }
+    
+      // ---------- INLAND DETECTION ----------
+      function isInlandQuestion(text) {
+        const lower = text.toLowerCase();
+        const inlandKeywords = ['office', 'desk', 'computer', 'email', 'meeting', 'city', 'apartment', 'land', 'mountain', 'desert', 'forest', 'inland', 'indoors', 'house', 'room', 'car', 'road', 'street', 'wifi', 'phone', 'internet', 'tax', 'rent', 'mortgage', 'schedule', 'calendar', 'appointment', 'deadline'];
+        return inlandKeywords.some(k => lower.includes(k));
+      }
+    
+      // ---------- STATE ----------
+      const STORAGE_KEY = 'poseidon_tide_chart_v1';
+      let conversation = [];
+      let awaitingDepth = false;
+      let pendingQuestion = null;
+    
+      // ---------- UI ----------
+      const messagesEl = document.getElementById('messages');
+      const inputEl = document.getElementById('user-input');
+      const sendBtn = document.getElementById('send-btn');
+      const seaStateBar = document.getElementById('sea-state-bar');
+    
+      function addMessage(text, sender) {
+        const div = document.createElement('div');
+        div.className = 'msg ' + (sender || 'poseidon');
+        div.innerHTML = text;
+        messagesEl.appendChild(div);
+        scrollToBottom();
+        return div;
+      }
+    
+      function scrollToBottom() {
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+    
+      function disableInput(disabled) {
+        inputEl.disabled = disabled;
+        sendBtn.disabled = disabled;
+      }
+    
+      function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+    
+      // ---------- UPDATE SEA STATE BAR ----------
+      function updateSeaStateBar() {
+        const s = getSeaState();
+        seaStateBar.innerHTML = `
+          <span class="state-name">${s.stateName}</span>
+          <span class="formula">hour ${s.hour} (${s.hourScore}) · day ${s.dayOfYear} (${s.dayScore}) · combined ${s.combined}</span>
+        `;
+      }
+    
+      // ---------- CHART ----------
+      function buildChart() {
+        const s = getSeaState();
+        const advice = {
+          calm:  'Calm water. Sail on the next tide. The sea is with you.',
+          swell: 'Swell rising. Sail on the next tide, before the crest. Do not overload the boat.',
+          storm: 'Storm. Do not sail. Batten down. Wait for the next tide — this one is not yours.',
+          ebb:   'Ebb tide. The water is leaving. Do not chase it. Sail on the next tide — the flood will return.'
+        };
+        return `<div class="chart">
+          <h3>THE TIDE CHART</h3>
+          <div class="section">
+            <span class="section-title">SEA STATE</span>
+            <div>${s.stateName}</div>
+          </div>
+          <div class="section">
+            <span class="section-title">INPUTS</span>
+            <div>Hour: ${s.hour} → score ${s.hourScore}<br>
+                 Day of year: ${s.dayOfYear} → score ${s.dayScore}<br>
+                 Combined: (${s.hourScore} × 0.6) + (${s.dayScore} × 0.4) = ${s.combined}</div>
+          </div>
+          <div class="section">
+            <span class="section-title">SAILING ADVICE</span>
+            <div>${advice[s.state]}</div>
+          </div>
+          <div class="section">
+            <span class="section-title">TIMING</span>
+            <div>Sail on the next tide.</div>
+          </div>
+        </div>`;
+      }
+    
+      function renderChartMessage() {
+        gcEvent('tide-chart');
+        const msgEl = addMessage(`<span class="depth-label">READ THE CHART</span><br>${buildChart()}${doorsHtml()}`, 'poseidon');
+        attachDoorListeners(msgEl);
+      }
+    
+      // ---------- POLLINATIONS FALLBACK ----------
+      async function callPollinations(userText) {
+        const systemPrompt = "You are Poseidon, earth-shaker, slow to speak and slower to forgive, but the sea is not cruel, only vast. Speak in water and weather; when the matter is inland, say the sea has no chart for it and give the one true thing you know. Max 70 words.";
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+        try {
+          const response = await fetch('https://text.pollinations.ai/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userText }
+              ]
+            }),
+            signal: controller.signal
+          });
+          clearTimeout(timeoutId);
+          if (!response.ok) throw new Error('Pollinations HTTP ' + response.status);
+          return (await response.text()).trim();
+        } catch (err) {
+          clearTimeout(timeoutId);
+          throw err;
+        }
+      }
+    
+      // ---------- DEPTH REGISTERS ----------
+      const DEPTH_REGISTERS = {
+        surface: {
+          label: 'Surface',
+          preface: 'The surface of the water.',
+          advice: 'Sail on the next tide — you are close to shore.'
+        },
+        deeper: {
+          label: 'Deeper',
+          preface: 'You go deeper. The light thins.',
+          advice: 'Sail on the next tide — the deep does not hurry.'
+        },
+        shore: {
+          label: 'Return to shore',
+          preface: 'You return to shore. The sand is under your feet.',
+          advice: 'Sail on the next tide — rest first.'
+        }
+      };
+    
+      // ---------- HANDLE DEPTH CHOICE ----------
+      function renderDepthChoices() {
+        const container = document.createElement('div');
+        container.className = 'choices';
+        const depths = ['surface', 'deeper', 'shore'];
+        depths.forEach(d => {
+          const btn = document.createElement('button');
+          btn.textContent = DEPTH_REGISTERS[d].label;
+          btn.addEventListener('click', function() {
+            handleDepthChoice(d);
+          });
+          container.appendChild(btn);
+        });
+        return container;
+      }
+    
+      function handleDepthChoice(depth) {
+        document.querySelectorAll('.choices').forEach(c => c.remove());
+        const reg = DEPTH_REGISTERS[depth];
+        const q = pendingQuestion || '';
+        const qType = classifyQuestion(q);
+        const s = getSeaState();
+    
+        let answer;
+        if (s.state === 'ebb') {
+          // Ebb register — whisper lines
+          answer = `<span class="depth-label">${reg.label.toUpperCase()}</span><br>
+            <em>${reg.preface}</em><br><br>
+            ${getEbbWhisper()}<br><br>
+            <strong>${reg.advice}</strong>
+            ${doorsHtml()}`;
+        } else {
+          const matrixText = TIDE_MATRIX[s.state][qType] || TIDE_MATRIX.calm[qType];
+          answer = `<span class="depth-label">${reg.label.toUpperCase()}</span><br>
+            <em>${reg.preface}</em><br><br>
+            ${matrixText}<br><br>
+            <strong>${reg.advice}</strong>
+            ${doorsHtml()}`;
+        }
+    
+        gcEvent('tide-answer');
+        const msgEl = addMessage(answer, 'poseidon');
+        attachDoorListeners(msgEl);
+    
+        awaitingDepth = false;
+        pendingQuestion = null;
+        disableInput(false);
+        inputEl.value = '';
+        inputEl.focus();
+      }
+    
+      // ---------- PROCESS INPUT ----------
+      async function processInput(text) {
+        const trimmed = text.trim();
+        if (!trimmed) return;
+    
+        addMessage(escapeHtml(trimmed), 'user');
+        conversation.push({ role: 'user', text: trimmed });
+    
+        const lower = trimmed.toLowerCase();
+    
+        // "read the chart"
+        if (lower === 'read the chart' || lower === 'chart' || lower === 'read chart') {
+          renderChartMessage();
+          inputEl.value = '';
+          inputEl.focus();
+          return;
+        }
+    
+        // "reset" / "clear"
+        if (lower === 'reset' || lower === 'clear' || lower === 'start over') {
+          conversation = [];
+          awaitingDepth = false;
+          pendingQuestion = null;
+          addMessage('The water is clear. Ask your question, or say "read the chart".', 'poseidon');
+          inputEl.value = '';
+          inputEl.focus();
+          return;
+        }
+    
+        // Inland detection — fallback
+        if (isInlandQuestion(trimmed)) {
+          disableInput(true);
+          addMessage('The sea has no chart for inland matters. I will consult the Living Voice…', 'system');
+    
+          try {
+            const voiceResponse = await callPollinations(trimmed);
+            gcEvent('tide-fallback');
+            const msgEl = addMessage(`<span class="depth-label">THE LIVING VOICE</span><br>${escapeHtml(voiceResponse).replace(/\n/g, '<br>')}
+              <br><br>Sail on the next tide — even inland, the tide reaches.${doorsHtml()}`, 'poseidon');
+            attachDoorListeners(msgEl);
+          } catch (err) {
+            gcEvent('tide-fallback');
+            const msgEl = addMessage(`<span class="depth-label">SIGNAL LOST</span><br>
+              <strong>The deep does not answer today.</strong><br><br>
+              ${buildChart()}
+              ${doorsHtml()}`, 'poseidon');
+            attachDoorListeners(msgEl);
+          }
+          disableInput(false);
+          inputEl.value = '';
+          inputEl.focus();
+          return;
+        }
+    
+        // If awaiting depth — user is answering with depth
+        if (awaitingDepth) {
+          if (lower.includes('surface')) { handleDepthChoice('surface'); return; }
+          if (lower.includes('deep')) { handleDepthChoice('deeper'); return; }
+          if (lower.includes('shore') || lower.includes('return')) { handleDepthChoice('shore'); return; }
+          // Not a recognized depth — re-prompt
+          addMessage('Choose a depth: surface, deeper, or return to shore.', 'poseidon');
+          inputEl.value = '';
+          inputEl.focus();
+          return;
+        }
+    
+        // Otherwise — it's a question. Ask for depth.
+        pendingQuestion = trimmed;
+        awaitingDepth = true;
+    
+        const s = getSeaState();
+        const msgEl = addMessage(`<span class="depth-label">THE SEA LISTENS</span><br>
+          Sea state: <strong>${s.stateName}</strong>. Your question is noted.<br><br>
+          How deep will you go? Choose:`, 'poseidon');
+        const choiceContainer = renderDepthChoices();
+        msgEl.appendChild(choiceContainer);
+        scrollToBottom();
+    
+        inputEl.value = '';
+        inputEl.focus();
+      }
+    
+      // ---------- SEND ----------
+      function handleSend() {
+        const text = inputEl.value;
+        if (!text.trim()) return;
+        inputEl.value = '';
+        processInput(text);
+      }
+    
+      sendBtn.addEventListener('click', handleSend);
+      inputEl.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleSend();
+        }
+      });
+    
+      // ---------- OPENING ----------
+      function opening() {
+        updateSeaStateBar();
+        const s = getSeaState();
+    
+        const rules = `I am Poseidon. This is the tide chart.<br><br>
+          The rules:<br>
+          1. The real clock sets the sea state — ${s.stateName} now.<br>
+          2. Ask a question. I will ask how deep you will go: surface, deeper, or return to shore.<br>
+          3. The answer changes with the sea and the depth. Every answer carries a timing.<br>
+          4. Say <em>"read the chart"</em> for the full chart and sailing advice.<br>
+          5. Inland questions go to the Living Voice — the sea has no chart for them.<br><br>
+          Ask your question.`;
+    
+        addMessage(rules, 'poseidon');
+        inputEl.focus();
+      }
+    
+      opening();
+    })();
+    </script>
+    </body>
+    </html>
