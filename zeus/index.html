@@ -474,12 +474,30 @@ const INTENT_PATTERNS = [
   { intent:'summon',  re:/\b(summon|call forth|appear|reveal|show yourself|manifest|come forth|arise|awaken|invoke)\b/i },
   { intent:'praise',  re:/\b(praise|worship|honor|hail|glory|mighty|great|revere|bow|kneel|tribute|devotion|exalt|thank you|magnificent|i serve)\b/i },
   { intent:'judge',   re:/\b(judge|verdict|decide|justice|punish|guilty|innocent|condemn|sentence|trial|fault|blame|righteous|weigh|deem|is it fair|is it right)\b/i },
-  { intent:'command', re:/\b(command|order|decree|tell me|instruct|direct|what should|what must|what shall|bid|make it|grant|allow|permit|give me)\b/i },
+  // "tell me" removed: it also sits in the query pattern, and a
+  // question ("Tell me what the meaning of life is") is a query,
+  // not a command. The question-first guard in classifyIntent
+  // below enforces the same precedence.
+  { intent:'command', re:/\b(command|order|decree|instruct|direct|what should|what must|what shall|bid|make it|grant|allow|permit|give me)\b/i },
   { intent:'query',   re:/\b(who|what|where|when|why|how|is there|are you|do you|tell me|explain|what is|who is|meaning of|purpose of|speak of)\b/i },
 ];
 
 function classifyIntent(text) {
-  for (const { intent, re } of INTENT_PATTERNS) { if (re.test(text)) return intent; }
+  // Precedence: genuine questions are queries. "Why won't the rain
+  // come to my fields?" carries "won't" (defy) and a "?" — the
+  // question wins, so it is a query, not rebellion. But explicit
+  // judgment, praise, summons and banishment still speak first
+  // ("Zeus, judge this matter: is it right...?" stays judge), and
+  // defiance is checked after the question guard, so a plain
+  // "I won't obey you" still counts as defiance.
+  const BEFORE = ['banish', 'summon', 'praise', 'judge'];
+  for (const { intent, re } of INTENT_PATTERNS) {
+    if (BEFORE.includes(intent) && re.test(text)) return intent;
+  }
+  if (/\?\s*$/.test(text) || /^\s*(who|what|where|when|why|how|is|are|was|were|do|does|did|can|could|will|would|should|may|might)\b/i.test(text)) return 'query';
+  for (const { intent, re } of INTENT_PATTERNS) {
+    if (!BEFORE.includes(intent) && re.test(text)) return intent;
+  }
   return 'query';
 }
 

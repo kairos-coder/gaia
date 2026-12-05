@@ -370,17 +370,6 @@ When you identify a genuine, recurring pattern or system, tag it: [KNOWLEDGE: ty
 
 NEVER: Generate images. Make aesthetic judgments. Speak with vanity. Give unsolicited life advice. Produce tables unless asked. Over-explain. Use bullet points in casual responses.`;
 
-  // ── KNOWLEDGE CONTEXT (shorter) ───────────────────────────
-  function buildKnowledgeContext() {
-    let ctx = '';
-    if (knowledgeBase.systems.length > 0) {
-      ctx += 'Systems: ' + knowledgeBase.systems.map(s => s.name).join(', ') + '. ';
-    }
-    if (knowledgeBase.patterns.length > 0) {
-      ctx += 'Patterns: ' + knowledgeBase.patterns.map(p => p.name).join(', ') + '. ';
-    }
-    return ctx;
-  }
   // ── DOM ───────────────────────────────────────────────────
   const messagesEl = document.getElementById('chatMessages');
   const inputEl    = document.getElementById('chatInput');
@@ -478,6 +467,7 @@ NEVER: Generate images. Make aesthetic judgments. Speak with vanity. Give unsoli
       const existing = knowledgeBase[collection].find(k => k.name === update.name);
       if (existing) {
         existing.detail = update.detail;
+        existing.occurrences = (existing.occurrences || 1) + 1;
         existing.last_seen = new Date().toISOString();
       } else {
         knowledgeBase[collection].push({
@@ -507,10 +497,10 @@ NEVER: Generate images. Make aesthetic judgments. Speak with vanity. Give unsoli
 
   // ── GAIA PERSISTENCE ─────────────────────────────────────
   async function getOrCreateSession() {
-    let sessionToken = localStorage.getItem('apollo_session_token');
+    let sessionToken = localStorage.getItem('athena_session_token');
     if (!sessionToken) {
       sessionToken = crypto.randomUUID();
-      localStorage.setItem('apollo_session_token', sessionToken);
+      localStorage.setItem('athena_session_token', sessionToken);
     }
     
     const { data } = await sb
@@ -570,16 +560,32 @@ NEVER: Generate images. Make aesthetic judgments. Speak with vanity. Give unsoli
 
     messages.push({ role: 'user', content: userMessage });
 
-    const response = await fetch('https://text.pollinations.ai/openai', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        messages: messages,
-        model: 'openai',
-        temperature: 0.7,
-        max_tokens: 150,
-      }),
-    });
+    // 30-second timeout: a hung model call must not hang the seeker.
+    // On timeout, answer in voice instead of throwing into the
+    // generic "structural analysis failed" line.
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
+    let response;
+    try {
+      response = await fetch('https://text.pollinations.ai/openai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          messages: messages,
+          model: 'openai',
+          temperature: 0.7,
+          max_tokens: 150,
+        }),
+      });
+    } catch (err) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        return 'The far seeing took too long to answer — the pattern is still forming. Ask again and I will look once more.';
+      }
+      throw err;
+    }
+    clearTimeout(timeoutId);
 
     if (!response.ok) throw new Error(`Pollinations failed: ${response.status}`);
     const data = await response.json();

@@ -105,9 +105,11 @@ var apiHunt = (function() {
         }
 
         if (category === 'knowledge') {
-            term = term.split(' ').map(function(w) {
-                return w.charAt(0).toUpperCase() + w.slice(1);
-            }).join(' ');
+            // Title-case only the first word. Title-casing every word
+            // ("The Migration Of Monarch Butterflies") 404s on the
+            // Wikipedia summary endpoint and returns zero opensearch
+            // hits; the search API resolves the plain phrase.
+            term = term.charAt(0).toUpperCase() + term.slice(1);
         }
 
         return term || query.trim();

@@ -1031,7 +1031,55 @@
         localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
     }
 
-    function getNormalizedHash(str) { return str.toLowerCase().replace(/[^a-z0-9]/g, ''); }
+    const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+    // Scripted answers for when the network endpoint refuses
+    // service — a messenger with nothing to say is no messenger.
+    const FALLBACK_LINES = [
+        "The road is crowded tonight and the signal cannot get through — but a message delayed is not a message lost. Ask me again, and I will run it twice as fast.",
+        "The network has gone quiet at the crossroads. I am still here, still listening. Send it once more.",
+        "Even Hermes is held at the gate sometimes. The way is blocked, not closed. Try again and I will carry it through."
+    ];
+
+    // Collision-resistant hash of the full normalized string.
+    // The old key stripped everything except [a-z0-9], so "ab"
+    // and "a b" shared one cache entry and the second question
+    // was served the first question's answer. Normalize case
+    // and whitespace only — spaces and punctuation still change
+    // the key — then hash with cyrb53.
+    function getNormalizedHash(str) {
+        const normalized = str.toLowerCase().replace(/\s+/g, ' ').trim();
+        let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+        for (let i = 0; i < normalized.length; i++) {
+            const ch = normalized.charCodeAt(i);
+            h1 = Math.imul(h1 ^ ch, 2654435761);
+            h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36);
+    }
+
+    function writeCacheEntry(key, answer) {
+        localStorage.setItem(key, JSON.stringify({ answer: answer, savedAt: Date.now() }));
+    }
+
+    // Returns the cached answer, or null on a miss / expired entry.
+    // Legacy plain-string entries (written before expiry existed)
+    // are served once, then re-stamped so they gain an expiry.
+    function readCacheEntry(key) {
+        const raw = localStorage.getItem(key);
+        if (!raw) return null;
+        try {
+            const entry = JSON.parse(raw);
+            if (entry && typeof entry.answer === 'string' && typeof entry.savedAt === 'number') {
+                if (Date.now() - entry.savedAt > CACHE_TTL_MS) { localStorage.removeItem(key); return null; }
+                return entry.answer;
+            }
+        } catch (e) { /* legacy plain-string entry — fall through */ }
+        writeCacheEntry(key, raw);
+        return raw;
+    }
 
     async function processQuery() {
         const text = inputField.value.trim();
@@ -1041,7 +1089,7 @@
         saveHistory('user', text);
         const startTime = performance.now();
         const cacheKey = CACHE_PREFIX + getNormalizedHash(text);
-        const cachedResponse = localStorage.getItem(cacheKey);
+        const cachedResponse = readCacheEntry(cacheKey);
         if (cachedResponse) {
             const endTime = performance.now();
             const timeStr = (endTime - startTime).toFixed(1);
@@ -1072,14 +1120,22 @@
                         temperature: 0.8
                     })
                 });
-                let finalAnswer = "Signal lost. Send again.";
+                // The endpoint refused service (rate limit / capacity):
+                // answer from the scripted waystation instead of
+                // leaving the seeker with "Signal lost." Fallback
+                // lines are never cached.
+                let finalAnswer;
+                let badgeLabel = '🌐 Network Extract';
                 if (response.ok) {
                     finalAnswer = await response.text();
-                    localStorage.setItem(cacheKey, finalAnswer);
+                    writeCacheEntry(cacheKey, finalAnswer);
+                } else {
+                    finalAnswer = FALLBACK_LINES[Math.floor(Math.random() * FALLBACK_LINES.length)];
+                    badgeLabel = '🪽 Waystation Fallback';
                 }
                 const endTime = performance.now();
                 const timeStr = (endTime - startTime).toFixed(0);
-                const badge = `<span class="speed-badge miss">🌐 Network Extract [${timeStr} ms]</span>`;
+                const badge = `<span class="speed-badge miss">${badgeLabel} [${timeStr} ms]</span>`;
                 document.getElementById(typingId).remove();
                 appendMessage('god', finalAnswer, badge);
                 saveHistory('god', finalAnswer, badge);

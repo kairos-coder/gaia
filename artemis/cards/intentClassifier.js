@@ -101,8 +101,14 @@ var intentClassifier = {
             }
         });
 
-        // If no strong signal, default to query
-        if (bestScore < 0.2) {
+        // If no strong signal, default to query.
+        // Floor recalibrated 0.20 → 0.05: the score is matched
+        // keywords ÷ total keywords in the list, so a single
+        // natural keyword is worth only 0.09–0.12 (one "hello" of
+        // eleven greet keywords) and could never clear 0.20 —
+        // every real intent fell through to query. A lone keyword
+        // hit now classifies; zero hits still default to query.
+        if (bestScore < 0.05) {
             bestIntent = 'query';
             bestScore = 0.15;
         }

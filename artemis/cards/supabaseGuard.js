@@ -17,6 +17,21 @@ var supabaseGuard = {
         console.log('[SupabaseGuard] Ready — SHA-256 collision prevention active');
     },
 
+    // Minimal run() so the agent loader can bind this card.
+    // The guard has no per-turn work — it acts when a token insert
+    // is requested (safeInsertToken). Without run(), agent.js
+    // throws "Cannot read properties of undefined (reading 'bind')"
+    // on every boot and the card never loads.
+    run: async function(context) {
+        return {
+            success: true,
+            data: {
+                guard: 'armed',
+                text_output: 'Supabase Guard armed — duplicate-token checks run on insert.'
+            }
+        };
+    },
+
     // ── PUBLIC API ──
 
     // Hash a string using SHA-256 (browser-native)

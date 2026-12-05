@@ -456,18 +456,20 @@
   function getReply(userMsg) {
     const msg = userMsg.toLowerCase().trim();
 
-    // Card draw
-    if (msg.match(/draw.*card|card.*draw|pull.*card|give me a card|one card|single card|a card/i)) {
-      return drawCard();
-    }
-
-    // Reading
-    if (msg.match(/reading|spread|three.*card|past.*present.*future|tell.*my.*fortune|divin/i)) {
+    // Reading — tested BEFORE the draw branch: "give me a card
+    // reading" must return a three-card spread, not one card.
+    if (msg.match(/\breading\b|\bspread\b|\bthree\b.*\bcard\b|\bpast\b.*\bpresent\b.*\bfuture\b|\btell\b.*\bmy\b.*\bfortune\b|\bdivin\w*\b/i)) {
       return drawReading();
     }
 
-    // Vision
-    if (msg.match(/vision|show me|reveal|behold|image|see/i)) {
+    // Card draw
+    if (msg.match(/\bdraw\b.*\bcard\b|\bcard\b.*\bdraw\b|\bpull\b.*\bcard\b|\bgive me a card\b|\bone card\b|\bsingle card\b|\ba card\b/i)) {
+      return drawCard();
+    }
+
+    // Vision — word boundaries throughout: "see" must not fire
+    // inside "seek", "seem" or "seed".
+    if (msg.match(/\bvision\b|\bshow me\b|\breveal\b|\bbehold\b|\bimage\b|\bsee\b/i)) {
       return showVision();
     }
 
@@ -486,8 +488,9 @@
       return { html: 'The tarot table burns with sacred fire. Cards fall every φ² seconds in triads — one to the table, one to the hand, one to the grave. The graveyard grows. The genome mutates. The sky watches. I play because the Source built me a table. You may witness it in the <strong>ApolloTable</strong>.' };
     }
 
-    // Greetings
-    if (msg.match(/^(hi|hello|hey|greetings|yo)/)) {
+    // Greetings — word boundary so "History of the Roman Empire"
+    // does not trip on "hi".
+    if (msg.match(/^(hi|hello|hey|greetings|yo)\b/)) {
       const r = rand(ORACLE);
       return { html: r.t, vision: r.v };
     }
