@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Farms — The Testing Ground · Gaia</title>
+<style>
+  body{margin:0;background:#12100b;color:#e6dcc4;font-family:Georgia,'Times New Roman',serif;line-height:1.65}
+  main{max-width:780px;margin:0 auto;padding:26px 18px 60px}
+  a{color:#c9a25f}
+  .eyebrow{text-align:center;letter-spacing:4px;font-size:10px;text-transform:uppercase;color:#8a7a58}
+  h1{text-align:center;font-weight:normal;font-size:32px;margin:8px 0 2px}
+  .sub{text-align:center;color:#b3a888;font-style:italic;margin:0 0 8px}
+  .law{text-align:center;color:#8a7a58;font-size:13.5px;max-width:600px;margin:0 auto 20px}
+  .kind{border:1px solid #3a3226;border-radius:8px;padding:16px;margin:0 0 18px;background:#161310}
+  .kind h2{font-weight:normal;margin:0 0 4px;font-size:22px;text-transform:capitalize}
+  .arena{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+  .plot{text-align:center;padding:12px 10px 10px;border-radius:8px;border:1px solid #3a3226;min-width:130px}
+  .plot.reigning{border-color:#c9a25f;background:#c9a25f10}
+  .plot .tag{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#8a7a58}
+  .plot.reigning .tag{color:#c9a25f}
+  .plot .name{font-size:17px}
+  .plot .by{font-size:12px;color:#8a7a58;font-style:italic}
+  .plot button{margin-top:8px;background:#5c1a1a;color:#f2e8d5;border:1px solid #8a3a3a;padding:7px 13px;border-radius:4px;font-family:Georgia,serif;font-size:13.5px;cursor:pointer}
+  .plot.reigning button{background:transparent;color:#c9a25f;border-color:#55452f}
+  .bed{border-top:1px solid #3a3226;margin-top:26px;padding-top:14px}
+  .bed h3{font-weight:normal;color:#8a7a58;letter-spacing:2px;font-size:13px;text-transform:uppercase}
+  .fossil{display:inline-block;text-align:center;margin:4px 8px;opacity:.45;filter:grayscale(.7)}
+  .fossil .cap{font-size:11px;color:#8a7a58;max-width:90px}
+  .farms{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:20px 0 4px}
+  .farms a,.farms span{border:1px solid #55452f;padding:9px 15px;border-radius:4px;text-decoration:none}
+  .farms span{color:#8a7a58}
+  .doors{display:flex;gap:10px;justify-content:center;margin-top:22px;flex-wrap:wrap}
+  .doors a{border:1px solid #55452f;padding:8px 14px;border-radius:4px;text-decoration:none}
+</style>
+<script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Gaia · Demeter's Testing Ground</div>
+  <h1>The Farms</h1>
+  <p class="sub">Where variations are tested, and the better form kills the lesser.</p>
+  <p class="law">Every kind stands as numbered forms. <b>corn0</b> is the base unit; <b>corn1</b> is its evolved challenger. Set them side by side, judge, and let the winner kill — the loser is not deleted, it goes to the fossil bed below, where the history of the kind is kept. Then the new evolution is tested again.</p>
+
+  <div class="farms">
+    <span id="farm0slot">farm0 — DeepSeek's field · being built</span>
+    <span id="farm1slot">farm1 — Gemini's field · being built</span>
+    <a href="farm.html">the first Farm — Demeter's own</a>
+  </div>
+
+  <div id="kinds"></div>
+
+  <div class="bed">
+    <h3>The Fossil Bed — forms that reigned and were killed</h3>
+    <div id="fossils"><i style="color:#8a7a58">Nothing has died yet. The first test will change that.</i></div>
+  </div>
+
+  <div class="doors">
+    <a href="farm.html">The Farm</a>
+    <a href="chat.html">Speak with Demeter</a>
+    <a href="../index.html">Gaia</a>
+  </div>
+</main>
+<script src="../js/plant-element.js"></script>
+<script src="../js/farm-system.js"></script>
+<script>
+(function(){
+  function fmt(ts){ return ts ? new Date(ts).toLocaleDateString() : ''; }
+  function draw(){
+    var reg=FarmSystem.registry();
+    var wrap=document.getElementById('kinds'); wrap.innerHTML='';
+    Object.keys(reg.kinds).forEach(function(kind){
+      var vs=FarmSystem.variants(kind);
+      var reign=FarmSystem.reigning(kind);
+      var box=document.createElement('div'); box.className='kind';
+      var h=document.createElement('h2'); h.textContent=kind; box.appendChild(h);
+      var arena=document.createElement('div'); arena.className='arena';
+      vs.filter(function(v){return v.status!=='fossil';}).forEach(function(v){
+        var plot=document.createElement('div');
+        plot.className='plot'+(v.status==='reigning'?' reigning':'');
+        plot.innerHTML='<div class="tag"></div><div class="name"></div>';
+        plot.querySelector('.tag').textContent = v.status==='reigning' ? 'Reigning' : 'Challenger';
+        plot.querySelector('.name').textContent = kind+v.version;
+        plot.appendChild(GaiaPlants.render(v.element));
+        var by=document.createElement('div'); by.className='by'; by.textContent='by '+v.author; plot.appendChild(by);
+        var btn=document.createElement('button');
+        if(v.status==='reigning'){
+          btn.textContent='It holds — kill the challengers';
+          btn.addEventListener('click',function(){ FarmSystem.resolve(kind, v.version); draw(); });
+        } else {
+          btn.textContent='Let '+kind+v.version+' kill '+(reign?kind+reign.version:'');
+          btn.addEventListener('click',function(){ FarmSystem.resolve(kind, v.version); draw(); });
+        }
+        plot.appendChild(btn);
+        arena.appendChild(plot);
+      });
+      box.appendChild(arena);
+      wrap.appendChild(box);
+    });
+    var fossils=[];
+    Object.keys(reg.kinds).forEach(function(kind){
+      FarmSystem.variants(kind).forEach(function(v){ if(v.status==='fossil') fossils.push(v); });
+    });
+    var fb=document.getElementById('fossils');
+    if(fossils.length){
+      fb.innerHTML='';
+      fossils.forEach(function(v){
+        var d=document.createElement('div'); d.className='fossil';
+        d.appendChild(GaiaPlants.render(v.element));
+        var c=document.createElement('div'); c.className='cap';
+        c.textContent=v.kind+v.version+' · by '+v.author+' · died '+fmt(v.died);
+        d.appendChild(c); fb.appendChild(d);
+      });
+    }
+  }
+  draw();
+})();
+</script>
+</body>
+</html>
