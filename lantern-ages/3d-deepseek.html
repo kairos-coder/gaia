@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Lantern Ages — Depth Slice</title>
+  <style>
+    :root {
+      --gold: #c9a84c;
+      --gold-bright: #e6c86e;
+      --near-black: #0a0806;
+      --ink: #1a1510;
+      --oil-amber: #b87c2e;
+      --flame-core: #ffdd88;
+      --flame-edge: #e07020;
+      --water-deep: #06080c;
+      --haze: rgba(10, 8, 6, 0.55);
+      --font-serif: Georgia, 'Times New Roman', serif;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--near-black);
+      font-family: var(--font-serif);
+      color: var(--gold);
+      letter-spacing: 0.06em;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #world {
+      position: fixed;
+      inset: 0;
+      perspective: 800px;
+      perspective-origin: 50% 38%;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 50% 30%, #14100a 0%, #0a0806 60%, #050403 100%);
+    }
+
+    /* ---------- PARALLAX LAYERS ---------- */
+    .layer {
+      position: absolute;
+      inset: 0;
+      will-change: transform;
+      transform-style: preserve-3d;
+    }
+
+    #sky-layer {
+      z-index: 1;
+      background: radial-gradient(ellipse at 50% 15%, #1a1408 0%, #0a0806 55%, #050302 100%);
+    }
+
+    #sky-layer::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 12%, rgba(201,168,76,0.06) 0%, transparent 60%);
+    }
+
+    #far-ages-layer {
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    #water-layer {
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    #pier-layer {
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    #foreground-layer {
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    /* ---------- HORIZON / WATER PLANE ---------- */
+    .horizon-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 34%;
+      height: 1px;
+      background: linear-gradient(to right, transparent, rgba(201,168,76,0.25), transparent);
+      z-index: 2;
+    }
+
+    .water-plane {
+      position: absolute;
+      left: -20%;
+      right: -20%;
+      top: 34%;
+      bottom: -10%;
+      background: linear-gradient(to bottom,
+        #0a0c10 0%,
+        #080a0e 20%,
+        #06080c 50%,
+        #04060a 80%,
+        #020408 100%);
+      transform-origin: 50% 0;
+      transform: rotateX(55deg) translateZ(-100px);
+      opacity: 0.9;
+    }
+
+    .water-shimmer {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 34%;
+      height: 18%;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent 0px,
+        rgba(201,168,76,0.03) 1px,
+        transparent 2px,
+        transparent 6px
+      );
+      opacity: 0.5;
+      animation: shimmer 6s linear infinite;
+    }
+
+    @keyframes shimmer {
+      0% { background-position-y: 0; }
+      100% { background-position-y: 24px; }
+    }
+
+    /* ---------- THE PIER ---------- */
+    .pier {
+      position: absolute;
+      left: 50%;
+      top: 34%;
+      width: 1600px;
+      height: 900px;
+      transform: translateX(-50%) rotateX(12deg);
+      transform-origin: 50% 0;
+      transform-style: preserve-3d;
+      pointer-events: none;
+    }
+
+    .pier-planks {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      width: 220px;
+      height: 100%;
+      transform: translateX(-50%);
+      background: repeating-linear-gradient(
+        0deg,
+        #1a1410 0px,
+        #1a1410 8px,
+        #221a12 8px,
+        #221a12 10px
+      );
+      clip-path: polygon(18% 0%, 82% 0%, 100% 100%, 0% 100%);
+      box-shadow: inset 0 0 30px rgba(0,0,0,0.8);
+    }
+
+    .pier-edge {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      width: 240px;
+      height: 100%;
+      transform: translateX(-50%);
+      clip-path: polygon(16% 0%, 84% 0%, 100% 100%, 0% 100%);
+      border-left: 1px solid rgba(201,168,76,0.08);
+      border-right: 1px solid rgba(201,168,76,0.08);
+    }
+
+    .pier-stone {
+      position: absolute;
+      left: 50%;
+      top: 6%;
+      transform: translateX(-50%) translateZ(2px);
+      font-size: clamp(7px, 1.8vw, 12px);
+      letter-spacing: 0.22em;
+      color: rgba(201,168,76,0.45);
+      text-transform: uppercase;
+      white-space: nowrap;
+      text-shadow: 0 0 8px rgba(0,0,0,0.9);
+      pointer-events: none;
+    }
+
+    /* ---------- THE FIVE AGES (depth) ---------- */
+    .age {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      transform-style: preserve-3d;
+      pointer-events: none;
+      text-align: center;
+      font-size: clamp(8px, 1.6vw, 14px);
+      letter-spacing: 0.18em;
+      color: rgba(201,168,76,0.6);
+      text-transform: uppercase;
+      white-space: nowrap;
+      transition: opacity 0.6s, filter 0.6s;
+    }
+
+    .age .age-glyph {
+      display: block;
+      font-size: 2.2em;
+      line-height: 1;
+      margin-bottom: 0.15em;
+      opacity: 0.7;
+    }
+
+    .age .age-name {
+      display: block;
+      font-size: 0.72em;
+      letter-spacing: 0.28em;
+      opacity: 0.8;
+    }
+
+    /* near → far, staggered depths and sizes */
+    #age-0 { top: 26%; transform: translateX(-50%) translateZ(40px) scale(1.15); filter: blur(0px); opacity: 1; }
+    #age-1 { top: 24%; transform: translateX(-50%) translateZ(-30px) scale(0.95); filter: blur(0.4px); opacity: 0.88; }
+    #age-2 { top: 22%; transform: translateX(-50%) translateZ(-110px) scale(0.78); filter: blur(1px); opacity: 0.72; }
+    #age-3 { top: 20%; transform: translateX(-50%) translateZ(-200px) scale(0.62); filter: blur(1.8px); opacity: 0.55; }
+    #age-4 { top: 18%; transform: translateX(-50%) translateZ(-300px) scale(0.48); filter: blur(2.8px); opacity: 0.38; }
+
+    /* ---------- CHARON'S BOAT ---------- */
+    .boat {
+      position: absolute;
+      left: 50%;
+      top: 34%;
+      width: 320px;
+      height: 140px;
+      transform: translate(-50%, -30%) translateZ(-140px) rotateX(4deg);
+      transform-style: preserve-3d;
+      pointer-events: none;
+      opacity: 0.75;
+    }
+
+    .boat-hull {
+      position: absolute;
+      left: 15%;
+      top: 50%;
+      width: 70%;
+      height: 38%;
+      background: #120e0a;
+      border-radius: 0 0 60% 60% / 0 0 100% 100%;
+      border: 1px solid rgba(201,168,76,0.15);
+      box-shadow: 0 0 20px rgba(0,0,0,0.7);
+    }
+
+    .boat-prow {
+      position: absolute;
+      left: 82%;
+      top: 46%;
+      width: 12%;
+      height: 44%;
+      background: #140f0a;
+      border-radius: 0 80% 20% 0;
+      border: 1px solid rgba(201,168,76,0.12);
+      transform-origin: 0 100%;
+      transform: rotate(-12deg);
+    }
+
+    .boat-oar {
+      position: absolute;
+      left: 10%;
+      top: 30%;
+      width: 80%;
+      height: 2px;
+      background: rgba(201,168,76,0.2);
+      transform: rotate(18deg);
+    }
+
+    .boat-reflection {
+      position: absolute;
+      left: 50%;
+      top: 100%;
+      width: 60%;
+      height: 120%;
+      transform: translateX(-50%) scaleY(-0.5);
+      background: linear-gradient(to bottom, rgba(18,14,10,0.3), transparent);
+      filter: blur(4px);
+      opacity: 0.4;
+      pointer-events: none;
+    }
+
+    /* ---------- THE TWIN (no reflection) ---------- */
+    .twin {
+      position: absolute;
+      left: 50%;
+      top: 32%;
+      width: 40px;
+      height: 90px;
+      transform: translate(-50%, -50%) translateZ(-30px);
+      transform-style: preserve-3d;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .twin-body {
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      width: 18px;
+      height: 60px;
+      transform: translateX(-50%);
+      background: linear-gradient(to bottom, #1a1510, #0e0b08);
+      border-radius: 40% 40% 20% 20%;
+      border: 1px solid rgba(201,168,76,0.15);
+    }
+
+    .twin-head {
+      position: absolute;
+      left: 50%;
+      bottom: 58px;
+      width: 16px;
+      height: 16px;
+      transform: translateX(-50%);
+      background: #18130e;
+      border-radius: 50%;
+      border: 1px solid rgba(201,168,76,0.2);
+    }
+
+    .twin-mark {
+      position: absolute;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      font-size: 8px;
+      color: rgba(201,168,76,0.4);
+      letter-spacing: 0.1em;
+      white-space: nowrap;
+    }
+
+    /* twin deliberately has NO reflection element — handled in JS by omitting it */
+
+    /* ---------- DARKNESS OVERLAY ---------- */
+    #darkness {
+      position: absolute;
+      inset: 0;
+      z-index: 8;
+      pointer-events: none;
+      background: radial-gradient(ellipse at 50% 38%, transparent 30%, rgba(0,0,0,0.65) 75%, rgba(0,0,0,0.92) 100%);
+      opacity: 0;
+      transition: opacity 1.2s ease;
+    }
+
+    /* ---------- UI SCREENS ---------- */
+    .screen {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1.5rem;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .screen.active {
+      display: flex;
+      pointer-events: auto;
+    }
+
+    .screen h1, .screen h2 {
+      font-weight: 400;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--gold-bright);
+      text-shadow: 0 0 20px rgba(201,168,76,0.25);
+      margin-bottom: 0.5em;
+    }
+
+    .screen h1 { font-size: clamp(1.1rem, 4vw, 1.8rem); }
+    .screen h2 { font-size: clamp(0.85rem, 2.8vw, 1.2rem); }
+
+    .screen p {
+      max-width: 34rem;
+      font-size: clamp(0.75rem, 2.4vw, 0.95rem);
+      line-height: 1.8;
+      letter-spacing: 0.08em;
+      color: rgba(201,168,76,0.85);
+      margin-bottom: 1.2em;
+    }
+
+    .inscription {
+      font-size: clamp(0.65rem, 2vw, 0.8rem);
+      letter-spacing: 0.32em;
+      text-transform: uppercase;
+      color: rgba(201,168,76,0.5);
+      margin-bottom: 1.5em;
+    }
+
+    /* ---------- BUTTONS ---------- */
+    .btn {
+      display: inline-block;
+      padding: 0.65em 1.6em;
+      margin: 0.35em;
+      font-family: var(--font-serif);
+      font-size: clamp(0.7rem, 2.2vw, 0.85rem);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--gold);
+      background: linear-gradient(145deg, #1a1410, #0e0b08);
+      border: 1px solid rgba(201,168,76,0.35);
+      border-radius: 2px;
+      box-shadow: 0 2px 0 #060403, 0 4px 12px rgba(0,0,0,0.6), inset 0 1px 0 rgba(201,168,76,0.1);
+      cursor: pointer;
+      pointer-events: auto;
+      transition: all 0.15s;
+      -webkit-appearance: none;
+    }
+
+    .btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 0 0 #060403, 0 2px 6px rgba(0,0,0,0.6), inset 0 1px 0 rgba(201,168,76,0.05);
+      background: linear-gradient(145deg, #0e0b08, #080605);
+    }
+
+    .btn:disabled {
+      opacity: 0.35;
+      pointer-events: none;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.2em;
+    }
+
+    /* ---------- HUD ---------- */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 15;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 0.8rem 1.2rem;
+      pointer-events: none;
+      font-size: clamp(0.6rem, 1.8vw, 0.8rem);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(201,168,76,0.6);
+    }
+
+    #oil-display, #lit-display {
+      text-shadow: 0 0 10px rgba(0,0,0,0.9);
+    }
+
+    #oil-display .val, #lit-display .val {
+      color: var(--gold-bright);
+      font-size: 1.3em;
+    }
+
+    /* ---------- FLAME ---------- */
+    #flame-container {
+      position: absolute;
+      left: 50%;
+      top: 31%;
+      transform: translate(-50%, -50%);
+      z-index: 12;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    #flame {
+      width: 18px;
+      height: 30px;
+      background: radial-gradient(ellipse at 50% 70%, var(--flame-core) 0%, var(--flame-edge) 55%, transparent 100%);
+      border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+      filter: blur(2px);
+      animation: breathe 2.618s ease-in-out infinite;
+      transform-origin: 50% 100%;
+      transition: width 0.8s, height 0.8s, opacity 0.8s, filter 0.8s;
+      opacity: 0.9;
+    }
+
+    @keyframes breathe {
+      0%, 100% { transform: scaleY(1) scaleX(1); opacity: 0.85; }
+      50% { transform: scaleY(1.15) scaleX(1.05); opacity: 1; }
+    }
+
+    #flame-glow {
+      position: absolute;
+      left: 50%;
+      top: 31%;
+      transform: translate(-50%, -50%);
+      width: 120px;
+      height: 120px;
+      background: radial-gradient(circle, rgba(255,221,136,0.12) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 11;
+      transition: opacity 1s, transform 1s;
+    }
+
+    /* ---------- FORGE SCENE ---------- */
+    #forge-scene {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      display: none;
+    }
+
+    #forge-scene.active { display: block; }
+
+    .forge-anvil {
+      position: absolute;
+      left: 50%;
+      top: 52%;
+      width: 100px;
+      height: 60px;
+      transform: translate(-50%, -50%) translateZ(20px);
+      background: linear-gradient(to bottom, #1a1510, #0e0b08);
+      border-radius: 8% 8% 20% 20%;
+      border: 1px solid rgba(201,168,76,0.15);
+      box-shadow: 0 0 30px rgba(0,0,0,0.7);
+    }
+
+    .forge-anvil::before {
+      content: '';
+      position: absolute;
+      left: 20%;
+      top: -30%;
+      width: 60%;
+      height: 40%;
+      background: #14100c;
+      border-radius: 20% 20% 0 0;
+      border: 1px solid rgba(201,168,76,0.1);
+    }
+
+    .forge-bellows {
+      position: absolute;
+      left: 30%;
+      top: 48%;
+      width: 70px;
+      height: 50px;
+      transform: translate(-50%, -50%) translateZ(-40px) rotate(-8deg);
+      background: #120e0a;
+      border-radius: 30% 10% 10% 30%;
+      border: 1px solid rgba(201,168,76,0.12);
+      box-shadow: 0 0 20px rgba(0,0,0,0.6);
+    }
+
+    .forge-bellows::after {
+      content: '';
+      position: absolute;
+      right: -20%;
+      top: 30%;
+      width: 50%;
+      height: 40%;
+      background: linear-gradient(to right, #1a1510, #0e0b08);
+      border-radius: 0 40% 40% 0;
+      border: 1px solid rgba(201,168,76,0.08);
+    }
+
+    .vent {
+      position: absolute;
+      left: 50%;
+      width: 30px;
+      height: 30px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      border: 1px solid rgba(201,168,76,0.2);
+      background: radial-gradient(circle, rgba(224,112,32,0.15) 0%, transparent 70%);
+      box-shadow: 0 0 15px rgba(224,112,32,0.08), inset 0 0 10px rgba(0,0,0,0.8);
+      transition: box-shadow 0.6s, border-color 0.6s, background 0.6s;
+    }
+
+    .vent.lit {
+      border-color: rgba(255,221,136,0.6);
+      background: radial-gradient(circle, rgba(255,221,136,0.4) 0%, transparent 70%);
+      box-shadow: 0 0 25px rgba(255,221,136,0.3), 0 0 50px rgba(224,112,32,0.15), inset 0 0 12px rgba(255,221,136,0.2);
+    }
+
+    #vent-0 { top: 44%; transform: translateX(-50%) translateZ(60px) scale(1.2); }
+    #vent-1 { top: 38%; transform: translateX(-50%) translateZ(-20px) scale(1.0); }
+    #vent-2 { top: 32%; transform: translateX(-50%) translateZ(-120px) scale(0.8); }
+
+    /* ---------- CANVAS (volc) ---------- */
+    #volc {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      display: block;
+    }
+
+    /* ---------- REFLECTION HELPER ---------- */
+    .reflection {
+      position: absolute;
+      left: 50%;
+      top: 100%;
+      transform: translateX(-50%) scaleY(-0.6);
+      transform-origin: 50% 0;
+      filter: blur(3px);
+      opacity: 0.3;
+      pointer-events: none;
+    }
+
+    /* ---------- LOSE CONTRACTION ---------- */
+    .lose-contract {
+      animation: contract 1.6s ease-in forwards;
+    }
+
+    @keyframes contract {
+      0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+      60% { transform: translate(-50%, -50%) scale(0.3); opacity: 0.6; filter: blur(1px); }
+      100% { transform: translate(-50%, -50%) scale(0); opacity: 0; filter: blur(4px); }
+    }
+
+    /* ---------- RESPONSIVE ---------- */
+    @media (max-width: 600px) {
+      #world { perspective: 600px; }
+      .pier { width: 1000px; height: 700px; }
+      .pier-planks { width: 180px; }
+      .pier-edge { width: 200px; }
+      .boat { width: 200px; height: 100px; }
+      .forge-anvil { width: 70px; height: 45px; }
+      .forge-bellows { width: 50px; height: 35px; }
+    }
+
+    @media (max-height: 500px) {
+      .screen { padding: 0.8rem; }
+      .btn { padding: 0.5em 1.2em; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="volc"></canvas>
+
+<div id="world">
+  <!-- Parallax layers -->
+  <div class="layer" id="sky-layer"></div>
+  <div class="layer" id="far-ages-layer">
+    <div class="age" id="age-0">
+      <span class="age-glyph">☉</span>
+      <span class="age-name">The First Age</span>
+    </div>
+    <div class="age" id="age-1">
+      <span class="age-glyph">☽</span>
+      <span class="age-name">The Second Age</span>
+    </div>
+    <div class="age" id="age-2">
+      <span class="age-glyph">♁</span>
+      <span class="age-name">The Third Age</span>
+    </div>
+    <div class="age" id="age-3">
+      <span class="age-glyph">♂</span>
+      <span class="age-name">The Fourth Age</span>
+    </div>
+    <div class="age" id="age-4">
+      <span class="age-glyph">♃</span>
+      <span class="age-name">The Fifth Age</span>
+    </div>
+  </div>
+
+  <div class="layer" id="water-layer">
+    <div class="horizon-line"></div>
+    <div class="water-plane"></div>
+    <div class="water-shimmer"></div>
+  </div>
+
+  <div class="layer" id="pier-layer">
+    <div class="pier">
+      <div class="pier-planks"></div>
+      <div class="pier-edge"></div>
+      <div class="pier-stone">There are five Ages. There were six.</div>
+    </div>
+    <div class="boat">
+      <div class="boat-hull"></div>
+      <div class="boat-prow"></div>
+      <div class="boat-oar"></div>
+      <div class="boat-reflection"></div>
+    </div>
+    <div class="twin" id="twin">
+      <div class="twin-body"></div>
+      <div class="twin-head"></div>
+      <div class="twin-mark">☿</div>
+    </div>
+  </div>
+
+  <div class="layer" id="foreground-layer"></div>
+
+  <!-- Forge scene (overlays when active) -->
+  <div id="forge-scene">
+    <div class="forge-anvil"></div>
+    <div class="forge-bellows"></div>
+    <div class="vent" id="vent-0"></div>
+    <div class="vent" id="vent-1"></div>
+    <div class="vent" id="vent-2"></div>
+  </div>
+
+  <!-- Flame -->
+  <div id="flame-glow"></div>
+  <div id="flame-container">
+    <div id="flame"></div>
+  </div>
+
+  <!-- Darkness -->
+  <div id="darkness"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="oil-display">Oil: <span class="val" id="oil">6</span></div>
+    <div id="lit-display">Lit: <span class="val" id="lit">0</span></div>
+  </div>
+
+  <!-- ========== SCREENS ========== -->
+
+  <!-- SHORE -->
+  <div class="screen active" id="shore">
+    <div class="inscription">The Shore of Ealdforn</div>
+    <h1>The Lantern Ages</h1>
+    <p>Five Ages stand upon the water. A sixth is drowned. Charon waits at the pier's end, and the Twin stands at the shore's edge — casting no reflection.</p>
+    <div class="btn-row">
+      <button class="btn" id="toFerry">To the Ferry</button>
+      <button class="btn" id="listenBtn">Listen</button>
+      <button class="btn" id="watchBtn">Watch</button>
+      <button class="btn" id="noteBtn">Note</button>
+      <button class="btn" id="castBtn">Cast</button>
+    </div>
+    <p class="inscription" id="observe" style="margin-top:1.2em; font-size:0.55rem;">Observe the depths…</p>
+    <p class="inscription" id="truth" style="font-size:0.55rem; opacity:0.4;"></p>
+  </div>
+
+  <!-- CROSS -->
+  <div class="screen" id="cross">
+    <div class="inscription">The Crossing</div>
+    <h2>Water and Shadow</h2>
+    <p>Charon's boat sits on the black water. The Twin stands at the edge — and casts no reflection. Oil falls with each breath of the lantern.</p>
+    <div class="btn-row">
+      <button class="btn" id="ferryBtn">Ferry the Twin</button>
+      <button class="btn" id="refuseBtn">Refuse</button>
+      <button class="btn" id="crossBtn">Cross</button>
+      <button class="btn" id="shoreFromCross">Return to Shore</button>
+    </div>
+  </div>
+
+  <!-- FORGE -->
+  <div class="screen" id="forge">
+    <div class="inscription">The Forge</div>
+    <h2>Three Vents</h2>
+    <p>The anvil waits. The bellows breathe. Three vents stand at staggered depths — set them to 2 · 1 · 3.</p>
+    <div class="btn-row">
+      <button class="btn" id="shoreFromForge">Return to Shore</button>
+    </div>
+  </div>
+
+  <!-- WIN -->
+  <div class="screen" id="win">
+    <div class="inscription">The Light Endures</div>
+    <h1>Victory</h1>
+    <p>The lit Forge takes its place among the horizon lights in depth. The Ages shine, near and far.</p>
+    <div class="btn-row">
+      <button class="btn" id="againWin">Begin Again</button>
+    </div>
+  </div>
+
+  <!-- LOSE -->
+  <div class="screen" id="lose">
+    <div class="inscription">The Light Fails</div>
+    <h1>Darkness</h1>
+    <p>The lantern light contracts to a point through the depth layers and goes out.</p>
+    <div class="btn-row">
+      <button class="btn" id="againLose">Begin Again</button>
+    </div>
+  </div>
+
+  <!-- Hidden journal/dial elements (frozen ids) -->
+  <div id="journal" style="display:none;"></div>
+  <div id="d0" style="display:none;">0</div>
+  <div id="d1" style="display:none;">0</div>
+  <div id="d2" style="display:none;">0</div>
+  <div id="p0" style="display:none;">0</div>
+  <div id="p1" style="display:none;">0</div>
+  <div id="p2" style="display:none;">0</div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ---------- STATE ----------
+  const state = {
+    screen: 'shore',
+    oil: 6,
+    lit: 0,
+    listen: 0,
+    crossing: 0,
+    vents: [0, 0, 0],       // dials d0,d1,d2 (0-3 each)
+    target: [2, 1, 3],
+    forgeLit: false,
+    twinFerried: false,
+    gameOver: false,
+    win: false,
+    parallaxX: 0,
+    parallaxY: 0,
+    tiltX: 0,
+    tiltY: 0,
+    deviceTiltEnabled: false,
+    lastOilDisplay: 6,
+    loseStarted: false
+  };
+
+  // ---------- DOM ----------
+  const $ = (id) => document.getElementById(id);
+  const screens = {
+    shore: $('shore'),
+    cross: $('cross'),
+    forge: $('forge'),
+    win: $('win'),
+    lose: $('lose')
+  };
+  const world = $('world');
+  const skyLayer = $('sky-layer');
+  const farAgesLayer = $('far-ages-layer');
+  const waterLayer = $('water-layer');
+  const pierLayer = $('pier-layer');
+  const foregroundLayer = $('foreground-layer');
+  const flame = $('flame');
+  const flameGlow = $('flame-glow');
+  const darkness = $('darkness');
+  const forgeScene = $('forge-scene');
+  const ventEls = [$('vent-0'), $('vent-1'), $('vent-2')];
+  const oilEl = $('oil');
+  const litEl = $('lit');
+  const twinEl = $('twin');
+
+  // ---------- SCREEN MANAGEMENT ----------
+  function showScreen(name) {
+    Object.keys(screens).forEach(k => {
+      screens[k].classList.toggle('active', k === name);
+    });
+    state.screen = name;
+    forgeScene.classList.toggle('active', name === 'forge' || name === 'win');
+    if (name === 'forge' || name === 'win') {
+      updateVents();
+    }
+  }
+
+  // ---------- HUD ----------
+  function updateHUD() {
+    oilEl.textContent = state.oil;
+    litEl.textContent = state.lit;
+    // flame size by oil
+    const oilRatio = Math.max(0, Math.min(1, state.oil / 6));
+    const w = 10 + oilRatio * 12;
+    const h = 18 + oilRatio * 20;
+    flame.style.width = w + 'px';
+    flame.style.height = h + 'px';
+    flame.style.opacity = (0.3 + oilRatio * 0.65).toFixed(2);
+    flameGlow.style.opacity = (0.1 + oilRatio * 0.5).toFixed(2);
+    flameGlow.style.transform = `translate(-50%, -50%) scale(${0.6 + oilRatio * 0.8})`;
+    // darkness closes in as oil falls
+    darkness.style.opacity = Math.max(0, 1 - oilRatio * 1.1).toFixed(2);
+    // twin reflection absent — the twin has no reflection element
+    // vent lit states
+    ventEls.forEach((el, i) => {
+      el.classList.toggle('lit', state.vents[i] > 0);
+    });
+  }
+
+  // ---------- OIL ----------
+  function spendOil(n) {
+    if (state.gameOver) return;
+    state.oil = Math.max(0, state.oil - n);
+    updateHUD();
+    if (state.oil <= 0) {
+      // oil zero away from shore loses
+      if (state.screen !== 'shore') {
+        loseGame();
+      } else {
+        // at shore, oil zero just leaves you there — but still lose if away
+        // (frozen rule: oil zero away from shore loses)
+      }
+    }
+  }
+
+  // ---------- SCREEN TRANSITIONS ----------
+  function goToCross() {
+    if (state.gameOver) return;
+    state.crossing = 1;
+    showScreen('cross');
+    updateHUD();
+  }
+
+  function goToForge() {
+    if (state.gameOver) return;
+    showScreen('forge');
+    updateHUD();
+  }
+
+  function goToShore() {
+    if (state.gameOver) return;
+    showScreen('shore');
+    // shore path is free and resets dials
+    state.vents = [0, 0, 0];
+    state.forgeLit = false;
+    state.twinFerried = false;
+    updateVents();
+    updateHUD();
+  }
+
+  // ---------- LISTEN ----------
+  function listen() {
+    if (state.gameOver) return;
+    if (state.listen >= 1) return;
+    state.listen = 1;
+    spendOil(1);
+    // listen reveals a truth
+    const truths = [
+      'The Twin casts no reflection.',
+      'The vents remember: 2 · 1 · 3.',
+      'Charon ferries only the reflected.',
+      'The sixth Age is drowned, not gone.'
+    ];
+    $('truth').textContent = truths[Math.floor(Math.random() * truths.length)];
+    $('truth').style.opacity = '0.7';
+    updateHUD();
+  }
+
+  // ---------- WATCH ----------
+  function watch() {
+    if (state.gameOver) return;
+    spendOil(0); // watching is free but observes depth
+    $('observe').textContent = 'The depths shift with your gaze…';
+    // subtle parallax boost
+    state.parallaxX += 0.1;
+    applyParallax();
+  }
+
+  // ---------- NOTE ----------
+  function note() {
+    if (state.gameOver) return;
+    spendOil(0);
+    $('journal').textContent = 'The Twin stands at the edge. No reflection. Charon waits.';
+  }
+
+  // ---------- CAST ----------
+  function cast() {
+    if (state.gameOver) return;
+    spendOil(0);
+    // wrong casts are free
+    const sum = state.vents[0] + state.vents[1] + state.vents[2];
+    if (state.vents[0] === 2 && state.vents[1] === 1 && state.vents[2] === 3) {
+      winGame();
+    } else {
+      // wrong cast: free, just a visual ripple
+      flame.style.filter = 'blur(4px) brightness(1.5)';
+      setTimeout(() => { flame.style.filter = ''; }, 300);
+    }
+  }
+
+  // ---------- FERRY THE TWIN ----------
+  function ferryTwin() {
+    if (state.gameOver) return;
+    state.twinFerried = true;
+    loseGame();
+  }
+
+  // ---------- CROSS ----------
+  function cross() {
+    if (state.gameOver) return;
+    // crossing costs oil
+    spendOil(1);
+    if (state.oil <= 0 && state.screen !== 'shore') {
+      loseGame();
+      return;
+    }
+    goToForge();
+  }
+
+  // ---------- VENTS / DIALS ----------
+  function updateVents() {
+    // update d0,d1,d2 hidden elements
+    $('d0').textContent = state.vents[0];
+    $('d1').textContent = state.vents[1];
+    $('d2').textContent = state.vents[2];
+    // lit +2 when forge lit
+    if (state.forgeLit) {
+      state.lit = 2;
+      litEl.textContent = state.lit;
+    }
+    ventEls.forEach((el, i) => {
+      el.classList.toggle('lit', state.vents[i] > 0);
+    });
+    // check win condition
+    if (state.vents[0] === 2 && state.vents[1] === 1 && state.vents[2] === 3) {
+      state.forgeLit = true;
+      state.lit = 2;
+      litEl.textContent = state.lit;
+    }
+  }
+
+  function cycleVent(index) {
+    if (state.gameOver) return;
+    if (state.screen !== 'forge') return;
+    state.vents[index] = (state.vents[index] + 1) % 4;
+    updateVents();
+    updateHUD();
+  }
+
+  // ---------- WIN ----------
+  function winGame() {
+    if (state.gameOver) return;
+    state.gameOver = true;
+    state.win = true;
+    state.forgeLit = true;
+    state.lit = 2;
+    litEl.textContent = state.lit;
+    // lit forge takes its place among horizon lights
+    showScreen('win');
+    // animate flame to bright
+    flame.style.width = '28px';
+    flame.style.height = '42px';
+    flame.style.opacity = '1';
+    flameGlow.style.opacity = '0.8';
+    flameGlow.style.transform = 'translate(-50%, -50%) scale(1.5)';
+    // reveal all ages clearly
+    document.querySelectorAll('.age').forEach((el, i) => {
+      el.style.opacity = (1 - i * 0.12).toFixed(2);
+      el.style.filter = `blur(${i * 0.6}px)`;
+    });
+    updateHUD();
+  }
+
+  // ---------- LOSE ----------
+  function loseGame() {
+    if (state.gameOver) return;
+    state.gameOver = true;
+    state.win = false;
+    state.loseStarted = true;
+    // lantern light contracts to a point through depth layers
+    flame.classList.add('lose-contract');
+    flameGlow.style.transition = 'all 1.6s ease-in';
+    flameGlow.style.transform = 'translate(-50%, -50%) scale(0)';
+    flameGlow.style.opacity = '0';
+    // darken everything
+    darkness.style.transition = 'opacity 1.8s ease-in';
+    darkness.style.opacity = '1';
+    // darken ages
+    document.querySelectorAll('.age').forEach(el => {
+      el.style.transition = 'opacity 1.5s, filter 1.5s';
+      el.style.opacity = '0';
+      el.style.filter = 'blur(6px)';
+    });
+    // show lose screen after animation
+    setTimeout(() => {
+      showScreen('lose');
+    }, 1700);
+  }
+
+  // ---------- RESET ----------
+  function resetGame() {
+    state.oil = 6;
+    state.lit = 0;
+    state.listen = 0;
+    state.crossing = 0;
+    state.vents = [0, 0, 0];
+    state.forgeLit = false;
+    state.twinFerried = false;
+    state.gameOver = false;
+    state.win = false;
+    state.loseStarted = false;
+    state.parallaxX = 0;
+    state.parallaxY = 0;
+    // reset flame
+    flame.classList.remove('lose-contract');
+    flame.style.transition = '';
+    flame.style.width = '';
+    flame.style.height = '';
+    flame.style.opacity = '';
+    flame.style.filter = '';
+    flameGlow.style.transition = '';
+    flameGlow.style.transform = '';
+    flameGlow.style.opacity = '';
+    darkness.style.transition = '';
+    darkness.style.opacity = '0';
+    // reset ages
+    document.querySelectorAll('.age').forEach(el => {
+      el.style.transition = '';
+      el.style.opacity = '';
+      el.style.filter = '';
+    });
+    // reset twin
+    twinEl.style.display = '';
+    // reset vents
+    state.vents = [0, 0, 0];
+    updateVents();
+    updateHUD();
+    $('truth').textContent = '';
+    $('truth').style.opacity = '0.4';
+    $('observe').textContent = 'Observe the depths…';
+    showScreen('shore');
+    forgeScene.classList.remove('active');
+  }
+
+  // ---------- PARALLAX ----------
+  function applyParallax() {
+    const px = state.parallaxX + state.tiltX * 0.5;
+    const py = state.parallaxY + state.tiltY * 0.5;
+    skyLayer.style.transform = `translate(${px * 0.1}px, ${py * 0.05}px)`;
+    farAgesLayer.style.transform = `translate(${px * 0.3}px, ${py * 0.15}px)`;
+    waterLayer.style.transform = `translate(${px * 0.55}px, ${py * 0.25}px)`;
+    pierLayer.style.transform = `translate(${px * 0.8}px, ${py * 0.4}px)`;
+    foregroundLayer.style.transform = `translate(${px * 1.1}px, ${py * 0.6}px)`;
+  }
+
+  // ---------- TOUCH / DRAG ----------
+  let touchStartX = 0, touchStartY = 0, touching = false;
+
+  document.addEventListener('touchstart', (e) => {
+    if (e.target.closest('.btn')) return;
+    touching = true;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+
+  document.addEventListener('touchmove', (e) => {
+    if (!touching) return;
+    const dx = e.touches[0].clientX - touchStartX;
+    const dy = e.touches[0].clientY - touchStartY;
+    state.parallaxX = Math.max(-40, Math.min(40, dx * 0.15));
+    state.parallaxY = Math.max(-20, Math.min(20, dy * 0.1));
+    applyParallax();
+  }, { passive: true });
+
+  document.addEventListener('touchend', () => {
+    touching = false;
+    // ease back
+    const ease = () => {
+      state.parallaxX *= 0.92;
+      state.parallaxY *= 0.92;
+      applyParallax();
+      if (Math.abs(state.parallaxX) > 0.1 || Math.abs(state.parallaxY) > 0.1) {
+        requestAnimationFrame(ease);
+      } else {
+        state.parallaxX = 0;
+        state.parallaxY = 0;
+        applyParallax();
+      }
+    };
+    requestAnimationFrame(ease);
+  }, { passive: true });
+
+  // ---------- DEVICE TILT ----------
+  function handleOrientation(e) {
+    if (e.beta === null && e.gamma === null) return;
+    state.tiltX = (e.gamma || 0) * 0.3;
+    state.tiltY = ((e.beta || 0) - 45) * 0.2;
+    applyParallax();
+  }
+
+  function enableTilt() {
+    if (state.deviceTiltEnabled) return;
+    if (window.DeviceOrientationEvent) {
+      if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission().then(perm => {
+          if (perm === 'granted') {
+            window.addEventListener('deviceorientation', handleOrientation);
+            state.deviceTiltEnabled = true;
+          }
+        }).catch(() => {});
+      } else {
+        window.addEventListener('deviceorientation', handleOrientation);
+        state.deviceTiltEnabled = true;
+      }
+    }
+  }
+
+  // Enable tilt on first interaction
+  document.addEventListener('click', function initTilt() {
+    enableTilt();
+    document.removeEventListener('click', initTilt);
+  }, { once: true });
+
+  // ---------- EVENT LISTENERS ----------
+  $('toFerry').addEventListener('click', goToCross);
+  $('listenBtn').addEventListener('click', listen);
+  $('watchBtn').addEventListener('click', watch);
+  $('noteBtn').addEventListener('click', note);
+  $('castBtn').addEventListener('click', cast);
+  $('ferryBtn').addEventListener('click', ferryTwin);
+  $('refuseBtn').addEventListener('click', () => { /* refuse: stay */ });
+  $('crossBtn').addEventListener('click', cross);
+  $('shoreFromCross').addEventListener('click', goToShore);
+  $('shoreFromForge').addEventListener('click', goToShore);
+  $('againWin').addEventListener('click', resetGame);
+  $('againLose').addEventListener('click', resetGame);
+
+  // Vent clicks (only in forge)
+  ventEls.forEach((el, i) => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cycleVent(i);
+    });
+    el.style.pointerEvents = 'auto';
+  });
+
+  // ---------- CANVAS SETUP (volc — empty, Steward wires engine) ----------
+  const volc = $('volc');
+  function resizeVolc() {
+    volc.width = window.innerWidth * devicePixelRatio;
+    volc.height = window.innerHeight * devicePixelRatio;
+    const ctx = volc.getContext('2d');
+    ctx.scale(devicePixelRatio, devicePixelRatio);
+    // Intentionally empty — no drawing of our own.
+    // The Steward's forge engine will render here.
+  }
+  window.addEventListener('resize', resizeVolc);
+  resizeVolc();
+
+  // ---------- INIT ----------
+  updateHUD();
+  updateVents();
+  applyParallax();
+
+  // Expose state for testing/debug (optional, harmless)
+  window._lanternState = state;
+
+})();
+</script>
+</body>
+</html>
