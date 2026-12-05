@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Lantern Ages</title>
+<style>
+  :root {
+    --bg: #07070b;
+    --ink: #e4d8c0;
+    --gold: #d4a656;
+    --gold-dim: rgba(212, 166, 86, 0.35);
+    --amber: #f59e3d;
+    --ember: #e05a2b;
+    --stone: #1a1820;
+    --stone-light: #2b2733;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Georgia, "Times New Roman", serif;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  #app {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    height: 100dvh;
+    margin: 0 auto;
+    background: #06060a;
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.95);
+    border-left: 1px solid rgba(212, 166, 86, 0.12);
+    border-right: 1px solid rgba(212, 166, 86, 0.12);
+  }
+
+  /* Oil Vignette & Lantern HUD */
+  #vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 30;
+    transition: background 0.8s ease;
+  }
+
+  #hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 40;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 18px;
+    pointer-events: none;
+  }
+
+  .hud-title {
+    font-size: 0.72rem;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--gold);
+    opacity: 0.85;
+  }
+
+  #lantern-hud {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  #oil-label {
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+
+  .lantern-vessel {
+    position: relative;
+    width: 24px;
+    height: 32px;
+    border: 1px solid rgba(212, 166, 86, 0.45);
+    border-radius: 6px 6px 8px 8px;
+    background: rgba(10, 9, 14, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 12px rgba(212, 166, 86, 0.15);
+  }
+
+  .lantern-vessel::before {
+    content: "";
+    position: absolute;
+    top: -4px;
+    width: 12px;
+    height: 3px;
+    background: var(--gold);
+    border-radius: 2px;
+  }
+
+  #flame {
+    width: 10px;
+    height: 15px;
+    border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%;
+    background: radial-gradient(circle at 50% 70%, #fff7d6 0%, #f7b54a 45%, #d95d24 90%, transparent 100%);
+    box-shadow: 0 0 14px 4px rgba(245, 166, 66, 0.65);
+    transform-origin: center bottom;
+    animation: flameBreathe 2.618s ease-in-out infinite;
+    transition: transform 0.6s ease, opacity 0.6s ease, filter 0.6s ease;
+  }
+
+  @keyframes flameBreathe {
+    0%, 100% { transform: scale(calc(var(--oil-scale, 1) * 0.94), calc(var(--oil-scale, 1) * 0.96)) rotate(-1.5deg); }
+    50% { transform: scale(calc(var(--oil-scale, 1) * 1.07), calc(var(--oil-scale, 1) * 1.12)) rotate(1.5deg); }
+  }
+
+  /* Screens */
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    justify-content: space-between;
+    z-index: 10;
+  }
+
+  .screen.active {
+    display: flex;
+  }
+
+  /* Scenic Layers */
+  .scene-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  canvas.scene-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  #volc {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* Mist Layers */
+  .mist-layer {
+    position: absolute;
+    left: -50%;
+    width: 200%;
+    height: 22%;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, rgba(168, 178, 198, 0.11) 0%, rgba(120, 132, 155, 0.04) 45%, transparent 72%);
+    filter: blur(8px);
+  }
+  .mist-1 { bottom: 38%; animation: driftSlow 26s linear infinite; opacity: 0.7; }
+  .mist-2 { bottom: 31%; animation: driftReverse 19s linear infinite; opacity: 0.55; }
+  .mist-3 { bottom: 22%; animation: driftSlow 14s linear infinite; opacity: 0.45; }
+
+  @keyframes driftSlow {
+    0% { transform: translateX(-12%); }
+    50% { transform: translateX(12%); }
+    100% { transform: translateX(-12%); }
+  }
+  @keyframes driftReverse {
+    0% { transform: translateX(14%); }
+    50% { transform: translateX(-14%); }
+    100% { transform: translateX(14%); }
+  }
+
+  /* Foreground UI Panels */
+  .ui-layer {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    padding: 54px 20px 24px;
+  }
+
+  .inscription-box {
+    background: linear-gradient(180deg, rgba(12, 11, 17, 0.84) 0%, rgba(16, 14, 22, 0.72) 100%);
+    border: 1px solid rgba(212, 166, 86, 0.28);
+    border-radius: 3px;
+    padding: 14px 16px;
+    text-align: center;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 232, 185, 0.08);
+    backdrop-filter: blur(3px);
+  }
+
+  .inscription-title {
+    font-size: 1.05rem;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 6px;
+    text-shadow: 0 2px 10px rgba(212, 166, 86, 0.25);
+  }
+
+  .inscription-text {
+    font-size: 0.9rem;
+    line-height: 1.5;
+    letter-spacing: 0.05em;
+    color: var(--ink);
+  }
+
+  .stone-plaque {
+    background: linear-gradient(180deg, #1d1b24 0%, #131118 100%);
+    border-top: 1px solid #383344;
+    border-bottom: 1px solid #09080c;
+    border-left: 1px solid #282432;
+    border-right: 1px solid #282432;
+    padding: 10px 14px;
+    margin: 0 auto;
+    max-width: 92%;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.06);
+    text-align: center;
+  }
+
+  .stone-plaque p {
+    font-size: 0.85rem;
+    letter-spacing: 0.11em;
+    color: #c9bea8;
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .twin-card {
+    background: linear-gradient(180deg, rgba(16, 15, 22, 0.88) 0%, rgba(10, 9, 14, 0.92) 100%);
+    border: 1px solid rgba(212, 166, 86, 0.34);
+    padding: 14px 16px;
+    border-radius: 3px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.85);
+  }
+
+  .twin-header {
+    font-size: 0.72rem;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 6px;
+    border-bottom: 1px solid rgba(212, 166, 86, 0.18);
+    padding-bottom: 4px;
+  }
+
+  .twin-line {
+    font-size: 0.9rem;
+    line-height: 1.48;
+    font-style: italic;
+    color: var(--ink);
+  }
+
+  #listen-reveal {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed rgba(212, 166, 86, 0.25);
+    font-size: 0.82rem;
+    letter-spacing: 0.04em;
+    color: #e6ba73;
+    display: none;
+  }
+
+  #listen-reveal.visible {
+    display: block;
+  }
+
+  /* Forge Vents & Dials */
+  .forge-chamber {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    margin-top: auto;
+    margin-bottom: 10px;
+  }
+
+  .vents-row {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    width: 100%;
+  }
+
+  .vent-unit {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    background: rgba(12, 10, 15, 0.82);
+    border: 1px solid rgba(212, 166, 86, 0.26);
+    padding: 10px 12px;
+    border-radius: 4px;
+    width: 96px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.85);
+  }
+
+  .vent-aperture {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #180c08 35%, #09070a 85%);
+    border: 2px solid #3c3442;
+    box-shadow: inset 0 0 12px #000, 0 2px 6px rgba(0, 0, 0, 0.9);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .vent-aperture::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 1px dashed rgba(212, 166, 86, 0.25);
+  }
+
+  .vent-core {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff3c4 0%, #ff8c24 55%, #b8290e 95%);
+    opacity: 0.15;
+    transform: scale(0.45);
+    box-shadow: 0 0 18px 6px rgba(255, 115, 30, 0.75);
+  }
+
+  /* Breathing rhythms: 2 - 1 - 3 pulses */
+  .vent-1 .vent-core { animation: breatheTwo 4.8s ease-in-out infinite; }
+  .vent-2 .vent-core { animation: breatheOne 4.8s ease-in-out infinite; }
+  .vent-3 .vent-core { animation: breatheThree 4.8s ease-in-out infinite; }
+
+  @keyframes breatheTwo {
+    0%, 100% { opacity: 0.14; transform: scale(0.42); }
+    12% { opacity: 0.95; transform: scale(1.05); }
+    24% { opacity: 0.22; transform: scale(0.52); }
+    36% { opacity: 0.95; transform: scale(1.05); }
+    52% { opacity: 0.14; transform: scale(0.42); }
+  }
+
+  @keyframes breatheOne {
+    0%, 14% { opacity: 0.14; transform: scale(0.42); }
+    28% { opacity: 0.98; transform: scale(1.08); }
+    46%, 100% { opacity: 0.14; transform: scale(0.42); }
+  }
+
+  @keyframes breatheThree {
+    0%, 100% { opacity: 0.14; transform: scale(0.42); }
+    10% { opacity: 0.95; transform: scale(1.04); }
+    19% { opacity: 0.22; transform: scale(0.5); }
+    28% { opacity: 0.95; transform: scale(1.04); }
+    37% { opacity: 0.22; transform: scale(0.5); }
+    46% { opacity: 0.95; transform: scale(1.04); }
+    62% { opacity: 0.14; transform: scale(0.42); }
+  }
+
+  .dial-label {
+    font-size: 0.68rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--gold);
+    opacity: 0.8;
+  }
+
+  /* Carved Buttons */
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .actions-row {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+  }
+
+  button.carved {
+    appearance: none;
+    width: 100%;
+    padding: 13px 16px;
+    background: linear-gradient(180deg, #231f2b 0%, #141219 100%);
+    color: var(--gold);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 0.84rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    border-top: 1px solid #483e54;
+    border-left: 1px solid #322b3b;
+    border-right: 1px solid #1b1721;
+    border-bottom: 2px solid #09080c;
+    border-radius: 3px;
+    box-shadow: 0 5px 14px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 226, 170, 0.12);
+    cursor: pointer;
+    transition: transform 0.1s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+  }
+
+  button.carved:active {
+    transform: translateY(2px);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), inset 0 2px 4px rgba(0, 0, 0, 0.7);
+  }
+
+  button.carved:disabled {
+    opacity: 0.42;
+    cursor: default;
+    transform: none;
+  }
+
+  button.carved.dial-btn {
+    padding: 8px 0;
+    font-size: 0.95rem;
+    letter-spacing: 0.08em;
+  }
+
+  #forge-feedback {
+    min-height: 1.2em;
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    color: #e6a95c;
+    text-align: center;
+    font-style: italic;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="hud-title">Lantern Ages</div>
+    <div id="lantern-hud">
+      <span id="oil-label">Oil: 6</span>
+      <div class="lantern-vessel">
+        <div id="flame"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="vignette"></div>
+
+  <!-- SCREEN 1: SHORE (THE STEPS) -->
+  <section id="shore" class="screen active">
+    <div class="scene-backdrop">
+      <canvas id="canvas-shore" class="scene-canvas"></canvas>
+      <div class="mist-layer mist-1"></div>
+      <div class="mist-layer mist-2"></div>
+      <div class="mist-layer mist-3"></div>
+    </div>
+    <div class="ui-layer">
+      <div>
+        <div class="inscription-box" style="margin-bottom: 12px;">
+          <h1 class="inscription-title">Lantern Ages</h1>
+          <p class="inscription-text">The black water laps against the drowned steps. Beyond the mist, faint lights keep watch across the dark.</p>
+        </div>
+        <div class="stone-plaque">
+          <p>There are five Ages. There were six.</p>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="btn-board" class="carved">Board the Boat</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 2: CROSSING -->
+  <section id="cross" class="screen">
+    <div class="scene-backdrop">
+      <canvas id="canvas-cross" class="scene-canvas"></canvas>
+    </div>
+    <div class="ui-layer">
+      <div class="twin-card">
+        <div class="twin-header">The Twin at the Water's Edge</div>
+        <p class="twin-line">"My lantern drowned in the crossing. Carry me across to the Fifth Forge, and I will tend the bellows beside you."</p>
+        <div id="listen-reveal">In the oil-dark water beneath the gunwale, the boat and ferryman cast ripples—yet where the Twin stands, the water holds nothing at all.</div>
+      </div>
+      <div class="actions">
+        <button id="btn-listen" class="carved">Listen (1 Oil)</button>
+        <div class="actions-row">
+          <button id="btn-ferry" class="carved">Ferry the Twin</button>
+          <button id="btn-alone" class="carved">Cross Alone</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 3: FORGE -->
+  <section id="forge" class="screen">
+    <canvas id="volc"></canvas>
+    <div class="scene-backdrop">
+      <canvas id="canvas-forge" class="scene-canvas"></canvas>
+    </div>
+    <div class="ui-layer">
+      <div class="inscription-box">
+        <div class="inscription-title">The Cold Forge</div>
+        <p class="inscription-text">Bellows of iron and ash. Three vents breathe beneath the anvil—match their rhythm to wake the fire.</p>
+      </div>
+
+      <div class="forge-chamber">
+        <div class="vents-row">
+          <div class="vent-unit vent-1">
+            <div class="vent-aperture"><div class="vent-core"></div></div>
+            <span class="dial-label">Vent I</span>
+            <button id="dial-1" class="carved dial-btn">1</button>
+          </div>
+          <div class="vent-unit vent-2">
+            <div class="vent-aperture"><div class="vent-core"></div></div>
+            <span class="dial-label">Vent II</span>
+            <button id="dial-2" class="carved dial-btn">1</button>
+          </div>
+          <div class="vent-unit vent-3">
+            <div class="vent-aperture"><div class="vent-core"></div></div>
+            <span class="dial-label">Vent III</span>
+            <button id="dial-3" class="carved dial-btn">1</button>
+          </div>
+        </div>
+        <div id="forge-feedback"></div>
+      </div>
+
+      <div class="actions">
+        <button id="btn-cast" class="carved">Work the Bellows</button>
+        <button id="btn-shore-path" class="carved">Take the Shore Path</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 4: WIN -->
+  <section id="win" class="screen">
+    <div class="scene-backdrop">
+      <canvas id="canvas-win" class="scene-canvas"></canvas>
+      <div class="mist-layer mist-1"></div>
+      <div class="mist-layer mist-2"></div>
+    </div>
+    <div class="ui-layer">
+      <div class="inscription-box">
+        <h2 class="inscription-title">The Fifth Light Wakes</h2>
+        <p class="inscription-text">Coal catches. Iron sings. Across the black water, five lights answer one another—and the sixth remains unlit.</p>
+      </div>
+      <div class="actions">
+        <button id="btn-restart-win" class="carved">Return to the Steps</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 5: LOSE -->
+  <section id="lose" class="screen">
+    <div class="scene-backdrop">
+      <canvas id="canvas-lose" class="scene-canvas"></canvas>
+    </div>
+    <div class="ui-layer">
+      <div class="inscription-box">
+        <h2 class="inscription-title">Dark Water</h2>
+        <p id="lose-reason" class="inscription-text">The wick gutters into ash. Without light, the black water claims what crosses it.</p>
+      </div>
+      <div class="actions">
+        <button id="btn-restart-lose" class="carved">Relight the Lantern</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const state = {
+    screen: 'shore',
+    oil: 6,
+    listened: false,
+    forgeLit: false,
+    dials: [1, 1, 1],
+    loseTime: 0
+  };
+
+  const els = {
+    screens: {
+      shore: document.getElementById('shore'),
+      cross: document.getElementById('cross'),
+      forge: document.getElementById('forge'),
+      win: document.getElementById('win'),
+      lose: document.getElementById('lose')
+    },
+    oilLabel: document.getElementById('oil-label'),
+    flame: document.getElementById('flame'),
+    vignette: document.getElementById('vignette'),
+    listenReveal: document.getElementById('listen-reveal'),
+    btnListen: document.getElementById('btn-listen'),
+    dials: [
+      document.getElementById('dial-1'),
+      document.getElementById('dial-2'),
+      document.getElementById('dial-3')
+    ],
+    forgeFeedback: document.getElementById('forge-feedback'),
+    loseReason: document.getElementById('lose-reason')
+  };
+
+  function updateOilUI() {
+    els.oilLabel.textContent = `Oil: ${state.oil}`;
+    const scale = Math.max(0.25, state.oil / 6);
+    els.flame.style.setProperty('--oil-scale', scale.toFixed(2));
+    els.flame.style.opacity = state.oil <= 0 ? '0' : Math.max(0.35, state.oil / 6).toFixed(2);
+
+    // Edge darkness deepens as oil falls
+    const darkness = Math.min(0.96, 0.35 + (6 - state.oil) * 0.11);
+    const innerClear = Math.max(14, 48 - (6 - state.oil) * 6);
+    els.vignette.style.background = `radial-gradient(circle at 50% 48%, transparent ${innerClear}%, rgba(3, 3, 6, ${darkness}) 100%)`;
+  }
+
+  function showScreen(name) {
+    state.screen = name;
+    Object.entries(els.screens).forEach(([key, el]) => {
+      el.classList.toggle('active', key === name);
+    });
+    if (name === 'lose') state.loseTime = performance.now();
+    updateOilUI();
+  }
+
+  function spendOil(amount, reasonIfZero) {
+    state.oil = Math.max(0, state.oil - amount);
+    updateOilUI();
+    if (state.oil === 0 && state.screen !== 'shore') {
+      els.loseReason.textContent = reasonIfZero || 'The last drop of oil burns away far from shore. The dark closes in.';
+      showScreen('lose');
+      return false;
+    }
+    return true;
+  }
+
+  function resetGame() {
+    state.oil = 6;
+    state.listened = false;
+    state.forgeLit = false;
+    state.dials = [1, 1, 1];
+    els.listenReveal.classList.remove('visible');
+    els.btnListen.disabled = false;
+    els.forgeFeedback.textContent = '';
+    syncDials();
+    showScreen('shore');
+  }
+
+  function syncDials() {
+    state.dials.forEach((v, i) => {
+      els.dials[i].textContent = v;
+    });
+  }
+
+  // Shore actions
+  document.getElementById('btn-board').addEventListener('click', () => {
+    showScreen('cross');
+  });
+
+  // Crossing actions
+  els.btnListen.addEventListener('click', () => {
+    if (state.listened) return;
+    state.listened = true;
+    els.btnListen.disabled = true;
+    els.listenReveal.classList.add('visible');
+    spendOil(1, 'You spent your last oil listening to the silence of the water.');
+  });
+
+  document.getElementById('btn-ferry').addEventListener('click', () => {
+    els.loseReason.textContent = 'Mid-channel, the shadow beside you leans over the lantern. There is no breath to stir the flame—only cold that swallows it whole.';
+    state.oil = 0;
+    showScreen('lose');
+  });
+
+  document.getElementById('btn-alone').addEventListener('click', () => {
+    if (spendOil(1, 'The crossing drinks the final drop of oil before the keel touches ash.')) {
+      showScreen('forge');
+    }
+  });
+
+  // Forge actions
+  els.dials.forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+      state.dials[idx] = (state.dials[idx] % 3) + 1;
+      syncDials();
+      els.forgeFeedback.textContent = '';
+    });
+  });
+
+  document.getElementById('btn-cast').addEventListener('click', () => {
+    if (state.dials[0] === 2 && state.dials[1] === 1 && state.dials[2] === 3) {
+      if (!state.forgeLit) {
+        state.forgeLit = true;
+        state.oil += 2;
+      }
+      updateOilUI();
+      showScreen('win');
+    } else {
+      els.forgeFeedback.textContent = 'The bellows wheeze out of time; cold ash settles back into the vents.';
+    }
+  });
+
+  document.getElementById('btn-shore-path').addEventListener('click', () => {
+    state.dials = [1, 1, 1];
+    syncDials();
+    els.forgeFeedback.textContent = '';
+    showScreen('shore');
+  });
+
+  document.getElementById('btn-restart-win').addEventListener('click', resetGame);
+  document.getElementById('btn-restart-lose').addEventListener('click', resetGame);
+
+  // ==========================================
+  // PROCEDURAL LAYERED SCENE RENDERERS
+  // ==========================================
+  const canvases = {
+    shore: document.getElementById('canvas-shore'),
+    cross: document.getElementById('canvas-cross'),
+    forge: document.getElementById('canvas-forge'),
+    win: document.getElementById('canvas-win'),
+    lose: document.getElementById('canvas-lose')
+  };
+
+  const stars = Array.from({ length: 68 }, (_, i) => ({
+    x: (Math.sin(i * 12.9898) * 43758.5453) % 1,
+    y: (Math.sin(i * 78.233) * 19341.123) % 1,
+    r: 0.6 + (i % 3) * 0.45,
+    phase: i * 0.7
+  })).map(s => ({ ...s, x: Math.abs(s.x), y: Math.abs(s.y) * 0.44 }));
+
+  function resizeCanvas(c) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = c.clientWidth;
+    const h = c.clientHeight;
+    if (c.width !== Math.floor(w * dpr) || c.height !== Math.floor(h * dpr)) {
+      c.width = Math.floor(w * dpr);
+      c.height = Math.floor(h * dpr);
+    }
+    const ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function drawSkyAndAges(ctx, w, h, t, includeSixth, forgeLit) {
+    // Night sky gradient
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.48);
+    sky.addColorStop(0, '#040408');
+    sky.addColorStop(0.65, '#0b0c16');
+    sky.addColorStop(1, '#141522');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h * 0.48);
+
+    // Slow drifting stars
+    stars.forEach(s => {
+      const sx = ((s.x * w + t * 1.4) % w);
+      const sy = s.y * h;
+      const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 0.9 + s.phase));
+      ctx.fillStyle = `rgba(235, 224, 198, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    const horizonY = h * 0.46;
+
+    // Distant mountain ridge
+    ctx.fillStyle = '#090910';
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    ctx.lineTo(0, horizonY - 14);
+    ctx.lineTo(w * 0.18, horizonY - 26);
+    ctx.lineTo(w * 0.36, horizonY - 12);
+    ctx.lineTo(w * 0.55, horizonY - 30);
+    ctx.lineTo(w * 0.78, horizonY - 15);
+    ctx.lineTo(w, horizonY - 22);
+    ctx.lineTo(w, horizonY);
+    ctx.closePath();
+    ctx.fill();
+
+    // The Five Ages on the horizon (silhouetted structures, each with ONE faint window-light)
+    const ages = [
+      { x: 0.14, w: 18, h: 28, lit: true },
+      { x: 0.29, w: 22, h: 36, lit: true },
+      { x: 0.46, w: 16, h: 24, lit: true },
+      { x: 0.63, w: 24, h: 32, lit: true },
+      { x: 0.78, w: 20, h: 26, lit: forgeLit } // Fifth Forge
+    ];
+
+    ages.forEach((a, idx) => {
+      const ax = w * a.x - a.w / 2;
+      const ay = horizonY - a.h;
+      ctx.fillStyle = '#07070c';
+      ctx.fillRect(ax, ay, a.w, a.h);
+      // Spire / roof
+      ctx.beginPath();
+      ctx.moveTo(ax - 2, ay);
+      ctx.lineTo(ax + a.w / 2, ay - 9);
+      ctx.lineTo(ax + a.w + 2, ay);
+      ctx.closePath();
+      ctx.fill();
+
+      if (a.lit) {
+        const pulse = 0.65 + 0.35 * Math.sin(t * 1.8 + idx);
+        const isNewForge = forgeLit && idx === 4;
+        const glowR = isNewForge ? 16 : 8;
+        const grd = ctx.createRadialGradient(ax + a.w / 2, ay + 10, 0.5, ax + a.w / 2, ay + 10, glowR);
+        grd.addColorStop(0, isNewForge ? 'rgba(255, 220, 140, 0.95)' : `rgba(240, 185, 95, ${0.85 * pulse})`);
+        grd.addColorStop(1, 'rgba(240, 150, 50, 0)');
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(ax + a.w / 2, ay + 10, glowR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Single window slit
+        ctx.fillStyle = isNewForge ? '#fff4cc' : '#f5be62';
+        ctx.fillRect(ax + a.w / 2 - 1.2, ay + 8, 2.4, 4);
+      }
+    });
+
+    // The Sixth Shape: fainter, dashed, wrong (tilted, unlit, spectral)
+    if (includeSixth) {
+      const sx = w * 0.91;
+      const sy = horizonY - 31;
+      ctx.save();
+      ctx.translate(sx, horizonY);
+      ctx.rotate(-0.09);
+      ctx.strokeStyle = 'rgba(155, 165, 190, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.strokeRect(-9, -31, 18, 31);
+      ctx.beginPath();
+      ctx.moveTo(-11, -31);
+      ctx.lineTo(2, -42);
+      ctx.lineTo(11, -31);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawShoreScene(t) {
+    const { ctx, w, h } = resizeCanvas(canvases.shore);
+    ctx.clearRect(0, 0, w, h);
+
+    drawSkyAndAges(ctx, w, h, t, true, true);
+
+    const horizonY = h * 0.46;
+
+    // Black water
+    const water = ctx.createLinearGradient(0, horizonY, 0, h);
+    water.addColorStop(0, '#090a10');
+    water.addColorStop(0.4, '#050508');
+    water.addColorStop(1, '#020204');
+    ctx.fillStyle = water;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
+    // Subtle horizontal water ripples
+    ctx.strokeStyle = 'rgba(130, 145, 175, 0.06)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 18; i++) {
+      const ry = horizonY + 12 + i * ((h - horizonY) / 18);
+      const shift = Math.sin(t * 1.1 + i) * 14;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.08 + shift, ry);
+      ctx.lineTo(w * 0.92 - shift, ry);
+      ctx.stroke();
+    }
+
+    // Moving lantern reflection on water
+    const bob = Math.sin(t * 2.4) * 3;
+    const lanternX = w * 0.62;
+    const lanternY = horizonY + 58 + bob;
+
+    for (let i = 0; i < 14; i++) {
+      const ry = lanternY + 10 + i * 9;
+      const spread = (14 - i) * 1.6 + Math.sin(t * 3.5 + i * 1.3) * 4;
+      const alpha = (0.28 - i * 0.018) * (0.7 + 0.3 * Math.sin(t * 2.4));
+      if (alpha > 0) {
+        ctx.strokeStyle = `rgba(245, 176, 75, ${alpha})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(lanternX - spread, ry);
+        ctx.lineTo(lanternX + spread, ry);
+        ctx.stroke();
+      }
+    }
+
+    // Charon's Boat silhouette with standing ferryman
+    ctx.save();
+    ctx.translate(w * 0.56, horizonY + 52 + bob);
+    // Boat hull
+    ctx.fillStyle = '#07070b';
+    ctx.beginPath();
+    ctx.moveTo(-46, 0);
+    ctx.quadraticCurveTo(0, 14, 48, -2);
+    ctx.lineTo(36, 12);
+    ctx.quadraticCurveTo(0, 20, -34, 11);
+    ctx.closePath();
+    ctx.fill();
+
+    // Ferryman silhouette
+    ctx.beginPath();
+    ctx.moveTo(-14, 4);
+    ctx.lineTo(-10, -26);
+    ctx.quadraticCurveTo(-6, -32, -2, -26);
+    ctx.lineTo(2, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Oar / Pole
+    ctx.strokeStyle = '#09090e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-4, -22);
+    ctx.lineTo(-24, 24);
+    ctx.stroke();
+
+    // Hanging bow lantern
+    const lx = 28;
+    const ly = -6;
+    const lGlow = ctx.createRadialGradient(lx, ly, 1, lx, ly, 24);
+    lGlow.addColorStop(0, 'rgba(255, 225, 145, 0.95)');
+    lGlow.addColorStop(0.4, 'rgba(235, 145, 45, 0.35)');
+    lGlow.addColorStop(1, 'rgba(235, 145, 45, 0)');
+    ctx.fillStyle = lGlow;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(lx - 1.5, ly - 2, 3, 4);
+    ctx.restore();
+
+    // Stone pier in perspective (foreground bottom-left into water)
+    const pierGrad = ctx.createLinearGradient(0, horizonY + 45, 0, h);
+    pierGrad.addColorStop(0, '#181620');
+    pierGrad.addColorStop(1, '#0c0b10');
+    ctx.fillStyle = pierGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(0, horizonY + 95);
+    ctx.lineTo(w * 0.36, horizonY + 54);
+    ctx.lineTo(w * 0.48, horizonY + 58);
+    ctx.lineTo(w * 0.34, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Stone steps / joint lines in perspective
+    ctx.strokeStyle = 'rgba(212, 166, 86, 0.14)';
+    ctx.lineWidth = 1;
+    for (let s = 0; s < 6; s++) {
+      const f = s / 6;
+      const y1 = horizonY + 56 + f * (h - horizonY - 56);
+      const x1 = w * 0.36 * (1 - f);
+      const x2 = w * (0.48 - 0.14 * f);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y1 + 6);
+      ctx.stroke();
+    }
+  }
+
+  function drawCrossingScene(t) {
+    const { ctx, w, h } = resizeCanvas(canvases.cross);
+    ctx.clearRect(0, 0, w, h);
+
+    // Deep open-water sky & horizon
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#040408');
+    bg.addColorStop(0.36, '#0b0d17');
+    bg.addColorStop(0.38, '#06070c');
+    bg.addColorStop(1, '#020204');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const horizonY = h * 0.37;
+
+    // Distant stars
+    stars.slice(0, 34).forEach(s => {
+      ctx.fillStyle = 'rgba(225, 215, 190, 0.35)';
+      ctx.beginPath();
+      ctx.arc(s.x * w, s.y * h * 0.75, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Open water waves
+    for (let i = 0; i < 24; i++) {
+      const y = horizonY + 10 + i * ((h - horizonY) / 24);
+      const wave = Math.sin(t * 1.5 + i * 0.9) * 18;
+      ctx.strokeStyle = `rgba(110, 128, 160, ${0.03 + (i / 24) * 0.06})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(wave, y);
+      ctx.bezierCurveTo(w * 0.33, y - 3, w * 0.66, y + 3, w + wave, y);
+      ctx.stroke();
+    }
+
+    const waterlineY = h * 0.62;
+    const bob = Math.sin(t * 2.1) * 3.5;
+
+    // ====================================================
+    // REFLECTIONS IN THE WATER (Below waterlineY)
+    // Boat reflects. Ferryman reflects. Lantern reflects.
+    // THE TWIN CASTS NO REFLECTION.
+    // ====================================================
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, waterlineY, w, h - waterlineY);
+    ctx.clip();
+
+    // Boat hull reflection
+    ctx.fillStyle = 'rgba(18, 22, 34, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.14, waterlineY + 4 - bob);
+    ctx.quadraticCurveTo(w * 0.42, waterlineY + 36 - bob, w * 0.68, waterlineY + 4 - bob);
+    ctx.closePath();
+    ctx.fill();
+
+    // Ferryman reflection (left-center in boat)
+    const ferryX = w * 0.31;
+    for (let r = 0; r < 14; r++) {
+      const ry = waterlineY + 8 + r * 6 - bob;
+      const rw = (14 - r) * 1.1 + Math.sin(t * 4 + r) * 3;
+      ctx.fillStyle = `rgba(22, 26, 38, ${0.5 - r * 0.03})`;
+      ctx.fillRect(ferryX - rw, ry, rw * 2, 3.5);
+    }
+
+    // Lantern light reflection
+    const lanX = w * 0.44;
+    for (let r = 0; r < 18; r++) {
+      const ry = waterlineY + 6 + r * 7 - bob;
+      const rw = (18 - r) * 1.3 + Math.sin(t * 4.5 + r * 1.2) * 5;
+      const alpha = (0.34 - r * 0.017) * Math.max(0.25, state.oil / 6);
+      if (alpha > 0) {
+        ctx.fillStyle = `rgba(245, 175, 70, ${alpha})`;
+        ctx.fillRect(lanX - rw, ry, rw * 2, 3);
+      }
+    }
+
+    // Subtle undisturbed mirror sheen where the Twin's reflection SHOULD be (w * 0.74)
+    // Intentionally empty of figure reflection so an observant player sees the anomaly.
+    ctx.restore();
+
+    // ====================================================
+    // ABOVE WATERLINE: Boat, Ferryman, Lantern, and the Twin
+    // ====================================================
+    // Boat hull
+    ctx.fillStyle = '#09090f';
+    ctx.strokeStyle = 'rgba(212, 166, 86, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.12, waterlineY - 14 + bob);
+    ctx.quadraticCurveTo(w * 0.42, waterlineY + 14 + bob, w * 0.70, waterlineY - 12 + bob);
+    ctx.lineTo(w * 0.62, waterlineY + 4 + bob);
+    ctx.quadraticCurveTo(w * 0.42, waterlineY + 16 + bob, w * 0.20, waterlineY + 4 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Ferryman silhouette standing in boat
+    ctx.fillStyle = '#0b0b12';
+    ctx.beginPath();
+    ctx.moveTo(ferryX - 14, waterlineY - 4 + bob);
+    ctx.lineTo(ferryX - 9, waterlineY - 58 + bob);
+    ctx.quadraticCurveTo(ferryX, waterlineY - 68 + bob, ferryX + 9, waterlineY - 58 + bob);
+    ctx.lineTo(ferryX + 14, waterlineY - 4 + bob);
+    ctx.closePath();
+    ctx.fill();
+
+    // Ferryman's lantern held aloft
+    const ly = waterlineY - 44 + bob;
+    const oilFactor = Math.max(0.2, state.oil / 6);
+    const glow = ctx.createRadialGradient(lanX, ly, 2, lanX, ly, 58 * oilFactor);
+    glow.addColorStop(0, 'rgba(255, 230, 160, 0.9)');
+    glow.addColorStop(0.35, 'rgba(240, 155, 55, 0.32)');
+    glow.addColorStop(1, 'rgba(240, 155, 55, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(lanX, ly, 58 * oilFactor, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fff5cf';
+    ctx.beginPath();
+    ctx.arc(lanX, ly, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Shore spit on right edge where the Twin stands at the water's edge
+    ctx.fillStyle = '#0a0a0f';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.66, waterlineY + 2);
+    ctx.lineTo(w, waterlineY - 6);
+    ctx.lineTo(w, waterlineY + 18);
+    ctx.lineTo(w * 0.64, waterlineY + 14);
+    ctx.closePath();
+    ctx.fill();
+
+    // The Twin standing at the water's edge (w * 0.75)
+    const twinX = w * 0.75;
+    const twinBaseY = waterlineY - 1;
+    ctx.fillStyle = '#0d0d15';
+    ctx.strokeStyle = 'rgba(212, 166, 86, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(twinX - 13, twinBaseY);
+    ctx.lineTo(twinX - 8, twinBaseY - 52);
+    ctx.quadraticCurveTo(twinX, twinBaseY - 63, twinX + 8, twinBaseY - 52);
+    ctx.lineTo(twinX + 13, twinBaseY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Waterline shimmer seam
+    ctx.strokeStyle = 'rgba(175, 190, 215, 0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, waterlineY);
+    ctx.lineTo(w, waterlineY);
+    ctx.stroke();
+  }
+
+  function drawForgeScene(t) {
+    // Leaves #volc completely untouched; draws the anvil-and-bellows silhouette over it
+    const { ctx, w, h } = resizeCanvas(canvases.forge);
+    ctx.clearRect(0, 0, w, h);
+
+    const floorY = h * 0.64;
+
+    // Subtle ember uplight from the vents onto the anvil underside
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
+    const underGlow = ctx.createRadialGradient(w * 0.5, floorY - 10, 8, w * 0.5, floorY - 20, w * 0.45);
+    underGlow.addColorStop(0, `rgba(235, 95, 30, ${0.18 + pulse * 0.1})`);
+    underGlow.addColorStop(1, 'rgba(235, 95, 30, 0)');
+    ctx.fillStyle = underGlow;
+    ctx.fillRect(0, floorY - 140, w, 160);
+
+    // Stone floor & dark hearth framing
+    ctx.fillStyle = '#08070b';
+    ctx.fillRect(0, floorY, w, h - floorY);
+
+    // Great Bellows silhouette on the left
+    ctx.save();
+    const bellowsExpand = Math.sin(t * 2.2) * 5;
+    ctx.fillStyle = '#0d0b11';
+    ctx.strokeStyle = 'rgba(212, 166, 86, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.08, floorY);
+    ctx.lineTo(w * 0.08, floorY - 68 - bellowsExpand);
+    ctx.lineTo(w * 0.34, floorY - 34);
+    ctx.lineTo(w * 0.34, floorY - 22);
+    ctx.lineTo(w * 0.12, floorY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Bellows leather pleats
+    for (let p = 1; p <= 3; p++) {
+      const py = floorY - p * (16 + bellowsExpand * 0.25);
+      ctx.beginPath();
+      ctx.moveTo(w * 0.09, py);
+      ctx.lineTo(w * 0.26, floorY - 28);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Heavy Anvil silhouette center-right
+    const ax = w * 0.56;
+    ctx.fillStyle = '#0a090e';
+    ctx.strokeStyle = 'rgba(225, 175, 95, 0.28)';
+    ctx.lineWidth = 1.2;
+
+    // Timber block
+    ctx.fillRect(ax - 24, floorY - 34, 48, 34);
+    ctx.strokeRect(ax - 24, floorY - 34, 48, 34);
+
+    // Iron anvil body + horn
+    ctx.beginPath();
+    ctx.moveTo(ax - 30, floorY - 34);
+    ctx.lineTo(ax + 30, floorY - 34);
+    ctx.lineTo(ax + 20, floorY - 52);
+    ctx.lineTo(ax + 54, floorY - 62); // Horn tip
+    ctx.lineTo(ax + 20, floorY - 68);
+    ctx.lineTo(ax - 44, floorY - 68); // Heel
+    ctx.lineTo(ax - 44, floorY - 56);
+    ctx.lineTo(ax - 20, floorY - 52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function drawWinScene(t) {
+    const { ctx, w, h } = resizeCanvas(canvases.win);
+    ctx.clearRect(0, 0, w, h);
+
+    // All five Ages now burn on the horizon, sixth remains unlit & dashed
+    drawSkyAndAges(ctx, w, h, t, true, true);
+
+    const horizonY = h * 0.46;
+    const water = ctx.createLinearGradient(0, horizonY, 0, h);
+    water.addColorStop(0, '#0a0b12');
+    water.addColorStop(1, '#030306');
+    ctx.fillStyle = water;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
+    // Five warm reflections on the water
+    [0.14, 0.29, 0.46, 0.63, 0.78].forEach((rxRatio, idx) => {
+      const rx = w * rxRatio;
+      const isFifth = idx === 4;
+      const rows = isFifth ? 14 : 7;
+      for (let i = 0; i < rows; i++) {
+        const y = horizonY + 8 + i * 8;
+        const spread = (rows - i) * (isFifth ? 1.5 : 0.8) + Math.sin(t * 2.5 + i + idx) * 2.5;
+        ctx.strokeStyle = isFifth
+          ? `rgba(255, 195, 95, ${0.32 - i * 0.02})`
+          : `rgba(212, 166, 86, ${0.18 - i * 0.02})`;
+        ctx.lineWidth = isFifth ? 2 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(rx - spread, y);
+        ctx.lineTo(rx + spread, y);
+        ctx.stroke();
+      }
+    });
+  }
+
+  function drawLoseScene(now) {
+    const { ctx, w, h } = resizeCanvas(canvases.lose);
+    ctx.fillStyle = '#030305';
+    ctx.fillRect(0, 0, w, h);
+
+    const elapsed = (now - state.loseTime) / 1000;
+    // Shrinks to a pinpoint over 3.2 seconds and goes out
+    const progress = Math.min(1, elapsed / 3.2);
+    const radius = Math.max(0, (1 - progress) * 95);
+
+    if (radius > 0.5) {
+      const cx = w * 0.5;
+      const cy = h * 0.52;
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      g.addColorStop(0, `rgba(255, 235, 180, ${1 - progress * 0.7})`);
+      g.addColorStop(0.25, `rgba(235, 130, 40, ${(1 - progress) * 0.65})`);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function loop(now) {
+    const t = now / 1000;
+    if (state.screen === 'shore') drawShoreScene(t);
+    else if (state.screen === 'cross') drawCrossingScene(t);
+    else if (state.screen === 'forge') drawForgeScene(t);
+    else if (state.screen === 'win') drawWinScene(t);
+    else if (state.screen === 'lose') drawLoseScene(now);
+    requestAnimationFrame(loop);
+  }
+
+  updateOilUI();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
