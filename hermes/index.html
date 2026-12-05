@@ -1152,5 +1152,51 @@
 <div class="tf-doors" style="--tf-acc:#7ad8d0"><h2>THE ROOMS OF HERMES</h2><div class="tf-chips"><a class="tf-chip" href="api.html">The API</a><a class="tf-chip" href="invitation.html">Invitation</a><a class="tf-chip" href="realm.html">The Realm</a><a class="tf-chip" href="studio.html">Studio</a></div></div>
 <div class="tf-foot" style="--tf-acc:#7ad8d0">GAIA · ORDER OF OLYMPUS<br><a href="https://kairos-coder.github.io/gaia/realm-map.html">The Realm Map</a> · <a href="https://kairos-coder.github.io/gaia/fallback.html">The Fallback Court</a> · <a href="https://kairos-coder.github.io/divination/">Digital Divination</a></div>
 <script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+
+<section style="max-width:760px;margin:26px auto;padding:20px 18px;border:1px solid #3a3226;border-radius:8px;background:#14110d;text-align:center">
+<div style="letter-spacing:3px;font-size:10px;text-transform:uppercase;color:#8a7a58">The Exchange · Hermes Grows and Dispatches</div>
+<p style="color:#b3a888;font-style:italic;font-size:14px;max-width:520px;margin:8px auto">Hermes' verb is DISPATCH. Grow a plant from a seed word, then send it traveling — it will appear in the realm you name, carried on the shared bank. His is the only element that migrates.</p>
+<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px">
+<input id="hermes-seed" type="text" placeholder="a seed word — corn, rose, oak…" style="background:#1c1710;color:#e6dcc4;border:1px solid #55452f;border-radius:4px;padding:9px 12px;font-family:Georgia,serif;min-width:180px">
+<select id="hermes-dest" style="background:#1c1710;color:#e6dcc4;border:1px solid #55452f;border-radius:4px;padding:9px;font-family:Georgia,serif">
+<option value="artemis">Artemis — the wildwood</option>
+<option value="demeter">Demeter — the farm</option>
+<option value="zeus">Zeus — the court</option>
+<option value="poseidon">Poseidon — the shore</option>
+</select>
+<button id="hermes-grow" style="background:#c9a25f;color:#171208;border:none;padding:10px 16px;border-radius:4px;font-family:Georgia,serif;cursor:pointer">Grow</button>
+<button id="hermes-send" style="background:transparent;color:#c9a25f;border:1px solid #55452f;padding:10px 16px;border-radius:4px;font-family:Georgia,serif;cursor:pointer">Dispatch it</button>
+</div>
+<div id="hermes-stage" style="min-height:96px;margin-top:10px"></div>
+<div id="hermes-log" style="color:#8a7a58;font-size:13px;font-style:italic"></div>
+<div style="color:#8a7a58;font-size:12px;margin-top:8px">the satchel — what Hermes is carrying now: <span id="hermes-satchel">nothing yet</span></div>
+</section>
+<script src="../js/plant-element.js"></script>
+<script>
+(function(){
+  var KEY='gaia_dispatches_v1', current=null;
+  function load(){ try{return JSON.parse(localStorage.getItem(KEY)||'[]');}catch(e){return[];} }
+  function save(a){ try{localStorage.setItem(KEY,JSON.stringify(a));}catch(e){} }
+  function satchel(){
+    var a=load(); document.getElementById('hermes-satchel').textContent =
+      a.length ? a.map(function(d){return d.element.seed+' → '+d.to;}).join(' · ') : 'nothing yet';
+  }
+  document.getElementById('hermes-grow').addEventListener('click',function(){
+    var w=document.getElementById('hermes-seed').value.trim(); if(!w) return;
+    current=GaiaPlants.grow(w,{}); GaiaPlants.bank(current);
+    var st=document.getElementById('hermes-stage'); st.innerHTML='';
+    st.appendChild(GaiaPlants.render(current));
+    document.getElementById('hermes-log').textContent='Grown: '+current.presentation.template+' from "'+w+'". Ready to travel.';
+  });
+  document.getElementById('hermes-send').addEventListener('click',function(){
+    if(!current){ document.getElementById('hermes-log').textContent='Grow something first — Hermes carries what is grown.'; return; }
+    var to=document.getElementById('hermes-dest').value;
+    var a=load(); a.push({element:current,to:to,at:Date.now()}); save(a); satchel();
+    document.getElementById('hermes-log').textContent='Dispatched: '+current.seed+' travels to '+to+'. Look for it there.';
+    current=null;
+  });
+  satchel();
+})();
+</script>
 </body>
 </html>
