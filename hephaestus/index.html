@@ -1,380 +1,223 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>HEPHAESTUS · The Divine Forge</title>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Cinzel:wght@400;600&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --iron: #888888; --iron-bright: #bbbbbb; --iron-dim: #555555;
-            --ember: #ff6622; --ember-bright: #ff9944; --ember-dim: #883311;
-            --slag: #443322; --deep: #0a0806; --surface: #1a1410;
-            --bronze: #cc8844; --steel: #8899aa; --text: #bcb0a0;
-        }
-        * { margin:0; padding:0; box-sizing:border-box; }
-        body {
-            background: var(--deep);
-            color: var(--text);
-            font-family: 'EB Garamond', Georgia, serif;
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background-image: 
-                radial-gradient(ellipse at 50% 0%, rgba(255,100,34,0.06), transparent 60%),
-                radial-gradient(ellipse at 50% 100%, rgba(136,136,136,0.03), transparent 40%),
-                repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,100,34,0.01) 2px, rgba(255,100,34,0.01) 4px);
-            overflow-x: hidden;
-        }
-        
-        /* Spark canvas behind everything */
-        #sparkCanvas {
-            position: fixed;
-            inset: 0;
-            z-index: 0;
-            pointer-events: none;
-        }
-        
-        .forge-gate {
-            position: relative;
-            z-index: 1;
-            text-align: center;
-            max-width: 700px;
-            padding: 3rem 2rem;
-        }
-        
-        .forge-glyph {
-            font-size: 5rem;
-            margin-bottom: 1.5rem;
-            animation: hammerPulse 2.618s ease-in-out infinite;
-            filter: drop-shadow(0 0 40px rgba(255,100,34,0.5));
-            position: relative;
-            z-index: 2;
-        }
-        @keyframes hammerPulse {
-            0%,100% { transform: scale(1) rotate(-2deg); filter: drop-shadow(0 0 30px rgba(255,100,34,0.4)); }
-            50% { transform: scale(1.06) rotate(2deg); filter: drop-shadow(0 0 60px rgba(255,100,34,0.7)); }
-        }
-        
-        .forge-title {
-            font-family: 'Cinzel Decorative', serif;
-            font-size: clamp(2rem, 5vw, 3rem);
-            letter-spacing: 0.3em;
-            color: var(--ember-bright);
-            text-shadow: 0 0 40px rgba(255,100,34,0.5), 0 2px 0 rgba(0,0,0,0.5);
-            margin-bottom: 0.5rem;
-        }
-        .forge-subtitle {
-            font-family: 'Cinzel', serif;
-            font-size: 0.65rem;
-            letter-spacing: 0.4em;
-            color: rgba(255,153,68,0.5);
-            text-transform: uppercase;
-            margin-bottom: 2.5rem;
-        }
-        
-        .forge-description {
-            font-size: 1rem;
-            font-style: italic;
-            line-height: 1.9;
-            color: rgba(200,180,150,0.6);
-            margin-bottom: 2rem;
-        }
-        .forge-description strong { color: var(--ember); font-style: normal; }
-        .forge-description .highlight { color: var(--iron-bright); font-style: normal; }
-        .forge-description .phi { color: #ff9944; font-style: normal; }
-        
-        .forge-stats {
-            display: flex;
-            gap: 2rem;
-            justify-content: center;
-            margin-bottom: 2.5rem;
-            flex-wrap: wrap;
-        }
-        .forge-stat {
-            text-align: center;
-            padding: 1rem 1.5rem;
-            background: rgba(26,20,16,0.8);
-            border: 1px solid rgba(255,100,34,0.15);
-            border-radius: 8px;
-            min-width: 100px;
-        }
-        .forge-stat-value {
-            font-family: 'Cinzel Decorative', serif;
-            font-size: 1.5rem;
-            color: var(--ember);
-            margin-bottom: 0.3rem;
-        }
-        .forge-stat-value.phi { color: #ff9944; }
-        .forge-stat-value.steel { color: var(--steel); }
-        .forge-stat-label {
-            font-size: 0.55rem;
-            letter-spacing: 0.2em;
-            color: rgba(200,180,150,0.4);
-            text-transform: uppercase;
-        }
-        
-        .forge-nav {
-            display: flex;
-            gap: 1.2rem;
-            justify-content: center;
-            flex-wrap: wrap;
-            margin-bottom: 2rem;
-        }
-        
-        .enter-btn {
-            display: inline-block;
-            font-family: 'Cinzel Decorative', serif;
-            font-size: 0.85rem;
-            letter-spacing: 0.3em;
-            background: rgba(10,8,6,0.9);
-            border: 2px solid rgba(255,100,34,0.4);
-            color: var(--ember);
-            padding: 1rem 2.2rem;
-            border-radius: 3px;
-            cursor: pointer;
-            text-decoration: none;
-            transition: all 0.4s;
-            text-shadow: 0 0 20px rgba(255,100,34,0.4);
-            box-shadow: 0 0 30px rgba(255,100,34,0.1), inset 0 0 20px rgba(255,100,34,0.03);
-        }
-        .enter-btn:hover {
-            border-color: var(--ember-bright);
-            color: var(--ember-bright);
-            box-shadow: 0 0 50px rgba(255,100,34,0.25), inset 0 0 30px rgba(255,100,34,0.06);
-            transform: scale(1.03);
-            text-shadow: 0 0 30px rgba(255,153,68,0.7);
-        }
-        
-        .enter-btn.iron {
-            border-color: rgba(136,136,136,0.35);
-            color: var(--iron-bright);
-            text-shadow: 0 0 15px rgba(187,187,187,0.3);
-            box-shadow: 0 0 20px rgba(136,136,136,0.08), inset 0 0 15px rgba(136,136,136,0.02);
-        }
-        .enter-btn.iron:hover {
-            border-color: rgba(187,187,187,0.6);
-            color: #cccccc;
-            box-shadow: 0 0 40px rgba(136,136,136,0.2), inset 0 0 25px rgba(136,136,136,0.05);
-            text-shadow: 0 0 25px rgba(200,200,200,0.5);
-        }
-        
-        .footer-note {
-            margin-top: 2rem;
-            font-family: 'Cinzel', serif;
-            font-size: 0.5rem;
-            letter-spacing: 0.3em;
-            color: rgba(200,180,150,0.25);
-            text-transform: uppercase;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HEPHAESTUS — The Divine Forge</title>
+<style>
+:root{--acc:#f0984a;--gold:#c9a84c}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0b0705;color:#ddd3c2;font-family:Georgia,'Times New Roman',serif;min-height:100vh;overflow-x:hidden}
+#volc{position:fixed;inset:0;z-index:0;width:100%;height:100%;pointer-events:none}
+main{position:relative;z-index:1;max-width:720px;margin:0 auto;padding:38px 18px 10px;text-align:center}
+.glyph{font-size:52px}
+h1{color:var(--acc);font-size:32px;letter-spacing:6px;margin:10px 0 4px}
+.domain{font-size:12px;letter-spacing:3px;text-transform:uppercase;opacity:.75}
+.voice{font-style:italic;font-size:16px;line-height:1.6;max-width:560px;margin:16px auto 20px;color:#f0e6d4}
+.chatdoor{display:inline-block;background:var(--acc);color:#140a04;text-decoration:none;font-size:16px;letter-spacing:1px;padding:13px 28px;border-radius:4px;font-weight:bold}
+.liturgy{max-width:600px;margin:38px auto 0;text-align:left;line-height:1.75;font-size:15.5px;border-left:2px solid rgba(240,152,74,.5);padding:6px 0 6px 20px}
+.liturgy p{margin-bottom:14px}
+.beats{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:26px 0 4px}
+.beats span{border:1px solid rgba(201,168,76,.4);border-radius:4px;padding:6px 12px;font-size:12.5px;letter-spacing:1px}
+.beats b{color:var(--acc);font-weight:normal}
+.tf-doors{max-width:720px;margin:0 auto;padding:30px 18px 8px;text-align:center;position:relative;z-index:1}
+.tf-doors h2{color:var(--acc);font-size:15px;letter-spacing:4px;margin-bottom:14px;font-weight:normal}
+.tf-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.tf-chip{border:1px solid rgba(201,168,76,.45);color:#e8dfcc;text-decoration:none;font-size:13.5px;padding:8px 14px;border-radius:4px;background:rgba(10,6,3,.55)}
+.tf-chip:hover{border-color:var(--acc);color:var(--acc)}
+.tf-foot{position:relative;z-index:1;text-align:center;padding:26px 18px 40px;color:#a89a83;font-size:13px;line-height:2}
+.tf-foot a{color:var(--gold);text-decoration:none;margin:0 10px;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){#volc{display:none}}
+</style>
 </head>
 <body>
-
-<!-- SPARK CANVAS -->
-<canvas id="sparkCanvas"></canvas>
-
-<div class="forge-gate">
-    
-    <div class="forge-glyph">🔨</div>
-    
-    <h1 class="forge-title">HEPHAESTUS</h1>
-    <div class="forge-subtitle">The Divine Forge · Zero-Sum Oracle</div>
-    
-    <div class="forge-description">
-        <p>The <strong>lame god</strong> who built thrones for those who exiled him.</p>
-        <p>Every <strong class="phi">1.618 seconds</strong>, raw materials arrive at the forge — <span class="highlight">iron ore, flame essence, aether wind, titan bone.</span></p>
-        <p>The <strong>3×3 crafting grid</strong> receives them. When materials align with an ancient recipe, <strong>the anvil rings.</strong></p>
-        <p>Every <strong class="phi">2.618 seconds</strong> — the golden ratio — the forge <strong>glows</strong> and the HTML <strong>transforms.</strong></p>
-        <p>Bronze ingots. Steel blades. Thunderbolt heads. <strong>Hephaestus does not command the forge. He tends it.</strong></p>
-    </div>
-    
-    <div class="forge-stats">
-        <div class="forge-stat">
-            <div class="forge-stat-value phi">1.618s</div>
-            <div class="forge-stat-label">Material Arrival</div>
-        </div>
-        <div class="forge-stat">
-            <div class="forge-stat-value phi">2.618s</div>
-            <div class="forge-stat-label">φ² Golden Anvil</div>
-        </div>
-        <div class="forge-stat">
-            <div class="forge-stat-value">3×3</div>
-            <div class="forge-stat-label">Crafting Grid</div>
-        </div>
-        <div class="forge-stat">
-            <div class="forge-stat-value steel">11</div>
-            <div class="forge-stat-label">Materials</div>
-        </div>
-        <div class="forge-stat">
-            <div class="forge-stat-value">6</div>
-            <div class="forge-stat-label">Ancient Recipes</div>
-        </div>
-    </div>
-    
-    <div class="forge-nav">
-        <a href="volcano.html" class="enter-btn">
-            🌋 &nbsp; ENTER THE VOLCANO &nbsp; 🌋
-        </a>
-        <a href="forge.html" class="enter-btn iron">
-            🔨 &nbsp; THE OLD FORGE &nbsp; 🔨
-        </a>
-    </div>
-    
-    <div class="footer-note">
-        GAIA · Hephaestus Engine · Order of Olympus · The God Builds What Others Rule From
-    </div>
-    
-</div>
-
+<canvas id="volc" aria-hidden="true"></canvas>
+<main>
+  <div class="glyph">🔨</div>
+  <h1>HEPHAESTUS</h1>
+  <div class="domain">The Divine Forge · Craft and Making</div>
+  <p class="voice">&ldquo;Talk is ore. I am not interested in your ore. Show me the thing half-built and I will tell you where it rings false when struck.&rdquo;</p>
+  <a class="chatdoor" data-goatcounter-click="temple-hephaestus-chat" href="chat.html">🔨 Speak with Hephaestus — the Forge Bench</a>
+  <div class="liturgy">
+    <p>The lame god who built thrones for those who exiled him. Every 1.618 seconds, raw materials arrive at the forge — iron ore, flame essence, aether wind, titan bone. The 3&times;3 crafting grid receives them. When materials align with an ancient recipe, the anvil rings.</p>
+    <p>Every 2.618 seconds — the golden ratio — the forge glows and the work transforms. Bronze ingots. Steel blades. Thunderbolt heads. Hephaestus does not command the forge. He tends it.</p>
+  </div>
+  <div class="beats">
+    <span><b>1.618s</b> MATERIAL ARRIVAL</span><span><b>2.618s</b> &phi;&sup2; GOLDEN ANVIL</span>
+    <span><b>3&times;3</b> CRAFTING GRID</span><span><b>11</b> MATERIALS</span><span><b>6</b> ANCIENT RECIPES</span>
+  </div>
+</main>
+<div class="tf-doors"><h2>THE ROOMS OF HEPHAESTUS</h2><div class="tf-chips">
+<a class="tf-chip" href="forge.html">The Old Forge</a><a class="tf-chip" href="volcano.html">The Volcano</a>
+</div></div>
+<div class="tf-foot">GAIA · ORDER OF OLYMPUS<br>
+<a href="https://kairos-coder.github.io/gaia/realm-map.html">The Realm Map</a> ·
+<a href="https://kairos-coder.github.io/gaia/fallback.html">The Fallback Court</a> ·
+<a href="https://kairos-coder.github.io/divination/">Digital Divination</a></div>
+<script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 <script>
-// ══════════════════════════════════════════════
-// SPARK FIELD — Hephaestus Gate
-// ══════════════════════════════════════════════
-const sparkCvs = document.getElementById('sparkCanvas');
-const sparkCtx = sparkCvs.getContext('2d');
-let sparks = [];
-let embers = [];
 
-const resizeSpark = () => {
-    sparkCvs.width = window.innerWidth;
-    sparkCvs.height = window.innerHeight;
-};
-window.addEventListener('resize', resizeSpark);
-resizeSpark();
+// ═══ HEPHAESTUS FORGE ENGINE — ported by the keeper's own hand from Gaia's forge page.
+// Game state removed; the forge tends itself: heat breathes on the 2.618 beat.
+(function(){
+  "use strict";
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var canvas = document.getElementById("volc");
+  if (!canvas || !canvas.getContext) return;
+  var ctx = canvas.getContext("2d");
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var W = 0, H = 0;
+  var forgeHeat = 55, sparks = [], embers = [], lavaVeins = [], forgeTime = 0;
 
-// Spawn sparks from bottom center (the forge below)
-function spawnGateSpark() {
-    const cx = sparkCvs.width / 2;
-    const cy = sparkCvs.height * 0.85;
-    
-    sparks.push({
-        x: cx + (Math.random() - 0.5) * 300,
-        y: cy + Math.random() * 40,
-        vx: (Math.random() - 0.5) * 2.5,
-        vy: -Math.random() * 5 - 3,
-        life: 1.0,
-        size: 1 + Math.random() * 2.5,
-        color: Math.random() < 0.25 ? '#ffcc44' : Math.random() < 0.5 ? '#ff9944' : '#ff6622',
-        gravity: 0.03 + Math.random() * 0.04
+  function generateLavaVeins(){
+    lavaVeins = [];
+    for (var i = 0; i < 12; i++){
+      var points = [], x = Math.random() * W, y = H * 0.7 + Math.random() * H * 0.3;
+      for (var j = 0; j < 6; j++){ x += (Math.random() - 0.5) * 80; y += (Math.random() - 0.7) * 40; points.push({x:x, y:y}); }
+      lavaVeins.push({ points: points, brightness: 0.15 + Math.random() * 0.3, speed: 0.5 + Math.random() * 1.5 });
+    }
+  }
+  function resize(){
+    W = canvas.clientWidth || window.innerWidth;
+    H = canvas.clientHeight || window.innerHeight;
+    canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    generateLavaVeins();
+  }
+  resize();
+  window.addEventListener("resize", resize, { passive:true });
+
+  function spawnSpark(x, y, count){
+    for (var i = 0; i < count; i++){
+      sparks.push({ x:x, y:y, vx:(Math.random()-0.5)*4, vy:-Math.random()*6-2, life:1.0,
+        size:1+Math.random()*2.5, color: Math.random()<0.3 ? "#ffcc44" : (Math.random()<0.5 ? "#ff6622" : "#ffaa00") });
+    }
+    if (sparks.length > 140) sparks.splice(0, sparks.length - 140);
+  }
+  function spawnEmber(x, y){
+    embers.push({ x:x, y:y, vy:-Math.random()*1.5-0.5, vx:(Math.random()-0.5)*0.8, life:1.0,
+      size:2+Math.random()*4, wobble:Math.random()*Math.PI*2 });
+    if (embers.length > 80) embers.splice(0, embers.length - 80);
+  }
+  // the forge strikes itself, now and then
+  function selfStrike(){
+    spawnSpark(W/2, H*0.30 + 58, 12);
+    setTimeout(selfStrike, 3500 + Math.random()*2500);
+  }
+  setTimeout(selfStrike, 1500);
+
+  var running = true;
+  document.addEventListener("visibilitychange", function(){ running = !document.hidden; });
+
+  function drawForge(){
+    ctx.clearRect(0, 0, W, H);
+    var bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, "#0a0604"); bgGrad.addColorStop(0.5, "#100806"); bgGrad.addColorStop(1, "#0a0503");
+    ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, W, H);
+
+    // Lava veins
+    lavaVeins.forEach(function(vein){
+      var pulse = vein.brightness * (0.7 + 0.3 * Math.sin(forgeTime * vein.speed));
+      ctx.strokeStyle = "rgba(255,68,0," + pulse + ")";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(vein.points[0].x, vein.points[0].y);
+      for (var i = 1; i < vein.points.length; i++) ctx.lineTo(vein.points[i].x, vein.points[i].y);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,136,51," + (pulse * 0.3) + ")";
+      ctx.lineWidth = 8;
+      ctx.stroke();
     });
-}
 
-function spawnGateEmber() {
-    const cx = sparkCvs.width / 2;
-    const cy = sparkCvs.height * 0.88;
-    
-    embers.push({
-        x: cx + (Math.random() - 0.5) * 400,
-        y: cy,
-        vx: (Math.random() - 0.5) * 1.2,
-        vy: -Math.random() * 2.5 - 1,
-        life: 1.0,
-        size: 2 + Math.random() * 5,
-        wobble: Math.random() * Math.PI * 2,
-        color: Math.random() < 0.3 ? '#ff8833' : '#ff4400'
-    });
-}
-
-// Spawn bursts periodically
-function burstSparks() {
-    for (let i = 0; i < 12; i++) {
-        spawnGateSpark();
+    // Ambient embers rising
+    if (Math.random() < 0.3 + forgeHeat / 100 * 0.5){
+      spawnEmber(W * 0.4 + Math.random() * W * 0.4, H * 0.7 + Math.random() * H * 0.3);
     }
-    for (let i = 0; i < 5; i++) {
-        spawnGateEmber();
+
+    // Forge glow — seated high in the zone, under the card and its label
+    var cx = W / 2, cy = H * 0.30;
+    var glowRadius = 80 + forgeHeat * 1.5;
+    var glowGrad = ctx.createRadialGradient(cx, cy, 20, cx, cy, glowRadius);
+    var glowAlpha = 0.15 + forgeHeat / 100 * 0.5;
+    glowGrad.addColorStop(0, "rgba(255,136,51," + glowAlpha + ")");
+    glowGrad.addColorStop(0.4, "rgba(255,68,0," + (glowAlpha * 0.6) + ")");
+    glowGrad.addColorStop(1, "transparent");
+    ctx.fillStyle = glowGrad;
+    ctx.beginPath(); ctx.arc(cx, cy, glowRadius, 0, Math.PI * 2); ctx.fill();
+
+    // Anvil
+    var ax = cx, ay = cy + 30;
+    ctx.fillStyle = "#1a1111";
+    ctx.beginPath();
+    ctx.moveTo(ax - 60, ay + 40); ctx.lineTo(ax - 40, ay + 5); ctx.lineTo(ax + 40, ay + 5); ctx.lineTo(ax + 60, ay + 40);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#2a2020";
+    ctx.fillRect(ax - 45, ay - 8, 90, 16);
+    ctx.fillStyle = "rgba(255,136,51,0.1)";
+    ctx.fillRect(ax - 40, ay - 5, 80, 3);
+
+    // Cooling trough
+    var tx = ax, ty = ay + 55;
+    ctx.fillStyle = "rgba(20,30,40,0.6)";
+    ctx.fillRect(tx - 70, ty, 140, 18);
+    ctx.strokeStyle = "rgba(100,120,140,0.2)"; ctx.lineWidth = 1;
+    ctx.strokeRect(tx - 70, ty, 140, 18);
+    ctx.fillStyle = "rgba(40,60,80,0.3)";
+    ctx.fillRect(tx - 68, ty + 2, 136, 14);
+
+    // Hammer at rest above the anvil
+    var hammerPivotX = ax, hammerPivotY = ay - 120, hammerLength = 110;
+    ctx.save();
+    ctx.translate(hammerPivotX, hammerPivotY);
+    ctx.strokeStyle = "#3a2820"; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, hammerLength); ctx.stroke();
+    var headY = hammerLength;
+    ctx.fillStyle = "#4a3830";
+    ctx.fillRect(-22, headY - 10, 44, 22);
+    ctx.fillStyle = "#5a4840";
+    ctx.fillRect(-18, headY + 12, 36, 8);
+    if (forgeHeat > 30){
+      var hammerGlow = ctx.createRadialGradient(0, headY + 16, 5, 0, headY + 16, 30);
+      hammerGlow.addColorStop(0, "rgba(255,136,51," + (forgeHeat / 100 * 0.5) + ")");
+      hammerGlow.addColorStop(1, "transparent");
+      ctx.fillStyle = hammerGlow;
+      ctx.beginPath(); ctx.arc(0, headY + 16, 30, 0, Math.PI * 2); ctx.fill();
     }
-}
+    ctx.restore();
 
-// Regular spark emission
-setInterval(() => {
-    if (Math.random() < 0.7) spawnGateSpark();
-    if (Math.random() < 0.4) spawnGateEmber();
-}, 200);
-
-// Burst every few seconds
-setInterval(burstSparks, 3000 + Math.random() * 2000);
-
-// Initial burst
-burstSparks();
-
-function drawSparkField() {
-    sparkCtx.clearRect(0, 0, sparkCvs.width, sparkCvs.height);
-    
-    const W = sparkCvs.width;
-    const H = sparkCvs.height;
-    
-    // Subtle forge glow at bottom center
-    const glowGrad = sparkCtx.createRadialGradient(W / 2, H * 0.9, 20, W / 2, H * 0.85, 350);
-    glowGrad.addColorStop(0, 'rgba(255,68,0,0.06)');
-    glowGrad.addColorStop(0.5, 'rgba(255,68,0,0.02)');
-    glowGrad.addColorStop(1, 'transparent');
-    sparkCtx.fillStyle = glowGrad;
-    sparkCtx.beginPath();
-    sparkCtx.arc(W / 2, H * 0.9, 350, 0, Math.PI * 2);
-    sparkCtx.fill();
-    
-    // Draw sparks
-    for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i];
-        s.life -= 0.012;
-        s.x += s.vx;
-        s.y += s.vy;
-        s.vy += s.gravity;
-        s.vx *= 0.995;
-        
-        if (s.life <= 0 || s.y < -50 || s.y > H + 50) {
-            sparks.splice(i, 1);
-            continue;
-        }
-        
-        // Trail
-        sparkCtx.beginPath();
-        sparkCtx.moveTo(s.x, s.y);
-        sparkCtx.lineTo(s.x - s.vx * 4, s.y - s.vy * 4);
-        sparkCtx.strokeStyle = s.color + Math.floor(s.life * 0.6 * 255).toString(16).padStart(2, '0');
-        sparkCtx.lineWidth = s.size * s.life * 0.6;
-        sparkCtx.stroke();
-        
-        // Core
-        sparkCtx.beginPath();
-        sparkCtx.arc(s.x, s.y, Math.max(0.3, s.size * s.life), 0, Math.PI * 2);
-        sparkCtx.fillStyle = s.color + Math.floor(s.life * 255).toString(16).padStart(2, '0');
-        sparkCtx.fill();
+    // Sparks
+    for (var i = sparks.length - 1; i >= 0; i--){
+      var s = sparks[i];
+      s.life -= 0.02; s.x += s.vx; s.y += s.vy; s.vy += 0.05;
+      if (s.life <= 0){ sparks.splice(i, 1); continue; }
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, Math.max(0.3, s.size * s.life), 0, Math.PI * 2);
+      ctx.fillStyle = s.color + Math.floor(s.life * 0.8 * 255).toString(16).padStart(2, "0");
+      ctx.fill();
     }
-    
-    // Draw embers
-    for (let i = embers.length - 1; i >= 0; i--) {
-        const e = embers[i];
-        e.life -= 0.004;
-        e.y += e.vy;
-        e.x += e.vx + Math.sin(Date.now() * 0.003 + e.wobble) * 0.4;
-        e.vy -= 0.005;
-        
-        if (e.life <= 0 || e.y < -60) {
-            embers.splice(i, 1);
-            continue;
-        }
-        
-        const alpha = e.life * 0.7;
-        sparkCtx.beginPath();
-        sparkCtx.arc(e.x, e.y, e.size * e.life, 0, Math.PI * 2);
-        sparkCtx.fillStyle = `rgba(255,${80 + Math.floor(e.life * 80)},${20 + Math.floor(e.life * 30)},${alpha})`;
-        sparkCtx.fill();
-        
-        // Soft glow
-        sparkCtx.beginPath();
-        sparkCtx.arc(e.x, e.y, e.size * e.life * 2.5, 0, Math.PI * 2);
-        sparkCtx.fillStyle = `rgba(255,100,30,${alpha * 0.15})`;
-        sparkCtx.fill();
-    }
-    
-    requestAnimationFrame(drawSparkField);
-}
 
-drawSparkField();
+    // Embers
+    for (var e = embers.length - 1; e >= 0; e--){
+      var em = embers[e];
+      em.life -= 0.005; em.y += em.vy; em.x += em.vx + Math.sin(forgeTime * 2 + em.wobble) * 0.3;
+      if (em.life <= 0){ embers.splice(e, 1); continue; }
+      ctx.beginPath();
+      ctx.arc(em.x, em.y, em.size * em.life, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255," + (100 + Math.floor(em.life * 100)) + "," + (20 + Math.floor(em.life * 40)) + "," + (em.life * 0.6) + ")";
+      ctx.fill();
+    }
+  }
+
+  function tick(){
+    forgeTime += 0.05;
+    // heat breathes on the golden beat instead of the coherence feed
+    forgeHeat = 55 + 15 * Math.sin(forgeTime * (Math.PI * 2 / (2.618 * 20)));
+    if (running) drawForge();
+    requestAnimationFrame(tick);
+  }
+  tick();
+})();
+
 </script>
-
 </body>
 </html>
