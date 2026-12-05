@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Forest — Gaia · Ealdforn</title>
+  <style>
+    :root {
+      --bg-void: #070908;
+      --bg-earth: #0d120f;
+      --bg-card: #131b16;
+      --bg-elevated: #19241d;
+      --ink-primary: #ece6d8;
+      --ink-secondary: #b7ae9b;
+      --ink-muted: #7f7869;
+      --gold: #cfa349;
+      --gold-bright: #e7be68;
+      --gold-dim: rgba(207, 163, 73, 0.24);
+      --border-subtle: rgba(236, 230, 216, 0.12);
+      --border-gold: rgba(207, 163, 73, 0.42);
+      --void-edge: rgba(166, 184, 194, 0.14);
+
+      /* Seasonal custom properties shifted inside tree layers */
+      --sap: #6b8e3d;
+      --leaf-hue: #567d46;
+      --bough-droop: 0deg;
+      --ember-glow: rgba(207, 163, 73, 0.12);
+      --foliage-opacity: 1;
+      --frost-sheen: 0;
+    }
+
+    [data-season="spring"] {
+      --sap: #88b848;
+      --leaf-hue: #6b9e4b;
+      --bough-droop: -1.5deg;
+      --ember-glow: rgba(154, 206, 92, 0.14);
+      --foliage-opacity: 0.92;
+      --frost-sheen: 0.08;
+    }
+
+    [data-season="summer"] {
+      --sap: #4d782b;
+      --leaf-hue: #3c6633;
+      --bough-droop: 1.2deg;
+      --ember-glow: rgba(207, 163, 73, 0.16);
+      --foliage-opacity: 1;
+      --frost-sheen: 0;
+    }
+
+    [data-season="autumn"] {
+      --sap: #b56524;
+      --leaf-hue: #9e4722;
+      --bough-droop: 2.4deg;
+      --ember-glow: rgba(217, 119, 44, 0.26);
+      --foliage-opacity: 0.84;
+      --frost-sheen: 0.14;
+    }
+
+    [data-season="winter"] {
+      --sap: #5d6e75;
+      --leaf-hue: #45545c;
+      --bough-droop: 3.6deg;
+      --ember-glow: rgba(154, 182, 204, 0.14);
+      --foliage-opacity: 0.36;
+      --frost-sheen: 0.58;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 16px;
+      line-height: 1.62;
+      color: var(--ink-primary);
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(207, 163, 73, 0.09) 0%, transparent 56%),
+        linear-gradient(180deg, #0b100d 0%, var(--bg-earth) 48%, var(--bg-void) 100%);
+      overflow-x: hidden;
+    }
+
+    /* Yggdrasil structural spine & outer void seam (never a sprite, never an overlay blocker) */
+    .world-spine {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 6px;
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(207, 163, 73, 0.22) 0px,
+        rgba(207, 163, 73, 0.08) 10px,
+        rgba(24, 34, 27, 0.72) 11px,
+        rgba(24, 34, 27, 0.72) 22px
+      );
+      box-shadow: 0 0 28px rgba(207, 163, 73, 0.08);
+    }
+
+    .void-seam-left,
+    .void-seam-right {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      width: 14px;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.65;
+    }
+
+    .void-seam-left {
+      left: 0;
+      border-right: 1px dashed var(--border-gold);
+      background: linear-gradient(90deg, rgba(145, 166, 178, 0.08), transparent);
+    }
+
+    .void-seam-right {
+      right: 0;
+      border-left: 1px dashed var(--border-gold);
+      background: linear-gradient(-90deg, rgba(145, 166, 178, 0.08), transparent);
+    }
+
+    .page-shell {
+      position: relative;
+      z-index: 1;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 1.25rem 1rem 3.5rem;
+    }
+
+    /* Doors & Navigation */
+    .doors-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .doors-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .door-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.55rem 0.85rem;
+      border: 1px solid var(--border-gold);
+      border-radius: 4px;
+      background: rgba(19, 27, 22, 0.88);
+      color: var(--gold-bright);
+      text-decoration: none;
+      font-size: 0.92rem;
+      letter-spacing: 0.02em;
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .door-link:hover,
+    .door-link:focus-visible {
+      background: rgba(207, 163, 73, 0.16);
+      border-color: var(--gold-bright);
+      transform: translateY(-1px);
+      outline: none;
+    }
+
+    .creed-mark {
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    /* Crown & Ash Structure */
+    .crown-header {
+      padding: 2rem 0 1.5rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .eyebrow {
+      margin: 0 0 0.45rem;
+      font-size: 0.82rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    h1 {
+      margin: 0 0 0.7rem;
+      font-size: clamp(2rem, 5vw, 3.1rem);
+      line-height: 1.15;
+      font-weight: normal;
+      color: var(--ink-primary);
+    }
+
+    .crown-lead {
+      margin: 0 0 1.4rem;
+      max-width: 68ch;
+      color: var(--ink-secondary);
+      font-size: 1.04rem;
+    }
+
+    .ash-structure-band {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.85rem;
+      padding: 1.1rem;
+      border: 1px solid var(--border-gold);
+      border-radius: 6px;
+      background: linear-gradient(135deg, rgba(25, 36, 29, 0.92), rgba(13, 18, 15, 0.95));
+    }
+
+    @media (min-width: 760px) {
+      .ash-structure-band {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .spine-station {
+      padding: 0.75rem 0.9rem;
+      border-left: 2px solid var(--gold);
+      background: rgba(7, 9, 8, 0.42);
+    }
+
+    .spine-station-label {
+      display: block;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--gold);
+      margin-bottom: 0.25rem;
+    }
+
+    .spine-station-text {
+      margin: 0;
+      font-size: 0.94rem;
+      color: var(--ink-secondary);
+    }
+
+    /* Controls: Seasons & Walk */
+    .controls-panel {
+      margin: 1.6rem 0;
+      padding: 1.1rem;
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      background: var(--bg-card);
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    @media (min-width: 720px) {
+      .controls-panel {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+    }
+
+    .control-label {
+      display: block;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--ink-muted);
+      margin-bottom: 0.45rem;
+    }
+
+    .season-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .season-btn {
+      padding: 0.5rem 0.85rem;
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      background: var(--bg-elevated);
+      color: var(--ink-secondary);
+      font-family: Georgia, serif;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .season-btn:hover,
+    .season-btn:focus-visible {
+      border-color: var(--gold);
+      color: var(--ink-primary);
+      outline: none;
+    }
+
+    .season-btn[aria-pressed="true"] {
+      border-color: var(--gold-bright);
+      background: rgba(207, 163, 73, 0.2);
+      color: var(--gold-bright);
+    }
+
+    .walk-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .walk-btn {
+      padding: 0.55rem 0.9rem;
+      border: 1px solid var(--border-gold);
+      border-radius: 4px;
+      background: transparent;
+      color: var(--gold-bright);
+      font-family: Georgia, serif;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+
+    .walk-btn:hover,
+    .walk-btn:focus-visible {
+      background: rgba(207, 163, 73, 0.14);
+      outline: none;
+    }
+
+    /* Uneven Light Canopy & Convocation Grid */
+    .canopy-light-banner {
+      position: relative;
+      padding: 0.9rem 1rem;
+      margin-bottom: 1.4rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background:
+        radial-gradient(circle at 18% 25%, var(--ember-glow), transparent 44%),
+        radial-gradient(circle at 78% 65%, rgba(231, 190, 104, 0.08), transparent 50%),
+        rgba(19, 27, 22, 0.82);
+      color: var(--ink-secondary);
+      font-size: 0.95rem;
+    }
+
+    #forest-mount {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.15rem;
+    }
+
+    @media (min-width: 620px) {
+      #forest-mount {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (min-width: 960px) {
+      #forest-mount {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    /* Individual Reigning Tree Card */
+    .tree-stall {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 1.1rem;
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      background:
+        radial-gradient(circle at var(--dapple-x, 50%) 16%, var(--ember-glow), transparent 58%),
+        linear-gradient(180deg, rgba(25, 36, 29, 0.92) 0%, rgba(13, 18, 15, 0.96) 100%);
+      transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    /* Uneven crown rhythm across neighboring stalls */
+    .tree-stall:nth-child(3n+1) {
+      --dapple-x: 26%;
+    }
+
+    .tree-stall:nth-child(3n+2) {
+      --dapple-x: 68%;
+    }
+
+    .tree-stall:nth-child(3n) {
+      --dapple-x: 44%;
+    }
+
+    .tree-stall.is-focused {
+      border-color: var(--gold-bright);
+      box-shadow: 0 0 0 1px var(--gold-dim), 0 12px 28px rgba(0, 0, 0, 0.45);
+      transform: translateY(-2px);
+    }
+
+    .tree-stage {
+      position: relative;
+      min-height: 170px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.85rem;
+      margin-bottom: 0.9rem;
+      border-radius: 4px;
+      border: 1px solid rgba(236, 230, 216, 0.07);
+      background: rgba(7, 9, 8, 0.56);
+      overflow: hidden;
+    }
+
+    /* Seasonal shift inside the tree's own rendered layers */
+    .tree-stage .gaia-being,
+    .tree-stage [class*="tree"],
+    .tree-stage svg,
+    .tree-stage > div {
+      transform: rotate(var(--bough-droop));
+      filter: saturate(calc(0.75 + var(--foliage-opacity) * 0.35))
+        brightness(calc(0.88 + var(--frost-sheen) * 0.16));
+      transition: transform 0.45s ease, filter 0.45s ease;
+    }
+
+    .tree-stage::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: var(--frost-sheen);
+      background: linear-gradient(165deg, rgba(220, 236, 245, 0.22), transparent 60%);
+      transition: opacity 0.45s ease;
+    }
+
+    .tree-meta-species {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.11em;
+      color: var(--gold);
+      margin: 0 0 0.2rem;
+    }
+
+    .tree-epithet {
+      margin: 0 0 0.45rem;
+      font-size: 1.24rem;
+      font-weight: normal;
+      line-height: 1.25;
+      color: var(--ink-primary);
+    }
+
+    .tree-meaning {
+      margin: 0 0 0.8rem;
+      font-size: 0.95rem;
+      color: var(--ink-secondary);
+    }
+
+    .tree-seam-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      padding-top: 0.7rem;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .seam-btn {
+      padding: 0.38rem 0.65rem;
+      border: 1px solid var(--border-subtle);
+      border-radius: 3px;
+      background: rgba(7, 9, 8, 0.5);
+      color: var(--ink-secondary);
+      font-family: Georgia, serif;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .seam-btn:hover,
+    .seam-btn:focus-visible,
+    .seam-btn[aria-pressed="true"] {
+      border-color: var(--gold);
+      color: var(--gold-bright);
+      outline: none;
+    }
+
+    .tree-graft-note,
+    .tree-presence-note {
+      margin: 0.55rem 0 0;
+      padding: 0.5rem 0.65rem;
+      border-left: 2px solid var(--gold);
+      background: rgba(207, 163, 73, 0.07);
+      font-size: 0.86rem;
+      color: var(--ink-secondary);
+    }
+
+    /* Boundary & Void Seam Section */
+    .void-section {
+      margin-top: 2.4rem;
+      padding: 1.3rem;
+      border: 1px solid var(--void-edge);
+      border-radius: 6px;
+      background:
+        linear-gradient(90deg, rgba(166, 184, 194, 0.06) 0%, rgba(19, 27, 22, 0.95) 18%, rgba(19, 27, 22, 0.95) 82%, rgba(166, 184, 194, 0.06) 100%);
+    }
+
+    .void-section h2 {
+      margin: 0 0 0.5rem;
+      font-size: 1.45rem;
+      font-weight: normal;
+      color: var(--gold-bright);
+    }
+
+    .void-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.9rem;
+      margin-top: 1rem;
+    }
+
+    @media (min-width: 720px) {
+      .void-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .void-box {
+      padding: 0.85rem 1rem;
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      background: rgba(7, 9, 8, 0.52);
+    }
+
+    .void-box h3 {
+      margin: 0 0 0.35rem;
+      font-size: 1rem;
+      font-weight: normal;
+      color: var(--gold);
+    }
+
+    .void-box p {
+      margin: 0;
+      font-size: 0.93rem;
+      color: var(--ink-secondary);
+    }
+
+    /* Fallback & Status */
+    .status-note {
+      padding: 1rem;
+      border: 1px solid var(--border-gold);
+      border-radius: 6px;
+      background: var(--bg-card);
+      color: var(--ink-secondary);
+    }
+
+    .page-footer {
+      margin-top: 2.4rem;
+      padding-top: 1.2rem;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+  </style>
+</head>
+<body data-season="summer">
+  <div class="world-spine" aria-hidden="true"></div>
+  <div class="void-seam-left" aria-hidden="true"></div>
+  <div class="void-seam-right" aria-hidden="true"></div>
+
+  <div class="page-shell">
+    <header>
+      <nav class="doors-bar" aria-label="Doors of Gaia">
+        <div class="doors-group">
+          <a class="door-link" href="index.html">Gaia Index</a>
+          <a class="door-link" href="zeus/">Zeus's Court</a>
+          <a class="door-link" href="descent.html">Descent &amp; Roots</a>
+        </div>
+        <span class="creed-mark">Remember · Build · Grow</span>
+      </nav>
+
+      <div class="crown-header">
+        <p class="eyebrow">Yggdrasil · Crown Above the Index · Judgment at Zeus's Court</p>
+        <h1>The Forest of Reigning Variations</h1>
+        <p class="crown-lead">
+          Here the judged forms of Gaia's fifteen tree species stand together as living architecture.
+          Yggdrasil is not one sprite among them—it is the ash spine holding the world together
+          from the frozen roots of the Descent to the open crown above, while dividing the unformed void.
+        </p>
+
+        <div class="ash-structure-band" aria-label="Structure of Yggdrasil">
+          <div class="spine-station">
+            <span class="spine-station-label">Deep Root · Descent</span>
+            <p class="spine-station-text">
+              Anchored beneath the frozen Descent page where dark earth and ancient rings hold fast.
+            </p>
+          </div>
+          <div class="spine-station">
+            <span class="spine-station-label">Judgment Hall · Zeus's Court</span>
+            <p class="spine-station-text">
+              Each species earns its reigning epithet through silhouette authority, grain, and seed-word truth.
+            </p>
+          </div>
+          <div class="spine-station">
+            <span class="spine-station-label">Upper Crown · Gaia Index</span>
+            <p class="spine-station-text">
+              Light breaks through mixed crowns where reigning variations stand side by side in council.
+            </p>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="controls-panel" aria-label="Walk and seasonal controls">
+        <div>
+          <span class="control-label">Shift the Season Across Tree Layers</span>
+          <div class="season-buttons" role="group" aria-label="Season selector">
+            <button type="button" class="season-btn" data-season-choice="spring" aria-pressed="false">Spring</button>
+            <button type="button" class="season-btn" data-season-choice="summer" aria-pressed="true">Summer</button>
+            <button type="button" class="season-btn" data-season-choice="autumn" aria-pressed="false">Autumn</button>
+            <button type="button" class="season-btn" data-season-choice="winter" aria-pressed="false">Winter</button>
+          </div>
+        </div>
+
+        <div>
+          <span class="control-label">Walk Between Variations</span>
+          <div class="walk-actions">
+            <button type="button" class="walk-btn" id="step-prev-btn">Step Back</button>
+            <button type="button" class="walk-btn" id="step-next-btn">Walk Next Tree</button>
+            <button type="button" class="walk-btn" id="clear-focus-btn">Full Canopy</button>
+          </div>
+        </div>
+      </section>
+
+      <p class="canopy-light-banner" id="canopy-status" role="status">
+        <strong>Summer Canopy:</strong> Light filters unevenly through fifteen reigning variations. Select any tree to walk closer, test a species graft at the collar, or notice what lives along its outer seam.
+      </p>
+
+      <section aria-label="Fifteen reigning tree variations">
+        <div id="forest-mount">
+          <p class="status-note">Summoning reigning variations from the world's records…</p>
+        </div>
+      </section>
+
+      <section class="void-section" aria-labelledby="void-heading">
+        <h2 id="void-heading">Where the Ash Divides the Void</h2>
+        <p class="crown-lead" style="margin-bottom: 0;">
+          Beyond the outer boughs lies the void: silent, weightless, unformed drift where shapes lose their edge.
+          Yggdrasil's ash grain holds Gaia's form together and keeps the seam legible.
+        </p>
+
+        <div class="void-grid">
+          <div class="void-box">
+            <h3>Presences at the Seam</h3>
+            <p>
+              <strong>Ash-moths</strong> pale to chalk near the edge; <strong>boundary-lichen</strong> clings where damp bark meets dry drift;
+              <strong>root-worms</strong> turn deadfall to dark soil before nothingness can claim it; <strong>wind-echoes</strong> hum along outer twigs without crossing.
+            </p>
+          </div>
+          <div class="void-box">
+            <h3>Never Planted at the Edge</h3>
+            <p>
+              Never plant <strong>rootless drift-weeds</strong> that mimic weightlessness, <strong>void-mirrors</strong> that reflect blankness back into the realms,
+              or <strong>unmoored seeds</strong> cast past the bough-line where nothing can root or be remembered.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="page-footer">
+      <span>Gaia · The Forest of Reigning Variations</span>
+      <nav class="doors-group" aria-label="Footer doors">
+        <a class="door-link" href="index.html">Index</a>
+        <a class="door-link" href="zeus/">Zeus's Court</a>
+        <a class="door-link" href="descent.html">Descent</a>
+      </nav>
+    </footer>
+  </div>
+
+  <script src="js/beings.js"></script>
+  <script src="js/tree.js"></script>
+  <script>
+    (function () {
+      const SEASON_NOTES = {
+        spring: "Spring Sap: Fresh shoots and lighter bough tension stir inside each tree's existing layers.",
+        summer: "Summer Canopy: Dense leaf-mass and uneven golden dappling across all fifteen reigning forms.",
+        autumn: "Autumn Grain: Copper and ember tones warm the crowns as boughs settle under heavier air.",
+        winter: "Winter Bark: Foliage thins to reveal bare structural limbs, frost sheen, and silent bone."
+      };
+
+      const GRAFT_PAIRS = {
+        oak: { partner: "Rowan", note: "Rowan grafted at the collar—warding-berries woven into storm-hardened oak." },
+        pine: { partner: "Cedar", note: "Cedar grafted along the resin-seam—fragrant boughs sharing evergreen needles." },
+        ash: { partner: "Rowan", note: "Rowan grafted onto the world-ash—scarred bark holding threshold ward and grain." },
+        willow: { partner: "Elder", note: "Elder grafted near the lower bend—supple weeping shoots meeting hollow pith." },
+        birch: { partner: "Rowan", note: "Rowan grafted into silver bark—pale papery grain carrying crimson clusters." },
+        yew: { partner: "Cypress", note: "Cypress grafted into shadow-wood—deep heartwood paired with upward flame." },
+        rowan: { partner: "Ash", note: "Ash grafted into the rowan trunk—sturdy structural grain beneath berry-clusters." },
+        olive: { partner: "Laurel", note: "Laurel grafted onto ancient olive—gnarled silver leaf paired with crown-leaf." },
+        laurel: { partner: "Olive", note: "Olive grafted into the laurel crown—enduring oil-wood joined to triumph." },
+        cypress: { partner: "Yew", note: "Yew grafted beside the cypress spire—dense shade anchored to solemn height." },
+        elder: { partner: "Hawthorn", note: "Hawthorn grafted into the elder frame—thorny blossom-wood braided with elder." },
+        cedar: { partner: "Pine", note: "Pine grafted into the cedar column—broad resinous boughs layered in timber." },
+        hawthorn: { partner: "Elder", note: "Elder grafted along the hedgerow trunk—soft pith rising out of thorny guard." },
+        banyan: { partner: "Fig", note: "Fig grafted into an aerial root—stilt-timber and sweet fruit bound in one crown." },
+        fig: { partner: "Banyan", note: "Banyan grafted onto the fig—spreading aerial drops multiplying the shaded canopy." }
+      };
+
+      const SEAM_PRESENCES = [
+        "Ash-moth resting on outer bark at the boundary.",
+        "Boundary-lichen catching damp air along the seam.",
+        "Root-worm returning fallen leaf-mould to dark soil.",
+        "Wind-echo humming against the outermost twig."
+      ];
+
+      const mountEl = document.getElementById("forest-mount");
+      const canopyStatusEl = document.getElementById("canopy-status");
+      const seasonButtons = Array.from(document.querySelectorAll("[data-season-choice]"));
+      const stepPrevBtn = document.getElementById("step-prev-btn");
+      const stepNextBtn = document.getElementById("step-next-btn");
+      const clearFocusBtn = document.getElementById("clear-focus-btn");
+
+      let variationsData = null;
+      let stallElements = [];
+      let focusedIndex = -1;
+      let seamCursor = 0;
+
+      function setSeason(season) {
+        if (!SEASON_NOTES[season]) return;
+        document.body.setAttribute("data-season", season);
+        seasonButtons.forEach((btn) => {
+          const active = btn.getAttribute("data-season-choice") === season;
+          btn.setAttribute("aria-pressed", String(active));
+        });
+        canopyStatusEl.innerHTML = `<strong>${season.charAt(0).toUpperCase() + season.slice(1)} Canopy:</strong> ${SEASON_NOTES[season]}`;
+      }
+
+      function focusStall(index, shouldScroll) {
+        if (!stallElements.length) return;
+        if (index < 0) {
+          focusedIndex = -1;
+          stallElements.forEach((el) => el.classList.remove("is-focused"));
+          return;
+        }
+        focusedIndex = ((index % stallElements.length) + stallElements.length) % stallElements.length;
+        stallElements.forEach((el, idx) => {
+          el.classList.toggle("is-focused", idx === focusedIndex);
+        });
+        if (shouldScroll) {
+          stallElements[focusedIndex].scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }
+
+      function normalizeVariations(raw, treeViewResult) {
+        if (Array.isArray(raw)) return raw;
+        if (raw && Array.isArray(raw.variations)) return raw.variations;
+        if (raw && typeof raw === "object") {
+          const entries = Object.entries(raw);
+          if (entries.length && typeof entries[0][1] === "object") {
+            return entries.map(([key, val]) => Object.assign({ species: key }, val));
+          }
+        }
+        if (Array.isArray(treeViewResult)) return treeViewResult;
+        if (treeViewResult && Array.isArray(treeViewResult.variations)) return treeViewResult.variations;
+        return [];
+      }
+
+      function renderTreeFigure(stageEl, item, index) {
+        const speciesKey = String(item.species || item.id || item.key || "").toLowerCase();
+        const seedWord = item.seed || item.seedWord || item.epithet || speciesKey || "tree";
+
+        if (window.GaiaBeings && typeof window.GaiaBeings.grow === "function") {
+          try {
+            const node = window.GaiaBeings.render(window.GaiaBeings.grow(seedWord));
+            if (node instanceof HTMLElement) stageEl.appendChild(node);
+          } catch (e) {
+            // Fall through to fallback if the library cannot grow this seed
+          }
+        }
+
+        if (!stageEl.children.length && window.GaiaBeings && typeof window.GaiaBeings.create === "function") {
+          try {
+            const node = window.GaiaBeings.create(speciesKey, seedWord, item);
+            if (node instanceof HTMLElement) {
+              stageEl.innerHTML = "";
+              stageEl.appendChild(node);
+            } else if (typeof node === "string" && node.trim()) {
+              stageEl.innerHTML = node;
+            }
+          } catch (e) {
+            // Keep minimal structural fallback if needed
+          }
+        }
+
+        if (!stageEl.children.length) {
+          const fallback = document.createElement("div");
+          fallback.className = "gaia-being";
+          fallback.textContent = speciesKey || "tree";
+          stageEl.appendChild(fallback);
+        }
+      }
+
+      function buildForest(variations) {
+        mountEl.innerHTML = "";
+        stallElements = [];
+
+        if (!variations.length) {
+          mountEl.innerHTML = '<p class="status-note">No reigning tree variations were returned from data/variations.json.</p>';
+          return;
+        }
+
+        variations.forEach((item, idx) => {
+          const speciesRaw = item.species || item.name || `Species ${idx + 1}`;
+          const speciesKey = String(item.species || item.id || speciesRaw).toLowerCase();
+          const epithet = item.epithet || item.title || speciesRaw;
+          const meaning = item.meaning || item.description || item.lore || "A reigning form in the convocation of Gaia.";
+
+          const card = document.createElement("article");
+          card.className = "tree-stall";
+          card.setAttribute("tabindex", "0");
+          card.setAttribute("aria-label", `${speciesRaw} — ${epithet}`);
+
+          const stage = document.createElement("div");
+          stage.className = "tree-stage";
+          renderTreeFigure(stage, item, idx);
+
+          const meta = document.createElement("div");
+          const speciesP = document.createElement("p");
+          speciesP.className = "tree-meta-species";
+          speciesP.textContent = `${String(idx + 1).padStart(2, "0")} · ${speciesRaw}`;
+
+          const epithetH = document.createElement("h2");
+          epithetH.className = "tree-epithet";
+          epithetH.textContent = epithet;
+
+          const meaningP = document.createElement("p");
+          meaningP.className = "tree-meaning";
+          meaningP.textContent = meaning;
+
+          meta.appendChild(speciesP);
+          meta.appendChild(epithetH);
+          meta.appendChild(meaningP);
+
+          const seamBar = document.createElement("div");
+          seamBar.className = "tree-seam-controls";
+
+          const walkBtn = document.createElement("button");
+          walkBtn.type = "button";
+          walkBtn.className = "seam-btn";
+          walkBtn.textContent = "Stand Here";
+          walkBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            focusStall(idx, false);
+          });
+
+          const graftInfo = GRAFT_PAIRS[speciesKey] || {
+            partner: "Ash",
+            note: "Grafted along the bark-collar—two seed-words sharing one living trunk."
+          };
+
+          const graftBtn = document.createElement("button");
+          graftBtn.type = "button";
+          graftBtn.className = "seam-btn";
+          graftBtn.textContent = `Graft + ${graftInfo.partner}`;
+          graftBtn.setAttribute("aria-pressed", "false");
+
+          let graftNoteEl = null;
+          graftBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const isActive = graftBtn.getAttribute("aria-pressed") === "true";
+            if (isActive) {
+              graftBtn.setAttribute("aria-pressed", "false");
+              if (graftNoteEl) {
+                graftNoteEl.remove();
+                graftNoteEl = null;
+              }
+            } else {
+              graftBtn.setAttribute("aria-pressed", "true");
+              graftNoteEl = document.createElement("p");
+              graftNoteEl.className = "tree-graft-note";
+              graftNoteEl.textContent = graftInfo.note;
+              card.appendChild(graftNoteEl);
+            }
+          });
+
+          const seamBtn = document.createElement("button");
+          seamBtn.type = "button";
+          seamBtn.className = "seam-btn";
+          seamBtn.textContent = "Notice Seam";
+          seamBtn.setAttribute("aria-pressed", "false");
+
+          let presenceNoteEl = null;
+          seamBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const presenceText = SEAM_PRESENCES[seamCursor % SEAM_PRESENCES.length];
+            seamCursor += 1;
+            seamBtn.setAttribute("aria-pressed", "true");
+            if (!presenceNoteEl) {
+              presenceNoteEl = document.createElement("p");
+              presenceNoteEl.className = "tree-presence-note";
+              card.appendChild(presenceNoteEl);
+            }
+            presenceNoteEl.textContent = presenceText;
+          });
+
+          seamBar.appendChild(walkBtn);
+          seamBar.appendChild(graftBtn);
+          seamBar.appendChild(seamBtn);
+
+          card.addEventListener("click", () => focusStall(idx, false));
+          card.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter" || ev.key === " ") {
+              focusStall(idx, false);
+            }
+          });
+
+          card.appendChild(stage);
+          card.appendChild(meta);
+          card.appendChild(seamBar);
+          mountEl.appendChild(card);
+          stallElements.push(card);
+        });
+      }
+
+      seasonButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          setSeason(btn.getAttribute("data-season-choice"));
+        });
+      });
+
+      stepNextBtn.addEventListener("click", () => {
+        focusStall(focusedIndex < 0 ? 0 : focusedIndex + 1, true);
+      });
+
+      stepPrevBtn.addEventListener("click", () => {
+        focusStall(focusedIndex < 0 ? stallElements.length - 1 : focusedIndex - 1, true);
+      });
+
+      clearFocusBtn.addEventListener("click", () => {
+        focusStall(-1, false);
+      });
+
+      async function initForest() {
+        try {
+          const response = await fetch("data/variations.json");
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          variationsData = await response.json();
+
+          let viewResult = null;
+          if (window.GaiaTree && typeof window.GaiaTree.forestView === "function") {
+            viewResult = window.GaiaTree.forestView(variationsData, mountEl);
+          }
+
+          const resolvedVariations = normalizeVariations(variationsData, viewResult);
+          buildForest(resolvedVariations);
+        } catch (err) {
+          mountEl.innerHTML = `<p class="status-note">Unable to load the forest data right now (${err.message}). Check relative paths to js/beings.js, js/tree.js, and data/variations.json.</p>`;
+        }
+      }
+
+      initForest();
+    })();
+  </script>
+  <script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>
