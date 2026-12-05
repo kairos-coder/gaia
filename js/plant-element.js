@@ -160,6 +160,29 @@
     return bank(child);
   }
 
+  function tend(el) {
+    var arr = readBank();
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i].id === el.id) {
+        arr[i].watered = (arr[i].watered || 0) + 1;
+        arr[i].planted_at = Math.min(arr[i].planted_at, Date.now() - 16 * 60 * 1000);
+        try { localStorage.setItem(BANK_KEY, JSON.stringify(arr)); } catch (e) {}
+        return arr[i];
+      }
+    }
+    return el;
+  }
+
+  function changesSince(ts) {
+    return readBank().map(function (el) {
+      var before = { planted_at: ts }; // stage as it stood at ts cannot be known; use age test below
+      var wasYoung = (ts - el.planted_at) < 15 * 60 * 1000;
+      var nowFull = (Date.now() - el.planted_at) >= 15 * 60 * 1000;
+      return { el: el, grew: wasYoung && nowFull, isNew: el.planted_at > ts };
+    }).filter(function (r) { return r.grew || r.isNew; });
+  }
+
   window.GaiaPlants = { grow: grow, render: render, plant: plant, cross: cross,
-                       readBank: readBank, stageOf: stageOf, BANK_KEY: BANK_KEY };
+                       readBank: readBank, stageOf: stageOf, tend: tend,
+                       changesSince: changesSince, BANK_KEY: BANK_KEY };
 })();
