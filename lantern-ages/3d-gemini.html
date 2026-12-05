@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Lantern Ages</title>
+<style>
+  :root {
+    --bg: #050508;
+    --ink: #e7dcc5;
+    --gold: #d6a856;
+    --gold-bright: #f7cf7e;
+    --ember: #e35d28;
+    --amber: #f59f3d;
+    --oil-scale: 1;
+    --tilt-x: 0px;
+    --tilt-y: 0px;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Georgia, "Times New Roman", serif;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  #stage {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    height: 100dvh;
+    margin: 0 auto;
+    background: #050509;
+    overflow: hidden;
+    perspective: 920px;
+    transform-style: preserve-3d;
+    box-shadow: 0 0 70px rgba(0, 0, 0, 0.96);
+  }
+
+  /* Oil-driven edge darkness */
+  #edge-darkness {
+    position: absolute;
+    inset: -8%;
+    pointer-events: none;
+    z-index: 35;
+    transition: background 0.55s ease, transform 0.25s ease-out;
+    transform: translate3d(calc(var(--tilt-x) * 0.2), calc(var(--tilt-y) * 0.2), 0);
+  }
+
+  /* Top HUD */
+  #hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 45;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 13px 18px;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(4, 4, 8, 0.78) 0%, rgba(4, 4, 8, 0) 100%);
+  }
+
+  #game-title {
+    font-size: 0.78rem;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+
+  #lantern-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  #oil-readout {
+    font-size: 0.78rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--gold-bright);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lantern-frame {
+    position: relative;
+    width: 24px;
+    height: 32px;
+    border: 1px solid rgba(214, 168, 86, 0.55);
+    border-radius: 5px 5px 8px 8px;
+    background: radial-gradient(circle at 50% 60%, rgba(245, 159, 61, 0.16), rgba(8, 8, 12, 0.85));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 14px rgba(214, 168, 86, 0.2);
+  }
+
+  .lantern-frame::before {
+    content: "";
+    position: absolute;
+    top: -4px;
+    width: 12px;
+    height: 3px;
+    background: var(--gold);
+    border-radius: 2px;
+  }
+
+  #lantern-flame {
+    width: 10px;
+    height: 15px;
+    border-radius: 50% 50% 44% 44% / 66% 66% 34% 34%;
+    background: radial-gradient(circle at 50% 72%, #fff8dc 0%, #f8b74e 46%, #d95620 90%, transparent 100%);
+    box-shadow: 0 0 calc(10px * var(--oil-scale)) calc(3px * var(--oil-scale)) rgba(245, 159, 61, 0.75);
+    transform-origin: center bottom;
+    animation: breatheFlame 2.618s ease-in-out infinite;
+    transition: opacity 0.4s ease;
+  }
+
+  @keyframes breatheFlame {
+    0%, 100% {
+      transform: scale(calc(var(--oil-scale) * 0.9), calc(var(--oil-scale) * 0.92)) rotate(-1.5deg);
+    }
+    50% {
+      transform: scale(calc(var(--oil-scale) * 1.12), calc(var(--oil-scale) * 1.16)) rotate(1.5deg);
+    }
+  }
+
+  /* Screens */
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: none;
+    z-index: 10;
+    transform-style: preserve-3d;
+  }
+
+  .screen.active {
+    display: block;
+  }
+
+  /* CSS 3D / Parallax Planes */
+  .parallax-plane {
+    position: absolute;
+    inset: -6%;
+    pointer-events: none;
+    will-change: transform;
+    transform-style: preserve-3d;
+  }
+
+  canvas.world-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  #volc {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .mist-band {
+    position: absolute;
+    left: -25%;
+    width: 150%;
+    height: 18%;
+    pointer-events: none;
+    filter: blur(10px);
+    background: radial-gradient(ellipse at 50% 50%, rgba(168, 180, 202, 0.12) 0%, rgba(110, 122, 148, 0.04) 50%, transparent 75%);
+  }
+
+  .mist-far {
+    top: 39%;
+    transform: translate3d(calc(var(--tilt-x) * 0.35), calc(var(--tilt-y) * 0.2), -80px) scale(1.08);
+    animation: mistDriftA 28s ease-in-out infinite;
+  }
+
+  .mist-mid {
+    top: 46%;
+    transform: translate3d(calc(var(--tilt-x) * 0.65), calc(var(--tilt-y) * 0.35), -30px) scale(1.03);
+    animation: mistDriftB 21s ease-in-out infinite;
+  }
+
+  .mist-near {
+    top: 55%;
+    transform: translate3d(calc(var(--tilt-x) * 1.0), calc(var(--tilt-y) * 0.55), 35px) scale(0.98);
+    animation: mistDriftA 15s ease-in-out infinite reverse;
+  }
+
+  @keyframes mistDriftA {
+    0%, 100% { margin-left: -4%; opacity: 0.55; }
+    50% { margin-left: 4%; opacity: 0.82; }
+  }
+
+  @keyframes mistDriftB {
+    0%, 100% { margin-left: 5%; opacity: 0.45; }
+    50% { margin-left: -5%; opacity: 0.72; }
+  }
+
+  /* UI Overlay */
+  .ui-shell {
+    position: relative;
+    z-index: 25;
+    width: 100%;
+    height: 100%;
+    padding: 56px 18px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  .ui-shell > * {
+    pointer-events: auto;
+  }
+
+  .panel {
+    background: linear-gradient(180deg, rgba(13, 12, 19, 0.84) 0%, rgba(8, 8, 13, 0.9) 100%);
+    border: 1px solid rgba(214, 168, 86, 0.32);
+    border-radius: 3px;
+    padding: 13px 15px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 232, 180, 0.08);
+    backdrop-filter: blur(3px);
+  }
+
+  .panel-heading {
+    font-size: 0.98rem;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 6px;
+    text-align: center;
+  }
+
+  .panel-copy {
+    font-size: 0.88rem;
+    line-height: 1.48;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+    text-align: center;
+  }
+
+  .pier-stone {
+    margin-top: 10px;
+    background: linear-gradient(180deg, #1d1b25 0%, #111017 100%);
+    border-top: 1px solid #3c3649;
+    border-bottom: 2px solid #07060a;
+    border-left: 1px solid #2b2636;
+    border-right: 1px solid #2b2636;
+    padding: 10px 14px;
+    text-align: center;
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.9), inset 0 1px 1px rgba(255, 255, 255, 0.06);
+  }
+
+  .pier-stone p {
+    font-size: 0.88rem;
+    letter-spacing: 0.14em;
+    color: #d6c8ad;
+    text-shadow: 0 -1px 0 #000, 0 1px 0 rgba(255, 240, 200, 0.09);
+  }
+
+  .twin-banner {
+    background: linear-gradient(180deg, rgba(16, 14, 22, 0.88) 0%, rgba(8, 8, 13, 0.94) 100%);
+    border: 1px solid rgba(214, 168, 86, 0.36);
+    padding: 13px 15px;
+    border-radius: 3px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.88);
+  }
+
+  .twin-label {
+    font-size: 0.72rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 5px;
+  }
+
+  .twin-speech {
+    font-size: 0.9rem;
+    line-height: 1.46;
+    font-style: italic;
+    color: var(--ink);
+  }
+
+  #twin-truth {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed rgba(214, 168, 86, 0.3);
+    font-size: 0.84rem;
+    font-style: normal;
+    letter-spacing: 0.06em;
+    color: var(--gold-bright);
+    display: none;
+  }
+
+  #twin-truth.revealed {
+    display: block;
+  }
+
+  /* Forge Depth Controls */
+  .forge-controls {
+    margin-top: auto;
+    margin-bottom: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .vent-bank {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    width: 100%;
+  }
+
+  .vent-column {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    width: 98px;
+    padding: 9px 10px;
+    background: rgba(11, 10, 16, 0.84);
+    border: 1px solid rgba(214, 168, 86, 0.28);
+    border-radius: 4px;
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.88);
+    transform-style: preserve-3d;
+  }
+
+  .vent-column:nth-child(1) { transform: translateZ(12px); }
+  .vent-column:nth-child(2) { transform: translateZ(24px); }
+  .vent-column:nth-child(3) { transform: translateZ(36px); }
+
+  .vent-orifice {
+    position: relative;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #170a05 32%, #070609 86%);
+    border: 2px solid #42384b;
+    box-shadow: inset 0 0 12px #000, 0 3px 8px rgba(0, 0, 0, 0.95);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .vent-glow {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff4c2 0%, #ff8c24 55%, #b8290e 95%);
+    opacity: 0.14;
+    transform: scale(0.45);
+    box-shadow: 0 0 16px 5px rgba(255, 120, 32, 0.78);
+  }
+
+  /* Rhythm 2 - 1 - 3 across a 4.8s cycle */
+  #vent-glow-1 { animation: pulseTwo 4.8s ease-in-out infinite; }
+  #vent-glow-2 { animation: pulseOne 4.8s ease-in-out infinite; }
+  #vent-glow-3 { animation: pulseThree 4.8s ease-in-out infinite; }
+
+  @keyframes pulseTwo {
+    0%, 100% { opacity: 0.14; transform: scale(0.42); }
+    11% { opacity: 0.96; transform: scale(1.06); }
+    22% { opacity: 0.2; transform: scale(0.5); }
+    33% { opacity: 0.96; transform: scale(1.06); }
+    48% { opacity: 0.14; transform: scale(0.42); }
+  }
+
+  @keyframes pulseOne {
+    0%, 15% { opacity: 0.14; transform: scale(0.42); }
+    29% { opacity: 0.98; transform: scale(1.08); }
+    45%, 100% { opacity: 0.14; transform: scale(0.42); }
+  }
+
+  @keyframes pulseThree {
+    0%, 100% { opacity: 0.14; transform: scale(0.42); }
+    9% { opacity: 0.96; transform: scale(1.05); }
+    17% { opacity: 0.2; transform: scale(0.48); }
+    26% { opacity: 0.96; transform: scale(1.05); }
+    35% { opacity: 0.2; transform: scale(0.48); }
+    44% { opacity: 0.96; transform: scale(1.05); }
+    60% { opacity: 0.14; transform: scale(0.42); }
+  }
+
+  .vent-tag {
+    font-size: 0.68rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+
+  /* Carved Buttons */
+  .btn-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    width: 100%;
+  }
+
+  .btn-pair {
+    display: flex;
+    gap: 9px;
+    width: 100%;
+  }
+
+  button.carved {
+    appearance: none;
+    width: 100%;
+    padding: 12px 14px;
+    background: linear-gradient(180deg, #25202e 0%, #131118 100%);
+    color: var(--gold);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 0.82rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    border-top: 1px solid #4d425a;
+    border-left: 1px solid #352d40;
+    border-right: 1px solid #1c1822;
+    border-bottom: 2px solid #08070b;
+    border-radius: 3px;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 228, 175, 0.12);
+    cursor: pointer;
+    transition: transform 0.09s ease, filter 0.2s ease, opacity 0.2s ease;
+  }
+
+  button.carved:active {
+    transform: translateY(2px);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.92), inset 0 2px 5px rgba(0, 0, 0, 0.75);
+  }
+
+  button.carved:disabled {
+    opacity: 0.38;
+    cursor: default;
+    transform: none;
+  }
+
+  button.carved.dial {
+    padding: 8px 0;
+    font-size: 0.95rem;
+    letter-spacing: 0.08em;
+  }
+
+  #bellows-msg {
+    min-height: 1.25em;
+    font-size: 0.8rem;
+    letter-spacing: 0.06em;
+    color: #eab064;
+    font-style: italic;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="hud">
+    <div id="game-title">Lantern Ages</div>
+    <div id="lantern-status">
+      <span id="oil-display">Oil: 6</span>
+      <div class="lantern-frame">
+        <div id="lantern-flame"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="edge-darkness"></div>
+
+  <!-- SCREEN 1: SHORE -->
+  <section id="shore" class="screen active">
+    <div class="parallax-plane">
+      <canvas id="c-shore" class="world-canvas"></canvas>
+      <div class="mist-band mist-far"></div>
+      <div class="mist-band mist-mid"></div>
+      <div class="mist-band mist-near"></div>
+    </div>
+    <div class="ui-shell">
+      <div>
+        <div class="panel">
+          <h1 class="panel-heading">Lantern Ages</h1>
+          <p class="panel-copy">Black water reaches inward toward the drowned steps. Across the dark, faint beacons hold the horizon.</p>
+        </div>
+        <div class="pier-stone">
+          <p>There are five Ages. There were six.</p>
+        </div>
+      </div>
+      <div class="btn-stack">
+        <button id="btn-board" class="carved">Board the Boat</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 2: CROSS -->
+  <section id="cross" class="screen">
+    <div class="parallax-plane">
+      <canvas id="c-cross" class="world-canvas"></canvas>
+    </div>
+    <div class="ui-shell">
+      <div class="twin-banner">
+        <div class="twin-label">The Twin by the Water</div>
+        <p class="twin-speech">"My lantern went out in the dark water. Take me across to the Fifth Forge and I will work the bellows with you."</p>
+        <div id="twin-truth">no brother, no soul</div>
+      </div>
+      <div class="btn-stack">
+        <button id="btn-listen" class="carved">Listen (1 Oil)</button>
+        <div class="btn-pair">
+          <button id="btn-ferry" class="carved">Ferry the Twin</button>
+          <button id="btn-refuse" class="carved">Cross Alone</button>
+        </div>
+        <button id="btn-shore-cross" class="carved">Shore Path</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 3: FORGE -->
+  <section id="forge" class="screen">
+    <canvas id="volc"></canvas>
+    <div class="parallax-plane">
+      <canvas id="c-forge" class="world-canvas"></canvas>
+    </div>
+    <div class="ui-shell">
+      <div class="panel">
+        <div class="panel-heading">The Bellows &amp; Anvil</div>
+        <p class="panel-copy">Watch the three vents breathe in depth, then set each dial to match their beat.</p>
+      </div>
+
+      <div class="forge-controls">
+        <div class="vent-bank">
+          <div class="vent-column">
+            <div class="vent-orifice"><div id="vent-glow-1" class="vent-glow"></div></div>
+            <span class="vent-tag">Vent 1</span>
+            <button id="dial-1" class="carved dial">1</button>
+          </div>
+          <div class="vent-column">
+            <div class="vent-orifice"><div id="vent-glow-2" class="vent-glow"></div></div>
+            <span class="vent-tag">Vent 2</span>
+            <button id="dial-2" class="carved dial">1</button>
+          </div>
+          <div class="vent-column">
+            <div class="vent-orifice"><div id="vent-glow-3" class="vent-glow"></div></div>
+            <span class="vent-tag">Vent 3</span>
+            <button id="dial-3" class="carved dial">1</button>
+          </div>
+        </div>
+        <div id="bellows-msg"></div>
+      </div>
+
+      <div class="btn-stack">
+        <button id="btn-cast" class="carved">Cast the Bellows</button>
+        <button id="btn-shore-forge" class="carved">Shore Path</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 4: WIN -->
+  <section id="win" class="screen">
+    <div class="parallax-plane">
+      <canvas id="c-win" class="world-canvas"></canvas>
+      <div class="mist-band mist-far"></div>
+      <div class="mist-band mist-mid"></div>
+    </div>
+    <div class="ui-shell">
+      <div class="panel">
+        <h2 class="panel-heading">The Forge Answers</h2>
+        <p class="panel-copy">Iron takes heat and the Fifth Forge joins the distant lights across the water.</p>
+      </div>
+      <div class="btn-stack">
+        <button id="btn-shore-win" class="carved">Shore Path</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 5: LOSE -->
+  <section id="lose" class="screen">
+    <div class="parallax-plane">
+      <canvas id="c-lose" class="world-canvas"></canvas>
+    </div>
+    <div class="ui-shell">
+      <div class="panel">
+        <h2 class="panel-heading">Light Extinct</h2>
+        <p id="lose-copy" class="panel-copy">The lantern dies in the dark and the water claims the passage.</p>
+      </div>
+      <div class="btn-stack">
+        <button id="btn-shore-lose" class="carved">Shore Path</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  // FROZEN MECHANICS STATE
+  const game = {
+    screen: 'shore',
+    oil: 6,
+    forgeLit: false,
+    listened: false,
+    dials: [1, 1, 1],
+    loseStart: 0
+  };
+
+  // POINTER / TILT PARALLAX STATE
+  const pointer = {
+    tx: 0,
+    ty: 0,
+    x: 0,
+    y: 0,
+    dragging: false,
+    lastX: 0,
+    lastY: 0
+  };
+
+  const stage = document.getElementById('stage');
+  const screens = {
+    shore: document.getElementById('shore'),
+    cross: document.getElementById('cross'),
+    forge: document.getElementById('forge'),
+    win: document.getElementById('win'),
+    lose: document.getElementById('lose')
+  };
+
+  const oilDisplay = document.getElementById('oil-display');
+  const lanternFlame = document.getElementById('lantern-flame');
+  const edgeDarkness = document.getElementById('edge-darkness');
+  const twinTruth = document.getElementById('twin-truth');
+  const btnListen = document.getElementById('btn-listen');
+  const bellowsMsg = document.getElementById('bellows-msg');
+  const loseCopy = document.getElementById('lose-copy');
+
+  const dialBtns = [
+    document.getElementById('dial-1'),
+    document.getElementById('dial-2'),
+    document.getElementById('dial-3')
+  ];
+
+  function syncHUD() {
+    oilDisplay.textContent = `Oil: ${game.oil}`;
+    const scale = Math.max(0.22, game.oil / 6);
+    stage.style.setProperty('--oil-scale', scale.toFixed(2));
+    lanternFlame.style.opacity = game.oil <= 0 ? '0' : Math.max(0.3, game.oil / 6).toFixed(2);
+
+    // Darkness closes from screen edges as oil falls
+    const lostOil = Math.max(0, 6 - game.oil);
+    const outerAlpha = Math.min(0.97, 0.28 + lostOil * 0.115);
+    const clearRadius = Math.max(10, 48 - lostOil * 6.5);
+    edgeDarkness.style.background =
+      `radial-gradient(circle at 50% 48%, transparent ${clearRadius}%, rgba(2, 2, 5, ${outerAlpha}) 100%)`;
+  }
+
+  function goTo(nextScreen) {
+    game.screen = nextScreen;
+    Object.entries(screens).forEach(([id, el]) => {
+      el.classList.toggle('active', id === nextScreen);
+    });
+    if (nextScreen === 'lose') {
+      game.loseStart = performance.now();
+    }
+    syncHUD();
+  }
+
+  function spendOil(cost, deathText) {
+    game.oil = Math.max(0, game.oil - cost);
+    syncHUD();
+    if (game.oil <= 0 && game.screen !== 'shore') {
+      loseCopy.textContent = deathText || 'Oil runs out away from shore; the dark water closes over the lantern.';
+      goTo('lose');
+      return false;
+    }
+    return true;
+  }
+
+  function syncDials() {
+    game.dials.forEach((val, idx) => {
+      dialBtns[idx].textContent = String(val);
+    });
+  }
+
+  function takeShorePath() {
+    game.dials = [1, 1, 1];
+    syncDials();
+    bellowsMsg.textContent = '';
+    goTo('shore');
+  }
+
+  // SHORE
+  document.getElementById('btn-board').addEventListener('click', () => {
+    goTo('cross');
+  });
+
+  // CROSSING
+  btnListen.addEventListener('click', () => {
+    if (game.listened) return;
+    game.listened = true;
+    btnListen.disabled = true;
+    twinTruth.classList.add('revealed');
+    spendOil(1, 'Listening takes the last oil in the dark water.');
+  });
+
+  document.getElementById('btn-ferry').addEventListener('click', () => {
+    game.oil = 0;
+    loseCopy.textContent = 'You ferry the Twin across; a hollow thing with no brother and no soul puts out the light.';
+    goTo('lose');
+  });
+
+  document.getElementById('btn-refuse').addEventListener('click', () => {
+    twinTruth.classList.add('revealed');
+    if (spendOil(1, 'Crossing costs the last drop of oil before reaching the forge.')) {
+      goTo('forge');
+    }
+  });
+
+  document.getElementById('btn-shore-cross').addEventListener('click', takeShorePath);
+
+  // FORGE
+  dialBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+      game.dials[idx] = (game.dials[idx] % 3) + 1;
+      syncDials();
+      bellowsMsg.textContent = '';
+    });
+  });
+
+  document.getElementById('btn-cast').addEventListener('click', () => {
+    if (game.dials[0] === 2 && game.dials[1] === 1 && game.dials[2] === 3) {
+      if (!game.forgeLit) {
+        game.forgeLit = true;
+        game.oil += 2;
+      }
+      syncHUD();
+      goTo('win');
+    } else {
+      bellowsMsg.textContent = 'The vents cough cold ash; the rhythm is off.';
+    }
+  });
+
+  document.getElementById('btn-shore-forge').addEventListener('click', takeShorePath);
+
+  // WIN & LOSE SHORE PATHS
+  document.getElementById('btn-shore-win').addEventListener('click', takeShorePath);
+  document.getElementById('btn-shore-lose').addEventListener('click', takeShorePath);
+
+  // TOUCH-DRAG & DEVICE TILT PARALLAX
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    pointer.dragging = true;
+    pointer.lastX = e.clientX;
+    pointer.lastY = e.clientY;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!pointer.dragging) return;
+    const dx = e.clientX - pointer.lastX;
+    const dy = e.clientY - pointer.lastY;
+    pointer.lastX = e.clientX;
+    pointer.lastY = e.clientY;
+    pointer.tx = Math.max(-28, Math.min(28, pointer.tx + dx * 0.35));
+    pointer.ty = Math.max(-18, Math.min(18, pointer.ty + dy * 0.25));
+  });
+
+  window.addEventListener('pointerup', () => {
+    pointer.dragging = false;
+  });
+
+  window.addEventListener('deviceorientation', (e) => {
+    if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
+    pointer.tx = Math.max(-28, Math.min(28, e.gamma * 0.75));
+    pointer.ty = Math.max(-18, Math.min(18, (e.beta - 38) * 0.45));
+  });
+
+  // =========================================================================
+  // 2.5D PERSPECTIVE & LAYERED CANVAS RENDERERS
+  // =========================================================================
+  const canvases = {
+    shore: document.getElementById('c-shore'),
+    cross: document.getElementById('c-cross'),
+    forge: document.getElementById('c-forge'),
+    win: document.getElementById('c-win'),
+    lose: document.getElementById('c-lose')
+  };
+
+  const starField = Array.from({ length: 72 }, (_, i) => {
+    const u = Math.abs(Math.sin(i * 19.37 + 1.1) * 43758.5453) % 1;
+    const v = Math.abs(Math.sin(i * 47.91 + 2.7) * 29183.7123) % 1;
+    return {
+      x: u,
+      y: v * 0.44,
+      r: 0.65 + (i % 3) * 0.45,
+      twinkle: i * 0.85
+    };
+  });
+
+  function fitCanvas(canvas) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function drawSky(ctx, w, h, t, px) {
+    const horizonY = h * 0.45;
+    const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+    sky.addColorStop(0, '#030307');
+    sky.addColorStop(0.65, '#090b14');
+    sky.addColorStop(1, '#131524');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, horizonY + 2);
+
+    starField.forEach((s, i) => {
+      const depth = 0.25 + (i % 3) * 0.2;
+      const sx = ((s.x * w + t * 1.1 + px * depth) % w + w) % w;
+      const sy = s.y * h + pointer.y * 0.12;
+      const alpha = 0.22 + 0.58 * (0.5 + 0.5 * Math.sin(t * 0.85 + s.twinkle));
+      ctx.fillStyle = `rgba(238, 226, 198, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  // Five Ages at staggered depths: depth 0 = farthest/hazed, depth 1 = nearest/largest/sharpest
+  function drawStaggeredAges(ctx, w, h, t, px, py, includeSixth, fifthLit) {
+    const horizonY = h * 0.45;
+    const vpX = w * 0.5 + px * 0.35;
+
+    // Distant ridge silhouette
+    ctx.fillStyle = '#080910';
+    ctx.beginPath();
+    ctx.moveTo(-40, horizonY);
+    ctx.lineTo(w * 0.16 + px * 0.25, horizonY - 22);
+    ctx.lineTo(w * 0.42 + px * 0.25, horizonY - 12);
+    ctx.lineTo(w * 0.68 + px * 0.25, horizonY - 28);
+    ctx.lineTo(w + 40, horizonY - 16);
+    ctx.lineTo(w + 40, horizonY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Staggered depths: nearer towers are larger, lower in frame, and sharper
+    const towers = [
+      { baseX: 0.12, depth: 0.18, w: 20, h: 30, lit: true },
+      { baseX: 0.78, depth: 0.36, w: 24, h: 38, lit: true },
+      { baseX: 0.29, depth: 0.54, w: 28, h: 46, lit: true },
+      { baseX: 0.63, depth: 0.74, w: 32, h: 52, lit: true },
+      { baseX: 0.46, depth: 0.94, w: 36, h: 58, lit: fifthLit }
+    ];
+
+    towers.forEach((tw, idx) => {
+      const scale = 0.52 + tw.depth * 0.66;
+      const parallaxFactor = 0.2 + tw.depth * 0.85;
+      const cx = w * tw.baseX + px * parallaxFactor;
+      const baseY = horizonY - 8 + tw.depth * 14 + py * 0.25 * tw.depth;
+      const bw = tw.w * scale;
+      const bh = tw.h * scale;
+      const left = cx - bw / 2;
+      const top = baseY - bh;
+
+      // Haze veil for far towers
+      const hazeAlpha = Math.max(0, (1 - tw.depth) * 0.38);
+
+      ctx.fillStyle = '#07070d';
+      ctx.fillRect(left, top, bw, bh);
+      // Stepped crown / spire
+      ctx.beginPath();
+      ctx.moveTo(left - 2 * scale, top);
+      ctx.lineTo(cx, top - 11 * scale);
+      ctx.lineTo(left + bw + 2 * scale, top);
+      ctx.closePath();
+      ctx.fill();
+
+      if (hazeAlpha > 0.02) {
+        ctx.fillStyle = `rgba(140, 152, 178, ${hazeAlpha})`;
+        ctx.fillRect(left, top, bw, bh);
+      }
+
+      if (tw.lit) {
+        const winX = cx;
+        const winY = top + bh * 0.34;
+        const glowRadius = (10 + tw.depth * 14) * (fifthLit && idx === 4 ? 1.35 : 1);
+        const pulse = 0.7 + 0.3 * Math.sin(t * 1.7 + idx * 1.2);
+        const grad = ctx.createRadialGradient(winX, winY, 0.5, winX, winY, glowRadius);
+        grad.addColorStop(0, `rgba(255, 224, 145, ${0.92 * pulse})`);
+        grad.addColorStop(0.45, `rgba(242, 165, 65, ${0.35 * pulse})`);
+        grad.addColorStop(1, 'rgba(242, 165, 65, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(winX, winY, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Single faint window light
+        ctx.fillStyle = '#fff0c2';
+        ctx.fillRect(winX - 1.4 * scale, winY - 2.5 * scale, 2.8 * scale, 5 * scale);
+      }
+    });
+
+    // Sixth Age silhouette: fainter, dashed, wrong (tilted ruin outline)
+    if (includeSixth) {
+      const sx = w * 0.90 + px * 0.45;
+      const sy = horizonY + 2 + py * 0.12;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(-0.11);
+      ctx.strokeStyle = 'rgba(155, 166, 192, 0.26)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([3, 3]);
+      ctx.strokeRect(-10, -34, 20, 34);
+      ctx.beginPath();
+      ctx.moveTo(-12, -34);
+      ctx.lineTo(3, -46);
+      ctx.lineTo(12, -34);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Subtle vanishing point guide line in distance
+    ctx.strokeStyle = 'rgba(214, 168, 86, 0.04)';
+    ctx.beginPath();
+    ctx.moveTo(vpX, horizonY);
+    ctx.lineTo(vpX, horizonY + 8);
+    ctx.stroke();
+  }
+
+  function drawWaterPlane(ctx, w, h, t, px, py) {
+    const horizonY = h * 0.45;
+    const waterGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+    waterGrad.addColorStop(0, '#090b12');
+    waterGrad.addColorStop(0.35, '#05060b');
+    waterGrad.addColorStop(1, '#020204');
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
+    // Perspective scanlines converging toward vanishing point
+    const vpX = w * 0.5 + px * 0.55;
+    const rows = 26;
+    for (let i = 1; i <= rows; i++) {
+      const frac = i / rows;
+      const persp = Math.pow(frac, 1.75);
+      const y = horizonY + persp * (h - horizonY) + py * 0.25 * persp;
+      const wave = Math.sin(t * 1.4 + i * 0.75) * (4 + persp * 14);
+      ctx.strokeStyle = `rgba(130, 146, 176, ${0.02 + persp * 0.065})`;
+      ctx.lineWidth = 0.8 + persp * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(vpX - (w * 0.55 + 60) * persp + wave, y);
+      ctx.lineTo(vpX + (w * 0.55 + 60) * persp + wave, y);
+      ctx.stroke();
+    }
+  }
+
+  function renderShore(t) {
+    const { ctx, w, h } = fitCanvas(canvases.shore);
+    ctx.clearRect(0, 0, w, h);
+
+    const px = pointer.x;
+    const py = pointer.y;
+
+    drawSky(ctx, w, h, t, px);
+    drawStaggeredAges(ctx, w, h, t, px, py, true, game.forgeLit);
+    drawWaterPlane(ctx, w, h, t, px, py);
+
+    const horizonY = h * 0.45;
+    const vpX = w * 0.5 + px * 0.5;
+
+    // One-point perspective stone pier receding from foreground toward vanishing point
+    const pierNearLeft = w * 0.04 + px * 1.25;
+    const pierNearRight = w * 0.39 + px * 1.25;
+    const pierFarLeft = vpX - 18;
+    const pierFarRight = vpX - 4;
+    const pierFarY = horizonY + 14 + py * 0.2;
+
+    const pierGrad = ctx.createLinearGradient(0, pierFarY, 0, h);
+    pierGrad.addColorStop(0, '#14121b');
+    pierGrad.addColorStop(0.55, '#1d1a26');
+    pierGrad.addColorStop(1, '#0e0d13');
+    ctx.fillStyle = pierGrad;
+    ctx.beginPath();
+    ctx.moveTo(pierNearLeft, h);
+    ctx.lineTo(pierFarLeft, pierFarY);
+    ctx.lineTo(pierFarRight, pierFarY);
+    ctx.lineTo(pierNearRight, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Perspective stone planks / joints
+    for (let s = 1; s <= 11; s++) {
+      const f = Math.pow(s / 12, 1.55);
+      const y = pierFarY + f * (h - pierFarY);
+      const lx = pierFarLeft + f * (pierNearLeft - pierFarLeft);
+      const rx = pierFarRight + f * (pierNearRight - pierFarRight);
+      ctx.strokeStyle = `rgba(214, 168, 86, ${0.08 + f * 0.16})`;
+      ctx.lineWidth = 0.8 + f * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(lx, y);
+      ctx.lineTo(rx, y);
+      ctx.stroke();
+    }
+
+    // Charon's boat silhouette with standing ferryman & moving lantern reflection
+    const bob = Math.sin(t * 2.2) * 3.2;
+    const boatX = w * 0.62 + px * 0.95;
+    const boatY = h * 0.61 + bob + py * 0.45;
+
+    // Moving lantern reflection on the black water
+    const lanX = boatX + 26;
+    const lanY = boatY - 8;
+    for (let r = 0; r < 16; r++) {
+      const ry = boatY + 12 + r * 8.5;
+      const spread = (16 - r) * 1.5 + Math.sin(t * 3.4 + r * 1.25) * 4.5;
+      const alpha = (0.32 - r * 0.018) * Math.max(0.25, game.oil / 6);
+      if (alpha > 0) {
+        ctx.strokeStyle = `rgba(248, 178, 72, ${alpha})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(lanX - spread, ry);
+        ctx.lineTo(lanX + spread, ry);
+        ctx.stroke();
+      }
+    }
+
+    // Boat hull silhouette
+    ctx.fillStyle = '#07070c';
+    ctx.strokeStyle = 'rgba(214, 168, 86, 0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(boatX - 46, boatY - 4);
+    ctx.quadraticCurveTo(boatX, boatY + 14, boatX + 48, boatY - 5);
+    ctx.lineTo(boatX + 36, boatY + 10);
+    ctx.quadraticCurveTo(boatX, boatY + 20, boatX - 34, boatY + 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Ferryman standing in boat
+    ctx.fillStyle = '#090910';
+    ctx.beginPath();
+    ctx.moveTo(boatX - 13, boatY + 2);
+    ctx.lineTo(boatX - 9, boatY - 34);
+    ctx.quadraticCurveTo(boatX - 4, boatY - 42, boatX + 1, boatY - 34);
+    ctx.lineTo(boatX + 4, boatY + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lantern glow
+    const glow = ctx.createRadialGradient(lanX, lanY, 1, lanX, lanY, 26);
+    glow.addColorStop(0, 'rgba(255, 232, 155, 0.95)');
+    glow.addColorStop(0.4, 'rgba(240, 152, 48, 0.34)');
+    glow.addColorStop(1, 'rgba(240, 152, 48, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(lanX, lanY, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff5cf';
+    ctx.beginPath();
+    ctx.arc(lanX, lanY, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function renderCross(t) {
+    const { ctx, w, h } = fitCanvas(canvases.cross);
+    ctx.clearRect(0, 0, w, h);
+
+    const px = pointer.x;
+    const py = pointer.y;
+
+    drawSky(ctx, w, h, t, px * 0.5);
+    drawWaterPlane(ctx, w, h, t, px, py);
+
+    const waterlineY = h * 0.62 + py * 0.35;
+    const bob = Math.sin(t * 2.0) * 3;
+    const boatCenterX = w * 0.38 + px * 0.95;
+    const ferryX = boatCenterX - 16;
+    const lanternX = boatCenterX + 18;
+    const lanternY = waterlineY - 46 + bob;
+    const twinX = w * 0.77 + px * 1.1;
+    const twinGroundY = waterlineY;
+
+    // WATER REFLECTION LAYER: Boat, Ferryman, and Lantern reflect; THE TWIN DOES NOT
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, waterlineY, w, h - waterlineY);
+    ctx.clip();
+
+    // Hull reflection
+    ctx.fillStyle = 'rgba(22, 26, 40, 0.52)';
+    ctx.beginPath();
+    ctx.moveTo(boatCenterX - 58, waterlineY + 3 - bob);
+    ctx.quadraticCurveTo(boatCenterX, waterlineY + 34 - bob, boatCenterX + 58, waterlineY + 3 - bob);
+    ctx.closePath();
+    ctx.fill();
+
+    // Ferryman reflection bands
+    for (let r = 0; r < 14; r++) {
+      const ry = waterlineY + 8 + r * 6.5 - bob;
+      const rw = (14 - r) * 1.15 + Math.sin(t * 4.2 + r) * 3.5;
+      ctx.fillStyle = `rgba(26, 30, 46, ${0.48 - r * 0.03})`;
+      ctx.fillRect(ferryX - rw, ry, rw * 2, 3.5);
+    }
+
+    // Lantern reflection bands
+    const oilStrength = Math.max(0.2, game.oil / 6);
+    for (let r = 0; r < 18; r++) {
+      const ry = waterlineY + 6 + r * 7.5 - bob;
+      const rw = (18 - r) * 1.35 + Math.sin(t * 4.8 + r * 1.3) * 5;
+      ctx.fillStyle = `rgba(248, 178, 72, ${(0.34 - r * 0.017) * oilStrength})`;
+      ctx.fillRect(lanternX - rw, ry, rw * 2, 3);
+    }
+
+    // Intentionally NO reflection below twinX — water stays dark and unrippled there
+    ctx.restore();
+
+    // BOAT & FERRYMAN
+    ctx.fillStyle = '#09090f';
+    ctx.strokeStyle = 'rgba(214, 168, 86, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(boatCenterX - 62, waterlineY - 13 + bob);
+    ctx.quadraticCurveTo(boatCenterX, waterlineY + 14 + bob, boatCenterX + 62, waterlineY - 12 + bob);
+    ctx.lineTo(boatCenterX + 50, waterlineY + 4 + bob);
+    ctx.quadraticCurveTo(boatCenterX, waterlineY + 16 + bob, boatCenterX - 50, waterlineY + 4 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Ferryman silhouette
+    ctx.fillStyle = '#0c0c14';
+    ctx.beginPath();
+    ctx.moveTo(ferryX - 13, waterlineY - 3 + bob);
+    ctx.lineTo(ferryX - 8, waterlineY - 56 + bob);
+    ctx.quadraticCurveTo(ferryX, waterlineY - 66 + bob, ferryX + 8, waterlineY - 56 + bob);
+    ctx.lineTo(ferryX + 13, waterlineY - 3 + bob);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lantern held up
+    const lGlow = ctx.createRadialGradient(lanternX, lanternY, 2, lanternX, lanternY, 56 * oilStrength);
+    lGlow.addColorStop(0, 'rgba(255, 235, 165, 0.92)');
+    lGlow.addColorStop(0.35, 'rgba(242, 156, 52, 0.34)');
+    lGlow.addColorStop(1, 'rgba(242, 156, 52, 0)');
+    ctx.fillStyle = lGlow;
+    ctx.beginPath();
+    ctx.arc(lanternX, lanternY, 56 * oilStrength, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff6d4';
+    ctx.beginPath();
+    ctx.arc(lanternX, lanternY, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Water's edge shoal & the Twin standing at the water's edge
+    ctx.fillStyle = '#0a0a10';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.68 + px * 1.05, twinGroundY + 2);
+    ctx.lineTo(w + 30, twinGroundY - 5);
+    ctx.lineTo(w + 30, twinGroundY + 16);
+    ctx.lineTo(w * 0.66 + px * 1.05, twinGroundY + 13);
+    ctx.closePath();
+    ctx.fill();
+
+    // The Twin silhouette
+    ctx.fillStyle = '#0e0e16';
+    ctx.strokeStyle = 'rgba(214, 168, 86, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(twinX - 12, twinGroundY);
+    ctx.lineTo(twinX - 7, twinGroundY - 52);
+    ctx.quadraticCurveTo(twinX, twinGroundY - 62, twinX + 7, twinGroundY - 52);
+    ctx.lineTo(twinX + 12, twinGroundY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // FORGE: #volc left untouched; bellows, anvil, and three vents rendered at staggered depths
+  function renderForge(t) {
+    const { ctx, w, h } = fitCanvas(canvases.forge);
+    ctx.clearRect(0, 0, w, h);
+
+    const px = pointer.x;
+    const py = pointer.y;
+    const floorY = h * 0.64 + py * 0.3;
+
+    // Depth 1 (Far): Heavy Anvil silhouette
+    const anvilX = w * 0.62 + px * 0.55;
+    ctx.fillStyle = '#0b0a10';
+    ctx.strokeStyle = 'rgba(214, 168, 86, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(anvilX - 22, floorY - 32, 44, 32);
+    ctx.beginPath();
+    ctx.moveTo(anvilX - 28, floorY - 32);
+    ctx.lineTo(anvilX + 28, floorY - 32);
+    ctx.lineTo(anvilX + 18, floorY - 48);
+    ctx.lineTo(anvilX + 48, floorY - 57);
+    ctx.lineTo(anvilX + 18, floorY - 63);
+    ctx.lineTo(anvilX - 38, floorY - 63);
+    ctx.lineTo(anvilX - 38, floorY - 52);
+    ctx.lineTo(anvilX - 18, floorY - 48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Depth 2 (Mid): Great Bellows silhouette
+    const bellowsX = w * 0.14 + px * 0.9;
+    const pump = Math.sin(t * 2.1) * 5;
+    ctx.fillStyle = '#0d0b13';
+    ctx.strokeStyle = 'rgba(214, 168, 86, 0.26)';
+    ctx.beginPath();
+    ctx.moveTo(bellowsX - 24, floorY);
+    ctx.lineTo(bellowsX - 24, floorY - 64 - pump);
+    ctx.lineTo(bellowsX + 38, floorY - 32);
+    ctx.lineTo(bellowsX + 38, floorY - 20);
+    ctx.lineTo(bellowsX - 10, floorY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Depth 3 (Near): Three hearth vents at staggered depths in front of anvil/bellows
+    const ventSpecs = [
+      { xRatio: 0.26, yOff: -12, scale: 0.84, pFactor: 0.8, phase: 0 },
+      { xRatio: 0.50, yOff: -2, scale: 1.0, pFactor: 1.1, phase: 1.4 },
+      { xRatio: 0.74, yOff: 10, scale: 1.18, pFactor: 1.4, phase: 2.8 }
+    ];
+
+    ventSpecs.forEach((v, i) => {
+      const vx = w * v.xRatio + px * v.pFactor;
+      const vy = floorY + v.yOff;
+      const r = 15 * v.scale;
+      // Beat envelope matching 2-1-3 rhythm
+      const cycle = (t % 4.8) / 4.8;
+      let beat = 0.15;
+      if (i === 0) {
+        beat = Math.max(0.15, Math.sin(Math.min(1, cycle / 0.22) * Math.PI) * 0.95,
+          cycle > 0.22 && cycle < 0.44 ? Math.sin(((cycle - 0.22) / 0.22) * Math.PI) * 0.95 : 0);
+      } else if (i === 1) {
+        beat = cycle > 0.14 && cycle < 0.42 ? Math.max(0.15, Math.sin(((cycle - 0.14) / 0.28) * Math.PI)) : 0.15;
+      } else {
+        const sub = (cycle * 3) % 1;
+        beat = cycle < 0.48 ? Math.max(0.15, Math.sin(sub * Math.PI) * 0.95) : 0.15;
+      }
+
+      const emberGlow = ctx.createRadialGradient(vx, vy, 2, vx, vy, r * (1.4 + beat * 1.4));
+      emberGlow.addColorStop(0, `rgba(255, 224, 130, ${0.85 * beat})`);
+      emberGlow.addColorStop(0.5, `rgba(235, 98, 28, ${0.42 * beat})`);
+      emberGlow.addColorStop(1, 'rgba(235, 98, 28, 0)');
+      ctx.fillStyle = emberGlow;
+      ctx.beginPath();
+      ctx.arc(vx, vy, r * (1.4 + beat * 1.4), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#09070c';
+      ctx.strokeStyle = 'rgba(214, 168, 86, 0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(vx, vy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(255, 162, 58, ${0.2 + beat * 0.75})`;
+      ctx.beginPath();
+      ctx.arc(vx, vy, r * (0.38 + beat * 0.34), 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Foreground floor slab
+    ctx.fillStyle = '#060509';
+    ctx.fillRect(0, floorY + 18, w, h - floorY);
+  }
+
+  function renderWin(t) {
+    const { ctx, w, h } = fitCanvas(canvases.win);
+    ctx.clearRect(0, 0, w, h);
+
+    const px = pointer.x;
+    const py = pointer.y;
+
+    drawSky(ctx, w, h, t, px);
+    drawStaggeredAges(ctx, w, h, t, px, py, true, true);
+    drawWaterPlane(ctx, w, h, t, px, py);
+
+    const horizonY = h * 0.45;
+    // Five lit horizon reflections across the water
+    [0.12, 0.29, 0.46, 0.63, 0.78].forEach((ratio, idx) => {
+      const rx = w * ratio + px * (0.25 + idx * 0.14);
+      const isFifth = idx === 4;
+      const rows = isFifth ? 15 : 8;
+      for (let i = 0; i < rows; i++) {
+        const y = horizonY + 8 + i * (isFifth ? 10 : 7);
+        const spread = (rows - i) * (isFifth ? 1.7 : 0.9) + Math.sin(t * 2.4 + i + idx) * 3;
+        ctx.strokeStyle = isFifth
+          ? `rgba(255, 204, 102, ${0.36 - i * 0.022})`
+          : `rgba(214, 168, 86, ${0.2 - i * 0.022})`;
+        ctx.lineWidth = isFifth ? 2.1 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(rx - spread, y);
+        ctx.lineTo(rx + spread, y);
+        ctx.stroke();
+      }
+    });
+  }
+
+  function renderLose(now) {
+    const { ctx, w, h } = fitCanvas(canvases.lose);
+    ctx.fillStyle = '#020204';
+    ctx.fillRect(0, 0, w, h);
+
+    const elapsed = (now - game.loseStart) / 1000;
+    const duration = 3.0;
+    const p = Math.min(1, Math.max(0, elapsed / duration));
+    const ease = 1 - Math.pow(1 - p, 2.2);
+    const radius = Math.max(0, (1 - ease) * 110);
+
+    if (radius > 0.4) {
+      const cx = w * 0.5 + pointer.x * 0.3;
+      const cy = h * 0.52 + pointer.y * 0.2;
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      grad.addColorStop(0, `rgba(255, 240, 190, ${1 - ease * 0.8})`);
+      grad.addColorStop(0.3, `rgba(240, 138, 42, ${(1 - ease) * 0.65})`);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function tick(now) {
+    // Smooth parallax interpolation
+    pointer.x += (pointer.tx - pointer.x) * 0.1;
+    pointer.y += (pointer.ty - pointer.y) * 0.1;
+    if (!pointer.dragging) {
+      pointer.tx *= 0.985;
+      pointer.ty *= 0.985;
+    }
+    stage.style.setProperty('--tilt-x', `${pointer.x.toFixed(1)}px`);
+    stage.style.setProperty('--tilt-y', `${pointer.y.toFixed(1)}px`);
+
+    const t = now / 1000;
+    if (game.screen === 'shore') renderShore(t);
+    else if (game.screen === 'cross') renderCross(t);
+    else if (game.screen === 'forge') renderForge(t);
+    else if (game.screen === 'win') renderWin(t);
+    else if (game.screen === 'lose') renderLose(now);
+
+    requestAnimationFrame(tick);
+  }
+
+  syncDials();
+  syncHUD();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
