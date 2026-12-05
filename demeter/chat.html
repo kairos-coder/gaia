@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+      <title>THE HARVEST LEDGER — Demeter</title>
+      <script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+      <style>
+        :root {
+          --bg-soil: #0a0c09;
+          --bg-furrow: #111510;
+          --bg-card: #161b14;
+          --border-loam: #2a3326;
+          --border-gold: rgba(212, 175, 95, 0.32);
+          --wheat-gold: #d9b464;
+          --wheat-bright: #f0d48f;
+          --wheat-dim: #967d46;
+          --leaf-deep: #1e3522;
+          --leaf-mid: #3a5e3f;
+          --leaf-sage: #8da68e;
+          --text-cream: #ece6d8;
+          --text-muted: #9e9a8e;
+          --font-serif: Georgia, "Times New Roman", serif;
+        }
+    
+        * {
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+        }
+    
+        html, body {
+          height: 100%;
+          background-color: var(--bg-soil);
+          color: var(--text-cream);
+          font-family: var(--font-serif);
+          line-height: 1.6;
+          -webkit-font-smoothing: antialiased;
+          overflow: hidden;
+        }
+    
+        /* Gentle CSS wheat & furrow ambience */
+        .field-ambience {
+          position: fixed;
+          inset: 0;
+          pointer-events: none;
+          z-index: 0;
+          background:
+            radial-gradient(ellipse at 50% 0%, rgba(42, 74, 46, 0.22) 0%, transparent 65%),
+            radial-gradient(ellipse at 85% 90%, rgba(217, 180, 100, 0.08) 0%, transparent 55%),
+            repeating-linear-gradient(
+              0deg,
+              transparent,
+              transparent 38px,
+              rgba(217, 180, 100, 0.018) 39px,
+              rgba(217, 180, 100, 0.018) 40px
+            );
+        }
+    
+        .wheat-stalks {
+          position: fixed;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          height: 110px;
+          pointer-events: none;
+          z-index: 0;
+          opacity: 0.22;
+          background-image:
+            radial-gradient(ellipse 2px 14px at 12% 72%, var(--wheat-gold) 40%, transparent 70%),
+            radial-gradient(ellipse 2px 16px at 14% 66%, var(--wheat-gold) 40%, transparent 70%),
+            radial-gradient(ellipse 2px 14px at 84% 70%, var(--wheat-gold) 40%, transparent 70%),
+            radial-gradient(ellipse 2px 18px at 87% 64%, var(--wheat-gold) 40%, transparent 70%),
+            linear-gradient(95deg, transparent 12.8%, var(--wheat-dim) 13%, transparent 13.2%),
+            linear-gradient(85deg, transparent 85.4%, var(--wheat-dim) 85.6%, transparent 85.8%);
+          animation: breeze 9s ease-in-out infinite alternate;
+        }
+    
+        @keyframes breeze {
+          0% { transform: skewX(-1.2deg) translateY(2px); }
+          100% { transform: skewX(1.4deg) translateY(0px); }
+        }
+    
+        .app-shell {
+          position: relative;
+          z-index: 1;
+          display: flex;
+          flex-direction: column;
+          height: 100dvh;
+          max-width: 680px;
+          margin: 0 auto;
+          border-left: 1px solid rgba(42, 51, 38, 0.5);
+          border-right: 1px solid rgba(42, 51, 38, 0.5);
+          background: rgba(10, 12, 9, 0.86);
+        }
+    
+        /* Header & Seasonal Dial */
+        header {
+          padding: 14px 16px 12px;
+          background: linear-gradient(180deg, #131811 0%, var(--bg-furrow) 100%);
+          border-bottom: 1px solid var(--border-loam);
+          flex-shrink: 0;
+        }
+    
+        .header-top {
+          display: flex;
+          justify-content: space-between;
+          align-items: baseline;
+          gap: 8px;
+        }
+    
+        .title-group h1 {
+          font-size: 1.08rem;
+          letter-spacing: 0.14em;
+          font-weight: normal;
+          color: var(--wheat-gold);
+          text-transform: uppercase;
+        }
+    
+        .title-group .subtitle {
+          font-size: 0.78rem;
+          color: var(--leaf-sage);
+          font-style: italic;
+        }
+    
+        .season-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          border: 1px solid var(--border-gold);
+          background: rgba(30, 53, 34, 0.45);
+          font-size: 0.74rem;
+          letter-spacing: 0.1em;
+          color: var(--wheat-bright);
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+    
+        .season-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: var(--wheat-gold);
+          box-shadow: 0 0 8px var(--wheat-gold);
+        }
+    
+        .season-bar {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 4px;
+          margin-top: 10px;
+        }
+    
+        .season-step {
+          text-align: center;
+          font-size: 0.65rem;
+          letter-spacing: 0.08em;
+          padding: 3px 0;
+          border-bottom: 2px solid var(--border-loam);
+          color: var(--text-muted);
+          transition: all 0.3s ease;
+        }
+    
+        .season-step.active {
+          color: var(--wheat-bright);
+          border-bottom-color: var(--wheat-gold);
+        }
+    
+        .ledger-strip {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-top: 8px;
+          padding-top: 6px;
+          border-top: 1px dashed rgba(42, 51, 38, 0.8);
+          font-size: 0.75rem;
+          color: var(--text-muted);
+        }
+    
+        .ledger-btn {
+          background: transparent;
+          border: 1px solid var(--border-loam);
+          color: var(--wheat-gold);
+          font-family: var(--font-serif);
+          font-size: 0.72rem;
+          padding: 2px 9px;
+          border-radius: 4px;
+          cursor: pointer;
+          letter-spacing: 0.04em;
+        }
+    
+        .ledger-btn:hover, .ledger-btn:active {
+          background: rgba(217, 180, 100, 0.12);
+          border-color: var(--wheat-gold);
+        }
+    
+        /* Chat Stream */
+        main#chatStream {
+          flex: 1;
+          overflow-y: auto;
+          padding: 18px 16px 24px;
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+          scroll-behavior: smooth;
+        }
+    
+        .msg {
+          max-width: 90%;
+          padding: 13px 15px;
+          border-radius: 8px;
+          font-size: 0.96rem;
+          line-height: 1.62;
+          animation: fadeRise 0.35s ease;
+        }
+    
+        @keyframes fadeRise {
+          from { opacity: 0; transform: translateY(6px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+    
+        .msg.demeter {
+          align-self: flex-start;
+          background: var(--bg-card);
+          border: 1px solid var(--border-loam);
+          border-left: 3px solid var(--wheat-gold);
+          color: var(--text-cream);
+        }
+    
+        .msg.seeker {
+          align-self: flex-end;
+          background: var(--leaf-deep);
+          border: 1px solid rgba(58, 94, 63, 0.6);
+          color: var(--text-cream);
+        }
+    
+        .msg-meta {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          font-size: 0.7rem;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: var(--wheat-dim);
+          margin-bottom: 6px;
+        }
+    
+        .msg.seeker .msg-meta {
+          color: var(--leaf-sage);
+          justify-content: flex-end;
+        }
+    
+        .msg p + p {
+          margin-top: 10px;
+        }
+    
+        .ledger-box {
+          margin-top: 10px;
+          padding: 10px 12px;
+          background: rgba(10, 12, 9, 0.75);
+          border: 1px solid var(--border-gold);
+          border-radius: 6px;
+          font-size: 0.86rem;
+        }
+    
+        .ledger-box ul {
+          list-style: none;
+          margin-top: 6px;
+        }
+    
+        .ledger-box li {
+          padding: 3px 0;
+          border-bottom: 1px solid rgba(42, 51, 38, 0.55);
+          color: var(--text-muted);
+        }
+    
+        .ledger-box li:last-child {
+          border-bottom: none;
+        }
+    
+        .ledger-box strong {
+          color: var(--wheat-bright);
+          font-weight: normal;
+        }
+    
+        /* Terminal Doors */
+        .doors-panel {
+          margin-top: 12px;
+          padding-top: 10px;
+          border-top: 1px solid var(--border-loam);
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+        }
+    
+        .doors-label {
+          font-size: 0.72rem;
+          text-transform: uppercase;
+          letter-spacing: 0.1em;
+          color: var(--leaf-sage);
+        }
+    
+        .door-link {
+          display: block;
+          text-decoration: none;
+          padding: 8px 11px;
+          border-radius: 5px;
+          background: rgba(30, 53, 34, 0.35);
+          border: 1px solid var(--border-gold);
+          color: var(--wheat-bright);
+          font-size: 0.84rem;
+          transition: background 0.2s ease;
+        }
+    
+        .door-link:hover, .door-link:active {
+          background: rgba(217, 180, 100, 0.16);
+        }
+    
+        .door-link span {
+          display: block;
+          font-size: 0.74rem;
+          color: var(--text-muted);
+          font-style: italic;
+        }
+    
+        .typing-indicator {
+          font-style: italic;
+          color: var(--wheat-dim);
+          font-size: 0.88rem;
+          padding: 8px 14px;
+          align-self: flex-start;
+        }
+    
+        /* Quick Prompts & Input */
+        footer {
+          padding: 10px 14px 14px;
+          background: var(--bg-furrow);
+          border-top: 1px solid var(--border-loam);
+          flex-shrink: 0;
+        }
+    
+        .quick-seeds {
+          display: flex;
+          gap: 6px;
+          overflow-x: auto;
+          padding-bottom: 8px;
+          scrollbar-width: none;
+        }
+    
+        .quick-seeds::-webkit-scrollbar {
+          display: none;
+        }
+    
+        .seed-chip {
+          flex-shrink: 0;
+          background: var(--bg-card);
+          border: 1px solid var(--border-loam);
+          color: var(--leaf-sage);
+          font-family: var(--font-serif);
+          font-size: 0.76rem;
+          padding: 4px 10px;
+          border-radius: 999px;
+          cursor: pointer;
+        }
+    
+        .seed-chip:hover {
+          border-color: var(--wheat-dim);
+          color: var(--wheat-bright);
+        }
+    
+        form#plantForm {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+        }
+    
+        input#seekerInput {
+          flex: 1;
+          background: var(--bg-soil);
+          border: 1px solid var(--border-loam);
+          border-radius: 6px;
+          padding: 11px 13px;
+          color: var(--text-cream);
+          font-family: var(--font-serif);
+          font-size: 0.96rem;
+          outline: none;
+        }
+    
+        input#seekerInput:focus {
+          border-color: var(--wheat-gold);
+        }
+    
+        input#seekerInput::placeholder {
+          color: #6c6a61;
+          font-style: italic;
+        }
+    
+        button#plantBtn {
+          background: var(--leaf-deep);
+          border: 1px solid var(--wheat-gold);
+          color: var(--wheat-bright);
+          font-family: var(--font-serif);
+          font-size: 0.9rem;
+          letter-spacing: 0.06em;
+          padding: 11px 16px;
+          border-radius: 6px;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+    
+        button#plantBtn:hover, button#plantBtn:active {
+          background: var(--leaf-mid);
+        }
+    
+        button#plantBtn:disabled {
+          opacity: 0.5;
+          cursor: default;
+        }
+      </style>
+    </head>
+    <body>
+      <div class="field-ambience" aria-hidden="true"></div>
+      <div class="wheat-stalks" aria-hidden="true"></div>
+    
+      <div class="app-shell">
+        <header>
+          <div class="header-top">
+            <div class="title-group">
+              <h1>The Harvest Ledger</h1>
+              <div class="subtitle">Demeter &middot; Keeper of the Furrow</div>
+            </div>
+            <div class="season-pill" id="seasonBadge" title="Current Seasonal State">
+              <span class="season-dot"></span>
+              <span id="seasonName">SOWING</span>
+            </div>
+          </div>
+    
+          <div class="season-bar" aria-label="Seasonal Cycle">
+            <div class="season-step" data-season="SOWING">SOWING</div>
+            <div class="season-step" data-season="GROWTH">GROWTH</div>
+            <div class="season-step" data-season="HARVEST">HARVEST</div>
+            <div class="season-step" data-season="FALLOW">FALLOW</div>
+          </div>
+    
+          <div class="ledger-strip">
+            <span id="ledgerSummary">0 seeds planted in the ledger</span>
+            <button type="button" class="ledger-btn" id="openLedgerBtn">Read Yield (ledger)</button>
+          </div>
+        </header>
+    
+        <main id="chatStream" aria-live="polite"></main>
+    
+        <footer>
+          <div class="quick-seeds" aria-label="Prompts">
+            <button type="button" class="seed-chip" data-prompt="ledger">ledger</button>
+            <button type="button" class="seed-chip" data-prompt="I am tired of waiting for my work to matter.">waiting &amp; work</button>
+            <button type="button" class="seed-chip" data-prompt="I carry a grief that will not mend.">grief</button>
+            <button type="button" class="seed-chip" data-prompt="Should I make a new beginning or hold fast?">beginning</button>
+            <button type="button" class="seed-chip" data-prompt="I promise I will tend what I start this season.">make a promise</button>
+          </div>
+          <form id="plantForm" autocomplete="off">
+            <input
+              type="text"
+              id="seekerInput"
+              placeholder="Name what you bring to the soil, or type 'ledger'..."
+              aria-label="Speak to Demeter"
+            />
+            <button type="submit" id="plantBtn">Plant</button>
+          </form>
+        </footer>
+      </div>
+    
+      <script>
+        (function () {
+          const STORAGE_KEY = "gaia_demeter_harvest_ledger_v1";
+          const SEASONS = ["SOWING", "GROWTH", "HARVEST", "FALLOW"];
+          const TOPICS = ["work", "money", "grief", "love", "patience", "beginning", "ending", "waiting"];
+    
+          const DOORS = [
+            {
+              title: "The Book: GAIA",
+              desc: "Enter the full mythos — free to read on Sundays.",
+              url: "https://www.amazon.com/dp/B0H1YZNGGN",
+              tag: "book-gaia"
+            },
+            {
+              title: "Card Earth 03: The Empress — Demeter",
+              desc: "Draw her divination aspect in the House of Earth.",
+              url: "https://kairos-coder.github.io/divination/cards/Earth03.html",
+              tag: "card-earth03"
+            }
+          ];
+    
+          // Keyword lexicon mapping seeker language to the 8 canonical topics
+          const TOPIC_KEYWORDS = {
+            work: ["work", "job", "career", "craft", "labor", "toil", "project", "build", "calling", "purpose", "effort"],
+            money: ["money", "coin", "wealth", "pay", "debt", "income", "afford", "poor", "rich", "livelihood", "rent", "gold"],
+            grief: ["grief", "loss", "mourn", "sorrow", "died", "death", "miss", "ache", "pain", "tears", "broken", "heartbreak"],
+            love: ["love", "beloved", "heart", "partner", "marriage", "romance", "devotion", "together", "alone", "lonely", "friend"],
+            patience: ["patience", "patient", "slow", "rush", "hurry", "time", "endure", "long", "steadfast", "pace"],
+            beginning: ["beginning", "begin", "start", "new", "seed", "plant", "first", "launch", "open", "fresh", "born"],
+            ending: ["ending", "end", "stop", "quit", "leave", "close", "finish", "over", "farewell", "let go", "release"],
+            waiting: ["waiting", "wait", "delay", "still", "pause", "stuck", "when", "yet", "dormant", "silence"]
+          };
+    
+          // [season x topic] table: same question yields different counsel by season
+          const SEASONAL_COUNSEL = {
+            SOWING: {
+              work: "The furrow is open. Do not ask what the harvest will weigh while your hands are still dusty with seed. Choose one honest labor, press it beneath the surface, and cover it with daily habit.",
+              money: "In Sowing, coin is seed-corn, not bread. Spend only on what multiplies—tools, earth, and shelter—and keep the granary door latched against vanity.",
+              grief: "Even sorrow can be laid into dark earth so it stops poisoning the air. Name what was lost aloud once, press soil over it, and let the ground hold what your arms cannot.",
+              love: "A love begun in Sowing needs no grand vow—only water at dusk and clear light at noon. Tend the small courtesies before you ask for shade.",
+              patience: "You stand at the edge of an unplowed field asking for wheat. Nothing I plant apologizes for taking a season. Keep your hand on the plow.",
+              beginning: "The frost has yielded; this is the hour for beginnings. Plant fewer seeds than your ambition urges, and set them deep enough that wind cannot scatter them.",
+              ending: "To end something in Sowing is to clear stones before the blade passes. Set it down cleanly now so it does not choke the row you are about to plant.",
+              waiting: "This is not yet the season of waiting—it is the season of pressing seed into cold loam. Once the seed is buried, then you may rest your back."
+            },
+            GROWTH: {
+              work: "Green shoots are up, and weeds rise beside them. Your work now is discernment: pull what steals light from your true stalk, and stop digging up the roots to check their length.",
+              money: "Your livelihood is in leaf—tender and thirsty. Reinvest the first green margin back into the root system rather than stripping the stalk early.",
+              grief: "Grief in the season of Growth feels cruel, as if the world blooms without your consent. Let the green surround you anyway; you do not have to flower to be watered.",
+              love: "What you planted between you now tangles and climbs. Give it a trellis of truth, and prune small resentments before they harden into wood.",
+              patience: "The stalk grows tallest in the nights you cannot see it. Patience in Growth is steady watering without demanding the ear before the blossom.",
+              beginning: "If you begin anew while the field is already high, plant in the shade of what already stands. Not every seed needs full sun to take.",
+              ending: "Pruning is a mercy in Growth. Cut back the branch that drains the vine so the remaining fruit may sweeten.",
+              waiting: "Watch the leaves, not the calendar. Growth announces itself in subtle shifts of color—tend the moisture at the root while you wait."
+            },
+            HARVEST: {
+              work: "The grain is heavy and the sickle is earned. Gather what your labor has ripened without false modesty, and store half before winter winds arrive.",
+              money: "Reap cleanly while the weather holds. Count your yield honestly, pay what you owe the soil and those who worked beside you, and set aside seed for next spring.",
+              grief: "In Harvest, grief reveals what the lost thing left behind in you. Gather the wisdom, the tenderness, and the memory—that is the grain death could not take.",
+              love: "Sit at the table you both built and eat the bread of it. Speak gratitude while the cup is full; ungathered love drops to the ground and spoils.",
+              patience: "Your long endurance has reached its edge. Do not hesitate at the threshold—step into the field and take what time has made ready.",
+              beginning: "Every harvest carries inside its husk the seed of the next beginning. Keep the finest kernel untouched for the coming dark.",
+              ending: "The stalk has given all it has; cutting it down is not cruelty, it is completion. Thank the field, gather the sheaves, and let the story close.",
+              waiting: "Your waiting is over—the ear is golden. If you linger now out of fear, the rain will flatten what was meant for your barn."
+            },
+            FALLOW: {
+              work: "Put the iron away. A field worked four seasons straight turns to dust. Your labor right now is stillness; let the soil rebuild what effort stripped.",
+              money: "In Fallow, wealth is measured by how little you need to disturb the ground. Guard your reserves, mend your tools, and refuse every frantic bargain.",
+              grief: "I know the cold ground well. Sit with me in the fallow field; I will not ask you to bloom while winter is on the ridge. Grief is not a failure of faith—it is the frost that softens hard clods.",
+              love: "Love in Fallow speaks quietly or not at all. Do not force warmth from dormant wood; keep shelter for one another until the sap stirs again.",
+              patience: "Nothing I plant apologizes for taking a season—and Fallow is the truest season of all. Rest without guilt; unseen microbes are mending the earth beneath you.",
+              beginning: "Do not sow into frozen soil. Hold your new idea warm in your coat pocket until the thaw; a premature seed only rots.",
+              ending: "Everything in Fallow has already returned to the dark. Let what ended decompose into quiet humus—it will feed a year you cannot yet see.",
+              waiting: "You are in the deep rest between cycles. Waiting here is not stagnation; it is the earth breathing in before it speaks again."
+            }
+          };
+    
+          // GOATCOUNTER TELEMETRY
+          function fireGoatEvent(eventName, title) {
+            try {
+              if (window.goatcounter && typeof window.goatcounter.count === "function") {
+                window.goatcounter.count({
+                  path: "demeter-" + eventName,
+                  title: title || eventName,
+                  event: true
+                });
+              }
+            } catch (e) {
+              // Silent failure if telemetry blocked
+            }
+          }
+    
+          // CALENDAR-BASED DEFAULT SEASON (Northern Hemisphere agricultural rhythm)
+          function getCalendarSeason(dateObj) {
+            const month = dateObj.getMonth(); // 0-11
+            if (month >= 2 && month <= 4) return "SOWING";   // Mar - May
+            if (month >= 5 && month <= 7) return "GROWTH";   // Jun - Aug
+            if (month >= 8 && month <= 10) return "HARVEST"; // Sep - Nov
+            return "FALLOW";                                 // Dec - Feb
+          }
+    
+          function todayISO() {
+            const d = new Date();
+            return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+          }
+    
+          // PERSISTED STATE & LEDGER OF INCREASE
+          function loadState() {
+            const now = new Date();
+            const calSeason = getCalendarSeason(now);
+            const today = todayISO();
+    
+            const defaultState = {
+              season: calSeason,
+              lastTickDate: today,
+              seasonAnswersCount: 0,
+              visitCount: 1,
+              entries: [] // { id, text, type: 'question'|'promise', topic, season, timestamp, ripened: boolean }
+            };
+    
+            try {
+              const raw = localStorage.getItem(STORAGE_KEY);
+              if (!raw) {
+                saveState(defaultState);
+                return defaultState;
+              }
+              const parsed = JSON.parse(raw);
+              const state = Object.assign({}, defaultState, parsed);
+              state.visitCount = (state.visitCount || 0) + 1;
+    
+              // Calendar tick advancement: if a new real calendar day has dawned since last visit
+              if (state.lastTickDate !== today) {
+                const idx = SEASONS.indexOf(state.season);
+                // Advance one step on the wheel on a new day, or align with calendar season
+                const nextIdx = (idx + 1) % SEASONS.length;
+                state.season = SEASONS[nextIdx];
+                state.lastTickDate = today;
+                state.seasonAnswersCount = 0;
+                ripenEntries(state);
+              }
+    
+              saveState(state);
+              return state;
+            } catch (e) {
+              return defaultState;
+            }
+          }
+    
+          function saveState(state) {
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+              // Ignore storage quota issues
+            }
+          }
+    
+          // Ripen older planted seeds as seasons turn
+          function ripenEntries(state) {
+            state.entries.forEach((entry) => {
+              if (!entry.ripened && entry.season !== state.season) {
+                entry.ripened = true;
+              }
+            });
+          }
+    
+          function advanceSeasonOnAnswer(state) {
+            state.seasonAnswersCount = (state.seasonAnswersCount || 0) + 1;
+            // Every 3 seeker answers advances the seasonal wheel
+            if (state.seasonAnswersCount >= 3) {
+              const idx = SEASONS.indexOf(state.season);
+              state.season = SEASONS[(idx + 1) % SEASONS.length];
+              state.seasonAnswersCount = 0;
+              ripenEntries(state);
+              return true;
+            }
+            return false;
+          }
+    
+          function detectTopic(text) {
+            const lower = text.toLowerCase();
+            for (const topic of TOPICS) {
+              const words = TOPIC_KEYWORDS[topic];
+              for (const w of words) {
+                const pattern = new RegExp("\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i");
+                if (pattern.test(lower)) {
+                  return topic;
+                }
+              }
+            }
+            return null;
+          }
+    
+          function isPromise(text) {
+            return /\b(i promise|i vow|i swear|i pledge|i commit|i will tend)\b/i.test(text);
+          }
+    
+          function isLedgerCommand(text) {
+            const clean = text.trim().toLowerCase().replace(/[.!?]+$/, "");
+            return clean === "ledger" || clean === "yield" || /\b(harvest ledger|show ledger|yield report)\b/.test(clean);
+          }
+    
+          function numberWord(n) {
+            const words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+            return n >= 0 && n < words.length ? words[n] : String(n);
+          }
+    
+          function buildYieldReport(state) {
+            const total = state.entries.length;
+            if (total === 0) {
+              return {
+                headline: "The Ledger of Increase is blank, seeker. You have planted nothing in this soil yet.",
+                details: "Speak a question, name a grief, or lay down a promise—I will record every seed by the season it entered the earth.",
+                items: []
+              };
+            }
+    
+            const ripened = state.entries.filter((e) => e.ripened);
+            const promises = state.entries.filter((e) => e.type === "promise");
+            const bySeason = { SOWING: 0, GROWTH: 0, HARVEST: 0, FALLOW: 0 };
+            const topicCounts = {};
+    
+            state.entries.forEach((e) => {
+              bySeason[e.season] = (bySeason[e.season] || 0) + 1;
+              const t = e.topic || "unmapped seed";
+              topicCounts[t] = (topicCounts[t] || 0) + 1;
+            });
+    
+            // Find dominant season for narrative voice
+            let topSeason = state.season;
+            let topCount = 0;
+            for (const s of SEASONS) {
+              if (bySeason[s] > topCount) {
+                topCount = bySeason[s];
+                topSeason = s;
+              }
+            }
+    
+            const topSeasonTitle = topSeason.charAt(0) + topSeason.slice(1).toLowerCase();
+            const ripenedCount = ripened.length;
+            const headline = `You sowed ${numberWord(topCount)} ${topCount === 1 ? "seed" : "questions"} in ${topSeasonTitle}; ${numberWord(ripenedCount)} ${ripenedCount === 1 ? "has" : "have"} ripened.`;
+    
+            const tendedTopics = Object.entries(topicCounts)
+              .map(([k, v]) => `${k} (${v})`)
+              .join(", ");
+    
+            const details = `Across ${state.visitCount} ${state.visitCount === 1 ? "visit" : "visits"}, ${total} ${total === 1 ? "planting" : "plantings"} rest in the ledger (${promises.length} ${promises.length === 1 ? "promise" : "promises"}). Topics tended: ${tendedTopics}. Current ground: ${state.season}.`;
+    
+            return {
+              headline,
+              details,
+              items: state.entries.slice(-6).reverse()
+            };
+          }
+    
+          // LIVING VOICE FALLBACK (Pollinations POST, 6-second timeout)
+          async function consultLivingVoice(seekerText, currentSeason) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 6000);
+    
+            const systemPrompt =
+              "You are Demeter, goddess of the harvest and of grief that will not be rushed. Speak in agricultural metaphor; never promise quick growth; if the seeker is in pain, sit with them in the fallow field before advising. Max 90 words.";
+    
+            try {
+              const response = await fetch("https://text.pollinations.ai/", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                signal: controller.signal,
+                body: JSON.stringify({
+                  messages: [
+                    { role: "system", content: systemPrompt },
+                    { role: "user", content: `[Current season: ${currentSeason}] ${seekerText}` }
+                  ],
+                  model: "openai",
+                  seed: Math.floor(Math.random() * 10000)
+                })
+              });
+    
+              clearTimeout(timer);
+    
+              if (!response.ok) {
+                throw new Error("Living Voice returned non-200");
+              }
+    
+              const reply = (await response.text()).trim();
+              if (!reply || reply.startsWith("<!DOCTYPE") || reply.startsWith("<html")) {
+                throw new Error("Invalid Living Voice payload");
+              }
+    
+              return { ok: true, text: reply };
+            } catch (err) {
+              clearTimeout(timer);
+              return { ok: false };
+            }
+          }
+    
+          // DOM & RENDERING
+          const state = loadState();
+          const chatStream = document.getElementById("chatStream");
+          const seasonNameEl = document.getElementById("seasonName");
+          const ledgerSummaryEl = document.getElementById("ledgerSummary");
+          const plantForm = document.getElementById("plantForm");
+          const seekerInput = document.getElementById("seekerInput");
+          const plantBtn = document.getElementById("plantBtn");
+          const openLedgerBtn = document.getElementById("openLedgerBtn");
+    
+          function updateHeaderUI() {
+            seasonNameEl.textContent = state.season;
+            document.querySelectorAll(".season-step").forEach((el) => {
+              el.classList.toggle("active", el.dataset.season === state.season);
+            });
+            const count = state.entries.length;
+            const ripened = state.entries.filter((e) => e.ripened).length;
+            ledgerSummaryEl.textContent = `${count} ${count === 1 ? "seed" : "seeds"} planted · ${ripened} ripened`;
+          }
+    
+          function createDoorsHTML() {
+            const links = DOORS.map(
+              (d) => `
+              <a class="door-link" href="${d.url}" target="_blank" rel="noopener noreferrer" data-door="${d.tag}">
+                ${d.title}
+                <span>${d.desc}</span>
+              </a>`
+            ).join("");
+    
+            return `
+              <div class="doors-panel">
+                <div class="doors-label">Doors from the Field</div>
+                ${links}
+              </div>
+            `;
+          }
+    
+          function escapeHTML(str) {
+            return str
+              .replace(/&/g, "&amp;")
+              .replace(/</g, "&lt;")
+              .replace(/>/g, "&gt;")
+              .replace(/"/g, "&quot;");
+          }
+    
+          function appendMessage({ sender, meta, paragraphs, ledgerReport, includeDoors }) {
+            const wrapper = document.createElement("article");
+            wrapper.className = `msg ${sender}`;
+    
+            let html = `<div class="msg-meta"><span>${escapeHTML(meta)}</span></div>`;
+    
+            paragraphs.forEach((p) => {
+              html += `<p>${escapeHTML(p)}</p>`;
+            });
+    
+            if (ledgerReport) {
+              let listHTML = "";
+              if (ledgerReport.items && ledgerReport.items.length > 0) {
+                const lis = ledgerReport.items
+                  .map((item) => {
+                    const status = item.ripened ? "Ripened" : "In ground";
+                    const topicLabel = item.topic ? item.topic : "wild seed";
+                    const kind = item.type === "promise" ? "Promise" : "Seed";
+                    return `<li><strong>[${item.season} · ${topicLabel}]</strong> ${kind}: "${escapeHTML(item.text)}" — <em>${status}</em></li>`;
+                  })
+                  .join("");
+                listHTML = `<ul>${lis}</ul>`;
+              }
+    
+              html += `
+                <div class="ledger-box">
+                  <p><strong>${escapeHTML(ledgerReport.headline)}</strong></p>
+                  <p>${escapeHTML(ledgerReport.details)}</p>
+                  ${listHTML}
+                </div>
+              `;
+            }
+    
+            if (includeDoors) {
+              html += createDoorsHTML();
+            }
+    
+            wrapper.innerHTML = html;
+    
+            // Wire GoatCounter events on doors
+            wrapper.querySelectorAll(".door-link").forEach((a) => {
+              a.addEventListener("click", () => {
+                fireGoatEvent("harvest-door", a.dataset.door);
+              });
+            });
+    
+            chatStream.appendChild(wrapper);
+            chatStream.scrollTop = chatStream.scrollHeight;
+          }
+    
+          function showTyping() {
+            const el = document.createElement("div");
+            el.className = "typing-indicator";
+            el.id = "typingIndicator";
+            el.textContent = "Demeter turns the soil and listens...";
+            chatStream.appendChild(el);
+            chatStream.scrollTop = chatStream.scrollHeight;
+          }
+    
+          function hideTyping() {
+            const el = document.getElementById("typingIndicator");
+            if (el) el.remove();
+          }
+    
+          // HANDLE SEEKER TURN
+          async function handleSeekerInput(rawText) {
+            const text = rawText.trim();
+            if (!text) return;
+    
+            seekerInput.value = "";
+            seekerInput.disabled = true;
+            plantBtn.disabled = true;
+    
+            appendMessage({
+              sender: "seeker",
+              meta: `Seeker · ${state.season}`,
+              paragraphs: [text],
+              includeDoors: false
+            });
+    
+            // 1. Check for Ledger / Yield command
+            if (isLedgerCommand(text)) {
+              const report = buildYieldReport(state);
+              fireGoatEvent("harvest-ledger", `ledger-${state.season.toLowerCase()}`);
+    
+              appendMessage({
+                sender: "demeter",
+                meta: `Demeter · Ledger of Increase (${state.season})`,
+                paragraphs: [
+                  "I open the iron-bound book where every furrow is tallied.",
+                  report.headline
+                ],
+                ledgerReport: report,
+                includeDoors: true
+              });
+    
+              seekerInput.disabled = false;
+              plantBtn.disabled = false;
+              seekerInput.focus();
+              return;
+            }
+    
+            // 2. Record planting in the Ledger of Increase
+            const topic = detectTopic(text);
+            const promiseFlag = isPromise(text);
+            const entrySeason = state.season;
+    
+            state.entries.push({
+              id: Date.now(),
+              text: text.length > 140 ? text.slice(0, 137) + "..." : text,
+              type: promiseFlag ? "promise" : "question",
+              topic: topic,
+              season: entrySeason,
+              timestamp: new Date().toISOString(),
+              ripened: false
+            });
+    
+            // Advance season state machine on seeker answers
+            const seasonTurned = advanceSeasonOnAnswer(state);
+            saveState(state);
+            updateHeaderUI();
+    
+            const turnNote = seasonTurned
+              ? `The wheel turns beneath our feet: we have entered ${state.season}.`
+              : null;
+    
+            // 3. Seasonal Table lookup [season x topic]
+            if (topic && SEASONAL_COUNSEL[entrySeason] && SEASONAL_COUNSEL[entrySeason][topic]) {
+              const counsel = SEASONAL_COUNSEL[entrySeason][topic];
+              const paragraphs = [];
+              if (promiseFlag) {
+                paragraphs.push(`I have written your promise into the ledger under ${entrySeason}.`);
+              }
+              paragraphs.push(counsel);
+              if (turnNote) {
+                paragraphs.push(turnNote);
+              }
+    
+              fireGoatEvent("harvest-answer", `${entrySeason.toLowerCase()}-${topic}`);
+    
+              appendMessage({
+                sender: "demeter",
+                meta: `Demeter · ${entrySeason} × ${topic.toUpperCase()}`,
+                paragraphs,
+                includeDoors: true
+              });
+    
+              seekerInput.disabled = false;
+              plantBtn.disabled = false;
+              seekerInput.focus();
+              return;
+            }
+    
+            // 4. Out-of-season / unmapped topic -> Consult the Living Voice (Pollinations)
+            showTyping();
+            const living = await consultLivingVoice(text, entrySeason);
+            hideTyping();
+    
+            if (living.ok) {
+              const paragraphs = [living.text];
+              if (turnNote) paragraphs.push(turnNote);
+    
+              fireGoatEvent("harvest-answer", `${entrySeason.toLowerCase()}-living-voice`);
+    
+              appendMessage({
+                sender: "demeter",
+                meta: `Demeter · Living Voice (${entrySeason})`,
+                paragraphs,
+                includeDoors: true
+              });
+            } else {
+              // 5. Fallow Fallback Contract (when Pollinations fails or times out)
+              const report = buildYieldReport(state);
+              fireGoatEvent("harvest-fallback", `${entrySeason.toLowerCase()}-fallow-fallback`);
+    
+              const paragraphs = [
+                "The field is resting. So must this answer be.",
+                "Nothing I plant apologizes for taking a season."
+              ];
+              if (turnNote) paragraphs.push(turnNote);
+    
+              appendMessage({
+                sender: "demeter",
+                meta: `Demeter · Fallow Court (${state.season})`,
+                paragraphs,
+                ledgerReport: report,
+                includeDoors: true
+              });
+            }
+    
+            seekerInput.disabled = false;
+            plantBtn.disabled = false;
+            seekerInput.focus();
+          }
+    
+          // INITIALIZATION & OPENING GREETING
+          updateHeaderUI();
+    
+          const seasonGreetings = {
+            SOWING: "The earth is broken open and dark with spring rain. The season is SOWING.",
+            GROWTH: "The stalks stand green and thirsty in the sun. The season is GROWTH.",
+            HARVEST: "The grain is heavy and gold bends toward the sickle. The season is HARVEST.",
+            FALLOW: "Frost holds the ridge and the furrows lie quiet under cover. The season is FALLOW."
+          };
+    
+          const openingParagraphs = [
+            seasonGreetings[state.season],
+            state.entries.length > 0
+              ? `Your previous ${state.entries.length === 1 ? "seed remains" : "seeds remain"} in my ledger. What have you come to plant today—or will you ask for the ledger?`
+              : "I keep the record of every seed, sorrow, and promise laid into this ground. Tell me: what have you come to plant?"
+          ];
+    
+          appendMessage({
+            sender: "demeter",
+            meta: `Demeter · ${state.season}`,
+            paragraphs: openingParagraphs,
+            includeDoors: false
+          });
+    
+          // EVENT LISTENERS
+          plantForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            handleSeekerInput(seekerInput.value);
+          });
+    
+          openLedgerBtn.addEventListener("click", () => {
+            handleSeekerInput("ledger");
+          });
+    
+          document.querySelectorAll(".seed-chip").forEach((chip) => {
+            chip.addEventListener("click", () => {
+              handleSeekerInput(chip.dataset.prompt);
+            });
+          });
+        })();
+      </script>
+    </body>
+    </html>
