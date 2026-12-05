@@ -228,7 +228,14 @@
         .input-bar input { font-size: 0.95rem; padding: 0.6rem 0.7rem; }
         .input-bar button { font-size: 0.95rem; padding: 0 0.8rem; }
       }
-    </style>
+    
+  .triplet { font-size: 1.05rem; letter-spacing: .02em; }
+  .triplet a { color: #d8b48c; font-style: italic; text-decoration: none; border-bottom: 1px dotted #8b1a1a; }
+  .triplet a:hover { color: #f0d878; border-bottom-color: #c0392b; }
+  .triplet b { color: #c0392b; letter-spacing: .12em; font-weight: bold; }
+  .dispatch-btn { margin-top: .6rem; background: #8b1a1a; color: #f5e8e0; border: 1px solid #c0392b; border-radius: 6px; font-family: Georgia, serif; font-size: .95rem; padding: .55rem 1rem; cursor: pointer; }
+  .dispatch-btn:disabled { opacity: .55; cursor: default; }
+</style>
     </head>
     <body>
     <canvas id="war-canvas"></canvas>
@@ -443,7 +450,9 @@
         currentBranch: null,
         campaignOver: false,
         groundTaken: [],
-        groundLost: []
+        groundLost: [],
+        triplets: [],
+        dispatched: false
       };
     
       // ---------- LOAD / SAVE ----------
@@ -460,6 +469,8 @@
           const data = JSON.parse(raw);
           if (data && data.choices) {
             campaign = data;
+            if (!campaign.triplets) campaign.triplets = [];
+            if (campaign.dispatched === undefined) campaign.dispatched = false;
             return true;
           }
         } catch (e) {}
@@ -560,6 +571,7 @@
         saveCampaign();
     
         gcEvent('war-answer');
+        stampTriplet(branch);
     
         const nextNode = WAR_TREE[branchData.next];
         if (branchData.next === 'end') {
@@ -577,6 +589,53 @@
         inputEl.focus();
       }
     
+
+      // ---------- THE TRIPLET ENGINE (the forge, inside the chat) ----------
+      const LEX = 'https://kairos-coder.github.io/gaia/lexicon/';
+      const WAR_SUBJECTS = ['ariadne','nyx','sea','acheron','field','erinyes','karma','hypnos','thanatos','madness'];
+      const WAR_OBJECTS = ['deva','khaos','lethe','elysium','law','ouroboros','centaur','logic','shield','nyx','sea'];
+      const BRANCH_VERBS = {
+        attack: ['strikes','assaults','shatters','invades','burns','crushes'],
+        hold: ['defends','hardens','resists','wields'],
+        retreat: ['parries','counters'],
+        negotiate: ['counters','commands','tempers']
+      };
+      function tripletSeed(str) { let h = 0; for (let i = 0; i < str.length; i++) { h = (h * 31 + str.charCodeAt(i)) >>> 0; } return h; }
+      function tripletHtml(t) {
+        return `<span class="triplet"><a href="${LEX}${t.subject}.html" target="_blank" rel="noopener">${t.subject}</a> <b>${t.verb.toUpperCase()}</b> <a href="${LEX}${t.object}.html" target="_blank" rel="noopener">${t.object}</a></span>`;
+      }
+      function stampTriplet(branch) {
+        const seed = tripletSeed((campaign.problem || '') + '|' + branch + '|' + campaign.choices.length);
+        const verbs = BRANCH_VERBS[branch] || ['strikes'];
+        const t = {
+          subject: WAR_SUBJECTS[seed % WAR_SUBJECTS.length],
+          verb: verbs[Math.floor(seed / 7) % verbs.length],
+          object: WAR_OBJECTS[Math.floor(seed / 13) % WAR_OBJECTS.length]
+        };
+        campaign.triplets.push(t);
+        saveCampaign();
+        addMessage(`<span class="branch-label">COMMUNIQUÉ</span><br>${tripletHtml(t)}`, 'system');
+      }
+      async function dispatchTriplets(btn) {
+        if (!campaign.triplets.length || campaign.dispatched) return;
+        btn.disabled = true; btn.textContent = 'Dispatching…';
+        const rows = campaign.triplets.map(t => ({ subject: t.subject, verb: t.verb, object: t.object, source: 'ares-war-table', state: 'raw', created_at: new Date().toISOString() }));
+        try {
+          const resp = await fetch('https://kzcucjcyxybypncbdbws.supabase.co/rest/v1/svo_triplets', {
+            method: 'POST',
+            headers: { 'apikey': 'sb_publishable_saeUHGocDah-T2_709M6Fg_g26JtLXw', 'Authorization': 'Bearer sb_publishable_saeUHGocDah-T2_709M6Fg_g26JtLXw', 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+            body: JSON.stringify(rows)
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          campaign.dispatched = true; saveCampaign();
+          gcEvent('war-dispatch');
+          btn.textContent = '⚔ Dispatched to Apollo ✓';
+        } catch (e) {
+          btn.disabled = false;
+          btn.textContent = 'The road to Apollo is closed — try again';
+        }
+      }
+
       // ---------- AFTER-ACTION REPORT ----------
       function buildAAR() {
         const choicesList = campaign.choices.map(c =>
@@ -635,6 +694,10 @@
             <span class="section-title">ONE GLORY</span>
             <div>${escapeHtml(glory)}</div>
           </div>
+          <div class="section">
+            <span class="section-title">THE COMMUNIQUÉ — TRIPLETS OF THIS CAMPAIGN</span>
+            <div>${campaign.triplets.length ? campaign.triplets.map(tripletHtml).join('<br>') : 'No communiqués forged yet.'}</div>
+          </div>
         </div>`;
       }
     
@@ -642,6 +705,14 @@
         gcEvent('war-report');
         const msgEl = addMessage(`<span class="branch-label">AFTER-ACTION REPORT</span><br>${buildAAR()}${doorsHtml()}`, 'ares');
         attachDoorListeners(msgEl);
+        if (campaign.triplets.length) {
+          const btn = document.createElement('button');
+          btn.className = 'dispatch-btn';
+          btn.textContent = campaign.dispatched ? '⚔ Dispatched to Apollo ✓' : '⚔ Dispatch All to Apollo';
+          btn.disabled = !!campaign.dispatched;
+          btn.addEventListener('click', function() { dispatchTriplets(btn); });
+          msgEl.appendChild(btn);
+        }
       }
     
       // ---------- POLLINATIONS FALLBACK ----------
