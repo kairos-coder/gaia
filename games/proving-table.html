@@ -25,6 +25,12 @@
   #grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
   .node{ position:absolute; width:30px; height:30px; margin:-15px 0 0 -15px; border-radius:50%; background:#0d0f0a; border:2px solid #4a4436; display:flex; align-items:center; justify-content:center; font-size:.85rem; z-index:5; pointer-events:none; }
   .node.you{ border-color:var(--gold); box-shadow:0 0 10px rgba(217,164,65,.55); }
+  .road{ position:absolute; z-index:4; pointer-events:none; border-radius:2px; }
+  .road.you{ background:linear-gradient(90deg, rgba(217,164,65,.25), rgba(217,164,65,.9), rgba(217,164,65,.25)); }
+  .road.foe{ background:linear-gradient(90deg, rgba(200,75,49,.25), rgba(200,75,49,.9), rgba(200,75,49,.25)); }
+  .road.v.you{ background:linear-gradient(180deg, rgba(217,164,65,.25), rgba(217,164,65,.9), rgba(217,164,65,.25)); }
+  .road.v.foe{ background:linear-gradient(180deg, rgba(200,75,49,.25), rgba(200,75,49,.9), rgba(200,75,49,.25)); }
+  .tcard .rd{ position:absolute; bottom:16px; left:5px; font-size:.72rem; color:#ffe9a8; background:rgba(10,10,8,.72); border-radius:5px; padding:1px 5px; }
   .node.foe{ border-color:var(--hare); box-shadow:0 0 10px rgba(200,75,49,.5); }
   .slot{ position:relative; aspect-ratio:.78; background:radial-gradient(circle at 50% 38%, var(--felt2), var(--felt)); border:1px solid var(--line); border-radius:9px; overflow:hidden; }
   .slot.target{ outline:2px dashed rgba(217,164,65,.5); outline-offset:-4px; cursor:pointer; }
@@ -81,7 +87,7 @@
   <div id="voice">The table is set. Mategwas is already smiling.</div>
   <div id="banner"></div>
   <div id="standing"></div>
-  <div id="gridwrap"><div id="grid"></div><div id="nodes"></div></div>
+  <div id="gridwrap"><div id="grid"></div><div id="roads"></div><div id="nodes"></div></div>
   <div id="gravebar">The Descent is empty. Nothing has fallen — yet.</div>
   <div class="turnline" id="turnline">Summon a card, then end your turn — or strike with a proven one.</div>
   <div id="hand"></div>
@@ -178,6 +184,34 @@ var G=null;
 function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
 function neighbours(i){ var r=Math.floor(i/4), c=i%4, out=[];
   if(r>0) out.push(i-4); if(r<3) out.push(i+4); if(c>0) out.push(i-1); if(c<3) out.push(i+1); return out; }
+function roadsOf(cellIdx){
+  var cd=G.cells[cellIdx]; if(!cd) return 0; var n=0;
+  neighbours(cellIdx).forEach(function(x){ var e=G.cells[x]; if(e&&e.owner===cd.owner) n++; });
+  return n;
+}
+function effAt(cellIdx){ var cd=G.cells[cellIdx]; return cd? cd.rank + roadsOf(cellIdx) : 0; }
+function effOfCardAt(owner, card, cell){
+  var n=0; neighbours(cell).forEach(function(x){ var e=G.cells[x]; if(e&&e.owner===owner) n++; });
+  return card.rank + n;
+}
+function largestCluster(owner){
+  var seen={}, best=0;
+  for(var i=0;i<16;i++){ var cd=G.cells[i];
+    if(!cd||cd.owner!==owner||seen[i]) continue;
+    var stack=[i], size=0; seen[i]=1;
+    while(stack.length){ var cur=stack.pop(); size++;
+      neighbours(cur).forEach(function(x){ var e=G.cells[x]; if(e&&e.owner===owner&&!seen[x]){ seen[x]=1; stack.push(x); } });
+    }
+    if(size>best) best=size;
+  }
+  return best;
+}
+function longRoad(){
+  var a=largestCluster("you"), b=largestCluster("foe");
+  if(a>=4 && a>b) return {owner:"you", size:a};
+  if(b>=4 && b>a) return {owner:"foe", size:b};
+  return null;
+}
 function bondOf(cellIdx){
   var cd=G.cells[cellIdx]; if(!cd) return 0; var best=0;
   neighbours(cellIdx).forEach(function(n){ var e=G.cells[n];
@@ -199,7 +233,7 @@ function bondNameAt(cellIdx){
 function legalTargets(owner, card, cell){
   var out=[];
   neighbours(cell).forEach(function(n){ var e=G.cells[n];
-    if(e && e.owner!==owner && !e.proven && card.rank > e.rank + bondOf(n)) out.push(n);
+    if(e && e.owner!==owner && !e.proven && effOfCardAt(owner, card, cell) > effAt(n) + bondOf(n)) out.push(n);
   });
   return out;
 }
@@ -296,6 +330,7 @@ function scores(final){
     if(sy && (!sf || sy.rank>sf.rank)) you+=val(sy.rank);
     if(sf && (!sy || sf.rank>sy.rank)) foe+=val(sf.rank);
     you+=nodeBonuses("you"); foe+=nodeBonuses("foe");
+    var lrB=longRoad(); if(lrB){ if(lrB.owner==="you") you+=8; else foe+=8; }
   }
   return {you:you, foe:foe};
 }
@@ -351,10 +386,10 @@ function finishSummon(owner, card, cell){
 }
 function resolveAttack(owner, atkCell, defCell){
   var A=G.cells[atkCell], D=G.cells[defCell]; if(!A||!D) return;
-  var def=D.rank + bondOf(defCell);
+  var def=effAt(defCell) + bondOf(defCell);
   if(owner==="you") G.attacked=true;
-  if(A.rank > def){ say(A.name+" strikes down "+D.name+" — proof guards against capture, not battle. The Descent receives it."); destroy(defCell, owner); }
-  else if(A.rank < def){ say(A.name+" strikes "+D.name+" and falls — the Descent receives the attacker."); destroy(atkCell, D.owner); }
+  if(effAt(atkCell) > def){ say(A.name+" strikes down "+D.name+" — proof guards against capture, not battle. The Descent receives it."); destroy(defCell, owner); }
+  else if(effAt(atkCell) < def){ say(A.name+" strikes "+D.name+" and falls — the Descent receives the attacker."); destroy(atkCell, D.owner); }
   else say(A.name+" and "+D.name+" strike — and both stand. The attack is spent.");
   if(checkEnd()) render();
 }
@@ -403,7 +438,7 @@ function chooseFoeAttack(){
     if(A && A.owner==="foe" && A.proven){
       neighbours(i).forEach(function(n){ var D=G.cells[n];
         if(D && D.owner==="you"){
-          var margin=A.rank-(D.rank+bondOf(n));
+          var margin=effAt(i)-(effAt(n)+bondOf(n));
           var need = tier()==="Apprentice"? 3 : 1;
           if(margin>=need && (!best || margin>best.margin)) best={a:i, d:n, margin:margin};
         }
@@ -432,6 +467,8 @@ function chooseFoeMove(){
     if(ab && ab.kind==="reap"){ neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&e.owner==="you"&&!e.proven) gain+=val(e.rank); }); }
     if(ab && ab.kind==="fall"){ neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&!e.proven) gain+= (e.owner==="you"? val(e.rank) : -val(e.rank)/2); }); }
     neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&e.owner==="foe"&&!e.proven) gain+=2; });
+    var fr=0; neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&e.owner==="foe") fr++; });
+    gain += fr*1.5;
     /* nodes: completing a 2x2 of his own, or breaking one of yours */
     (function(){ var r=Math.floor(m.cell/4), c=m.cell%4;
       [[r-1,c-1],[r-1,c],[r,c-1],[r,c]].forEach(function(rc){
@@ -476,8 +513,23 @@ function render(){
   document.getElementById("h-foe").textContent=sc.foe;
   var st=standing();
   document.getElementById("h-stand").textContent= st? ROMAN[st.rank] : "—";
-  document.getElementById("standing").textContent= st? ("The Standing: "+st.name+" ("+(st.owner==="you"?"yours":"the Rabbit's")+") — it scores triple at the count.") : "No proven card yet — the Standing waits.";
+  var lrNow=longRoad();
+  document.getElementById("standing").textContent= (st? ("The Standing: "+st.name+" ("+(st.owner==="you"?"yours":"the Rabbit's")+") — it scores triple at the count. ") : "No proven card yet — the Standing waits. ") + (lrNow? ("The Long Road: "+(lrNow.owner==="you"?"yours":"the Rabbit's")+", "+lrNow.size+" cards linked — +8 at the count.") : "");
   document.getElementById("h-mana").textContent=G.mana.you;
+  var rwrap=document.getElementById("roads"); rwrap.innerHTML="";
+  for(var ri=0;ri<16;ri++){ var rcd=G.cells[ri]; if(!rcd) continue;
+    var rr2=Math.floor(ri/4), cc2=ri%4;
+    [[ri+1, cc2<3, "h"], [ri+4, rr2<3, "v"]].forEach(function(pr){
+      var j=pr[0]; if(!pr[1]) return; var e2=G.cells[j];
+      if(e2 && e2.owner===rcd.owner){
+        var line=document.createElement("div");
+        line.className="road "+rcd.owner+(pr[2]==="v"?" v":"");
+        if(pr[2]==="h"){ line.style.left=((cc2+1)*25-12.5)+"%"; line.style.top=(rr2*25+12.5)+"%"; line.style.width="25%"; line.style.height="4px"; line.style.transform="translateY(-2px)"; }
+        else { line.style.left=(cc2*25+12.5)+"%"; line.style.top=((rr2+1)*25-12.5)+"%"; line.style.width="4px"; line.style.height="25%"; line.style.transform="translateX(-2px)"; }
+        rwrap.appendChild(line);
+      }
+    });
+  }
   var nwrap=document.getElementById("nodes"); nwrap.innerHTML="";
   computeNodes().forEach(function(n){
     var d=document.createElement("div"); d.className="node"+(n.owner? " "+n.owner : "");
@@ -495,7 +547,7 @@ function render(){
     else if(!G.pendingCapture && G.sel>=0 && !cd && !G.over) cls+=" target";
     else if(G.selCell===i) cls+=" mine";
     var d=document.createElement("div"); d.className=cls;
-    if(cd){ d.innerHTML="<div class='tcard "+(cd.owner==="foe"?"foe":"")+(cd.proven?" proven":"")+"'><img class='face' src='"+cd.img+"' alt='"+cd.name+"'><span class='rk'>"+ROMAN[cd.rank]+"</span><span class='nm'>"+cd.name+"</span><span class='pv'>PROVEN</span><span class='pw'>"+val(cd.rank)+"</span></div>"; }
+    if(cd){ d.innerHTML="<div class='tcard "+(cd.owner==="foe"?"foe":"")+(cd.proven?" proven":"")+"'><img class='face' src='"+cd.img+"' alt='"+cd.name+"'><span class='rk'>"+ROMAN[cd.rank]+"</span><span class='nm'>"+cd.name+"</span><span class='pv'>PROVEN</span>"+(roadsOf(i)>0?"<span class='rd'>+"+roadsOf(i)+"</span>":"")+"<span class='pw'>"+val(cd.rank)+"</span></div>"; }
     d.onclick=function(){ tapCell(i); };
     grid.appendChild(d);
   })(i); }
