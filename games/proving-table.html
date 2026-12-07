@@ -21,7 +21,11 @@
   #standing{ text-align:center; min-height:1.5em; color:var(--grain); font-size:.88rem; margin-bottom:4px; }
   #banner{ text-align:center; color:var(--dim); font-size:.8rem; font-style:italic; min-height:1.2em; margin-bottom:4px; }
   #gravebar{ text-align:center; color:var(--dim); font-size:.78rem; min-height:1.2em; margin-bottom:8px; }
-  #grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-bottom:10px; }
+  #gridwrap{ position:relative; margin-bottom:10px; }
+  #grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
+  .node{ position:absolute; width:30px; height:30px; margin:-15px 0 0 -15px; border-radius:50%; background:#0d0f0a; border:2px solid #4a4436; display:flex; align-items:center; justify-content:center; font-size:.85rem; z-index:5; pointer-events:none; }
+  .node.you{ border-color:var(--gold); box-shadow:0 0 10px rgba(217,164,65,.55); }
+  .node.foe{ border-color:var(--hare); box-shadow:0 0 10px rgba(200,75,49,.5); }
   .slot{ position:relative; aspect-ratio:.78; background:radial-gradient(circle at 50% 38%, var(--felt2), var(--felt)); border:1px solid var(--line); border-radius:9px; overflow:hidden; }
   .slot.target{ outline:2px dashed rgba(217,164,65,.5); outline-offset:-4px; cursor:pointer; }
   .slot.capture{ outline:3px solid var(--hare); outline-offset:-3px; cursor:pointer; animation:pulse 0.7s ease-in-out infinite alternate; }
@@ -71,16 +75,18 @@
     <div class="cell"><span class="k">You</span><span class="v" id="h-you">0</span></div>
     <div class="cell"><span class="k">Standing</span><span class="v" id="h-stand">—</span></div>
     <div class="cell"><span class="k">Mategwas</span><span class="v foe" id="h-foe">0</span></div>
+    <div class="cell"><span class="k">Mana</span><span class="v" id="h-mana">0</span></div>
   </div>
 
   <div id="voice">The table is set. Mategwas is already smiling.</div>
   <div id="banner"></div>
   <div id="standing"></div>
-  <div id="grid"></div>
+  <div id="gridwrap"><div id="grid"></div><div id="nodes"></div></div>
   <div id="gravebar">The Descent is empty. Nothing has fallen — yet.</div>
   <div class="turnline" id="turnline">Summon a card, then end your turn — or strike with a proven one.</div>
   <div id="hand"></div>
   <div class="actions">
+    <button id="btn-mana" disabled>DRAW — 3 MANA</button>
     <button id="btn-attack" disabled>DIRECT ATTACK</button>
     <button id="btn-end" disabled>END TURN</button>
   </div>
@@ -138,6 +144,35 @@ if(!persist.herbarium) persist.herbarium={};
 if(!persist.lastGame) persist.lastGame=null;
 function tier(){ return persist.wins>=4?"Master":persist.wins>=2?"Journeyman":"Apprentice"; }
 function val(rank){ return rank+1; }
+var NODEKIND=["archive","spring","archive","spring","hearth","spring","archive","spring","archive"];
+var NODEICON={archive:"\u{1F4DA}", spring:"\u{1F30A}", hearth:"\u{1F525}"};
+function computeNodes(){
+  var out=[];
+  for(var r=0;r<3;r++) for(var c=0;c<3;c++){
+    var idx=[r*4+c, r*4+c+1, (r+1)*4+c, (r+1)*4+c+1];
+    var o=G.cells[idx[0]]? G.cells[idx[0]].owner : null;
+    var held = o && idx.every(function(i){ return G.cells[i] && G.cells[i].owner===o; });
+    out.push({kind:NODEKIND[r*3+c], owner: held? o : null, r:r, c:c});
+  }
+  return out;
+}
+function nodeIncome(owner){
+  var drew=0, mana=0;
+  computeNodes().forEach(function(n){ if(n.owner===owner){
+    if(n.kind==="archive") drew+=drawCards(owner,1);
+    if(n.kind==="spring") mana++;
+  }});
+  G.mana[owner]+=mana;
+  if(owner==="you" && (drew||mana)) say("Your nodes provide: "+(drew? drew+" drawn. ":"")+(mana? "+"+mana+" mana.":""));
+  if(owner==="foe" && mana>=3 && G.foe.length<5 && G.deck.length){ G.mana.foe-=3; drawCards("foe",1); }
+}
+function nodeBonuses(owner){
+  var nodes=computeNodes(); var bonus=0;
+  nodes.forEach(function(n){ if(n.owner===owner && n.kind==="hearth") bonus+=5; });
+  var lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  lines.forEach(function(L){ if(L.every(function(i){ return nodes[i].owner===owner; })) bonus+=6; });
+  return bonus;
+}
 
 var G=null;
 function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
@@ -171,7 +206,7 @@ function legalTargets(owner, card, cell){
 function newGame(){
   var deck=shuffle(MAJORS.slice());
   G={ cells:[], deck:deck, you:[], foe:[], grave:[], turn:0, sel:-1, selCell:-1, over:false,
-      credits:{you:0, foe:0}, pendingCapture:null, pendingAttack:false, summoned:false, attacked:false,
+      credits:{you:0, foe:0}, mana:{you:0, foe:0}, pendingCapture:null, pendingAttack:false, summoned:false, attacked:false,
       opener: persist.lastGame? (persist.lastGame.winner==="player"?"you":"foe") : "you" };
   for(var i=0;i<16;i++) G.cells.push(null);
   for(var k=0;k<3;k++){ G.you.push(deck.pop()); G.foe.push(deck.pop()); }
@@ -260,6 +295,7 @@ function scores(final){
     var sy=sideStanding("you"), sf=sideStanding("foe");
     if(sy && (!sf || sy.rank>sf.rank)) you+=val(sy.rank);
     if(sf && (!sy || sf.rank>sy.rank)) foe+=val(sf.rank);
+    you+=nodeBonuses("you"); foe+=nodeBonuses("foe");
   }
   return {you:you, foe:foe};
 }
@@ -332,7 +368,7 @@ function endTurn(){
 function foeMove(){
   if(!G||G.over) return;
   provePass("foe");
-  G.summoned=false;
+  nodeIncome("foe");
   var move=chooseFoeMove();
   if(move){
     var card=G.foe.splice(move.hand,1)[0];
@@ -354,6 +390,7 @@ function foeMove(){
   G.turn++;
   if(checkEnd()){ render(); return; }
   provePass("you");
+  nodeIncome("you");
   G.summoned=false; G.attacked=false; G.selCell=-1;
   var st=standing();
   if(st){ if(st.owner==="foe") say("<span class='who'>MATEGEWAS —</span> “"+HARE.hisStanding+"”");
@@ -395,6 +432,17 @@ function chooseFoeMove(){
     if(ab && ab.kind==="reap"){ neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&e.owner==="you"&&!e.proven) gain+=val(e.rank); }); }
     if(ab && ab.kind==="fall"){ neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&!e.proven) gain+= (e.owner==="you"? val(e.rank) : -val(e.rank)/2); }); }
     neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&e.owner==="foe"&&!e.proven) gain+=2; });
+    /* nodes: completing a 2x2 of his own, or breaking one of yours */
+    (function(){ var r=Math.floor(m.cell/4), c=m.cell%4;
+      [[r-1,c-1],[r-1,c],[r,c-1],[r,c]].forEach(function(rc){
+        var rr=rc[0], cc=rc[1]; if(rr<0||rr>2||cc<0||cc>2) return;
+        var idx=[rr*4+cc, rr*4+cc+1, (rr+1)*4+cc, (rr+1)*4+cc+1];
+        var mine=0, yours=0, empty=0;
+        idx.forEach(function(i){ if(i===m.cell) mine++; else if(!G.cells[i]) empty++; else if(G.cells[i].owner==="foe") mine++; else yours++; });
+        if(mine===3 && yours===0) gain+=7;
+        if(yours===3 && mine===1) gain+=5;
+      });
+    })();
     if(t==="Master"){ var sy=sideStanding("you"); if(sy && card.rank>sy.rank) gain+=3; }
     return {hand:m.hand, cell:m.cell, targets:m.targets, gain:gain};
   });
@@ -429,6 +477,14 @@ function render(){
   var st=standing();
   document.getElementById("h-stand").textContent= st? ROMAN[st.rank] : "—";
   document.getElementById("standing").textContent= st? ("The Standing: "+st.name+" ("+(st.owner==="you"?"yours":"the Rabbit's")+") — it scores triple at the count.") : "No proven card yet — the Standing waits.";
+  document.getElementById("h-mana").textContent=G.mana.you;
+  var nwrap=document.getElementById("nodes"); nwrap.innerHTML="";
+  computeNodes().forEach(function(n){
+    var d=document.createElement("div"); d.className="node"+(n.owner? " "+n.owner : "");
+    d.style.left=((n.c+1)*25)+"%"; d.style.top=((n.r+1)*25)+"%";
+    d.textContent=NODEICON[n.kind]; d.title=n.kind;
+    nwrap.appendChild(d);
+  });
   document.getElementById("gravebar").textContent= G.grave.length? ("The Descent holds: "+G.grave.map(function(g){return g.name;}).join(", ")+".") : "The Descent is empty. Nothing has fallen — yet.";
   var grid=document.getElementById("grid"); grid.innerHTML="";
   for(var i=0;i<16;i++){ (function(i){
@@ -456,6 +512,7 @@ function render(){
   document.getElementById("btn-attack").disabled=!canAttack;
   document.getElementById("btn-attack").textContent= G.pendingAttack? "CHOOSE THE TARGET" : "DIRECT ATTACK";
   document.getElementById("btn-end").disabled= !!(G.over || G.pendingCapture || G.pendingAttack);
+  document.getElementById("btn-mana").disabled= !(G.mana.you>=3 && G.you.length<5 && G.deck.length && !G.over);
   if(!G.over){
     if(G.pendingCapture) document.getElementById("turnline").textContent="Choose the capture — the pulsing card falls.";
     else if(G.pendingAttack) document.getElementById("turnline").textContent="Choose the target — the pulsing enemy card.";
@@ -472,6 +529,10 @@ document.getElementById("btn-attack").onclick=function(){
   if(!G||G.attacked||G.selCell<0) return; G.pendingAttack=true; render();
 };
 document.getElementById("btn-end").onclick=endTurn;
+document.getElementById("btn-mana").onclick=function(){
+  if(G.mana.you<3) return; G.mana.you-=3;
+  if(drawCards("you",1)) say("The springs provide — you draw from the deck."); render();
+};
 document.getElementById("bigbtn").onclick=function(){ newGame(); };
 render();
 </script>
