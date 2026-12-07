@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CANON FOUNDRY — Telumë Seed Compiler</title>
+<style>
+  :root {
+    --forge: #1a1714;
+    --iron: #2e2822;
+    --ash: #d6cdc0;
+    --ember: #c4622d;
+    --gold: #b8934a;
+    --soot: #0f0d0b;
+    --bone: #e8e0d3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--forge);
+    color: var(--ash);
+    font-family: "Courier New", Courier, monospace;
+    font-size: 15px;
+    line-height: 1.55;
+    padding: 2rem 1rem 5rem;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  header {
+    border-bottom: 2px solid var(--ember);
+    padding-bottom: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  h1 {
+    font-size: 1.5rem;
+    letter-spacing: 0.15em;
+    color: var(--gold);
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+  .sub {
+    font-size: 0.8rem;
+    color: #8a7f72;
+    letter-spacing: 0.05em;
+    margin-top: 0.35rem;
+  }
+  .doctrine {
+    font-size: 0.72rem;
+    color: #6b6157;
+    border-left: 2px solid var(--iron);
+    padding-left: 0.75rem;
+    margin-top: 0.75rem;
+    font-style: italic;
+  }
+  h2 {
+    font-size: 0.85rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ember);
+    margin-bottom: 0.75rem;
+    margin-top: 1.75rem;
+  }
+  .shelf {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 0.75rem;
+  }
+  .frag {
+    background: var(--iron);
+    border: 1px solid #3d352d;
+    padding: 0.75rem;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+    position: relative;
+  }
+  .frag:hover { border-color: var(--gold); }
+  .frag.selected {
+    border-color: var(--ember);
+    background: #33291f;
+    box-shadow: inset 3px 0 0 var(--ember);
+  }
+  .frag .fname {
+    font-weight: 700;
+    color: var(--bone);
+    font-size: 0.95rem;
+    margin-bottom: 0.15rem;
+  }
+  .frag .ftale {
+    font-size: 0.72rem;
+    color: var(--gold);
+    letter-spacing: 0.04em;
+    margin-bottom: 0.5rem;
+  }
+  .frag .meta {
+    font-size: 0.68rem;
+    color: #8a7f72;
+    border-top: 1px dashed #3d352d;
+    padding-top: 0.4rem;
+    margin-top: 0.4rem;
+  }
+  .frag .meta span { display: block; }
+  .frag .meta b { color: #a89a88; font-weight: 400; }
+  .frag .body {
+    font-size: 0.78rem;
+    color: #b5a898;
+    margin-top: 0.4rem;
+    font-style: italic;
+  }
+  .frag .checkbox {
+    position: absolute;
+    top: 0.6rem;
+    right: 0.6rem;
+    width: 14px;
+    height: 14px;
+    border: 1px solid #5a4f43;
+    background: var(--soot);
+  }
+  .frag.selected .checkbox {
+    background: var(--ember);
+    border-color: var(--ember);
+  }
+  .frag.selected .checkbox::after {
+    content: "\2713";
+    color: var(--soot);
+    font-size: 11px;
+    line-height: 13px;
+    display: block;
+    text-align: center;
+    font-weight: 700;
+  }
+  .controls {
+    margin-top: 1.25rem;
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  button {
+    font-family: inherit;
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    background: var(--ember);
+    color: var(--soot);
+    border: none;
+    padding: 0.55rem 1.1rem;
+    cursor: pointer;
+    font-weight: 700;
+  }
+  button:hover { background: var(--gold); }
+  button:disabled {
+    background: var(--iron);
+    color: #5a4f43;
+    cursor: not-allowed;
+  }
+  .count {
+    font-size: 0.75rem;
+    color: #8a7f72;
+  }
+  .count b { color: var(--gold); }
+  #output {
+    margin-top: 1.5rem;
+    border: 1px solid #3d352d;
+    background: var(--soot);
+    padding: 1.25rem;
+    display: none;
+  }
+  #output.active { display: block; }
+  .compiled-head {
+    font-size: 0.8rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--gold);
+    border-bottom: 1px solid var(--iron);
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .compiled-body {
+    color: var(--bone);
+    font-size: 0.9rem;
+    line-height: 1.7;
+    margin-bottom: 1rem;
+  }
+  .compiled-body p { margin-bottom: 0.7rem; }
+  .compiled-body .src {
+    font-size: 0.65rem;
+    color: #6b6157;
+    vertical-align: super;
+    font-family: inherit;
+  }
+  .lineage {
+    border-top: 1px solid var(--iron);
+    padding-top: 0.75rem;
+    margin-top: 0.5rem;
+  }
+  .lineage-title {
+    font-size: 0.72rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--ember);
+    margin-bottom: 0.5rem;
+  }
+  .lineage-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .lineage-row {
+    display: flex;
+    font-size: 0.72rem;
+    gap: 0.5rem;
+    align-items: baseline;
+  }
+  .lineage-row .lname { color: var(--bone); min-width: 160px; }
+  .lineage-row .larrow { color: #5a4f43; }
+  .lineage-row .lval { color: #a89a88; }
+  .lineage-row .lgen { color: var(--gold); }
+  .empty {
+    font-size: 0.8rem;
+    color: #6b6157;
+    font-style: italic;
+    padding: 1rem 0;
+  }
+  .error {
+    color: var(--ember);
+    font-size: 0.8rem;
+    margin-top: 0.5rem;
+  }
+  .footer {
+    margin-top: 2.5rem;
+    border-top: 1px dashed #3d352d;
+    padding-top: 0.75rem;
+    font-size: 0.65rem;
+    color: #5a4f43;
+    letter-spacing: 0.05em;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Canon Foundry</h1>
+  <div class="sub">Telumë seed compiler &middot; fragments carry lineage &middot; select, compile, read the new page</div>
+  <div class="doctrine">Doctrine: no fragment exists alone. Every page shows its parents. The forge is dry; the chain is exact.</div>
+</header>
+
+<h2>Shelf &mdash; Canon Fragments (Lost Tales of Telumë)</h2>
+<div class="shelf" id="shelf"></div>
+
+<div class="controls">
+  <button id="compileBtn" disabled>Compile Selected</button>
+  <button id="clearBtn">Clear</button>
+  <div class="count" id="count">0 fragments selected</div>
+</div>
+
+<div id="output">
+  <div class="compiled-head">Compiled Living Page</div>
+  <div class="compiled-body" id="compiledBody"></div>
+  <div class="lineage">
+    <div class="lineage-title">Lineage of the Compiled Result</div>
+    <div class="lineage-list" id="lineageList"></div>
+  </div>
+</div>
+
+<div class="footer">
+  CANON FOUNDRY &middot; Daedalus of Gens Fabriana, under the patronage of Hephaestus &middot; Ealdforn &middot; static, self-contained, no external requests
+</div>
+
+<script>
+(function() {
+  "use strict";
+
+  var FRAGMENTS = [
+    {
+      id: "lox-1",
+      name: "Lox Steals the First Word",
+      tale: "Lox and the Stolen Knowledge",
+      generation: 1,
+      parent: null,
+      body: "Lox the rabbit found the Master's word sleeping in a hollow and took it without asking. The word woke in his mouth and would not go back.",
+      note: "origin fragment — no parent"
+    },
+    {
+      id: "lox-2",
+      name: "Lox Deforms Toward Wolverine",
+      tale: "Lox and the Stolen Knowledge",
+      generation: 2,
+      parent: "lox-1",
+      body: "Each stolen word grew a claw. By the third, Lox's shadow had lengthened into something with a wolverine's jaw, and the other rabbits would not stand beside him.",
+      note: "consequence of lox-1"
+    },
+    {
+      id: "lox-3",
+      name: "Lox at the Edge of the Long Winter",
+      tale: "Lox and the Stolen Knowledge",
+      generation: 3,
+      parent: "lox-2",
+      body: "When the Long Winter came, Lox had no burrow the others would share. He stood at the tree line, more wolverine than rabbit, and the snow did not ask him his name.",
+      note: "consequence of lox-2"
+    },
+    {
+      id: "mate-1",
+      name: "Mategwas Names the Rules",
+      tale: "Mategwas the Master Rabbit",
+      generation: 1,
+      parent: null,
+      body: "Mategwas the Master Rabbit set down the rules of the warren: what is earned may be kept, what is stolen deforms the keeper. He did not say this to Lox. He said it to the young.",
+      note: "origin fragment — no parent"
+    },
+    {
+      id: "mate-2",
+      name: "Mategwas Refuses the Second Word",
+      tale: "Mategwas the Master Rabbit",
+      generation: 2,
+      parent: "mate-1",
+      body: "The Master was offered a second word by the Cannibal Monster and refused it. The refusal cost him his left ear. He kept the rule.",
+      note: "consequence of mate-1; links to cannibal-1"
+    },
+    {
+      id: "cann-1",
+      name: "The Cannibal Monster at the Gate",
+      tale: "The Cannibal Monster",
+      generation: 1,
+      parent: null,
+      body: "The Cannibal Monster does not eat rabbits for hunger. It eats them for the words they carry, and it spits out the bones clean of language.",
+      note: "origin fragment — no parent"
+    },
+    {
+      id: "cann-2",
+      name: "The Monster's Offer",
+      tale: "The Cannibal Monster",
+      generation: 2,
+      parent: "cann-1",
+      body: "It offered Mategwas a word that would make the warren safe forever. The Master saw the jaw behind the offer and refused. The Monster went hungry and did not forget.",
+      note: "consequence of cann-1; links to mate-2"
+    },
+    {
+      id: "wint-1",
+      name: "The Long Winter Begins",
+      tale: "The Long Winter",
+      generation: 1,
+      parent: null,
+      body: "The Long Winter is not weather. It is the season when the words go quiet and the warren must remember them from the inside, or lose them.",
+      note: "origin fragment — no parent"
+    },
+    {
+      id: "wint-2",
+      name: "The Warren Remembers",
+      tale: "The Long Winter",
+      generation: 2,
+      parent: "wint-1",
+      body: "The young rabbits recited the rules through the dark, and the rules held. Mategwas listened from the back and did not correct them. This was the first time the warren outlived a winter without him speaking.",
+      note: "consequence of wint-1; links to mate-1"
+    },
+    {
+      id: "wint-3",
+      name: "Lox Returns at Thaw",
+      tale: "The Long Winter",
+      generation: 3,
+      parent: "wint-2",
+      body: "At thaw, a shape came out of the tree line that was not quite a rabbit and not quite a wolverine. It asked to hear the rules. The warren recited them. It listened and did not take anything. This was the last anyone saw of Lox.",
+      note: "consequence of wint-2; closes the lox chain"
+    }
+  ];
+
+  var selected = {};
+
+  var shelfEl = document.getElementById("shelf");
+  var compileBtn = document.getElementById("compileBtn");
+  var clearBtn = document.getElementById("clearBtn");
+  var countEl = document.getElementById("count");
+  var outputEl = document.getElementById("output");
+  var compiledBodyEl = document.getElementById("compiledBody");
+  var lineageListEl = document.getElementById("lineageList");
+
+  function byId(id) {
+    for (var i = 0; i < FRAGMENTS.length; i++) {
+      if (FRAGMENTS[i].id === id) return FRAGMENTS[i];
+    }
+    return null;
+  }
+
+  function renderShelf() {
+    shelfEl.innerHTML = "";
+    for (var i = 0; i < FRAGMENTS.length; i++) {
+      var f = FRAGMENTS[i];
+      var div = document.createElement("div");
+      div.className = "frag" + (selected[f.id] ? " selected" : "");
+      div.setAttribute("data-id", f.id);
+      div.innerHTML =
+        '<div class="checkbox"></div>' +
+        '<div class="fname">' + esc(f.name) + '</div>' +
+        '<div class="ftale">' + esc(f.tale) + '</div>' +
+        '<div class="body">' + esc(f.body) + '</div>' +
+        '<div class="meta">' +
+          '<span><b>gen</b> ' + f.generation + '</span>' +
+          '<span><b>parent</b> ' + (f.parent ? esc(f.parent) : "&mdash;") + '</span>' +
+          '<span><b>id</b> ' + esc(f.id) + '</span>' +
+        '</div>';
+      div.addEventListener("click", (function(fragId) {
+        return function() { toggle(fragId); };
+      })(f.id));
+      shelfEl.appendChild(div);
+    }
+  }
+
+  function toggle(id) {
+    if (selected[id]) {
+      delete selected[id];
+    } else {
+      selected[id] = true;
+    }
+    renderShelf();
+    updateControls();
+  }
+
+  function updateControls() {
+    var n = Object.keys(selected).length;
+    countEl.innerHTML = "<b>" + n + "</b> fragment" + (n === 1 ? "" : "s") + " selected";
+    compileBtn.disabled = n === 0;
+    if (n === 0) {
+      outputEl.classList.remove("active");
+    }
+  }
+
+  function clearAll() {
+    selected = {};
+    renderShelf();
+    updateControls();
+    outputEl.classList.remove("active");
+  }
+
+  function compile() {
+    var ids = Object.keys(selected);
+    if (ids.length === 0) return;
+
+    ids.sort(function(a, b) {
+      var fa = byId(a), fb = byId(b);
+      if (fa.generation !== fb.generation) return fa.generation - fb.generation;
+      if (fa.tale !== fb.tale) return fa.tale < fb.tale ? -1 : 1;
+      return fa.id < fb.id ? -1 : 1;
+    });
+
+    var bodyHtml = "";
+    for (var i = 0; i < ids.length; i++) {
+      var f = byId(ids[i]);
+      bodyHtml += '<p>' + esc(f.body) +
+        '<span class="src"> [' + esc(f.id) + ' / gen ' + f.generation + ']</span></p>';
+    }
+    compiledBodyEl.innerHTML = bodyHtml;
+
+    var lineageHtml = "";
+    var allIds = {};
+    for (var j = 0; j < ids.length; j++) allIds[ids[j]] = true;
+
+    for (var k = 0; k < ids.length; k++) {
+      var g = byId(ids[k]);
+      var chain = [];
+      var cur = g;
+      var guard = 0;
+      while (cur && guard < 20) {
+        chain.unshift(cur);
+        cur = cur.parent ? byId(cur.parent) : null;
+        guard++;
+      }
+      var chainStr = "";
+      for (var c = 0; c < chain.length; c++) {
+        if (c > 0) chainStr += ' <span class="larrow">&rarr;</span> ';
+        var inSel = allIds[chain[c].id] ? " (selected)" : "";
+        chainStr += '<span class="lname">' + esc(chain[c].name) + inSel + '</span>' +
+                    ' <span class="lgen">gen ' + chain[c].generation + '</span>';
+      }
+      lineageHtml += '<div class="lineage-row">' +
+        '<span class="lval">' + esc(g.id) + '</span>' +
+        '<span>' + chainStr + '</span>' +
+        '</div>';
+    }
+
+    var crossLinks = [];
+    for (var m = 0; m < ids.length; m++) {
+      var h = byId(ids[m]);
+      var match = h.note.match(/links to ([a-z0-9-]+)/);
+      if (match && allIds[match[1]]) {
+        crossLinks.push(esc(h.id) + ' <span class="larrow">&harr;</span> ' + esc(match[1]));
+      }
+    }
+    if (crossLinks.length > 0) {
+      lineageHtml += '<div class="lineage-row" style="margin-top:0.4rem;">' +
+        '<span class="lval">cross</span>' +
+        '<span>' + crossLinks.join(' &middot; ') + '</span>' +
+        '</div>';
+    }
+
+    lineageListEl.innerHTML = lineageHtml;
+    outputEl.classList.add("active");
+  }
+
+  function esc(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  compileBtn.addEventListener("click", compile);
+  clearBtn.addEventListener("click", clearAll);
+
+  renderShelf();
+  updateControls();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Beast's Confessional</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0a0908;
+    color: #d8d2c7;
+    font-family: Georgia, "Times New Roman", serif;
+    transition: background-color 1.4s ease, color 1.4s ease;
+  }
+
+  body.snow-world {
+    background: #ebe7df;
+    color: #1c1b18;
+  }
+
+  #stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5vh 6vw 6vh;
+    cursor: pointer;
+  }
+
+  /* Film grain / parchment scratch overlay */
+  #grain {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 50;
+    opacity: 0.14;
+    background-image: radial-gradient(rgba(255,255,255,0.08) 1px, transparent 0),
+                      radial-gradient(rgba(0,0,0,0.25) 1px, transparent 0);
+    background-size: 3px 3px, 5px 5px;
+    background-position: 0 0, 2px 2px;
+    transition: opacity 1.2s ease;
+  }
+
+  body.snow-world #grain {
+    opacity: 0.04;
+  }
+
+  /* Top counter: silent Roman / tally marks */
+  #marks {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    height: 20px;
+    z-index: 10;
+  }
+
+  .mark {
+    width: 2px;
+    height: 14px;
+    background: #6e261d;
+    transition: all 0.8s ease;
+    transform: rotate(12deg);
+  }
+
+  .mark.peeled {
+    background: rgba(140, 134, 124, 0.25);
+    height: 8px;
+    transform: rotate(0deg);
+  }
+
+  body.snow-world .mark {
+    background: #9c968b;
+  }
+
+  /* Center viewport where the creature unmakes itself */
+  #vessel {
+    position: relative;
+    width: min(76vw, 440px);
+    height: min(46vh, 420px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  svg#creature {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .layer {
+    transition: opacity 1.1s ease, transform 1.2s cubic-bezier(0.22, 1, 0.36, 1), filter 1.1s ease;
+    transform-origin: 200px 210px;
+  }
+
+  .layer.shed {
+    opacity: 0 !important;
+    transform: scale(1.18) translateY(-18px);
+    filter: blur(8px);
+    pointer-events: none;
+  }
+
+  /* Subtle breathing / shudder animation */
+  @keyframes shudder {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    25% { transform: translate(-1.5px, 1px) rotate(-0.4deg); }
+    50% { transform: translate(1.5px, -1px) rotate(0.4deg); }
+    75% { transform: translate(-1px, -0.5px) rotate(-0.2deg); }
+  }
+
+  @keyframes calmBreath {
+    0%, 100% { transform: scaleY(1); }
+    50% { transform: scaleY(1.018); }
+  }
+
+  .feral-tremor {
+    animation: shudder 0.28s infinite;
+  }
+
+  .rabbit-breath {
+    transform-origin: 200px 280px;
+    animation: calmBreath 4.2s ease-in-out infinite;
+  }
+
+  /* Text confession block */
+  #confessional {
+    max-width: 560px;
+    text-align: center;
+    min-height: 145px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+
+  #theft-label {
+    font-size: 0.72rem;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: #8f3a2e;
+    margin-bottom: 14px;
+    transition: opacity 0.6s ease, color 1.2s ease;
+  }
+
+  body.snow-world #theft-label {
+    color: #7d776c;
+  }
+
+  #speech {
+    font-size: clamp(1.08rem, 2.2vw, 1.38rem);
+    line-height: 1.65;
+    font-weight: normal;
+    letter-spacing: 0.01em;
+    transition: opacity 0.65s ease, transform 0.65s ease;
+  }
+
+  #speech.fading {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  /* Minimal prompt at bottom */
+  #prompt {
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    opacity: 0.45;
+    transition: opacity 0.6s ease;
+    z-index: 10;
+  }
+
+  #stage:hover #prompt {
+    opacity: 0.85;
+  }
+
+  /* Snowflakes for the final layer */
+  #snow-canvas {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 2s ease;
+    z-index: 2;
+  }
+
+  body.snow-world #snow-canvas {
+    opacity: 1;
+  }
+
+  /* Fracture flash when a secret is torn off */
+  #tear-flash {
+    position: fixed;
+    inset: 0;
+    background: #2b0d09;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 40;
+    transition: opacity 0.45s ease;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="snow-canvas"></canvas>
+<div id="grain"></div>
+<div id="tear-flash"></div>
+
+<main id="stage" role="button" tabindex="0" aria-label="Peel back a stolen secret">
+  <div id="marks" aria-hidden="true"></div>
+
+  <div id="vessel">
+    <svg id="creature" viewBox="0 0 400 360" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="amberEye" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#f5c242"/>
+          <stop offset="65%" stop-color="#b85a14"/>
+          <stop offset="100%" stop-color="#3b1208"/>
+        </radialGradient>
+        <filter id="roughFur" x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" result="noise"/>
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="6" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+      </defs>
+
+      <!-- Ground shadow -->
+      <ellipse id="ground-shadow" cx="200" cy="306" rx="115" ry="14" fill="rgba(0,0,0,0.45)" />
+
+      <!-- BASE LAYER (Index 6 - Final state): The innocent rabbit alone in the snow -->
+      <g id="layer-rabbit" class="layer rabbit-breath">
+        <!-- Long upright rabbit ears -->
+        <path d="M184 185 C176 130, 179 92, 189 88 C197 86, 200 132, 197 185 Z" fill="#dcd7cd" stroke="#b8b1a4" stroke-width="1.5"/>
+        <path d="M187 178 C182 138, 184 106, 189 102 C193 102, 194 138, 193 178 Z" fill="#cbbab2" opacity="0.65"/>
+        <path d="M204 185 C206 132, 214 90, 223 93 C231 96, 224 136, 214 186 Z" fill="#dcd7cd" stroke="#b8b1a4" stroke-width="1.5"/>
+        <path d="M207 178 C209 138, 215 106, 220 107 C224 109, 219 140, 212 178 Z" fill="#cbbab2" opacity="0.65"/>
+        <!-- Small seated rabbit body -->
+        <path d="M164 295 C154 272, 162 232, 184 220 C196 214, 212 216, 222 226 C238 242, 240 278, 228 296 C214 301, 178 301, 164 295 Z" fill="#e2ddd3" stroke="#bdb6a8" stroke-width="1.5"/>
+        <!-- Cotton tail -->
+        <circle cx="233" cy="284" r="11" fill="#f5f3ee" stroke="#c7c0b4" stroke-width="1"/>
+        <!-- Rabbit head -->
+        <ellipse cx="195" cy="202" rx="22" ry="19" fill="#e2ddd3" stroke="#bdb6a8" stroke-width="1.5"/>
+        <!-- Quiet dark eye -->
+        <circle cx="186" cy="199" r="3.2" fill="#23201d"/>
+        <circle cx="185" cy="198" r="1" fill="#f7f5f0"/>
+        <!-- Nose -->
+        <circle cx="174" cy="205" r="2" fill="#b89b94"/>
+        <!-- Front paws tucked -->
+        <path d="M174 296 C174 289, 185 289, 186 296 Z" fill="#d5cfc3"/>
+      </g>
+
+      <!-- LAYER 5: The First Lie / Stolen Fire & Warmth (scorched pelt & smoke) -->
+      <g id="layer-5" class="layer">
+        <path d="M156 296 C144 266, 155 218, 186 206 C214 196, 244 222, 238 296 Z" fill="#4a433d" opacity="0.88" filter="url(#roughFur)"/>
+        <path d="M175 186 C172 150, 178 122, 186 124 C192 126, 192 156, 192 186 Z" fill="#3d3732"/>
+        <path d="M206 186 C210 152, 220 126, 227 129 C232 132, 222 160, 214 186 Z" fill="#3d3732"/>
+      </g>
+
+      <!-- LAYER 4: The Otter's Fishing (sleek wet guard-hairs, webbed claws, heavy rudder tail) -->
+      <g id="layer-4" class="layer">
+        <!-- Thick otter tail dragging left -->
+        <path d="M225 276 C268 274, 312 288, 336 298 C306 306, 262 304, 222 296 Z" fill="#2b241f" filter="url(#roughFur)"/>
+        <!-- Broad river-slick back -->
+        <path d="M146 297 C138 254, 156 204, 194 198 C230 194, 252 238, 246 297 Z" fill="#322923" filter="url(#roughFur)"/>
+        <!-- Thickened neck -->
+        <ellipse cx="192" cy="198" rx="28" ry="23" fill="#362c25"/>
+        <!-- Wet whiskers -->
+        <path d="M168 205 Q142 203 130 210 M168 209 Q142 212 132 220 M214 205 Q238 203 248 210" stroke="#7d7267" stroke-width="1.2" fill="none"/>
+      </g>
+
+      <!-- LAYER 3: The Woodpecker's Ringing (iron skull-crest, chisel jaw, notched ears torn down) -->
+      <g id="layer-3" class="layer">
+        <!-- Shortened, notched wolverine ears replacing rabbit ears -->
+        <path d="M166 184 L158 158 L178 172 Z" fill="#261e19" stroke="#140f0c" stroke-width="2"/>
+        <path d="M218 182 L234 156 L228 184 Z" fill="#261e19" stroke="#140f0c" stroke-width="2"/>
+        <!-- Crimson-black skull ridge -->
+        <path d="M174 176 Q195 154 216 176 L208 190 L182 190 Z" fill="#5e1914"/>
+        <!-- Heavy brow bone -->
+        <path d="M164 192 Q194 182 224 192 L218 202 Q194 195 170 202 Z" fill="#1c1613"/>
+      </g>
+
+      <!-- LAYER 2: The Weaver's & Mason's Craft (hunched iron shoulders, splayed digging forelimbs) -->
+      <g id="layer-2" class="layer">
+        <!-- Massive hunched wolverine shoulders -->
+        <path d="M126 298 C118 242, 144 182, 194 178 C246 176, 272 234, 264 298 Z" fill="#211a16" filter="url(#roughFur)"/>
+        <!-- Pale wolverine flank stripe -->
+        <path d="M144 274 C158 232, 198 220, 244 252 C232 266, 194 254, 152 284 Z" fill="#6b5844" opacity="0.72"/>
+        <!-- Long curved claws -->
+        <path d="M138 298 L124 306 M146 299 L134 308 M154 299 L145 308" stroke="#cfc6b8" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M236 299 L246 308 M244 299 L256 308 M252 298 L266 306" stroke="#cfc6b8" stroke-width="2.2" stroke-linecap="round"/>
+      </g>
+
+      <!-- LAYER 1: The Un-earned Tongue / Spoken Riddles (snarling muzzle, crooked fangs) -->
+      <g id="layer-1" class="layer">
+        <!-- Heavy skull & broad jowls -->
+        <path d="M154 198 C152 172, 234 172, 232 198 C234 224, 214 236, 193 236 C172 236, 152 224, 154 198 Z" fill="#1a1411" filter="url(#roughFur)"/>
+        <!-- Snarling gape -->
+        <path d="M170 214 Q193 204 216 214 Q212 230 193 230 Q174 230 170 214 Z" fill="#3d0f0c"/>
+        <!-- Crooked ivory fangs -->
+        <path d="M176 213 L180 225 L184 213 Z" fill="#e6dfd3"/>
+        <path d="M202 213 L206 225 L210 213 Z" fill="#e6dfd3"/>
+        <path d="M183 227 L186 219 L189 227 Z" fill="#d4ccc0"/>
+        <path d="M197 227 L200 219 L203 227 Z" fill="#d4ccc0"/>
+      </g>
+
+      <!-- LAYER 0 (Initial top layer): Full Deformed Beast — The Crown of Stolen Mastery -->
+      <g id="layer-0" class="layer">
+        <!-- Jagged spine hackles -->
+        <path d="M132 238 L112 224 L138 214 L122 194 L152 192 L146 168 L174 176 L193 152 L212 176 L240 168 L234 192 L264 194 L248 214 L274 224 L254 238 Z" fill="#140f0d" filter="url(#roughFur)"/>
+        <!-- Burning amber predator eyes -->
+        <ellipse cx="176" cy="196" rx="7" ry="4.5" transform="rotate(14 176 196)" fill="url(#amberEye)"/>
+        <ellipse cx="210" cy="196" rx="7" ry="4.5" transform="rotate(-14 210 196)" fill="url(#amberEye)"/>
+        <circle cx="176" cy="196" r="1.8" fill="#0a0807"/>
+        <circle cx="210" cy="196" r="1.8" fill="#0a0807"/>
+        <!-- Scarred snout bridge -->
+        <path d="M184 202 L202 206 M182 208 L204 203" stroke="#59221b" stroke-width="1.6"/>
+      </g>
+    </svg>
+  </div>
+
+  <section id="confessional">
+    <div id="theft-label">SEVENTH THEFT — THE CROWN OF FALSE MASTERY</div>
+    <p id="speech">“I wear every craft I never bled to learn. My spine is bent with borrowed iron, and my teeth have forgotten the taste of grass.”</p>
+  </section>
+
+  <div id="prompt">Peel a secret</div>
+</main>
+
+<script>
+  (function () {
+    const layers = [
+      {
+        id: "layer-0",
+        label: "SEVENTH THEFT — THE CROWN OF FALSE MASTERY",
+        text: "“I wear every craft I never bled to learn. My spine is bent with borrowed iron, and my teeth have forgotten the taste of grass.”",
+        prompt: "Peel a secret"
+      },
+      {
+        id: "layer-1",
+        label: "SIXTH THEFT — THE UNEARNED TONGUE",
+        text: "“I spoke the riddles of the elder beasts before I had kept a single winter’s silence. The words swelled my jaw until I could no longer close my mouth.”",
+        prompt: "Peel another secret"
+      },
+      {
+        id: "layer-2",
+        label: "FIFTH THEFT — THE MASON’S & WEAVER’S HANDS",
+        text: "“I boasted I could raise stone and bind winter wool without apprenticeship. My soft forepaws split into hooks made only for tearing.”",
+        prompt: "Peel another secret"
+      },
+      {
+        id: "layer-3",
+        label: "FOURTH THEFT — THE WOODPECKER’S RINGING",
+        text: "“I stole the cadence of the red-crowned drummer to sound hollow wood for grubs, though I never endured the blow against the bark. My ears tore down into stubs.”",
+        prompt: "Peel another secret"
+      },
+      {
+        id: "layer-4",
+        label: "THIRD THEFT — THE OTTER’S FISHING",
+        text: "“I claimed the river’s cold current as my own kitchen without learning to hold my breath. My coat grew greasy and heavy, dragging behind me like a wet club.”",
+        prompt: "Peel another secret"
+      },
+      {
+        id: "layer-5",
+        label: "SECOND THEFT — THE STOLEN EMBER",
+        text: "“I carried a coal in my mouth to prove I feared neither frost nor dark, and the smoke blackened my pelt down to the root.”",
+        prompt: "Peel the last lie"
+      },
+      {
+        id: null,
+        label: "FIRST NAME — LOX, BEFORE THE THEFTS",
+        text: "“I knew nothing of iron, or river-craft, or the ringing in the wood. Only how to sit still in the snow, and listen.”",
+        prompt: "Begin again"
+      }
+    ];
+
+    let step = 0;
+    let locked = false;
+
+    const stage = document.getElementById("stage");
+    const vessel = document.getElementById("vessel");
+    const labelEl = document.getElementById("theft-label");
+    const speechEl = document.getElementById("speech");
+    const promptEl = document.getElementById("prompt");
+    const marksEl = document.getElementById("marks");
+    const flashEl = document.getElementById("tear-flash");
+    const shadowEl = document.getElementById("ground-shadow");
+
+    // Start feral tremor
+    vessel.classList.add("feral-tremor");
+
+    // Build tally marks for the 6 stolen layers
+    for (let i = 0; i < layers.length - 1; i++) {
+      const m = document.createElement("span");
+      m.className = "mark";
+      marksEl.appendChild(m);
+    }
+
+    function triggerTearFlash() {
+      flashEl.style.opacity = "0.28";
+      setTimeout(() => {
+        flashEl.style.opacity = "0";
+      }, 140);
+    }
+
+    function advance() {
+      if (locked) return;
+      locked = true;
+
+      // Reset if at the innocent rabbit
+      if (step === layers.length - 1) {
+        step = 0;
+        document.body.classList.remove("snow-world");
+        vessel.classList.add("feral-tremor");
+        shadowEl.setAttribute("rx", "115");
+        shadowEl.setAttribute("fill", "rgba(0,0,0,0.45)");
+
+        for (let i = 0; i < layers.length - 1; i++) {
+          const el = document.getElementById(layers[i].id);
+          if (el) el.classList.remove("shed");
+        }
+        document.querySelectorAll(".mark").forEach(m => m.classList.remove("peeled"));
+
+        updateText(0);
+        setTimeout(() => { locked = false; }, 750);
+        return;
+      }
+
+      // Shed current beast layer
+      const currentLayerId = layers[step].id;
+      const layerEl = document.getElementById(currentLayerId);
+      if (layerEl) {
+        layerEl.classList.add("shed");
+      }
+
+      const markEls = document.querySelectorAll(".mark");
+      if (markEls[step]) {
+        markEls[step].classList.add("peeled");
+      }
+
+      triggerTearFlash();
+      step++;
+
+      // Shrink shadow progressively as the beast unmakes itself
+      const newRx = Math.max(46, 115 - step * 11);
+      shadowEl.setAttribute("rx", String(newRx));
+
+      // Final reveal: snow world & quiet rabbit
+      if (step === layers.length - 1) {
+        vessel.classList.remove("feral-tremor");
+        document.body.classList.add("snow-world");
+        shadowEl.setAttribute("fill", "rgba(120,115,106,0.25)");
+      }
+
+      updateText(step);
+
+      setTimeout(() => {
+        locked = false;
+      }, 720);
+    }
+
+    function updateText(idx) {
+      speechEl.classList.add("fading");
+      labelEl.style.opacity = "0";
+
+      setTimeout(() => {
+        labelEl.textContent = layers[idx].label;
+        speechEl.textContent = layers[idx].text;
+        promptEl.textContent = layers[idx].prompt;
+
+        speechEl.classList.remove("fading");
+        labelEl.style.opacity = "1";
+      }, 360);
+    }
+
+    // Click / tap interaction
+    stage.addEventListener("click", advance);
+    stage.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        advance();
+      }
+    });
+
+    // Wheel scroll interaction (throttled so one scroll gesture peels one secret)
+    let wheelCooldown = false;
+    window.addEventListener("wheel", (e) => {
+      if (wheelCooldown) return;
+      if (Math.abs(e.deltaY) > 12) {
+        wheelCooldown = true;
+        advance();
+        setTimeout(() => { wheelCooldown = false; }, 850);
+      }
+    }, { passive: true });
+
+    // Touch swipe interaction
+    let touchStartY = null;
+    window.addEventListener("touchstart", (e) => {
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+
+    window.addEventListener("touchend", (e) => {
+      if (touchStartY === null) return;
+      const deltaY = touchStartY - e.changedTouches[0].clientY;
+      if (Math.abs(deltaY) > 35) {
+        advance();
+      }
+      touchStartY = null;
+    }, { passive: true });
+
+    // Quiet snowfall generator for the final state
+    const canvas = document.getElementById("snow-canvas");
+    const ctx = canvas.getContext("2d");
+    let width = canvas.width = window.innerWidth;
+    let height = canvas.height = window.innerHeight;
+
+    window.addEventListener("resize", () => {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    });
+
+    const flakes = Array.from({ length: 65 }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 1 + Math.random() * 2.2,
+      speedY: 0.35 + Math.random() * 0.65,
+      drift: (Math.random() - 0.5) * 0.3
+    }));
+
+    function drawSnow() {
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.beginPath();
+      for (const f of flakes) {
+        ctx.moveTo(f.x, f.y);
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        f.y += f.speedY;
+        f.x += f.drift;
+        if (f.y > height) {
+          f.y = -5;
+          f.x = Math.random() * width;
+        }
+        if (f.x > width) f.x = 0;
+        if (f.x < 0) f.x = width;
+      }
+      ctx.fill();
+      requestAnimationFrame(drawSnow);
+    }
+
+    drawSnow();
+  })();
+</script>
+</body>
+</html>
