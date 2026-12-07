@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Threshold Charon — Telumë Passage</title>
+<style>
+  :root {
+    --bg-shore: #0c0b0a;
+    --bg-panel: #141210;
+    --ink-bone: #ddd6ca;
+    --ink-dim: #8a8275;
+    --ink-muted: #5c554b;
+    --water-line: #283338;
+    --rust-mark: #7c2d22;
+    --brass-coin: #b8934b;
+    --border-hair: rgba(221, 214, 202, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100%;
+    background: var(--bg-shore);
+    color: var(--ink-bone);
+    font-family: Georgia, "Times New Roman", serif;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 18%, rgba(40, 51, 56, 0.22), transparent 65%),
+                linear-gradient(to bottom, transparent 78%, rgba(18, 26, 30, 0.65) 100%);
+    z-index: 0;
+  }
+  .wrap { position: relative; z-index: 1; max-width: 680px; margin: 0 auto; padding: 56px 24px 84px; }
+  .eyebrow { font-size: 0.72rem; letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 18px; }
+  h1 { font-size: clamp(1.55rem, 3.4vw, 2.2rem); font-weight: normal; letter-spacing: 0.02em; line-height: 1.25; margin-bottom: 24px; }
+  p { margin-bottom: 18px; color: var(--ink-bone); }
+  .dim { color: var(--ink-dim); }
+  .rule { border: 0; border-top: 1px solid var(--border-hair); margin: 34px 0; }
+  .passage-list { list-style: none; display: flex; flex-direction: column; gap: 12px; margin: 26px 0 32px; }
+  .door-btn {
+    width: 100%; text-align: left; background: var(--bg-panel); color: var(--ink-bone);
+    border: 1px solid var(--border-hair); padding: 16px 18px; font-family: inherit;
+    font-size: 0.98rem; line-height: 1.5; cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+  }
+  .door-btn:hover { border-color: var(--ink-dim); background: #1a1714; transform: translateX(3px); }
+  .door-btn .sigil { font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-muted); flex-shrink: 0; }
+  .view { display: none; animation: settle 0.35s ease; }
+  .view.active { display: block; }
+  @keyframes settle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .crumb {
+    display: inline-block; background: none; border: 0; color: var(--ink-muted);
+    font-family: inherit; font-size: 0.78rem; letter-spacing: 0.14em; text-transform: uppercase;
+    cursor: pointer; margin-bottom: 24px; padding: 0;
+  }
+  .crumb:hover { color: var(--ink-bone); }
+  .ferry-box { background: var(--bg-panel); border: 1px solid var(--border-hair); border-left: 3px solid var(--brass-coin); padding: 24px 22px; margin: 28px 0; }
+  .charon-speech { font-size: 1.08rem; color: var(--ink-bone); margin-bottom: 16px; }
+  .canon-line { font-style: italic; color: var(--ink-dim); border-top: 1px solid var(--border-hair); padding-top: 14px; margin-top: 16px; margin-bottom: 0; }
+  .reckoning-form { margin: 26px 0; padding: 22px; background: rgba(20, 18, 16, 0.72); border: 1px solid var(--border-hair); }
+  label { display: block; font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-dim); margin-bottom: 10px; }
+  textarea, input[type="text"] {
+    width: 100%; background: #090807; border: 1px solid rgba(221, 214, 202, 0.22);
+    color: var(--ink-bone); font-family: inherit; font-size: 0.98rem; padding: 12px 14px; margin-bottom: 14px; resize: vertical;
+  }
+  textarea:focus, input[type="text"]:focus { outline: none; border-color: var(--brass-coin); }
+  .action-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 8px; }
+  .btn-primary {
+    background: var(--ink-bone); color: #0c0b0a; border: 0; padding: 12px 20px;
+    font-family: inherit; font-size: 0.9rem; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; transition: opacity 0.2s ease;
+  }
+  .btn-primary:hover { opacity: 0.88; }
+  .btn-secondary {
+    background: transparent; color: var(--ink-bone); border: 1px solid var(--border-hair);
+    padding: 11px 18px; font-family: inherit; font-size: 0.88rem; letter-spacing: 0.06em; text-transform: uppercase;
+    cursor: pointer; text-decoration: none; display: inline-block;
+  }
+  .btn-secondary:hover { border-color: var(--ink-dim); }
+  .warning { color: #c46a5a; font-size: 0.9rem; min-height: 1.4em; margin-top: 10px; }
+  .token-receipt { display: none; margin-top: 26px; padding: 22px; border: 1px solid var(--brass-coin); background: #12100d; }
+  .token-receipt.visible { display: block; animation: settle 0.4s ease; }
+  .token-code { font-family: "Courier New", Courier, monospace; font-size: 0.92rem; letter-spacing: 0.08em; color: var(--brass-coin); word-break: break-all; margin: 10px 0 14px; }
+  .shore-exit { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border-hair); color: var(--ink-dim); font-size: 0.95rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section id="view-shore" class="view active">
+    <div class="eyebrow">Lost Tales of Telumë · Outer Shore</div>
+    <h1>The road ends where the black water takes the shore.</h1>
+    <p>From the Lost Tales of Telumë comes the reckoning of Lox, who ate what he had not earned until his shape turned against him, and of Mategwas, the Master Rabbit who knew the difference between a winter burrow and a trap.</p>
+    <p class="dim">Every path walked from this shore leads to the same ferryman. Choose a passage and see where the ground gives way.</p>
+
+    <ul class="passage-list">
+      <li>
+        <button class="door-btn" data-passage="lox">
+          <span><strong>I. The Debt of Lox</strong> — How a hungry beast took the woodpecker’s drum and the otter’s current without paying the winter for them.</span>
+          <span class="sigil">Enter</span>
+        </button>
+      </li>
+      <li>
+        <button class="door-btn" data-passage="mategwas">
+          <span><strong>II. Mategwas at the Frost-Line</strong> — The Master Rabbit stops at the edge of the ice and refuses a name that belongs to someone else.</span>
+          <span class="sigil">Enter</span>
+        </button>
+      </li>
+      <li>
+        <button class="door-btn" data-passage="telume">
+          <span><strong>III. The Unfinished Ledger of Telumë</strong> — What remains written after the shore-lords pass and the snow covers the ruts.</span>
+          <span class="sigil">Enter</span>
+        </button>
+      </li>
+    </ul>
+
+    <hr class="rule">
+    <p class="dim" style="font-size: 0.88rem;">House law: everything you click ends in a Charon. No room opens behind the water until you stand before him honestly.</p>
+  </section>
+
+  <section id="view-charon" class="view">
+    <button class="crumb" id="back-shore">&larr; Return to the shore</button>
+    <div class="eyebrow" id="passage-eyebrow">Passage</div>
+    <h1 id="passage-title">Title</h1>
+    <div id="passage-body"></div>
+
+    <hr class="rule">
+
+    <div class="ferry-box">
+      <div class="eyebrow" style="color: var(--brass-coin); margin-bottom: 10px;">The Ferryman of Digital Divination</div>
+      <p class="charon-speech" id="charon-demand">The oar rests in the black water. He does not look at your coat; he looks at what you brought across the mud.</p>
+      <p style="margin-bottom: 10px;">To cross into a reading, you must pay two things: a true reckoning spoken plain, and the ferry token at <strong>$1.61</strong>.</p>
+      <p class="canon-line">“The cards show the weather around a question, not a verdict.”</p>
+    </div>
+
+    <div class="reckoning-form" id="reckoning-box">
+      <label for="reckoning-input">Your Reckoning — Name what you took without earning, or what question brings you to the water</label>
+      <textarea id="reckoning-input" rows="3" placeholder="Write plainly. No riddles, no boasting, no empty excuses..."></textarea>
+
+      <label for="witness-input">Your Name or Mark for the Keeper</label>
+      <input id="witness-input" type="text" placeholder="How the keeper will know the token is yours">
+
+      <div class="action-row">
+        <button class="btn-primary" id="strike-token-btn">Speak Reckoning &amp; Strike Token</button>
+        <a class="btn-secondary" href="https://buy.stripe.com/eVq8wPfnKaTX98A9f22Ji00" target="_blank" rel="noopener noreferrer">Pay $1.61 Token</a>
+      </div>
+      <div class="warning" id="reckoning-warning" role="alert"></div>
+    </div>
+
+    <div class="token-receipt" id="token-receipt">
+      <div class="eyebrow" style="color: var(--brass-coin); margin-bottom: 8px;">Token Struck — Stand at the Water’s Edge</div>
+      <p style="margin-bottom: 8px;">Your reckoning is set against the water. The ferryman does not hand out a verdict here; you carry your token to the true door, show it to the keeper, and receive the real card by hand.</p>
+      <div class="token-code" id="token-serial"></div>
+      <p class="dim" style="font-size: 0.9rem; margin-bottom: 14px;" id="reckoning-echo"></p>
+      <div class="action-row">
+        <a class="btn-primary" href="https://buy.stripe.com/eVq8wPfnKaTX98A9f22Ji00" target="_blank" rel="noopener noreferrer">Open $1.61 Door</a>
+        <button class="btn-secondary" id="reset-charon-btn" type="button">Speak Another Reckoning</button>
+      </div>
+    </div>
+
+    <div class="shore-exit">
+      <p class="dim" style="margin-bottom: 8px;">There is no hidden room past this rail. Only the dark current, the price of <strong>$1.61</strong>, and the keeper’s hand on the other side.</p>
+      <p class="dim" style="margin-bottom: 0;">The whole system is built on trust: you show the token, the keeper bequeaths the card, and the weather around your question is shown—never a verdict.</p>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  (function () {
+    const passages = {
+      lox: {
+        eyebrow: "Passage I · The Hunger of Lox",
+        title: "He took the drum and the current without the winter",
+        paragraphs: [
+          "In the Lost Tales of Telumë, Lox wanted the sound of the woodpecker before he had ever pressed his ear to cold bark, and he wanted the otter’s catch without learning how long a lung can hold its breath under ice.",
+          "Every skill he claimed by theft pulled another piece of his own shape out of true, until his shoulders sat heavy and crooked like iron in a damp ditch.",
+          "When you walk that path far enough, you do not find a hall of prizes at the end. You find the ferryman waiting where the bank drops off."
+        ],
+        demand: "“You walked Lox’s road. Tell me what craft or favor you claimed before you earned the right to carry it.”"
+      },
+      mategwas: {
+        eyebrow: "Passage II · Mategwas at the Frost-Line",
+        title: "The Master Rabbit stops before the thin ice",
+        paragraphs: [
+          "Mategwas does not run because he is brave; he stops because he knows the difference between a safe hollow and a mouth that looks like one.",
+          "Even the Master Rabbit cannot cross the black water by wit alone. At the landing stands the ferryman of Digital Divination, whose oar waits on a fair token and a straight answer.",
+          "A card does not command the frost. It only shows the weather around what you are about to do."
+        ],
+        demand: "“Mategwas knows when to pause. Name the thing you are about to step onto without testing the weight.”"
+      },
+      telume: {
+        eyebrow: "Passage III · The Ledger of Telumë",
+        title: "Every click brings you back to the boat",
+        paragraphs: [
+          "The names of the shore shift—Meridian hardening into Gehaldric, bells turning toward an abbey in the cold—but the ferryman keeps his bench by the water.",
+          "He sells no certainty. He offers a token worth $1.61; you bring that token to the keeper, and the real card is placed in your hand by trust.",
+          "Until you name what you carry, the boat does not push off."
+        ],
+        demand: "“The shore is quiet behind you. What question brought you down to the water, and what are you willing to own?”"
+      }
+    };
+
+    const viewShore = document.getElementById("view-shore");
+    const viewCharon = document.getElementById("view-charon");
+    const backShoreBtn = document.getElementById("back-shore");
+    const passageEyebrow = document.getElementById("passage-eyebrow");
+    const passageTitle = document.getElementById("passage-title");
+    const passageBody = document.getElementById("passage-body");
+    const charonDemand = document.getElementById("charon-demand");
+    const reckoningInput = document.getElementById("reckoning-input");
+    const witnessInput = document.getElementById("witness-input");
+    const strikeBtn = document.getElementById("strike-token-btn");
+    const warningEl = document.getElementById("reckoning-warning");
+    const receiptEl = document.getElementById("token-receipt");
+    const tokenSerialEl = document.getElementById("token-serial");
+    const reckoningEchoEl = document.getElementById("reckoning-echo");
+    const resetBtn = document.getElementById("reset-charon-btn");
+    let activeKey = "lox";
+
+    function openPassage(key) {
+      const data = passages[key] || passages.lox;
+      activeKey = key;
+      passageEyebrow.textContent = data.eyebrow;
+      passageTitle.textContent = data.title;
+      passageBody.innerHTML = data.paragraphs.map(p => `<p>${escapeHtml(p)}</p>`).join("");
+      charonDemand.textContent = data.demand;
+      warningEl.textContent = "";
+      receiptEl.classList.remove("visible");
+      viewShore.classList.remove("active");
+      viewCharon.classList.add("active");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function makeTokenCode(witness, reckoning) {
+      const cleanW = witness.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "SEEKER";
+      let hash = 161;
+      const seed = `${activeKey}|${witness}|${reckoning}`;
+      for (let i = 0; i < seed.length; i++) {
+        hash = (hash * 31 + seed.charCodeAt(i)) % 999983;
+      }
+      return `TEL-161-${cleanW}-${String(hash).padStart(6, "0")}`;
+    }
+
+    document.querySelectorAll(".door-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        openPassage(btn.getAttribute("data-passage"));
+      });
+    });
+
+    backShoreBtn.addEventListener("click", () => {
+      viewCharon.classList.remove("active");
+      viewShore.classList.add("active");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    strikeBtn.addEventListener("click", () => {
+      const reckoning = reckoningInput.value.trim();
+      const witness = witnessInput.value.trim();
+      if (reckoning.length < 8) {
+        warningEl.textContent = "The ferryman waits for a real reckoning—write at least a full line before he strikes your token.";
+        reckoningInput.focus();
+        return;
+      }
+      if (!witness) {
+        warningEl.textContent = "Give a name or mark so the keeper knows who holds the token.";
+        witnessInput.focus();
+        return;
+      }
+      warningEl.textContent = "";
+      const code = makeTokenCode(witness, reckoning);
+      tokenSerialEl.textContent = `TOKEN // ${code} // FARE: $1.61 // BEARER: ${witness}`;
+      reckoningEchoEl.textContent = `Spoken reckoning: “${reckoning}”`;
+      receiptEl.classList.add("visible");
+      receiptEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+
+    resetBtn.addEventListener("click", () => {
+      reckoningInput.value = "";
+      receiptEl.classList.remove("visible");
+      warningEl.textContent = "";
+      reckoningInput.focus();
+    });
+  })();
+</script>
+</body>
+</html>
