@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Originals — Iapetus's Catalogue · The Titans</title>
+<meta name="description" content="Searchable catalogue of the Tribune's deposited ChatGPT conversations: 638 chats, 3.5 million words, kept whole in Iapetus's folder of the Titans archive on Gaia.">
+<style>
+  :root{--ink:#0d0f14;--bone:#e8e2d4;--dim:#9a917e;--gold:#c9a227;--line:#2a2d38}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ink);color:var(--bone);font-family:Georgia,'Times New Roman',serif;line-height:1.65}
+  main{max-width:860px;margin:0 auto;padding:44px 22px 90px}
+  .eyebrow{letter-spacing:.28em;font-size:11px;color:var(--gold);text-transform:uppercase}
+  h1{font-size:32px;margin:10px 0 4px;font-weight:normal;letter-spacing:.04em}
+  .sub{color:var(--dim);font-size:15px;margin-bottom:22px}
+  a{color:var(--gold)}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0 8px}
+  .controls input,.controls select{background:#14161d;color:var(--bone);border:1px solid var(--line);padding:10px 12px;font-family:inherit;font-size:15px;border-radius:2px}
+  .controls input{flex:1 1 260px}
+  .controls input:focus,.controls select:focus{outline:1px solid var(--gold)}
+  .count{color:var(--dim);font-size:13.5px;margin:8px 0 16px}
+  .row{display:block;border:1px solid var(--line);padding:12px 16px;margin-bottom:9px;text-decoration:none;color:var(--bone)}
+  .row:hover{border-color:var(--gold)}
+  .row .t{font-size:16.5px}
+  .row .m{color:var(--dim);font-size:12.5px;margin-top:3px}
+  footer{margin-top:44px;border-top:1px solid var(--line);padding-top:16px;color:var(--dim);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">The Titans · Iapetus · The Originals</div>
+  <h1>THE CATALOGUE OF ORIGINALS</h1>
+  <div class="sub">The Tribune's DeepSeek conversations — the engineer's bench, where the forge work was done — deposited publicly by his ruling of 2026-12-06 and kept whole in Iapetus's keeping. <span id="stats">Opening the catalogue…</span></div>
+
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search titles — try Ariadne, Kairos, monolith, dashboard…" aria-label="Search titles">
+    <select id="month" aria-label="Filter by month"><option value="">All months</option></select>
+    <select id="sort" aria-label="Sort">
+      <option value="new">Newest first</option>
+      <option value="old">Oldest first</option>
+      <option value="words">Most words</option>
+      <option value="msgs">Most messages</option>
+    </select>
+  </div>
+  <div class="count" id="count"></div>
+  <div id="list"></div>
+
+  <footer>
+    Each entry opens the conversation's original file, kept unaltered. The catalogue data itself stands at <a href="index.json">index.json</a>; Daedalus's own design for this folder is still to come; the deposit stands first, per the doctrine. Deposit precedes organization — the Harvest grows from here.
+  </footer>
+</main>
+<script>
+let rows = [];
+const $ = id => document.getElementById(id);
+function render(){
+  const q = $('q').value.trim().toLowerCase(), mo = $('month').value, so = $('sort').value;
+  let out = rows.filter(r => (!q || r.title.toLowerCase().includes(q)) && (!mo || r.month === mo));
+  if (so === 'new') out.sort((a,b)=> b.date.localeCompare(a.date));
+  if (so === 'old') out.sort((a,b)=> a.date.localeCompare(b.date));
+  if (so === 'words') out.sort((a,b)=> b.words - a.words);
+  if (so === 'msgs') out.sort((a,b)=> b.messages - a.messages);
+  $('count').textContent = out.length + ' of ' + rows.length + ' conversations shown';
+  $('list').innerHTML = out.slice(0, 300).map(r =>
+    '<a class="row" href="' + r.file + '"><span class="t">' + r.title.replace(/</g,'&lt;') + '</span>' +
+    '<div class="m">' + r.date + ' · ' + r.messages + ' messages · ' + r.words.toLocaleString() + ' words</div></a>').join('')
+    + (out.length > 300 ? '<p class="count">First 300 shown — narrow the search to see the rest.</p>' : '');
+}
+fetch('search-index.json').then(r => r.json()).then(d => {
+  rows = d.conversations;
+  $('stats').textContent = rows.length + ' conversations · ' + d.total_words.toLocaleString() + ' words · ' +
+    rows[0].date + ' to ' + rows[rows.length-1].date + '.';
+  const months = [...new Set(rows.map(r => r.month))].sort().reverse();
+  $('month').innerHTML = '<option value="">All months</option>' + months.map(m => '<option>' + m + '</option>').join('');
+  render();
+}).catch(() => { $('stats').textContent = 'The catalogue could not be opened.'; });
+['q','month','sort'].forEach(id => { $(id).addEventListener('input', render); $(id).addEventListener('change', render); });
+</script>
+</body>
+</html>
