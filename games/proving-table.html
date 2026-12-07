@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The Proving Table — a Digital Divination card game</title>
+<style>
+  :root{ --bg:#0c0d10; --felt:#14201a; --felt2:#1a2b21; --gold:#d9a441; --grain:#e8c877; --pale:#cfc7b4; --dim:#8a8272; --hare:#c84b31; --line:#33473a; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body{ margin:0; background:var(--bg); color:var(--pale); font-family:Georgia,'Times New Roman',serif; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+  .wrap{ max-width:430px; margin:0 auto; padding:14px 14px 30px; }
+  h1{ text-align:center; font-size:1.3rem; letter-spacing:.13em; color:var(--gold); margin:6px 0 2px; font-weight:normal; }
+  .sub{ text-align:center; color:var(--dim); font-style:italic; font-size:.85rem; margin:0 0 10px; }
+  .hud{ display:flex; gap:8px; margin-bottom:10px; }
+  .hud .cell{ flex:1; background:var(--felt); border:1px solid var(--line); border-radius:8px; padding:6px 4px; text-align:center; }
+  .hud .k{ display:block; font-size:.6rem; letter-spacing:.16em; color:var(--dim); text-transform:uppercase; }
+  .hud .v{ display:block; font-size:1.1rem; color:var(--grain); margin-top:2px; }
+  .hud .v.foe{ color:#e79a86; }
+  #voice{ text-align:center; min-height:2.6em; font-style:italic; color:var(--pale); font-size:.93rem; margin-bottom:6px; padding:0 6px; }
+  #voice .who{ color:var(--hare); font-style:normal; letter-spacing:.06em; }
+  #standing{ text-align:center; min-height:1.5em; color:var(--grain); font-size:.88rem; margin-bottom:8px; }
+  #grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-bottom:12px; }
+  .slot{ position:relative; aspect-ratio:.78; background:radial-gradient(circle at 50% 38%, var(--felt2), var(--felt)); border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+  .slot.target{ outline:2px dashed rgba(217,164,65,.5); outline-offset:-4px; cursor:pointer; }
+  .tcard{ position:absolute; inset:0; padding:5px 4px; display:flex; flex-direction:column; align-items:center; text-align:center; border-top:4px solid var(--gold); background:linear-gradient(180deg,#1d2b22,#131c16); }
+  .tcard.foe{ border-top-color:var(--hare); }
+  .tcard.proven{ box-shadow:inset 0 0 18px rgba(217,164,65,.35); }
+  .tcard .rk{ font-size:1.02rem; color:var(--gold); letter-spacing:.05em; }
+  .tcard.foe .rk{ color:#e79a86; }
+  .tcard .nm{ font-size:.6rem; line-height:1.2; color:var(--pale); margin-top:2px; }
+  .tcard .kw{ font-size:.54rem; color:var(--dim); font-style:italic; margin-top:auto; }
+  .tcard .pw{ position:absolute; bottom:4px; right:6px; font-size:.78rem; color:var(--grain); }
+  .tcard .pv{ position:absolute; bottom:4px; left:6px; font-size:.52rem; letter-spacing:.12em; color:var(--gold); display:none; }
+  .tcard.proven .pv{ display:block; }
+  .turnline{ text-align:center; color:var(--dim); font-size:.82rem; margin-bottom:8px; min-height:1.2em; }
+  #hand{ display:flex; gap:7px; justify-content:center; margin-bottom:8px; }
+  .hcard{ width:31%; max-width:118px; aspect-ratio:.78; background:linear-gradient(180deg,#1d2b22,#131c16); border:1px solid var(--line); border-top:4px solid var(--gold); border-radius:9px; padding:6px 4px; display:flex; flex-direction:column; align-items:center; text-align:center; cursor:pointer; position:relative; }
+  .hcard.sel{ outline:2px solid var(--gold); outline-offset:-2px; }
+  .hcard .rk{ font-size:1.1rem; color:var(--gold); }
+  .hcard .nm{ font-size:.64rem; line-height:1.25; margin-top:2px; }
+  .hcard .kw{ font-size:.56rem; color:var(--dim); font-style:italic; margin-top:auto; }
+  .hcard .pw{ position:absolute; bottom:5px; right:7px; font-size:.82rem; color:var(--grain); }
+  #bigbtn{ display:block; width:100%; padding:15px; font-size:1.05rem; font-family:inherit; letter-spacing:.1em; border-radius:12px; border:1px solid var(--gold); background:#241a0c; color:var(--gold); cursor:pointer; margin-bottom:12px; }
+  #panel{ background:var(--felt); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:.87rem; display:none; }
+  #panel h2{ font-size:.92rem; color:var(--gold); letter-spacing:.12em; margin:4px 0 8px; font-weight:normal; }
+  #panel ul{ margin:0; padding-left:18px; }
+  .foot{ text-align:center; color:var(--dim); font-size:.78rem; margin-top:16px; }
+  .foot a{ color:var(--gold); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>THE PROVING TABLE</h1>
+  <p class="sub">A Digital Divination card game — you, against the Rabbit, on the grid.</p>
+
+  <div class="hud">
+    <div class="cell"><span class="k">You</span><span class="v" id="h-you">0</span></div>
+    <div class="cell"><span class="k">Standing</span><span class="v" id="h-stand">—</span></div>
+    <div class="cell"><span class="k">Mategwas</span><span class="v foe" id="h-foe">0</span></div>
+  </div>
+
+  <div id="voice">The table is set. Mategwas is already smiling.</div>
+  <div id="standing"></div>
+  <div id="grid"></div>
+  <div class="turnline" id="turnline">Your move — choose a card, then a square.</div>
+  <div id="hand"></div>
+  <button id="bigbtn">SIT AT THE TABLE</button>
+  <div id="panel"><h2>SHIPPED TO CHARON — YOUR PROVEN HARVEST</h2><ul id="herb"></ul></div>
+  <p class="foot">Built from the Classic deck of <a href="https://kairos-coder.github.io/divination/">Digital Divination</a> — Smith's faces, the house's table. Grown in <a href="../index.html">Gaia</a>, dev'd with the council.</p>
+</div>
+
+<script>
+"use strict";
+/* THE PROVING TABLE v1 — the Digital Divination card game.
+   The Proving Furrow's law, dealt in cards: capture the unproven, survive to be proven. */
+var MAJORS = [{"name": "The Fool", "rank": 0, "kw": "beginnings"}, {"name": "The Magician", "rank": 1, "kw": "will"}, {"name": "The High Priestess", "rank": 2, "kw": "intuition"}, {"name": "The Empress", "rank": 3, "kw": "fruitfulness"}, {"name": "The Emperor", "rank": 4, "kw": "authority"}, {"name": "The Hierophant", "rank": 5, "kw": "tradition"}, {"name": "The Lovers", "rank": 6, "kw": "union"}, {"name": "The Chariot", "rank": 7, "kw": "victory"}, {"name": "Strength", "rank": 8, "kw": "courage"}, {"name": "The Hermit", "rank": 9, "kw": "solitude"}, {"name": "Wheel of Fortune", "rank": 10, "kw": "cycles"}, {"name": "Justice", "rank": 11, "kw": "truth"}, {"name": "The Hanged Man", "rank": 12, "kw": "suspension"}, {"name": "Death", "rank": 13, "kw": "endings"}, {"name": "Temperance", "rank": 14, "kw": "moderation"}, {"name": "The Devil", "rank": 15, "kw": "bondage"}, {"name": "The Tower", "rank": 16, "kw": "upheaval"}, {"name": "The Star", "rank": 17, "kw": "hope"}, {"name": "The Moon", "rank": 18, "kw": "illusion"}, {"name": "The Sun", "rank": 19, "kw": "joy"}, {"name": "Judgement", "rank": 20, "kw": "awakening"}, {"name": "The World", "rank": 21, "kw": "completion"}];
+var ROMAN = ["0","I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI"];
+var HARE = {
+  open: "Sit, sit. The cards were getting lonely.",
+  hisCapture: "Mine now. You should watch your neighbours.",
+  yourCapture: "A fair take. The Hare allows it — this once.",
+  proven: "Proven! Even Charon nods at that one.",
+  hisStanding: "The Standing is the Rabbit's. Come and take it.",
+  yourStanding: "You hold the Standing. The Hare is… impressed. Slightly.",
+  hisWin: "The table is mine. Again tomorrow, if you dare.",
+  yourWin: "Yours! The Marvelous Master Rabbit bows — and plots.",
+  draw: "A drawn table. The river takes us both home even."
+};
+var store = {
+  load: function(){ try{ return JSON.parse(localStorage.getItem("proving-table")||"{}"); }catch(e){ return {}; } },
+  save: function(d){ try{ localStorage.setItem("proving-table", JSON.stringify(d)); }catch(e){} }
+};
+var persist = store.load();
+if(typeof persist.wins!=="number") persist.wins=0;
+if(typeof persist.losses!=="number") persist.losses=0;
+if(!persist.harvest) persist.harvest={};
+if(!persist.lastGame) persist.lastGame=null;
+function tier(){ return persist.wins>=4?"Master":persist.wins>=2?"Journeyman":"Apprentice"; }
+
+var G=null;
+function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+function newGame(){
+  var deck=shuffle(MAJORS.slice());
+  G={ cells:[], deck:deck, you:[], foe:[], turn:0, sel:-1, over:false,
+      lastProven:null };
+  for(var i=0;i<16;i++) G.cells.push(null);
+  for(var k=0;k<3;k++){ G.you.push(deck.pop()); G.foe.push(deck.pop()); }
+  var lg=persist.lastGame, said=false;
+  if(lg){
+    if(lg.result==="win"){ say("<span class='who'>MATEGEWAS —</span> “You took the last table by "+lg.margin+". The Hare remembers.”"); said=true; }
+    else if(lg.result==="loss"){ say("<span class='who'>MATEGEWAS —</span> “The last table was mine by "+lg.margin+". Shall we even it?”"); said=true; }
+  }
+  if(!said) say("<span class='who'>MATEGEWAS —</span> “"+HARE.open+"” <span style='color:var(--dim)'>("+tier()+" table)</span>");
+  document.getElementById("bigbtn").textContent="THE GAME IS ON";
+  document.getElementById("bigbtn").disabled=true;
+  render();
+}
+function say(t){ document.getElementById("voice").innerHTML=t; }
+function neighbours(i){ var r=Math.floor(i/4), c=i%4, out=[];
+  if(r>0) out.push(i-4); if(r<3) out.push(i+4); if(c>0) out.push(i-1); if(c<3) out.push(i+1); return out; }
+function beginTurn(owner){
+  /* proving: a card that has survived one full enemy turn becomes proven */
+  var changed=false;
+  for(var i=0;i<16;i++){ var cd=G.cells[i];
+    if(cd && cd.owner===owner && !cd.proven && (G.turn - cd.placedAt) >= 2){ cd.proven=true; changed=true; G.lastProven=cd; }
+  }
+  if(changed && G.lastProven) say("<span class='who'>MATEGEWAS —</span> “"+HARE.proven+"” ("+G.lastProven.name+")");
+}
+function place(owner, card, cell){
+  var cd={ name:card.name, rank:card.rank, kw:card.kw, owner:owner, proven:false, placedAt:G.turn };
+  G.cells[cell]=cd;
+  var caps=[];
+  neighbours(cell).forEach(function(n){ var e=G.cells[n];
+    if(e && e.owner!==owner && !e.proven){
+      if(card.rank===0 || card.rank > e.rank){ e.owner=owner; caps.push(e); }
+    }
+  });
+  return caps;
+}
+function scores(){
+  var you=0, foe=0;
+  G.cells.forEach(function(cd){ if(!cd) return; var v=cd.rank*(cd.proven?2:1); if(cd.owner==="you") you+=v; else foe+=v; });
+  var st=standing();
+  if(G.over && st){ if(st.owner==="you") you+=5; else foe+=5; }
+  return {you:you, foe:foe};
+}
+function standing(){
+  var best=null;
+  G.cells.forEach(function(cd){ if(cd && cd.proven){ if(!best || cd.rank>best.rank) best=cd; } });
+  return best;
+}
+function tapHand(i){ if(!G||G.over) return; G.sel=(G.sel===i?-1:i); render(); }
+function tapCell(i){
+  if(!G||G.over||G.sel<0) return;
+  if(G.cells[i]) return;
+  var card=G.you.splice(G.sel,1)[0]; G.sel=-1;
+  var caps=place("you", card, i);
+  if(G.deck.length) G.you.push(G.deck.pop());
+  G.turn++;
+  if(caps.length) say("<span class='who'>MATEGEWAS —</span> “"+HARE.yourCapture+"”");
+  if(checkEnd()) { render(); return; }
+  render();
+  setTimeout(foeMove, 700);
+}
+function foeMove(){
+  if(!G||G.over) return;
+  beginTurn("foe");
+  var move=chooseFoeMove();
+  if(move){
+    var card=G.foe.splice(move.hand,1)[0];
+    var caps=place("foe", card, move.cell);
+    if(G.deck.length) G.foe.push(G.deck.pop());
+    if(caps.length) say("<span class='who'>MATEGEWAS —</span> “"+HARE.hisCapture+"”");
+  }
+  G.turn++;
+  if(checkEnd()){ render(); return; }
+  beginTurn("you");
+  var st=standing();
+  if(st && st.owner==="foe") say("<span class='who'>MATEGEWAS —</span> “"+HARE.hisStanding+"”");
+  render();
+}
+function evaluateMove(handIdx, cell){
+  var card=G.foe[handIdx]; var gain=card.rank; var caps=0;
+  neighbours(cell).forEach(function(n){ var e=G.cells[n];
+    if(e && e.owner==="you" && !e.proven && (card.rank===0 || card.rank>e.rank)){
+      caps++; gain += e.rank*2; /* deny the flip-back value too */
+      if(tier()==="Master" && (G.turn - e.placedAt)===1) gain += 6; /* strike what is about to prove */
+    }
+  });
+  if(tier()==="Master"){ neighbours(cell).forEach(function(n){ var e=G.cells[n]; if(e && e.owner==="foe") gain+=1; }); }
+  return {hand:handIdx, cell:cell, gain:gain, caps:caps};
+}
+function chooseFoeMove(){
+  var empties=[]; for(var i=0;i<16;i++) if(!G.cells[i]) empties.push(i);
+  if(!empties.length || !G.foe.length) return null;
+  if(tier()==="Apprentice"){
+    return { hand: Math.floor(Math.random()*G.foe.length), cell: empties[Math.floor(Math.random()*empties.length)] };
+  }
+  var best=null;
+  for(var h=0;h<G.foe.length;h++) empties.forEach(function(cell){
+    var m=evaluateMove(h,cell); if(!best || m.gain>best.gain) best=m;
+  });
+  return best;
+}
+function checkEnd(){
+  var full=G.cells.every(function(c){ return !!c; });
+  if(!full) return false;
+  G.over=true;
+  var sc=scores();
+  var margin=Math.abs(sc.you-sc.foe);
+  var result = sc.you>sc.foe? "win" : sc.you<sc.foe? "loss" : "draw";
+  G.cells.forEach(function(cd){ if(cd && cd.owner==="you" && cd.proven){ persist.harvest[cd.name]=(persist.harvest[cd.name]||0)+1; } });
+  if(result==="win") persist.wins++; if(result==="loss") persist.losses++;
+  persist.lastGame={ result:result, margin:margin };
+  store.save(persist);
+  if(result==="win") say("<span class='who'>MATEGEWAS —</span> “"+HARE.yourWin+"” You "+sc.you+" — Rabbit "+sc.foe+". Your proven cards ship to Charon.");
+  else if(result==="loss") say("<span class='who'>MATEGEWAS —</span> “"+HARE.hisWin+"” Rabbit "+sc.foe+" — You "+sc.you+".");
+  else say("<span class='who'>MATEGEWAS —</span> “"+HARE.draw+"” "+sc.you+" apiece.");
+  document.getElementById("bigbtn").textContent="PLAY AGAIN — "+tier().toUpperCase()+" TABLE";
+  document.getElementById("bigbtn").disabled=false;
+  document.getElementById("turnline").textContent="The table is full. The river decides nothing — the count already has.";
+  return true;
+}
+function render(){
+  if(!G){ return; }
+  var sc=scores();
+  document.getElementById("h-you").textContent=sc.you;
+  document.getElementById("h-foe").textContent=sc.foe;
+  var st=standing();
+  document.getElementById("h-stand").textContent= st? ROMAN[st.rank] : "—";
+  document.getElementById("standing").textContent= st? ("The Standing: "+st.name+" ("+(st.owner==="you"?"yours":"the Rabbit's")+") — worth +5 at the count.") : "No proven card yet — the Standing waits.";
+  var grid=document.getElementById("grid"); grid.innerHTML="";
+  for(var i=0;i<16;i++){ (function(i){
+    var d=document.createElement("div"); d.className="slot"+((G.sel>=0 && !G.cells[i] && !G.over)?" target":"");
+    var cd=G.cells[i];
+    if(cd){ d.innerHTML="<div class='tcard "+(cd.owner==="foe"?"foe":"")+(cd.proven?" proven":"")+"'><span class='rk'>"+ROMAN[cd.rank]+"</span><span class='nm'>"+cd.name+"</span><span class='kw'>"+cd.kw+"</span><span class='pv'>PROVEN</span><span class='pw'>"+cd.rank+"</span></div>"; }
+    d.onclick=function(){ tapCell(i); };
+    grid.appendChild(d);
+  })(i); }
+  var hand=document.getElementById("hand"); hand.innerHTML="";
+  G.you.forEach(function(card,i){
+    var d=document.createElement("div"); d.className="hcard"+(G.sel===i?" sel":"");
+    d.innerHTML="<span class='rk'>"+ROMAN[card.rank]+"</span><span class='nm'>"+card.name+"</span><span class='kw'>"+card.kw+"</span><span class='pw'>"+card.rank+"</span>";
+    d.onclick=function(){ tapHand(i); };
+    hand.appendChild(d);
+  });
+  if(!G.over) document.getElementById("turnline").textContent = G.sel>=0? "Now a square — beside a weaker enemy to capture it." : "Your move — choose a card, then a square. Survive his turn, and the card is PROVEN.";
+  var names=Object.keys(persist.harvest);
+  var panel=document.getElementById("panel");
+  if(names.length){ panel.style.display="block";
+    document.getElementById("herb").innerHTML=names.sort().map(function(n){ return "<li>"+n+" — shipped ×"+persist.harvest[n]+"</li>"; }).join("");
+  }
+}
+document.getElementById("bigbtn").onclick=function(){ newGame(); };
+render();
+</script>
+</body>
+</html>
