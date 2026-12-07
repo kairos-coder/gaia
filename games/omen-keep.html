@@ -23,15 +23,32 @@
   #gravebar{ text-align:center; color:var(--dim); font-size:.78rem; min-height:1.2em; margin-bottom:8px; }
   #gridwrap{ position:relative; margin-bottom:10px; }
   #grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
-  .node{ position:absolute; width:30px; height:30px; margin:-15px 0 0 -15px; border-radius:50%; background:#0d0f0a; border:2px solid #4a4436; display:flex; align-items:center; justify-content:center; font-size:.85rem; z-index:5; pointer-events:none; }
-  .node.you{ border-color:var(--gold); box-shadow:0 0 10px rgba(217,164,65,.55); }
+  .node{ position:absolute; width:44px; height:48px; margin:-24px 0 0 -22px; z-index:6; pointer-events:none; }
+  .node svg{ width:100%; height:100%; overflow:visible; filter:drop-shadow(0 2px 3px rgba(0,0,0,.75)); }
+  .node .stone{ fill:#62655e; stroke:#22231e; stroke-width:1.4; }
+  .node .stone2{ fill:#7a7d74; stroke:#22231e; stroke-width:1.2; }
+  .node .plinth{ fill:#3c3d36; stroke:#22231e; stroke-width:1; }
+  .node .dark{ fill:#171812; }
+  .node .window{ fill:#d8c98a; }
+  .node .banner{ fill:#8a8272; stroke:#22231e; stroke-width:.8; }
+  .node .pole{ stroke:#22231e; stroke-width:1.6; }
+  .node .sigil{ fill:#e8dfc2; }
+  .node .sigil.water{ fill:#7fc7e8; }
+  .node .sigil.flame{ fill:#ff9a3c; }
+  .node.you .banner{ fill:var(--gold); }
+  .node.you .stone{ fill:#716a55; }
+  .node.you svg{ filter:drop-shadow(0 0 6px rgba(217,164,65,.75)) drop-shadow(0 2px 3px rgba(0,0,0,.75)); }
+  .node.foe .banner{ fill:var(--hare); }
+  .node.foe .stone{ fill:#71564e; }
+  .node.foe svg{ filter:drop-shadow(0 0 6px rgba(200,75,49,.7)) drop-shadow(0 2px 3px rgba(0,0,0,.75)); }
+  .node.great{ transform:scale(1.22); }
   .road{ position:absolute; z-index:4; pointer-events:none; border-radius:2px; }
   .road.you{ background:linear-gradient(90deg, rgba(217,164,65,.25), rgba(217,164,65,.9), rgba(217,164,65,.25)); }
   .road.foe{ background:linear-gradient(90deg, rgba(200,75,49,.25), rgba(200,75,49,.9), rgba(200,75,49,.25)); }
   .road.v.you{ background:linear-gradient(180deg, rgba(217,164,65,.25), rgba(217,164,65,.9), rgba(217,164,65,.25)); }
   .road.v.foe{ background:linear-gradient(180deg, rgba(200,75,49,.25), rgba(200,75,49,.9), rgba(200,75,49,.25)); }
   .tcard .rd{ position:absolute; bottom:16px; left:5px; font-size:.72rem; color:#ffe9a8; background:rgba(10,10,8,.72); border-radius:5px; padding:1px 5px; }
-  .node.foe{ border-color:var(--hare); box-shadow:0 0 10px rgba(200,75,49,.5); }
+  .node.foe{ }
   .slot{ position:relative; aspect-ratio:.78; background:radial-gradient(circle at 50% 38%, var(--felt2), var(--felt)); border:1px solid var(--line); border-radius:9px; overflow:hidden; }
   .slot.target{ outline:2px dashed rgba(217,164,65,.5); outline-offset:-4px; cursor:pointer; }
   .slot.capture{ outline:3px solid var(--hare); outline-offset:-3px; cursor:pointer; animation:pulse 0.7s ease-in-out infinite alternate; }
@@ -154,7 +171,23 @@ if(!persist.lastGame) persist.lastGame=null;
 function tier(){ return persist.wins>=4?"Master":persist.wins>=2?"Journeyman":"Apprentice"; }
 function val(rank){ return rank+1; }
 var NODEKIND=["archive","spring","archive","spring","hearth","spring","archive","spring","archive"];
-var NODEICON={archive:"\u{1F4DA}", spring:"\u{1F30A}", hearth:"\u{1F525}"};
+var NODETITLE={archive:"Library Keep — hold the surrounding 2×2: draw at dawn", spring:"Well Keep — hold the surrounding 2×2: +2 stores at dawn", hearth:"The Great Keep — hold the surrounding 2×2: +2 stores at dawn, +5 at the count"};
+function keepSVG(kind){
+  var sigil;
+  if(kind==="archive") sigil='<path class="sigil" d="M18 24.5c2-1.1 4-1.1 6 .4 2-1.5 4-1.5 6-.4v6.8c-2-1.1-4-1.1-6 .4-2-1.5-4-1.5-6-.4z"/>';
+  else if(kind==="spring") sigil='<path class="sigil water" d="M17.5 27.5c2.2-1.8 4.3 1 6.5 0 2.2-1 4.3-1.8 6.5 0v3.4c-2.2 1.8-4.3-1-6.5 0-2.2 1-4.3 1.8-6.5 0z"/>';
+  else sigil='<path class="sigil flame" d="M24 21.5c2.8 3.8 4.8 5.8 4.8 8.7a4.8 4.8 0 1 1-9.6 0c0-2.9 2-4.9 4.8-8.7z"/>';
+  return '<svg viewBox="0 0 48 54" aria-hidden="true">'
+    + '<line class="pole" x1="24" y1="4" x2="24" y2="14"/>'
+    + '<path class="banner" d="M24 4.5h11l-2.8 3.6 2.8 3.6H24z"/>'
+    + '<path class="stone2" d="M4 26v-7h3v3h2v-3h3v3h2v-3h3v7l-1.5 3v15h-10V29z"/>'
+    + '<path class="stone2" d="M31 26v-7h3v3h2v-3h3v3h2v-3h3v7l-1.5 3v15h-10V29z"/>'
+    + '<path class="stone" d="M15 19v-7h4v3h3v-3h4v3h3v-3h4v7l-2 4v21H17V23z"/>'
+    + sigil
+    + '<path class="dark" d="M21 44v-7.2a3 3 0 0 1 6 0V44z"/>'
+    + '<rect class="plinth" x="10" y="43.5" width="28" height="4.5" rx="1"/>'
+    + '</svg>';
+}
 function computeNodes(){
   var out=[];
   for(var r=0;r<3;r++) for(var c=0;c<3;c++){
@@ -603,9 +636,9 @@ function render(){
   }
   var nwrap=document.getElementById("nodes"); nwrap.innerHTML="";
   computeNodes().forEach(function(n){
-    var d=document.createElement("div"); d.className="node"+(n.owner? " "+n.owner : "");
+    var d=document.createElement("div"); d.className="node"+(n.owner? " "+n.owner : "")+(n.kind==="hearth"? " great" : "");
     d.style.left=((n.c+1)*25)+"%"; d.style.top=((n.r+1)*25)+"%";
-    d.textContent=NODEICON[n.kind]; d.title=n.kind;
+    d.innerHTML=keepSVG(n.kind); d.title=NODETITLE[n.kind];
     nwrap.appendChild(d);
   });
   document.getElementById("gravebar").textContent= G.grave.length? ("The Catacombs hold: "+G.grave.map(function(g){return g.name;}).join(", ")+".") : "The Catacombs are empty. Nothing has fallen — yet.";
