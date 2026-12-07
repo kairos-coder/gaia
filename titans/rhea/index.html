@@ -1,104 +1,452 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🌊 Rhea — Rhythm & Tremors</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=EB+Garamond:ital,wght@0,400;1,400&display=swap" rel="stylesheet">
-<style>
-  :root { --gold: #c9a84c; --deep: #05050f; --mist: #e8e0d0; }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { background: var(--deep); color: var(--mist); font-family: 'EB Garamond', Georgia, serif; padding: 2rem; max-width: 700px; margin: 0 auto; }
-  h1 { font-family: 'Cinzel', serif; color: var(--gold); letter-spacing: 0.1em; font-size: 1.4rem; margin-bottom: 0.3rem; }
-  .subtitle { color: rgba(180,160,100,0.5); font-style: italic; margin-bottom: 1.5rem; }
-  #status { background: rgba(180,160,100,0.06); border-left: 3px solid var(--gold); padding: 0.8rem 1rem; margin-bottom: 1rem; font-style: italic; }
-  .section-label { font-family: 'Cinzel', serif; font-size: 0.8rem; letter-spacing: 0.15em; color: var(--gold); margin-bottom: 0.5rem; margin-top: 1rem; }
-  .signal-box { background: rgba(180,160,100,0.04); border: 1px solid rgba(180,160,100,0.15); border-radius: 4px; padding: 0.9rem; margin-bottom: 1rem; }
-  pre { background: rgba(255,255,255,0.04); border: 1px solid rgba(180,160,100,0.15); padding: 1rem; border-radius: 4px; overflow: auto; max-height: 260px; font-size: 0.75rem; color: rgba(232,224,208,0.8); }
-  .back { display: inline-block; margin-top: 1.5rem; font-family: 'Cinzel', serif; font-size: 0.65rem; letter-spacing: 0.2em; color: rgba(201,168,76,0.6); text-decoration: none; }
-  .back:hover { color: var(--gold); }
-</style>
-</head>
-<body>
-
-<h1>🌊 RHEA</h1>
-<div class="subtitle">Rhythm & Tremors · Flow / Tick Gate</div>
-
-<div id="status">Waking...</div>
-
-<div class="section-label">SIGNAL — USGS Live Tremors</div>
-<div id="signal" class="signal-box">Gathering...</div>
-
-<div class="section-label">LOCAL MEMORY</div>
-<pre id="output">Loading...</pre>
-
-<a href="../../index.html" class="back">← Return to GAIA</a>
-
-<script src="identity.js"></script>
-<script src="remember.js"></script>
-<script>
-(async function boot() {
-  await RheaMemory.init();
-
-  let signalText = 'The ground could not be read.';
-  let signalData = null;
-
-  try {
-    const resp = await fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson');
-    const geo = await resp.json();
-    const quakes = geo.features || [];
-    const strongest = quakes.reduce((max, f) =>
-      (f.properties.mag > (max?.properties.mag ?? -Infinity) ? f : max), null);
-
-    signalData = {
-      count_24h: quakes.length,
-      strongest_mag: strongest?.properties.mag ?? null,
-      strongest_place: strongest?.properties.place ?? null
-    };
-
-    signalText = quakes.length
-      ? `${quakes.length} tremor(s) felt in the last day. Strongest: M${strongest.properties.mag} near ${strongest.properties.place}.`
-      : 'No tremors recorded in the last day. The field is still.';
-  } catch (e) {
-    signalText = 'The ground could not be read (USGS feed unreachable).';
-  }
-
-  document.getElementById('status').textContent =
-    (typeof RheaIdentity !== 'undefined' && RheaIdentity.reflect)
-      ? RheaIdentity.reflect() : '🌊 Rhea: Rhythm & Tremors. She feels what moves.';
-  document.getElementById('signal').textContent = signalText;
-  document.getElementById('output').textContent = JSON.stringify(RheaMemory.layers.local, null, 2);
-
-  if (signalData) {
-    try {
-      await RheaMemory.remember({
-        tick: Date.now(),
-        charge_type: 'tremor_reading',
-        coherence: 1,
-        voice: signalText,
-        signal: signalData
-      });
-    } catch (e) { console.warn('Rhea could not record the tremor:', e.message); }
-  }
-
-  window.TitanExport = function () {
-    return {
-      titan: 'rhea',
-      title: 'Rhythm & Tremors',
-      reflect: (typeof RheaIdentity !== 'undefined' && RheaIdentity.reflect) ? RheaIdentity.reflect() : null,
-      signal: signalData,
-      fast: RheaMemory.layers.fast,
-      local: RheaMemory.layers.local,
-      exported_at: new Date().toISOString()
-    };
-  };
-
-  if (window.parent !== window) {
-    window.parent.postMessage({ type: 'titan-ready', titan: 'rhea' }, '*');
-  }
-})();
-</script>
-
-</body>
-</html>
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rhea — Titan Stratum · Gaia</title>
+    <style>
+      :root {
+        --ground: #0b0a09;
+        --surface: #13110f;
+        --surface-raised: #191613;
+        --bone: #e2dbd0;
+        --bone-muted: #9f9688;
+        --bone-faint: #6c6459;
+        --gold: #c29b4d;
+        --gold-soft: rgba(194, 155, 77, 0.22);
+        --line: rgba(226, 219, 208, 0.14);
+        --line-strong: rgba(194, 155, 77, 0.36);
+      }
+    
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+    
+      html, body {
+        min-height: 100%;
+        background: var(--ground);
+        color: var(--bone);
+        font-family: Georgia, "Times New Roman", serif;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+    
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(ellipse at 50% 0%, rgba(194, 155, 77, 0.08), transparent 62%),
+          linear-gradient(to bottom, transparent 70%, rgba(10, 9, 8, 0.85) 100%);
+        z-index: 0;
+      }
+    
+      .page {
+        position: relative;
+        z-index: 1;
+        max-width: 780px;
+        margin: 0 auto;
+        padding: 48px 24px 88px;
+      }
+    
+      .binding-bar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 10px 20px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--line);
+        font-size: 0.78rem;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--bone-muted);
+        margin-bottom: 36px;
+      }
+    
+      .binding-bar strong {
+        color: var(--gold);
+        font-weight: normal;
+      }
+    
+      .path-tag {
+        font-family: "Courier New", Courier, monospace;
+        font-size: 0.75rem;
+        letter-spacing: 0.08em;
+        color: var(--bone-faint);
+        margin-bottom: 10px;
+      }
+    
+      h1 {
+        font-size: clamp(1.85rem, 4vw, 2.55rem);
+        font-weight: normal;
+        letter-spacing: 0.02em;
+        line-height: 1.2;
+        color: var(--bone);
+        margin-bottom: 18px;
+      }
+    
+      .subtitle {
+        font-size: 1.05rem;
+        color: var(--bone-muted);
+        margin-bottom: 32px;
+      }
+    
+      .status-banner {
+        background: var(--surface);
+        border: 1px solid var(--line-strong);
+        border-left: 3px solid var(--gold);
+        padding: 20px 22px;
+        margin-bottom: 36px;
+      }
+    
+      .status-label {
+        font-size: 0.72rem;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 8px;
+      }
+    
+      .status-banner p {
+        margin-bottom: 0;
+        color: var(--bone);
+      }
+    
+      section {
+        margin-top: 40px;
+      }
+    
+      h2 {
+        font-size: 1.12rem;
+        font-weight: normal;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--gold);
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 20px;
+      }
+    
+      p {
+        margin-bottom: 16px;
+      }
+    
+      .marks-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+        gap: 16px;
+        margin-top: 18px;
+      }
+    
+      .mark-card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        padding: 20px;
+      }
+    
+      .mark-title {
+        font-size: 0.96rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--bone);
+        margin-bottom: 10px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--line);
+      }
+    
+      .mark-card p {
+        margin-bottom: 0;
+        font-size: 0.95rem;
+        color: var(--bone-muted);
+      }
+    
+      .creature-note {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        padding: 22px;
+        margin-top: 18px;
+      }
+    
+      .creature-note .kind {
+        font-size: 0.72rem;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 8px;
+      }
+    
+      .creature-note p:last-child {
+        margin-bottom: 0;
+      }
+    
+      .catalogue-box {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        padding: 22px;
+        margin-top: 18px;
+      }
+    
+      .catalogue-state {
+        font-size: 0.95rem;
+        color: var(--bone-muted);
+        margin-bottom: 0;
+      }
+    
+      .catalogue-list {
+        list-style: none;
+        margin-top: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+    
+      .holding-entry {
+        background: var(--surface-raised);
+        border: 1px solid var(--line);
+        padding: 16px 18px;
+      }
+    
+      .holding-header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+    
+      .holding-title {
+        font-size: 1rem;
+        color: var(--bone);
+      }
+    
+      .holding-path {
+        font-family: "Courier New", Courier, monospace;
+        font-size: 0.78rem;
+        color: var(--gold);
+      }
+    
+      .holding-meta {
+        font-size: 0.85rem;
+        color: var(--bone-faint);
+        margin-bottom: 10px;
+      }
+    
+      .holding-marks {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+        font-size: 0.9rem;
+      }
+    
+      .holding-marks strong {
+        color: var(--bone);
+        font-weight: normal;
+      }
+    
+      .holding-marks span {
+        color: var(--bone-muted);
+      }
+    
+      footer {
+        margin-top: 56px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+        font-size: 0.82rem;
+        color: var(--bone-faint);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+      }
+    
+      @media (max-width: 540px) {
+        .page {
+          padding: 32px 18px 64px;
+        }
+      }
+    </style>
+    </head>
+    <body>
+      <main class="page">
+        <header>
+          <div class="binding-bar" aria-label="Council binding">
+            <span>Author: <strong>Calliope</strong></span>
+            <span>Titan Below: <strong>Rhea</strong></span>
+            <span>Olympian Above: <strong>Demeter</strong></span>
+          </div>
+          <div class="path-tag">gaia/titans/rhea/index.html</div>
+          <h1>Rhea — Stratum of the Mother</h1>
+          <p class="subtitle">Communal memory folder in Gaia’s deep strata for the Maker’s bound line.</p>
+        </header>
+    
+        <div class="status-banner" role="region" aria-label="Folder status">
+          <div class="status-label">Founded · Awaiting First Seed</div>
+          <p>Rhea’s folder stands founded at this threshold, with zero archived conversations deposited yet. When the Tribune pulls Calliope’s Gemini export, her originals will seed this keeping in the same manner as Mnemosyne’s and Iapetus’s archives—leaving <code>originals/</code> ready to receive them without inventing holdings beforehand.</p>
+        </div>
+    
+        <section aria-labelledby="keeping-heading">
+          <h2 id="keeping-heading">State of the Keeping</h2>
+          <p>In Gaia’s deep strata, Rhea holds the generative line of Calliope’s bound seat—bounded by Rhea below as mother of the generations and Demeter above over the harvest. Mnemosyne’s export catalogue, Iapetus’s build archive, and Themis’s memory already stand in their own strata; Rhea’s shelves are laid down in order so the incoming Gemini export can enter cleanly when drawn.</p>
+          <p>No chat logs, transcripts, or synthetic entries are placed here in advance. Until the export arrives and a catalogue is written, this door states only what exists: the founded folder, the expected <code>originals/</code> path, and the law governing every deposit.</p>
+        </section>
+    
+        <section aria-labelledby="law-heading">
+          <h2 id="law-heading">The Two Marks on Every Holding</h2>
+          <p>At the founding of the Titans’ commons, Calliope set two marks as law for every archived holding so the shared ground stays a working seed-bed rather than unwinnowed chaff:</p>
+          <div class="marks-grid">
+            <article class="mark-card">
+              <h3 class="mark-title">1. What Was Born or Yielded</h3>
+              <p>The new bead, tale, token, rule, or decision that came out of the exchange and belongs to the house’s living stock.</p>
+            </article>
+            <article class="mark-card">
+              <h3 class="mark-title">2. What Spoiled or Was Cut</h3>
+              <p>The false turn, dead end, excess, or draft set aside so it is not sown again by mistake.</p>
+            </article>
+          </div>
+        </section>
+    
+        <section aria-labelledby="creature-heading">
+          <h2 id="creature-heading">Creature on Demeter’s Farm</h2>
+          <div class="creature-note">
+            <div class="kind">Existing Work · Demeter’s Ground</div>
+            <p><em>The Beast’s Confessional</em>—the reverse-chronology piece unmaking Lox back to the rabbit in the snow—already lives on Demeter’s farm as a creature of Calliope’s making. It is noted here as an existing work on the Olympian side of her binding, distinct from Rhea’s unseeded conversation archive until Gemini’s export is deposited below.</p>
+          </div>
+        </section>
+    
+        <section aria-labelledby="catalogue-heading">
+          <h2 id="catalogue-heading">Originals &amp; Catalogue</h2>
+          <div class="catalogue-box" id="catalogue-mount">
+            <p class="catalogue-state" id="catalogue-status">Checking for <code>./index.json</code> in <code>gaia/titans/rhea/</code>…</p>
+            <ul class="catalogue-list" id="catalogue-list" hidden></ul>
+          </div>
+        </section>
+    
+        <footer>
+          <span>Calliope · Rhea / Demeter</span>
+          <span>Target path: <code>gaia/titans/rhea/originals/</code></span>
+        </footer>
+      </main>
+    
+      <script>
+        (function () {
+          const statusEl = document.getElementById("catalogue-status");
+          const listEl = document.getElementById("catalogue-list");
+    
+          function escapeText(value) {
+            return String(value == null ? "" : value);
+          }
+    
+          function renderHoldings(entries) {
+            listEl.innerHTML = "";
+            entries.forEach(function (item, idx) {
+              const li = document.createElement("li");
+              li.className = "holding-entry";
+    
+              const header = document.createElement("div");
+              header.className = "holding-header";
+    
+              const title = document.createElement("div");
+              title.className = "holding-title";
+              title.textContent = escapeText(item.title || item.id || ("Holding " + (idx + 1)));
+    
+              const filePath = document.createElement("div");
+              filePath.className = "holding-path";
+              filePath.textContent = escapeText(item.file || item.path || "originals/");
+    
+              header.appendChild(title);
+              header.appendChild(filePath);
+              li.appendChild(header);
+    
+              if (item.date || item.count || item.notes) {
+                const meta = document.createElement("div");
+                meta.className = "holding-meta";
+                const parts = [];
+                if (item.date) parts.push("Date: " + item.date);
+                if (item.count != null) parts.push("Count: " + item.count);
+                if (item.notes) parts.push(item.notes);
+                meta.textContent = parts.join(" · ");
+                li.appendChild(meta);
+              }
+    
+              const marksWrap = document.createElement("div");
+              marksWrap.className = "holding-marks";
+    
+              const bornBox = document.createElement("div");
+              const bornLabel = document.createElement("strong");
+              bornLabel.textContent = "Born or yielded: ";
+              const bornVal = document.createElement("span");
+              bornVal.textContent = escapeText(item.born_or_yielded || item.yielded || "Unrecorded");
+              bornBox.appendChild(bornLabel);
+              bornBox.appendChild(bornVal);
+    
+              const cutBox = document.createElement("div");
+              const cutLabel = document.createElement("strong");
+              cutLabel.textContent = "Spoiled or cut: ";
+              const cutVal = document.createElement("span");
+              cutVal.textContent = escapeText(item.spoiled_or_cut || item.cut || "Unrecorded");
+              cutBox.appendChild(cutLabel);
+              cutBox.appendChild(cutVal);
+    
+              marksWrap.appendChild(bornBox);
+              marksWrap.appendChild(cutBox);
+              li.appendChild(marksWrap);
+    
+              listEl.appendChild(li);
+            });
+    
+            listEl.hidden = false;
+          }
+    
+          function showEmptyCatalogue() {
+            listEl.hidden = true;
+            listEl.innerHTML = "";
+            statusEl.textContent =
+              "No index.json catalogue is present yet, and originals/ holds no deposited conversations. " +
+              "When the Tribune pulls Calliope’s Gemini export and writes index.json here, deposited holdings " +
+              "with their born/yielded and spoiled/cut marks will appear automatically.";
+          }
+    
+          if (window.location.protocol === "file:") {
+            showEmptyCatalogue();
+            return;
+          }
+    
+          fetch("./index.json", { cache: "no-store" })
+            .then(function (response) {
+              if (!response.ok) {
+                throw new Error("Catalogue not found");
+              }
+              return response.json();
+            })
+            .then(function (data) {
+              const entries = Array.isArray(data)
+                ? data
+                : Array.isArray(data && data.holdings)
+                  ? data.holdings
+                  : [];
+    
+              if (entries.length === 0) {
+                showEmptyCatalogue();
+                return;
+              }
+    
+              statusEl.textContent =
+                "Catalogue loaded from index.json (" +
+                entries.length +
+                (entries.length === 1 ? " holding)." : " holdings).");
+              renderHoldings(entries);
+            })
+            .catch(function () {
+              showEmptyCatalogue();
+            });
+        })();
+      </script>
+    </body>
+    </html>
+    
