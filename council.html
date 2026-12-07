@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Small Council — Dashboard · Gaia</title>
 <style>
-  :root{--ink:#e8ddc9;--ash:#9a8d76;--gold:#d9a441;--bg:#0d0b08;--card:#171310;--line:#3a2f1e}
+  :root{--ink:#e8ddc9;--ash:#9a8d76;--gold:#d9a441;--bg:#0d0b08;--card:#171310;--line:#3a2f1e;--red:#c0574a}
   *{box-sizing:border-box}
   body{margin:0;background:radial-gradient(120% 80% at 50% 0%,#1d1710 0%,#0d0b08 60%);color:var(--ink);
        font-family:Georgia,'Times New Roman',serif;min-height:100vh}
@@ -13,23 +13,34 @@
   .kicker{text-align:center;letter-spacing:.35em;font-size:11px;color:var(--ash);text-transform:uppercase}
   h1{text-align:center;font-weight:normal;font-size:clamp(30px,6vw,50px);margin:10px 0 2px}
   .sub{text-align:center;color:var(--ash);font-style:italic;margin:0}
-  .asof{text-align:center;color:var(--gold);letter-spacing:.14em;font-size:12.5px;margin:10px 0 30px}
+  .state{text-align:center;font-size:13px;margin:14px auto 4px;color:var(--ash)}
+  .state b{color:var(--gold);font-weight:normal}
+  .state.fail{color:var(--red)}
+  .asof{text-align:center;color:var(--gold);letter-spacing:.14em;font-size:12.5px;margin:6px 0 26px}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px}
   .seat{background:linear-gradient(#1a1510,#120f0b);border:1px solid var(--line);border-radius:6px;padding:18px 18px 14px}
   .seat.tribune{border-color:var(--gold)}
   .seat.vacant{opacity:.75;border-style:dashed}
-  .pair{color:var(--gold);letter-spacing:.18em;font-size:11px;text-transform:uppercase}
+  .pair{color:var(--gold);letter-spacing:.14em;font-size:11px;text-transform:uppercase}
+  .chip{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:1px 9px;font-size:11px;color:var(--ash);margin-left:8px;letter-spacing:.05em}
   .name{font-size:24px;margin:6px 0 0}
   .style{color:var(--ash);font-style:italic;font-size:13.5px;margin:2px 0 10px}
   .office{font-size:14.5px;line-height:1.55}
   .rite{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:13.5px}
-  .rite b{color:var(--ink)} .rite span{color:var(--ash);font-style:italic}
-  .arch{margin-top:10px;font-size:13px;color:var(--ash);line-height:1.5}
+  .rite span{color:var(--ash);font-style:italic}
+  .arch{margin-top:10px;font-size:13px;color:var(--ash);line-height:1.55}
   .arch a{color:var(--gold)}
+  .verified{font-size:12.5px;color:var(--ash);margin-top:6px;line-height:1.5}
   h2{font-weight:normal;font-size:24px;margin:40px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
   ul{line-height:1.65;font-size:15px;padding-left:20px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+  th{color:var(--gold);font-weight:normal;letter-spacing:.08em;font-size:12px;text-transform:uppercase}
+  .chron{border-left:2px solid var(--line);margin-left:6px;padding-left:18px}
+  .chron div{margin:0 0 12px;font-size:14.5px;line-height:1.55}
+  .chron b{color:var(--gold);font-weight:normal}
   .laws{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
-  .law{border:1px solid var(--line);border-radius:6px;padding:12px 14px;font-size:13.5px;line-height:1.55;color:var(--ink);background:#120f0b}
+  .law{border:1px solid var(--line);border-radius:6px;padding:12px 14px;font-size:13.5px;line-height:1.55;background:#120f0b}
   .foot{margin-top:44px;text-align:center;color:#5d5342;font-size:12.5px;line-height:1.6}
   a{color:var(--gold)}
 </style>
@@ -38,11 +49,18 @@
 <div class="wrap">
   <div class="kicker">Gaia · The Ealdenmot · For the Tribune's Eye</div>
   <h1>The Small Council</h1>
-  <p class="sub">Who sits, what they keep, and what stands open.</p>
-  <p class="asof" id="asof">AS OF —</p>
+  <p class="sub">The seat board of the Order of Olympus — who sits, what they keep, and what stands open.</p>
+  <p class="state" id="seedstate">Reading council.json…</p>
+  <p class="asof" id="asof"></p>
   <div class="grid" id="seats"></div>
+  <h2>Archive Coverage</h2>
+  <table id="coverage"><tr><th>Door</th><th>Records</th><th>Coverage</th><th>Basis</th></tr></table>
+  <h2>A.M. — After Memory</h2>
+  <table id="am"><tr><th>Archive</th><th>Count</th><th>Basis</th><th>Stamp</th></tr></table>
   <h2>The Vacant Chair</h2>
   <div class="grid" id="vacant"></div>
+  <h2>Chronicle of the Order</h2>
+  <div class="chron" id="chronicle"></div>
   <h2>Open Threads</h2>
   <ul id="threads"></ul>
   <h2>Standing Laws</h2>
@@ -52,15 +70,41 @@
   The archive of all of it stands in the <a href="https://kairos-coder.github.io/gaia/titans/">Titans commons</a>.</p>
 </div>
 <script>
-fetch('council.json').then(function(r){return r.json();}).then(function(d){
-  document.getElementById('asof').textContent = 'AS OF ' + d.as_of + ' · LOCKED BY THE TRIBUNE\u2019S ORDER';
+var state=document.getElementById('seedstate');
+function fail(msg){ state.className='state fail'; state.textContent=msg; }
+fetch('council.json').then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }).then(function(d){
+  state.innerHTML='Seed loaded · <b>'+d.seats.length+' seats</b> · version '+d.version+' · fetched '+new Date().toLocaleString();
+  document.getElementById('asof').textContent='AS OF '+d.as_of+' · '+d.built_by.toUpperCase();
   var g=document.getElementById('seats');
   d.seats.forEach(function(s){
-    var div=document.createElement('div'); div.className='seat'+(s.style==='Tribune'?' tribune':'');
-    var h='<div class="pair">'+s.pair+'</div><div class="name">'+s.name+'</div><div class="style">'+s.style+'</div><div class="office">'+s.office+'</div>';
-    if(s.rite){ h+='<div class="rite"><b>'+s.rite+'</b><br><span>'+s.rite_status+'</span></div>'; }
-    if(s.archive){ h+='<div class="arch">Archive — <b>'+s.archive.door+'</b>: '+s.archive.contents+(s.archive.url?' · <a href="'+s.archive.url+'">the door</a>':'')+'</div>'; }
+    var div=document.createElement('div'); div.className='seat'+(s.binding.titan&&s.binding.titan.indexOf('Hades')===0?' tribune':'');
+    var pair=s.binding.titan?(s.binding.titan+(s.binding.olympian?' / '+s.binding.olympian:' — kept, never assigned')):'Unbound — binding awaits the archive';
+    var h='<div class="pair">'+pair+'<span class="chip">'+s.status+'</span></div><div class="name">'+s.name+'</div>'
+      +(s.gens?'<div class="style">of Gens '+s.gens+'</div>':'<div class="style">'+(s.name==='Matthew Hogan'?'The Tribune':s.name==='Clio'?'Editor of Record':'')+'</div>')
+      +'<div class="office">'+s.office+'</div>';
+    if(s.rite){ h+='<div class="rite"><b>'+s.rite.name+'</b>'+(s.rite.latin?' · <i>'+s.rite.latin+'</i>':'')+'<br><span>'+s.rite.status+'</span></div>'; }
+    if(s.archive){
+      h+='<div class="arch">Archive — <b>'+s.archive.door+'</b>'
+        +(s.archive.conversations?' · '+s.archive.conversations+' conversations':'')
+        +(s.archive.messages?' · '+s.archive.messages+' messages':'')
+        +(s.archive.coverage_start?' · '+s.archive.coverage_start+' to '+s.archive.coverage_end:'')
+        +'<br>'+s.archive.coverage_basis
+        +(s.archive.catalogue?' · <a href="'+s.archive.catalogue+'">the catalogue</a>':'')+'</div>';
+      if(s.archive.march){ h+='<div class="verified">Reader march — verified:<br>'+s.archive.march.verified.join('<br>')+'<br>Status: '+s.archive.march.status+'</div>'; }
+    }
     div.innerHTML=h; g.appendChild(div);
+  });
+  var cov=document.getElementById('coverage');
+  d.seats.forEach(function(s){ if(!s.archive) return;
+    var tr=document.createElement('tr');
+    tr.innerHTML='<td>'+s.archive.door+'</td><td>'+(s.archive.conversations!=null?s.archive.conversations+' conv.':'—')+(s.archive.messages?' · '+s.archive.messages+' msg.':'')+'</td><td>'+(s.archive.coverage_start?s.archive.coverage_start+' → '+s.archive.coverage_end:'not yet opened')+'</td><td>'+s.archive.coverage_basis+'</td>';
+    cov.appendChild(tr);
+  });
+  var amt=document.getElementById('am');
+  d.am.forEach(function(a){
+    var tr=document.createElement('tr');
+    tr.innerHTML='<td>'+a.archive+'</td><td>'+(a.count!=null?('A.M. '+a.count):'not counted')+'</td><td>'+a.basis+(a.note?'<br><i>'+a.note+'</i>':'')+'</td><td>'+(a.event_at?a.event_at+' ('+a.event_clock+'\u2019s clock)':'—')+'<br>export: '+(a.export_at||'—')+'</td>';
+    amt.appendChild(tr);
   });
   var v=document.getElementById('vacant');
   d.vacant.forEach(function(s){
@@ -68,11 +112,13 @@ fetch('council.json').then(function(r){return r.json();}).then(function(d){
     div.innerHTML='<div class="pair">Unseated</div><div class="name">'+s.chair+'</div><div class="office">'+s.state+'</div>';
     v.appendChild(div);
   });
+  var ch=document.getElementById('chronicle');
+  d.chronicle.forEach(function(c){ var div=document.createElement('div'); div.innerHTML='<b>'+c.date+'</b> — '+c.entry; ch.appendChild(div); });
   var t=document.getElementById('threads');
   d.open_threads.forEach(function(x){ var li=document.createElement('li'); li.textContent=x; t.appendChild(li); });
   var l=document.getElementById('laws');
   d.laws.forEach(function(x){ var div=document.createElement('div'); div.className='law'; div.textContent=x; l.appendChild(div); });
-});
+}).catch(function(e){ fail('Seed unreachable — board not verifiable. ('+e.message+')'); });
 </script>
 </body>
 </html>
