@@ -141,7 +141,7 @@ var ABILITIES = {
   "The High Priestess":{tag:"DRAW 1", kind:"draw", n:1},
   "The Star":          {tag:"DRAW 1", kind:"draw", n:1},
   "Wheel of Fortune":  {tag:"DRAW 2", kind:"draw", n:2},
-  "Death":             {tag:"REAP", kind:"reap"},
+  "Death":             {tag:"REAP · RUIN ON SETTLE", kind:"reap"},
   "The Tower":         {tag:"STRONGHOLD", kind:"stronghold"},
   "The Devil":         {tag:"RUIN ON SETTLE", kind:"ruin"},
   "The Chariot":       {tag:"CHARGE ×2", kind:"charge"},
@@ -282,8 +282,8 @@ function ruinSquare(i, byOwner){
   var cd=G.cells[i]; if(!cd) return;
   G.cells[i]=null; G.ruined[i]=true;
   G.ruinEvents.push({card:cd.name, square:i, by:byOwner, round:G.round});
-  if(byOwner==="foe") say("<span class='who'>MATEGEWAS —</span> “Oh dear! My little friend has made quite a mess. Deliberately, naturally.” The Devil is consumed — the square is a Ruin-Scar now.");
-  else say("<span class='who'>MATEGEWAS —</span> “Your card! How decisive. I do hope you meant to do that.” The Devil is consumed — the square is a Ruin-Scar now.");
+  if(byOwner==="foe") say("<span class='who'>MATEGEWAS —</span> “Oh dear! My little friend has made quite a mess. Deliberately, naturally.” "+cd.name+" is consumed — the square is a Ruin-Scar now.");
+  else say("<span class='who'>MATEGEWAS —</span> “Your card! How decisive. I do hope you meant to do that.” "+cd.name+" is consumed — the square is a Ruin-Scar now.");
 }
 function legalSummon(owner, cell){
   if(G.cells[cell] || G.ruined[cell]) return false;
@@ -372,7 +372,7 @@ function provePass(owner){
   var lastP=null;
   for(var i=0;i<16;i++){ var cd=G.cells[i];
     if(cd && cd.owner===owner && !cd.proven && (G.turn - cd.placedAt) >= 2){
-      if(cd.name==="The Devil"){ ruinSquare(i, owner); continue; }
+      if(cd.name==="The Devil" || cd.name==="Death"){ ruinSquare(i, owner); continue; }
       cd.proven=true; lastP=cd;
     }
   }
@@ -623,7 +623,7 @@ function chooseFoeMove(){
     if(ab && ab.kind==="reap"){ neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&e.owner==="you"&&!e.proven) gain+=val(e.rank); }); }
     if(ab && ab.kind==="fall"){ neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&!e.proven) gain+= (e.owner==="you"? val(e.rank) : -val(e.rank)/2); }); }
     neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&e.owner==="foe"&&!e.proven) gain+=2; });
-    if(card.name==="The Devil"){
+    if(card.name==="The Devil" || card.name==="Death"){
       nodeBlocksOf(m.cell).forEach(function(ni){ var cellsB=blockCells(ni);
         var yours=0, mine2=0;
         cellsB.forEach(function(x){ var e=G.cells[x]; if(e){ if(e.owner==="you") yours++; else mine2++; } });
@@ -716,7 +716,7 @@ function render(){
     else if(G.pendingAttack && cd && cd.owner==="foe" && G.selCell>=0 && neighbours(G.selCell).indexOf(i)>=0) cls+=" atk";
     else if(!G.pendingCapture && G.sel>=0 && !cd && !G.over && legalSummon("you", i)) cls+=" target";
     else if(G.selCell===i) cls+=" mine";
-    if(!cd && !G.ruined[i] && G.sel>=0 && G.you[G.sel] && G.you[G.sel].name==="The Devil" && legalSummon("you", i)) cls+=" strandwarn";
+    if(!cd && !G.ruined[i] && G.sel>=0 && G.you[G.sel] && (G.you[G.sel].name==="The Devil" || G.you[G.sel].name==="Death") && legalSummon("you", i)) cls+=" strandwarn";
     var d=document.createElement("div"); d.className=cls;
     if(G.ruined[i] && !cd){ d.innerHTML="<div class='ruin'><div class='vein'></div><span class='sig'>⊘</span><span class='tag'>RUIN-SCAR</span></div>"; }
     else if(cd){ d.innerHTML="<div class='tcard "+(cd.owner==="foe"?"foe":"")+(cd.proven?" proven":"")+"'><img class='face' src='"+cd.img+"' alt='"+cd.name+"'><span class='rk'>"+ROMAN[cd.rank]+"</span><span class='nm'>"+cd.name+"</span><span class='pv'>SETTLED</span>"+(cd.stronghold!==undefined&&cd.stronghold!==null?"<span class='sh'>STRONGHOLD</span>":"")+(roadsOf(i)>0?"<span class='rd'>+"+roadsOf(i)+"</span>":"")+"<span class='pw'>"+val(cd.rank)+"</span></div>"; }
