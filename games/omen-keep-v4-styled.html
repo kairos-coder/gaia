@@ -281,12 +281,12 @@ function renderDeck(){ const byName=n=>CARDS.findIndex(c=>c.name===n);
     for(const id of ids)h+=face(id,null);
     h+="</div>"; }
   document.getElementById("deckGrid").innerHTML=h; }
-const TUT=[["Welcome to the Rabbit's table. A match is three Watches — Dawn, Noon, Dusk — four rounds each, and the first court to two gems holds the Keep. First, summon: tap a card in your hand, then tap a square.",()=>S.cells.some(c=>c&&c.owner==="S")],
+const TUT=[["Welcome to the Rabbit's table. A match is three Watches — Dawn, Noon, Dusk — four rounds each, and the first court to two Watches holds the Keep. First, summon: tap a card in your hand, then tap a square.",()=>S.cells.some(c=>c&&c.owner==="S")],
 ["Your card stands unsettled until your next dawn — then it settles: double count, and safe from capture. End your turn and watch the dawn come.",()=>S.cells.some(c=>c&&c.owner==="S"&&c.proven)],
 ["See the castle points on the lattice? The four squares around one are its wall. Hold all four and the keep is yours — keeps pay ambrosia at dawn. Work toward a wall.",()=>keepsHeld("S").length>0||S.round>=5],
 ["Ambrosia feeds one settled card and doubles its power until the next dawn. When you have some, press Feed ambrosia and choose your strongest settled card.",()=>S.cells.some(c=>c&&c.owner==="S"&&c.fed)||S.watch>1],
-["When a Watch's rounds run out — or both courts pass — the higher count takes the gem. Passing banks your hand for the next Watch; sometimes that is the play.",()=>S.watch>1||S.gems.S+S.gems.N>0],
-["First court to two gems holds the Keep. Mategwas is a gentle teacher — the gods up the path are not. Finish him.",()=>S.over]];
+["When a Watch's rounds run out — or both courts pass — the higher count takes the Watch. Passing banks your hand for the next Watch; sometimes that is the play.",()=>S.watch>1||S.watches.S+S.watches.N>0],
+["First court to two Watches holds the Keep. Mategwas is a gentle teacher — the gods up the path are not. Finish him.",()=>S.over]];
 let tutStep=0;
 let SANDBOX=false;
 function updateCoach(){ const el=document.getElementById("coach"); if(!el)return; if(!S||!S.tutorial){ el.style.display="none"; return; } while(tutStep<TUT.length-1&&TUT[tutStep][1]())tutStep++; el.style.display="block"; el.innerHTML="<b>🐇 The Rabbit's lesson "+(tutStep+1)+" of "+TUT.length+":</b> "+TUT[tutStep][0]; }
@@ -300,7 +300,7 @@ function newGame(){
   const deck=()=>{ const base=[...Array(78).keys()].filter(id=>!SPECIALS.some(sp=>sp.replacesCid===id)); SPECIALS.forEach((sp,i)=>base.push(78+i)); return shuffle(R,base); };
   S={ R, opp:document.getElementById("opp").value, round:1, turn:"S", over:false, sandbox:!!SANDBOX,
     cells:Array(CELLS).fill(null), ruined:Array(CELLS).fill(false), keeps,
-    deck:null, hands:{S:[],N:[]}, grave:[], watch:1, gems:{S:0,N:0}, passed:{S:false,N:false},
+    deck:null, hands:{S:[],N:[]}, grave:[], watch:1, watches:{S:0,N:0}, passed:{S:false,N:false},
     mana:{S:6,N:6}, amb:{S:0,N:0}, skipMana:{S:false,N:false},
     judUsed:{S:false,N:false}, omenName:"", veil:false, summoned:0, secondPaid:false, breachMode:false, sorties:{},
     selHand:-1, mode:null, feedLeft:0, sortieFrom:-1, log:[], events:[] };
@@ -482,13 +482,13 @@ function passWatch(p){
 function resolveWatch(){
   const gs=gravitas("S"), gn=gravitas("N");
   let msg;
-  if(gs.total>gn.total){ S.gems.S++; msg="You take the "+WATCHNAMES[S.watch-1]+" Watch, "+gs.total+" to "+gn.total+"."; }
-  else if(gn.total>gs.total){ S.gems.N++; msg=pname("N")+" takes the "+WATCHNAMES[S.watch-1]+" Watch, "+gn.total+" to "+gs.total+"."; }
-  else msg="The "+WATCHNAMES[S.watch-1]+" Watch is tied at "+gs.total+" — no gem is given.";
+  if(gs.total>gn.total){ S.watches.S++; msg="You take the "+WATCHNAMES[S.watch-1]+" Watch, "+gs.total+" to "+gn.total+"."; }
+  else if(gn.total>gs.total){ S.watches.N++; msg=pname("N")+" takes the "+WATCHNAMES[S.watch-1]+" Watch, "+gn.total+" to "+gs.total+"."; }
+  else msg="The "+WATCHNAMES[S.watch-1]+" Watch is tied at "+gs.total+" — neither court takes it.";
   S.events.push("WATCH "+S.watch+": "+msg);
-  log("<b>◆ "+msg+" Gems — You "+S.gems.S+", "+pname("N")+" "+S.gems.N+".</b>");
+  log("<b>◆ "+msg+" Watches — You "+S.watches.S+", "+pname("N")+" "+S.watches.N+".</b>");
   if(S.opp==="asteria"&&gn.total>gs.total){ const d=drawFrom("N"); if(d!==null){ S.hands.N.push(d); log("✦ Asteria's passive: winning the Watch, she draws "+cn(d)+"."); } }
-  if(S.gems.S>=2||S.gems.N>=2||S.watch>=3)return endGame();
+  if(S.watches.S>=2||S.watches.N>=2||S.watch>=3)return endGame();
   let kept=0, cleared=0;
   for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(!c)continue;
     const onHeldKeep=S.keeps.some(k=>keepOwner(k)===c.owner&&keepCells(k).includes(i));
@@ -503,11 +503,14 @@ function resolveWatch(){
 function endGame(){
   S.over=true;
   if(S.tutorial&&!S.sandbox){ const pr=loadProgress(); if(!pr.tutorial){ pr.tutorial=true; saveProgress(pr); } }
-  if(S.shrine&&!S.sandbox&&S.opp!=="tutorial"&&S.gems.S>S.gems.N){ const pr=loadProgress(); if(!pr[S.opp]){ pr[S.opp]=true; saveProgress(pr); } } const gs=gravitas("S"), gn=gravitas("N");
-  const win=S.gems.S!==S.gems.N?(S.gems.S>S.gems.N?"YOU HOLD THE KEEP.":"THE KEEP FALLS to "+pname("N")+"."):(gs.total===gn.total?"The Keep is SHARED — a draw.":(gs.total>gn.total?"YOU HOLD THE KEEP.":"THE KEEP FALLS to "+pname("N")+"."));
+  const gs=gravitas("S"), gn=gravitas("N");
+  const sWinsMatch=S.watches.S>S.watches.N||(S.watches.S===S.watches.N&&gs.total>gn.total);
+  const nWinsMatch=S.watches.N>S.watches.S||(S.watches.S===S.watches.N&&gn.total>gs.total);
+  if(S.shrine&&!S.sandbox&&S.opp!=="tutorial"&&sWinsMatch){ const pr=loadProgress(); if(!pr[S.opp]){ pr[S.opp]=true; saveProgress(pr); } }
+  const win=sWinsMatch?"YOU HOLD THE KEEP.":(nWinsMatch?"THE KEEP FALLS to "+pname("N")+".":"The Keep is SHARED — a draw.");
   const br=g=>("cards "+g.cards+" · banner "+g.banner+" · keeps "+g.keeps+" · long wall "+g.wall+" · mana "+g.manaBonus);
-  let reading="THE READING OF THE KEEP — watches: You "+S.gems.S+", "+pname("N")+" "+S.gems.N+". Final count: You "+gs.total+" ("+br(gs)+") · "+pname("N")+" "+gn.total+" ("+br(gn)+"). "+win;
-  if(S.shrine&&!S.sandbox&&S.opp!=="tutorial"&&S.gems.S>S.gems.N){ const SH=SHRINES[S.opp], col=loadCollection();
+  let reading="THE READING OF THE KEEP — Watches: You "+S.watches.S+", "+pname("N")+" "+S.watches.N+". Final count: You "+gs.total+" ("+br(gs)+") · "+pname("N")+" "+gn.total+" ("+br(gn)+"). "+win;
+  if(S.shrine&&!S.sandbox&&S.opp!=="tutorial"&&sWinsMatch){ const SH=SHRINES[S.opp], col=loadCollection();
     if(col.some(o=>o.name===SH.prize)) reading+=" ✦ THE PRIZE: the "+SH.prize+" was already in your collection — the shrine bows to a repeat victory.";
     else { col.push({name:SH.prize,from:pname("N")}); saveCollection(col); reading+=" ✦ THE PRIZE: the "+SH.prize+" leaves the shrine with you and joins your deck at every shrine from now on. Your collection: "+col.map(o=>o.name).join(", ")+"."; } }
   if(S.tutorial)reading+=" 🐇 The Teaching is complete — the Path is open. Open 🗺 The Path and climb.";
@@ -603,7 +606,7 @@ function strandsNote(p,cell){
 }
 function render(){ updateCoach();
   if(!S)return;
-  $("omen").innerHTML=S.over?"<b>THE COUNT IS CAST</b>":("<b>"+WATCHNAMES[S.watch-1]+" WATCH · ROUND "+(((S.round-1)%WATCHDAWNS)+1)+" OF "+WATCHDAWNS+"</b> · ◆ You "+S.gems.S+" — "+S.gems.N+" "+pname("N")+" · "+(S.omenShown==="veiled"?"🌙 The omen is veiled.":(OMEN_TEXT[S.omenName]||""))+" · "+(S.passed.S?"You have passed this Watch":S.passed.N?pname("N")+" has passed this Watch":(S.turn==="S"?"Your turn":"Enemy turn")));
+  $("omen").innerHTML=S.over?"<b>THE COUNT IS CAST</b>":("<b>"+WATCHNAMES[S.watch-1]+" WATCH · ROUND "+(((S.round-1)%WATCHDAWNS)+1)+" OF "+WATCHDAWNS+"</b> · Watches: You "+S.watches.S+" — "+S.watches.N+" "+pname("N")+" · "+(S.omenShown==="veiled"?"🌙 The omen is veiled.":(OMEN_TEXT[S.omenName]||""))+" · "+(S.passed.S?"You have passed this Watch":S.passed.N?pname("N")+" has passed this Watch":(S.turn==="S"?"Your turn":"Enemy turn")));
   const fcS=forecast("S"), fcN=forecast("N"), gS=gravitas("S"), gN=gravitas("N");
   $("courtS").innerHTML="<b>YOUR COURT</b> · ⚡ mana "+S.mana.S+" · 🍷 ambrosia "+S.amb.S+" · gravitas <b>"+gS.total+"</b><br><span class='fc'>Next dawn: +"+fcS.net+" mana ("+fcS.settled+" settled + "+fcS.pairs+" roads"+(fcS.gross>MANACAP?", capped at 10":"")+") · +"+fcS.amb+" ambrosia</span>";
   $("courtN").innerHTML="<b>"+pname("N").toUpperCase()+"</b> · ⚡ mana "+S.mana.N+" · 🍷 ambrosia "+S.amb.N+" · gravitas <b>"+gN.total+"</b><br><span class='fc'>Next dawn: +"+fcN.net+" mana ("+fcN.settled+" settled + "+fcN.pairs+" roads"+(fcN.gross>MANACAP?", capped at 10":"")+") · +"+fcN.amb+" ambrosia</span>";
@@ -691,7 +694,7 @@ $("recbtn").onclick=()=>{
   const strip=t=>t.replace(/<[^>]*>/g,"");
   const gS=gravitas("S"), gN=gravitas("N");
   const nodes=S.keeps.map(k=>{ const tl=anchorIdx(k.a); return (k.great?"Great Keep":"Keep")+" at "+cellName(tl)+"/"+cellName(tl+1)+"/"+cellName(tl+W)+"/"+cellName(tl+W+1); }).join("; ");
-  let rec="THE OMEN KEEP v3 — PLAYTEST RECORD\n"+new Date().toLocaleString()+" · Opponent: "+pname("N")+" · "+WATCHNAMES[S.watch-1]+" Watch, round "+S.round+" · Gems You "+S.gems.S+" — "+S.gems.N+" "+pname("N")+(S.over?" (finished)":" (in progress)")+"\nNodes dealt ("+S.keeps.length+"): "+nodes+"\n";
+  let rec="THE OMEN KEEP v3 — PLAYTEST RECORD\n"+new Date().toLocaleString()+" · Opponent: "+pname("N")+" · "+WATCHNAMES[S.watch-1]+" Watch, round "+S.round+" · Watches You "+S.watches.S+" — "+S.watches.N+" "+pname("N")+(S.over?" (finished)":" (in progress)")+"\nNodes dealt ("+S.keeps.length+"): "+nodes+"\n";
   rec+="Count now — You "+gS.total+" (cards "+gS.cards+", banner "+gS.banner+", keeps "+gS.keeps+", wall "+gS.wall+", mana "+gS.manaBonus+") · "+pname("N")+" "+gN.total+" (cards "+gN.cards+", banner "+gN.banner+", keeps "+gN.keeps+", wall "+gN.wall+", mana "+gN.manaBonus+")\n";
   if(S.events.length)rec+="Ground remembers: "+S.events.join(" ")+"\n";
   rec+="— THE RUN —\n"+S.log.map(strip).join("\n")+"\n";
