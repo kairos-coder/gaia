@@ -104,6 +104,7 @@
   <button id="bBreach">Breach · 8 mana</button>
   <button id="bSortie">Sortie</button>
   <button id="bEnd">End turn</button>
+  <button id="bPass">Pass Watch</button>
 </div>
 <div id="log"></div>
 <script>
@@ -137,7 +138,7 @@ const sortiesLeft=i=>{ const c=S.cells[i]; return (c&&c.proven)?Math.max(0,maxSo
 const countsForRoads=c=>c.proven||isRoadPip(c.cid)||!!CARDS[c.cid].roadBuilder||(CARDS[c.cid].major>=0&&!!ROADBUILDER[CARDS[c.cid].major]);
 function cardFX(cid){ const C=CARDS[cid]; if(C.kind==="major")return FX[C.major]; if(C.kind==="pip")return C.num<=4?"Living road: +2 to the power of cards beside it; pays "+C.num+" mana on summon.":"Nothing but its number."; if(C.kind==="special")return C.fx; if(C.name.startsWith("Knight"))return C.suit==="Swords"?"Charges thrice — may sortie three times in a turn.":"Rides twice — may sortie two times in a turn."; return "A court card — its one-line effect is not yet written."; }
 function cn(cid){ return CARDS[cid].name+" ("+CARDS[cid].num+")"; }
-const W=5, CELLS=25, ROUNDS=10;
+const W=5, CELLS=25, ROUNDS=12, WATCHDAWNS=4, WATCHNAMES=["DAWN","NOON","DUSK"];
 const KEEPW=[0,2,6,10,10,7,5,3,2,1];
 const COST={draw:3,settle:4,second:5,breach:8};
 const MANACAP=10;
@@ -163,7 +164,7 @@ function newGame(){
   const deck=()=>{ const base=[...Array(78).keys()].filter(id=>!SPECIALS.some(sp=>sp.replacesCid===id)); SPECIALS.forEach((sp,i)=>base.push(78+i)); return shuffle(R,base); };
   S={ R, opp:document.getElementById("opp").value, round:1, turn:"S", over:false,
     cells:Array(CELLS).fill(null), ruined:Array(CELLS).fill(false), keeps,
-    deck:null, hands:{S:[],N:[]}, grave:[],
+    deck:null, hands:{S:[],N:[]}, grave:[], watch:1, gems:{S:0,N:0}, passed:{S:false,N:false},
     mana:{S:6,N:6}, amb:{S:0,N:0}, skipMana:{S:false,N:false},
     judUsed:{S:false,N:false}, omenName:"", veil:false, summoned:0, secondPaid:false, breachMode:false, sorties:{},
     selHand:-1, mode:null, feedLeft:0, sortieFrom:-1, log:[], events:[] };
@@ -296,19 +297,53 @@ function startRound(){
   const o=OMENS[(S.R()*OMENS.length)|0]; const wasVeiled=S.veil;
   applyOmen(o); S.omenShown=wasVeiled?"veiled":o;
   log("<span style='color:var(--gold)'>— Round "+S.round+" · "+(wasVeiled?"the omen is veiled":OMEN_TEXT[o])+"</span>");
-  S.turn="S"; dawn("S"); beginHumanOrBot();
+  if(S.passed.S){ S.turn="N"; dawn("N"); render(); botTurn(); }
+  else { S.turn="S"; dawn("S"); beginHumanOrBot(); }
+}
+function nextRoundOrWatch(){
+  if((S.round-1)%WATCHDAWNS===0&&S.round>1)return resolveWatch();
+  startRound();
 }
 function endTurn(){
   if(S.over)return;
   if(boardFull())return endGame();
-  if(S.turn==="S"){ S.turn="N"; dawn("N"); render(); botTurn(); }
-  else { S.round++; render(); startRound(); }
+  if(S.passed.S&&S.passed.N){ S.round=S.watch*WATCHDAWNS+1; return resolveWatch(); }
+  if(S.turn==="S"){
+    if(S.passed.N){ S.round++; render(); return nextRoundOrWatch(); }
+    S.turn="N"; dawn("N"); render(); botTurn();
+  } else { S.round++; render(); nextRoundOrWatch(); }
+}
+function passWatch(p){
+  if(S.passed[p]||S.over)return;
+  S.passed[p]=true;
+  log("🏳 "+pname(p)+" pass the "+WATCHNAMES[S.watch-1]+" Watch — the hand is banked.");
+  if(S.passed.S&&S.passed.N){ S.round=S.watch*WATCHDAWNS+1; resolveWatch(); return; }
+  if(p==="S"){ S.mode=null; S.selHand=-1; endTurn(); }
+  render();
+}
+function resolveWatch(){
+  const gs=gravitas("S"), gn=gravitas("N");
+  let msg;
+  if(gs.total>gn.total){ S.gems.S++; msg="You take the "+WATCHNAMES[S.watch-1]+" Watch, "+gs.total+" to "+gn.total+"."; }
+  else if(gn.total>gs.total){ S.gems.N++; msg=pname("N")+" takes the "+WATCHNAMES[S.watch-1]+" Watch, "+gn.total+" to "+gs.total+"."; }
+  else msg="The "+WATCHNAMES[S.watch-1]+" Watch is tied at "+gs.total+" — no gem is given.";
+  S.events.push("WATCH "+S.watch+": "+msg);
+  log("<b>◆ "+msg+" Gems — You "+S.gems.S+", "+pname("N")+" "+S.gems.N+".</b>");
+  if(S.gems.S>=2||S.gems.N>=2||S.watch>=3)return endGame();
+  let kept=0, cleared=0;
+  for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(!c)continue;
+    const onHeldKeep=S.keeps.some(k=>keepOwner(k)===c.owner&&keepCells(k).includes(i));
+    if(c.proven&&onHeldKeep){ c.fed=false; kept++; }
+    else { S.grave.push(c.cid); S.cells[i]=null; cleared++; } }
+  log("🌗 The Watch turns: "+kept+" keepers stand on their keeps; "+cleared+" cards clear to the Graveyard. The ruins remain. Hands are banked; mana is made new.");
+  S.watch++; S.passed={S:false,N:false}; S.mana={S:6,N:6}; S.amb={S:0,N:0};
+  startRound();
 }
 function endGame(){
   S.over=true; const gs=gravitas("S"), gn=gravitas("N");
-  const win=gs.total===gn.total?"The Keep is SHARED — a draw.":(gs.total>gn.total?"YOU HOLD THE KEEP.":"THE KEEP FALLS to "+pname("N")+".");
+  const win=S.gems.S!==S.gems.N?(S.gems.S>S.gems.N?"YOU HOLD THE KEEP.":"THE KEEP FALLS to "+pname("N")+"."):(gs.total===gn.total?"The Keep is SHARED — a draw.":(gs.total>gn.total?"YOU HOLD THE KEEP.":"THE KEEP FALLS to "+pname("N")+"."));
   const br=g=>("cards "+g.cards+" · banner "+g.banner+" · keeps "+g.keeps+" · long wall "+g.wall+" · mana "+g.manaBonus);
-  let reading="THE READING OF THE KEEP — final count: You "+gs.total+" ("+br(gs)+") · "+pname("N")+" "+gn.total+" ("+br(gn)+"). "+win;
+  let reading="THE READING OF THE KEEP — watches: You "+S.gems.S+", "+pname("N")+" "+S.gems.N+". Final count: You "+gs.total+" ("+br(gs)+") · "+pname("N")+" "+gn.total+" ("+br(gn)+"). "+win;
   if(S.events.length)reading+=" The ground remembers: "+S.events.join(" ");
   document.getElementById("panel").style.display="block";
   document.getElementById("panel").innerHTML="<h2>"+win+"</h2><p>"+reading+"</p>";
@@ -347,6 +382,12 @@ function botFeed(p,prof){
 }
 function botTurn(){
   const p="N", prof=PROFILES[S.opp];
+  const gMe=gravitas("N").total, gYou=gravitas("S").total, wd=((S.round-1)%WATCHDAWNS)+1;
+  if(!S.passed.N&&(S.hands.N.length===0||(S.passed.S&&gMe>=gYou)||(wd>=3&&gMe-gYou>=15))){
+    S.passed.N=true; log("🏳 "+pname(p)+" passes the "+WATCHNAMES[S.watch-1]+" Watch — the hand is banked.");
+    if(S.passed.S){ S.round=S.watch*WATCHDAWNS+1; resolveWatch(); return; }
+    render(); endTurn(); return;
+  }
   const steps=[];
   steps.push(()=>botFeed(p,prof));
   steps.push(()=>{ /* draw if thin */
@@ -375,7 +416,7 @@ function strandsNote(p,cell){
 }
 function render(){
   if(!S)return;
-  $("omen").innerHTML=S.over?"<b>THE COUNT IS CAST</b>":("<b>ROUND "+S.round+" / "+ROUNDS+"</b> · "+(S.omenShown==="veiled"?"🌙 The omen is veiled.":(OMEN_TEXT[S.omenName]||""))+" · "+(S.turn==="S"?"Your turn":"Enemy turn"));
+  $("omen").innerHTML=S.over?"<b>THE COUNT IS CAST</b>":("<b>"+WATCHNAMES[S.watch-1]+" WATCH · DAWN "+(((S.round-1)%WATCHDAWNS)+1)+" OF "+WATCHDAWNS+"</b> · ◆ You "+S.gems.S+" — "+S.gems.N+" "+pname("N")+" · "+(S.omenShown==="veiled"?"🌙 The omen is veiled.":(OMEN_TEXT[S.omenName]||""))+" · "+(S.passed.S?"You have passed this Watch":S.passed.N?pname("N")+" has passed this Watch":(S.turn==="S"?"Your turn":"Enemy turn")));
   const fcS=forecast("S"), fcN=forecast("N"), gS=gravitas("S"), gN=gravitas("N");
   $("courtS").innerHTML="<b>YOUR COURT</b> · ⚡ mana "+S.mana.S+" · 🍷 ambrosia "+S.amb.S+" · gravitas <b>"+gS.total+"</b><br><span class='fc'>Next dawn: +"+fcS.net+" mana ("+fcS.settled+" settled + "+fcS.pairs+" roads"+(fcS.gross>MANACAP?", capped at 10":"")+") · +"+fcS.amb+" ambrosia</span>";
   $("courtN").innerHTML="<b>"+pname("N").toUpperCase()+"</b> · ⚡ mana "+S.mana.N+" · 🍷 ambrosia "+S.amb.N+" · gravitas <b>"+gN.total+"</b><br><span class='fc'>Next dawn: +"+fcN.net+" mana ("+fcN.settled+" settled + "+fcN.pairs+" roads"+(fcN.gross>MANACAP?", capped at 10":"")+") · +"+fcN.amb+" ambrosia</span>";
@@ -410,7 +451,7 @@ function render(){
   S.hands.S.forEach((r,idx)=>{ const d=document.createElement("div"); d.className="hcard"+(S.selHand===idx?" sel":"")+((CARDS[r].major>=0&&RUIN[CARDS[r].major])?" ruincard":"");
     d.innerHTML="<img src='"+CARDS[r].img+"' alt='' onerror=\"this.style.display='none'\"><div class='nm'><b>"+CARDS[r].num+" · "+CARDS[r].name+"</b><br><span class='fx'>"+cardFX(r)+"</span></div>";
     d.onclick=()=>{ if(S.turn!=="S"||S.over)return; S.selHand=S.selHand===idx?-1:idx; S.mode=null; render(); }; H.appendChild(d); });
-  const myTurn=S.turn==="S"&&!S.over;
+  const myTurn=S.turn==="S"&&!S.over&&!S.passed.S;
   $("bFeed").disabled=!(myTurn&&S.amb.S>0); $("bFeed").className=S.mode==="feed"?"on":"";
   $("bFeed").textContent="Feed ambrosia · "+S.amb.S+" left";
   $("bDraw").disabled=!(myTurn&&S.mana.S>=COST.draw&&S.deck.length);
@@ -419,6 +460,7 @@ function render(){
   $("bBreach").disabled=!(myTurn&&S.mana.S>=COST.breach); $("bBreach").className=S.breachMode?"on":"";
   $("bSortie").disabled=!(myTurn&&S.cells.some((c,i)=>c&&c.owner==="S"&&sortiesLeft(i)>0)); $("bSortie").className=S.mode==="sortie"?"on":"";
   $("bEnd").disabled=!myTurn;
+  $("bPass").disabled=!(myTurn&&!S.passed.S);
   let hint="";
   if(S.over)hint="The count is cast. Start a new game to play again.";
   else if(S.turn!=="S")hint=pname("N")+" is moving…";
@@ -453,13 +495,14 @@ $("bSecond").onclick=()=>{ if(S.summoned===1&&!S.secondPaid&&S.mana.S>=COST.seco
 $("bBreach").onclick=()=>{ S.breachMode=!S.breachMode; render(); };
 $("bSortie").onclick=()=>{ S.mode=S.mode==="sortie"?null:"sortie"; S.sortieFrom=-1; render(); };
 $("bEnd").onclick=()=>{ S.mode=null; S.selHand=-1; endTurn(); render(); };
+$("bPass").onclick=()=>{ passWatch("S"); };
 $("newgame").onclick=()=>{ document.getElementById("panel").style.display="none"; newGame(); render(); };
 $("recbtn").onclick=()=>{
   if(!S){ return; }
   const strip=t=>t.replace(/<[^>]*>/g,"");
   const gS=gravitas("S"), gN=gravitas("N");
   const nodes=S.keeps.map(k=>{ const tl=anchorIdx(k.a); return (k.great?"Great Keep":"Keep")+" at "+cellName(tl)+"/"+cellName(tl+1)+"/"+cellName(tl+W)+"/"+cellName(tl+W+1); }).join("; ");
-  let rec="THE OMEN KEEP v2 — PLAYTEST RECORD\n"+new Date().toLocaleString()+" · Opponent: "+pname("N")+" · Rounds: "+Math.min(S.round,ROUNDS)+(S.over?" (finished)":" (in progress)")+"\nNodes dealt ("+S.keeps.length+"): "+nodes+"\n";
+  let rec="THE OMEN KEEP v2 — PLAYTEST RECORD\n"+new Date().toLocaleString()+" · Opponent: "+pname("N")+" · "+WATCHNAMES[S.watch-1]+" Watch, round "+S.round+" · Gems You "+S.gems.S+" — "+S.gems.N+" "+pname("N")+(S.over?" (finished)":" (in progress)")+"\nNodes dealt ("+S.keeps.length+"): "+nodes+"\n";
   rec+="Count now — You "+gS.total+" (cards "+gS.cards+", banner "+gS.banner+", keeps "+gS.keeps+", wall "+gS.wall+", mana "+gS.manaBonus+") · "+pname("N")+" "+gN.total+" (cards "+gN.cards+", banner "+gN.banner+", keeps "+gN.keeps+", wall "+gN.wall+", mana "+gN.manaBonus+")\n";
   if(S.events.length)rec+="Ground remembers: "+S.events.join(" ")+"\n";
   rec+="— THE RUN —\n"+S.log.map(strip).join("\n")+"\n";
@@ -479,7 +522,8 @@ $("lawbtn").onclick=()=>{ const P=$("panel"); if(P.style.display==="block"){ P.s
   "<p><b>The sortie.</b> Once a turn, each settled card may strike an adjacent enemy it overpowers. Knights ride further — twice a turn, and the Knight of Swords three times.</p>"+
   "<p><b>Ruin.</b> Death and the Devil ruin their square on settling and are consumed. Ruining costs the ruiner their next dawn's mana. The Fool goes anywhere, free, and cures nothing.</p>"+
   "<p><b>The omen.</b> One omen falls on both courts each round. The Moon veils the next.</p>"+
-  "<p><b>The count.</b> After 10 rounds: each card counts its number, settled double; the Banner (highest settled number) counts again; 5 per keep; the Long Wall 8; leftover mana 3-to-1. Ties give nothing.</p>"; };
+  "<p><b>The Watches.</b> A match is three Watches — Dawn, Noon, Dusk — four rounds each. Higher gravitas takes the Watch; first to two Watches holds the Keep. You may pass a Watch at your turn: your hand is banked for the next, and banking is a skill. Between Watches the board persists — settled keepers standing on keeps you hold stay standing, and every ruin remains — but all other cards clear to the Graveyard, ambrosia spoils, and mana is made new at 6.</p>"+
+  "<p><b>The count.</b> Gravitas: each card counts its number, settled double; the Banner (highest settled number) counts again; 5 per keep; the Long Wall 8; leftover mana 3-to-1. Ties give nothing. If the Watches tie, the final count decides.</p>"; };
 newGame(); render();
 </script>
 </body>
