@@ -22,7 +22,11 @@
   .court b{ color:var(--gold); }
   .court.me{ border-color:#6b5518; }
   .fc{ color:var(--dim); font-size:.74rem; }
-  #board{ display:grid; grid-template-columns:repeat(5,1fr); gap:4px; margin-bottom:8px; }
+  #board{ display:grid; grid-template-columns:repeat(5,1fr); gap:4px; margin-bottom:8px; position:relative; }
+  .node{ position:absolute; width:27px; height:27px; transform:translate(-50%,-50%); border-radius:50%; background:#241c10; border:1px solid #6a5a34; display:flex; align-items:center; justify-content:center; font-size:.85rem; color:#cbbd93; z-index:5; pointer-events:none; }
+  .node.great{ width:34px; height:34px; font-size:1.05rem; border-color:var(--gold); color:var(--gold); }
+  .node.oS{ border-color:var(--gold); box-shadow:0 0 8px rgba(232,194,104,.85); color:var(--gold); }
+  .node.oN{ border-color:var(--red); box-shadow:0 0 8px rgba(192,69,47,.85); color:#e08a76; }
   .cell{ position:relative; aspect-ratio:.78; border:1px solid var(--line); border-radius:6px; background:#191410; overflow:hidden; }
   .cell.legal{ outline:2px solid var(--gold); outline-offset:-2px; cursor:pointer; }
   .cell.pick{ outline:2px solid #fff; outline-offset:-2px; cursor:pointer; }
@@ -330,8 +334,8 @@ function render(){
   for(let i=0;i<CELLS;i++){
     const d=document.createElement("div"); d.className="cell";
     if(S.ruined[i]){ d.className+=" ruin"; d.textContent="RUIN"; B.appendChild(d); continue; }
-    const ks=S.keeps.map((k,ki)=>({k,ki})).filter(({k})=>keepCells(k).includes(i));
-    if(ks.length){ const o=keepOwner(ks[0].k); if(o)d.className+=" k"+o; const f=document.createElement("span"); f.className="keepflag"; f.textContent=ks.map(({k})=>k.great?"♛":"♜").join(""); f.title=ks.map(({k})=>"a "+(k.great?"Great Keep":"keep")).join(", "); d.appendChild(f); }
+    const ks=S.keeps.filter(k=>keepCells(k).includes(i));
+    if(ks.length){ const o=keepOwner(ks[0]); if(o)d.className+=" k"+o; }
     const c=S.cells[i];
     if(c){ const cd=document.createElement("div"); cd.className="card"+(c.proven?"":" un")+(c.fed?" fed":"");
       cd.innerHTML="<img src='"+IMG(c.rank)+"' alt=''><span class='own'>"+(c.owner==="S"?"🟡":"🔴")+"</span><div class='nm'><b>"+c.rank+" · "+NAMES[c.rank]+"</b> ⚔"+power(i)+(c.proven?" · settled":" · arriving")+(c.fed?" · FED ×2":"")+"</div>";
@@ -342,6 +346,9 @@ function render(){
     if(S.mode==="feed"&&S.turn==="S"){ const t=S.cells[i]; if(t&&t.owner==="S"&&t.proven&&!t.fed)d.className+=" pick"; }
     d.onclick=()=>cellClick(i); B.appendChild(d);
   }
+  for(const k of S.keeps){ const m=document.createElement("div"); const o=keepOwner(k);
+    m.className="node"+(k.great?" great":"")+(o?" o"+o:""); m.textContent=k.great?"♛":"♜";
+    m.style.left=(((k.a%4)+1)*20)+"%"; m.style.top=(((((k.a/4)|0)+1)*20))+"%"; B.appendChild(m); }
   const H=$("hand"); H.innerHTML="";
   S.hands.S.forEach((r,idx)=>{ const d=document.createElement("div"); d.className="hcard"+(S.selHand===idx?" sel":"")+(RUIN[r]?" ruincard":"");
     d.innerHTML="<img src='"+IMG(r)+"' alt=''><div class='nm'><b>"+r+" · "+NAMES[r]+"</b><br><span class='fx'>"+FX[r]+"</span></div>";
@@ -394,7 +401,7 @@ $("lawbtn").onclick=()=>{ const P=$("panel"); if(P.style.display==="block"){ P.s
   "<p><b>The blood.</b> Only the 22 Major Arcana. A card a court has lost never returns to its hand; the fallen wait in the Catacombs. Captured twice, a card is destroyed.</p>"+
   "<p><b>The summon.</b> One summon a turn, to your home row or beside your own. A second summon costs 5 mana, a breach to any empty square 8, settling at once 4, a draw 3.</p>"+
   "<p><b>The settling.</b> A card that survives to your next dawn settles and doubles its weight. Settled cards cannot be captured — only struck down by a stronger settled neighbour's sortie, or reaped by an omen.</p>"+
-  "<p><b>The keep.</b> Hold all four squares of a keep's block, or stand a settled Tower on one of its squares with the block unruined and not wholly the enemy's. A ruined square strands every keep it touches, forever.</p>"+
+  "<p><b>The keep.</b> Each keep is a node on a point of the lattice, where four squares meet. Fortify it Go-style: hold all four squares around its point, or stand a settled Tower on one of them with the wall unruined and not wholly the enemy's. A ruined square strands every keep whose wall it breaks, forever.</p>"+
   "<p><b>Mana.</b> At dawn each settled card gives 1 mana, plus 1 per 2 roads between your settled cards; never more than 10.</p>"+
   "<p><b>Ambrosia.</b> Each keep you hold gives 1 ambrosia at dawn (the Great Keep 2). Feed it to your settled cards — one each — doubling that card's total power until your next dawn. Unspent ambrosia spoils.</p>"+
   "<p><b>Ruin.</b> Death and the Devil ruin their square on settling and are consumed. Ruining costs the ruiner their next dawn's mana. The Fool goes anywhere, free, and cures nothing.</p>"+
