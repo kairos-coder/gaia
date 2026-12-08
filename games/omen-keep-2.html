@@ -123,12 +123,19 @@ for(const s of SUITS){ const sl=s.toLowerCase();
   for(let v=2;v<=10;v++)CARDS.push({name:v+" of "+s,num:v,major:-1,suit:s,kind:"pip",img:"https://kairos-coder.github.io/divination/data/images/classic/classic_"+sl+"_"+String(v).padStart(2,"0")+".jpg"});
   for(const ct of["Page","Knight","Queen","King"])CARDS.push({name:ct+" of "+s,num:COURTNUM[ct],major:-1,suit:s,kind:"court",img:"https://kairos-coder.github.io/divination/data/images/classic/classic_"+sl+"_"+ct.toLowerCase()+".jpg"});
 }
+/* Swap-in specials: each takes a minor's number-slot (start small — three). */
+const SPECIALS=[
+ {name:"The Hare",num:1,replaces:"Ace of Wands",img:IMG(18),fx:"Living road — and quick: pays 4 mana on summon.",pay:4},
+ {name:"The Ferryman",num:5,replaces:"5 of Cups",img:IMG(13),fx:"Once: when a card beside the Ferryman would fall, it returns to its owner's hand instead.",ferry:true},
+ {name:"The Lantern",num:9,replaces:"9 of Swords",img:IMG(9),fx:"Road builder: its roads are live the moment it arrives.",roadBuilder:true},
+];
+for(const sp of SPECIALS){ const ri=CARDS.findIndex(c=>c.name===sp.replaces); sp.replacesCid=ri; CARDS.push({name:sp.name,num:sp.num,major:-1,suit:null,kind:"special",img:sp.img,fx:sp.fx,pay:sp.pay||0,ferry:!!sp.ferry,roadBuilder:!!sp.roadBuilder}); }
 const isRoadPip=c=>CARDS[c].kind==="pip"&&CARDS[c].num<=4;
 const ROADBUILDER={7:1,9:1}; /* The Chariot and The Hermit build roads without settling */
 const maxSorties=cid=>{ const C=CARDS[cid]; return (C.kind==="court"&&C.name.startsWith("Knight"))?(C.suit==="Swords"?3:2):1; };
 const sortiesLeft=i=>{ const c=S.cells[i]; return (c&&c.proven)?Math.max(0,maxSorties(c.cid)-(S.sorties[i]||0)):0; };
-const countsForRoads=c=>c.proven||isRoadPip(c.cid)||(CARDS[c.cid].major>=0&&!!ROADBUILDER[CARDS[c.cid].major]);
-function cardFX(cid){ const C=CARDS[cid]; if(C.kind==="major")return FX[C.major]; if(C.kind==="pip")return C.num<=4?"Living road: +2 to the power of cards beside it; pays "+C.num+" mana on summon.":"Nothing but its number."; if(C.name.startsWith("Knight"))return C.suit==="Swords"?"Charges thrice — may sortie three times in a turn.":"Rides twice — may sortie two times in a turn."; return "A court card — its one-line effect is not yet written."; }
+const countsForRoads=c=>c.proven||isRoadPip(c.cid)||!!CARDS[c.cid].roadBuilder||(CARDS[c.cid].major>=0&&!!ROADBUILDER[CARDS[c.cid].major]);
+function cardFX(cid){ const C=CARDS[cid]; if(C.kind==="major")return FX[C.major]; if(C.kind==="pip")return C.num<=4?"Living road: +2 to the power of cards beside it; pays "+C.num+" mana on summon.":"Nothing but its number."; if(C.kind==="special")return C.fx; if(C.name.startsWith("Knight"))return C.suit==="Swords"?"Charges thrice — may sortie three times in a turn.":"Rides twice — may sortie two times in a turn."; return "A court card — its one-line effect is not yet written."; }
 function cn(cid){ return CARDS[cid].name+" ("+CARDS[cid].num+")"; }
 const W=5, CELLS=25, ROUNDS=10;
 const KEEPW=[0,2,6,10,10,7,5,3,2,1];
@@ -153,7 +160,7 @@ function newGame(){
   const tot=KEEPW.reduce((a,b)=>a+b,0); let roll=R()*tot,K=9; for(let k=1;k<=9;k++){ roll-=KEEPW[k]; if(roll<=0){K=k;break;} }
   const keeps=shuffle(R,[...Array(16).keys()]).slice(0,K).map(a=>({a,great:false}));
   keeps[(R()*keeps.length)|0].great=true;
-  const deck=()=>shuffle(R,[...Array(78).keys()]);
+  const deck=()=>{ const base=[...Array(78).keys()].filter(id=>!SPECIALS.some(sp=>sp.replacesCid===id)); SPECIALS.forEach((sp,i)=>base.push(78+i)); return shuffle(R,base); };
   S={ R, opp:document.getElementById("opp").value, round:1, turn:"S", over:false,
     cells:Array(CELLS).fill(null), ruined:Array(CELLS).fill(false), keeps,
     deck:null, hands:{S:[],N:[]}, grave:[],
@@ -191,7 +198,9 @@ function settleCard(i){
   if(mj===16) log("🏰 "+pname(c.owner)+"'s Tower settles at "+cellName(i)+" — a stronghold stands.");
 }
 function destroyCard(i,why){
-  const c=S.cells[i]; if(!c)return; S.grave.push(c.cid); S.cells[i]=null;
+  const c=S.cells[i]; if(!c)return;
+  for(const j of neigh(i)){ const d=S.cells[j]; if(d&&d.owner===c.owner&&CARDS[d.cid].ferry&&!d.ferried){ d.ferried=true; S.hands[c.owner].push(c.cid); S.cells[i]=null; log("⛵ The Ferryman rows "+CARDS[c.cid].name+" back to "+pname(c.owner)+"'s hand — it does not fall."); return; } }
+  S.grave.push(c.cid); S.cells[i]=null;
   log("✝ "+CARDS[c.cid].name+" falls at "+cellName(i)+" ("+why+") — to the Graveyard.");
 }
 function captureOrDestroy(i,newOwner,why){
@@ -220,7 +229,7 @@ function doSummon(p,cid,cell,paidSecond,paidBreach){
   S.cells[cell]={cid,owner:p,proven:false,placed:S.round,caps:0,fed:false};
   const mj=CARDS[cid].major;
   log((p==="S"?"▶ ":"◀ ")+pname(p)+" summon "+cn(cid)+" to "+cellName(cell)+(paidBreach?" by BREACH":paidSecond?" (second summon)":"")+".");
-  if(isRoadPip(cid)){ S.mana[p]+=CARDS[cid].num; log("  ↳ The living road pays "+CARDS[cid].num+" mana."); }
+  if(isRoadPip(cid)){ const pay=CARDS[cid].pay||CARDS[cid].num; S.mana[p]+=pay; log("  ↳ The living road pays "+pay+" mana."); }
   if(mj>=0&&DRAWFX[mj]&&S.deck.length){ const d=S.deck.pop(); S.hands[p].push(d); log("  ↳ "+pname(p)+" draw "+cn(d)+"."); }
   if(mj===13){ let best=-1,bp=1e9; for(const j of neigh(cell)){ const d=S.cells[j]; if(d&&d.owner!==p&&!d.proven&&power(j)<bp){bp=power(j);best=j;} } if(best>=0)destroyCard(best,"reaped by Death"); }
   const targets=neigh(cell).filter(j=>{ const d=S.cells[j]; return d&&d.owner!==p&&!d.proven&&power(cell)>power(j); }).sort((a,b)=>CARDS[S.cells[b].cid].num-CARDS[S.cells[a].cid].num);
@@ -461,7 +470,7 @@ $("recbtn").onclick=()=>{
 $("lawbtn").onclick=()=>{ const P=$("panel"); if(P.style.display==="block"){ P.style.display="none"; return; } P.style.display="block";
   P.innerHTML="<h2>THE LAW OF THE KEEP — in one breath each</h2>"+
   "<p><b>The field.</b> A 5×5 board. Keeps are dealt fresh each game — 1 to 9 of them, most often 3 or 4; one is the Great Keep.</p>"+
-  "<p><b>The blood.</b> All 78 cards, one deck between the two courts, one of each — the Hermit cannot meet himself. Majors carry the one-line powers; pips 5–10 are plain numbers; the courts await their lines. The fallen wait in the Graveyard; captured twice, a card is destroyed.</p>"+
+  "<p><b>The blood.</b> All 78 cards, one deck between the two courts, one of each — the Hermit cannot meet himself. Majors carry the one-line powers; pips 5–10 are plain numbers; the courts await their lines. Earned cards swap in by number — a special card takes a minor's slot and number, so the count stays honest and only the gift changes. The fallen wait in the Graveyard; captured twice, a card is destroyed.</p>"+
   "<p><b>The summon.</b> One summon a turn, to your home row or beside your own. A second summon costs 5 mana, a breach to any empty square 8, settling at once 4, a draw 3.</p>"+
   "<p><b>The settling.</b> A card that survives to your next dawn settles and doubles its weight. Settled cards cannot be captured — only struck down by a stronger settled neighbour's sortie, or reaped by an omen.</p>"+
   "<p><b>The keep.</b> Each keep is a node on a point of the lattice, where four squares meet. Fortify it Go-style: hold all four squares around its point, or stand a settled Tower on one of them with the wall unruined and not wholly the enemy's. A ruined square strands every keep whose wall it breaks, forever.</p>"+
