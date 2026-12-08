@@ -177,13 +177,13 @@ function newGame(){
     S.keeps=[0,3,12,15].map(a=>({a,great:false})); S.keeps.push({a:6,great:true});
     const byName=n=>CARDS.findIndex(c=>c.name===n);
     const starter=["2 of Wands","3 of Wands","4 of Wands","5 of Wands","Ace of Cups","2 of Cups","3 of Cups","4 of Cups","5 of Cups","Ace of Swords","2 of Swords","3 of Swords","Ace of Pentacles","2 of Pentacles","3 of Pentacles","4 of Pentacles","The Fool","The Magician","The Chariot","Strength","Page of Wands","Knight of Wands","Queen of Pentacles","The Hare"].map(byName);
-    const hers=["The Moon","The High Priestess","Temperance","The World","The Hermit","6 of Cups","7 of Cups","8 of Cups","9 of Cups","The Ferryman","5 of Swords","4 of Swords","6 of Swords","8 of Swords","Ace of Wands","8 of Wands","6 of Wands","Page of Swords","Knight of Swords","Queen of Cups","King of Cups","6 of Pentacles","5 of Pentacles","8 of Pentacles","The Lantern"].map(byName);
+    const hers=["The Moon","The High Priestess","Temperance","The World","The Hermit","6 of Cups","7 of Cups","8 of Cups","9 of Cups","The Ferryman","5 of Swords","4 of Swords","6 of Swords","8 of Swords","Ace of Wands","8 of Wands","6 of Wands","Page of Swords","Knight of Swords","Queen of Cups","King of Cups","The Lantern"].map(byName);
     S.decks={S:shuffle(R,starter.slice()),N:shuffle(R,hers.slice())};
-    S.hands={S:[],N:[]}; for(let i=0;i<7;i++){ S.hands.S.push(S.decks.S.pop()); S.hands.N.push(S.decks.N.pop()); }
+    S.hands={S:[],N:[]}; for(let i=0;i<10;i++){ S.hands.S.push(S.decks.S.pop()); S.hands.N.push(S.decks.N.pop()); }
     S.deck=[];
     const star=byName("The Star"); S.cells[12]={cid:star,owner:"N",proven:true,placed:0,caps:0,fed:false};
     log("✦ THE SHRINE OF ASTERIA — five keeps stand fixed: four at the corners, the Great Keep at the center, and her Star already stands settled upon it. Beat her, and the King of Cups is yours.");
-    log("Shrine law: your hand is your match — no drawing for mana here; draws come from cards and omens alone. When Asteria wins a Watch, she draws. Once, when behind, she will call a falling star.");
+    log("Shrine law: your hand is your match — no drawing for mana here; draws come from cards and omens alone. When Asteria wins a Watch, she draws. Once — in the Dusk Watch only, and only if she trails by more than ten — she will call a falling star.");
   }
   startRound();
 }
@@ -359,6 +359,7 @@ function resolveWatch(){
     else { S.grave.push(c.cid); S.cells[i]=null; cleared++; } }
   log("🌗 The Watch turns: "+kept+" keepers stand on their keeps; "+cleared+" cards clear to the Graveyard. The ruins remain. Hands are banked; mana is made new.");
   S.watch++; S.passed={S:false,N:false}; S.mana={S:6,N:6}; S.amb={S:0,N:0};
+  if(S.shrine){ for(const p of["S","N"]){ for(let d=0;d<2;d++){ const c=drawFrom(p); if(c!==null)S.hands[p].push(c); } } log("🎴 The new Watch deals two fresh cards to each court."); }
   startRound();
 }
 function endGame(){
@@ -406,7 +407,7 @@ function botFeed(p,prof){
 }
 function botTurn(){
   const p="N", prof=PROFILES[S.opp];
-  if(S.shrine&&!S.leaderUsed&&S.watch>=2&&gravitas("S").total>gravitas("N").total){
+  if(S.shrine&&!S.leaderUsed&&S.watch>=3&&gravitas("S").total>gravitas("N").total+10){
     let best=-1,bp=-1; for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner==="S"&&!c.proven&&power(i)>bp){bp=power(i);best=i;} }
     if(best>=0){ S.leaderUsed=true; const nm=CARDS[S.cells[best].cid].name; destroyCard(best,"a falling star"); log("☄ ASTERIA CALLS A FALLING STAR — "+nm+" is struck from the sky."); }
   }
@@ -551,7 +552,7 @@ $("lawbtn").onclick=()=>{ const P=$("panel"); if(P.style.display==="block"){ P.s
   "<p><b>Ruin.</b> Death and the Devil ruin their square on settling and are consumed. Ruining costs the ruiner their next dawn's mana. The Fool goes anywhere, free, and cures nothing.</p>"+
   "<p><b>The omen.</b> One omen falls on both courts each round. The Moon veils the next.</p>"+
   "<p><b>The courts.</b> Knights ride — two sorties a turn, the Knight of Swords three. Pages spy: on summon, draw a card. Queens tend the fallen: on summon, the most recently fallen card returns to your hand. Kings sound the horn: on summon, settled friends in his row gain +3 until next dawn.</p>"+
-  "<p><b>The shrine.</b> A god's ground is fixed and known before the first card — Asteria's five keeps stand at the corners and the center, her Star already settled on the Great Keep. In a shrine your hand is your match: no drawing for mana; draws come from cards and omens alone. Each god holds one passive and one once-per-match power. Beat her, and her named card joins your collection.</p>"+
+  "<p><b>The shrine.</b> A god's ground is fixed and known before the first card — Asteria's five keeps stand at the corners and the center, her Star already settled on the Great Keep. In a shrine your hand is your match: ten cards to open, no drawing for mana; draws come from cards, omens, and two fresh cards dealt to each court at every new Watch. The decks stand even — hers counts the Star already standing on her ground. Each god holds one passive and one once-per-match power. Beat her, and her named card joins your collection.</p>"+
   "<p><b>The Watches.</b> A match is three Watches — Dawn, Noon, Dusk — four rounds each. Higher gravitas takes the Watch; first to two Watches holds the Keep. You may pass a Watch at your turn: your hand is banked for the next, and banking is a skill. Between Watches the board persists — settled keepers standing on keeps you hold stay standing, and every ruin remains — but all other cards clear to the Graveyard, ambrosia spoils, and mana is made new at 6.</p>"+
   "<p><b>The count.</b> Gravitas: each card counts its number, settled double; the Banner (highest settled number) counts again; 5 per keep; the Long Wall 8; leftover mana 3-to-1. Ties give nothing. If the Watches tie, the final count decides.</p>"; };
 newGame(); render();
