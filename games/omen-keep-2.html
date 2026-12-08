@@ -119,8 +119,10 @@ for(const s of SUITS){ const sl=s.toLowerCase();
 }
 const isRoadPip=c=>CARDS[c].kind==="pip"&&CARDS[c].num<=4;
 const ROADBUILDER={7:1,9:1}; /* The Chariot and The Hermit build roads without settling */
+const maxSorties=cid=>{ const C=CARDS[cid]; return (C.kind==="court"&&C.name.startsWith("Knight"))?(C.suit==="Swords"?3:2):1; };
+const sortiesLeft=i=>{ const c=S.cells[i]; return (c&&c.proven)?Math.max(0,maxSorties(c.cid)-(S.sorties[i]||0)):0; };
 const countsForRoads=c=>c.proven||isRoadPip(c.cid)||(CARDS[c.cid].major>=0&&!!ROADBUILDER[CARDS[c.cid].major]);
-function cardFX(cid){ const C=CARDS[cid]; if(C.kind==="major")return FX[C.major]; if(C.kind==="pip")return C.num<=4?"Living road: +2 to the power of cards beside it; pays "+C.num+" mana on summon.":"Nothing but its number."; return "A court card — its one-line effect is not yet written."; }
+function cardFX(cid){ const C=CARDS[cid]; if(C.kind==="major")return FX[C.major]; if(C.kind==="pip")return C.num<=4?"Living road: +2 to the power of cards beside it; pays "+C.num+" mana on summon.":"Nothing but its number."; if(C.name.startsWith("Knight"))return C.suit==="Swords"?"Charges thrice — may sortie three times in a turn.":"Rides twice — may sortie two times in a turn."; return "A court card — its one-line effect is not yet written."; }
 function cn(cid){ return CARDS[cid].name+" ("+CARDS[cid].num+")"; }
 const W=5, CELLS=25, ROUNDS=10;
 const KEEPW=[0,2,6,10,10,7,5,3,2,1];
@@ -150,7 +152,7 @@ function newGame(){
     cells:Array(CELLS).fill(null), ruined:Array(CELLS).fill(false), keeps,
     deck:null, hands:{S:[],N:[]}, grave:[],
     mana:{S:6,N:6}, amb:{S:0,N:0}, skipMana:{S:false,N:false},
-    judUsed:{S:false,N:false}, omenName:"", veil:false, summoned:0, secondPaid:false, breachMode:false, sortieUsed:false,
+    judUsed:{S:false,N:false}, omenName:"", veil:false, summoned:0, secondPaid:false, breachMode:false, sorties:{},
     selHand:-1, mode:null, feedLeft:0, sortieFrom:-1, log:[], events:[] };
   S.deck=S.deck||deck(); for(let i=0;i<3;i++){ S.hands.S.push(S.deck.pop()); S.hands.N.push(S.deck.pop()); }
   log("The keeps are dealt: "+K+" keep"+(K>1?"s":"")+" on the field — one of them Great.");
@@ -226,7 +228,7 @@ function doSortie(p,from){
   const c=S.cells[from]; if(!c||c.owner!==p||!c.proven)return false;
   const targets=neigh(from).filter(j=>{ const d=S.cells[j]; return d&&d.owner!==p&&power(from)>power(j); }).sort((a,b)=>power(a)-power(b));
   if(!targets.length)return false;
-  destroyCard(targets[0],"struck down by "+CARDS[c.cid].name+"'s sortie"); return true;
+  destroyCard(targets[0],"struck down by "+CARDS[c.cid].name+"'s sortie"); S.sorties[from]=(S.sorties[from]||0)+1; return true;
 }
 function roadPairs(p,set){ let n=0; for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(!c||c.owner!==p||(set&&!set.has(i)))continue; for(const j of neigh(i)){ if(j>i){ const d=S.cells[j]; if(d&&d.owner===p&&(!set||set.has(j)))n+=(isRoadPip(c.cid)||isRoadPip(d.cid))?2:1; } } } return n; }
 function forecast(p){
@@ -271,7 +273,7 @@ function dawn(p){
   else { S.mana[p]=Math.min(99,S.mana[p]+f.net); log("🌅 "+(p==="S"?"You gather ":pname(p)+" gathers ")+f.net+" mana ("+f.settled+" settled, "+f.pairs+" roads)."); }
   S.amb[p]=keepsHeld(p).reduce((a,k)=>a+(k.great?2:1),0);
   if(S.amb[p])log("🍷 "+(p==="S"?"Your":pname(p)+"'s")+" keeps yield "+S.amb[p]+" ambrosia.");
-  S.summoned=0; S.secondPaid=false; S.breachMode=false; S.sortieUsed=false; S.selHand=-1; S.mode=null; S.sortieFrom=-1;
+  S.summoned=0; S.secondPaid=false; S.breachMode=false; S.sorties={}; S.selHand=-1; S.mode=null; S.sortieFrom=-1;
 }
 function boardFull(){ return S.cells.every((c,i)=>c||S.ruined[i]); }
 function startRound(){
@@ -343,7 +345,7 @@ function botTurn(){
   steps.push(()=>{ /* instant settle the best unsettled, by profile */
     if(S.mana[p]>=COST.settle&&S.R()<prof.settle+0.15){ const un=[...Array(CELLS).keys()].filter(i=>S.cells[i]&&S.cells[i].owner===p&&!S.cells[i].proven&&!(CARDS[S.cells[i].cid].major>=0&&RUIN[CARDS[S.cells[i].cid].major])); if(un.length){ un.sort((a,b)=>CARDS[S.cells[b].cid].num-CARDS[S.cells[a].cid].num); const nm=CARDS[S.cells[un[0]].cid].name; S.mana[p]-=COST.settle; settleCard(un[0]); log("◀ "+pname(p)+" pay 4 mana to settle "+nm+" at once."); } } });
   steps.push(()=>{ if(S.mana[p]>=COST.second&&S.hands[p].length){ S.mana[p]-=COST.second; doOneSummon(true,false); } });
-  steps.push(()=>{ if(S.R()<prof.sortie){ for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p&&c.proven){ if(doSortie(p,i)){ log("◀ "+pname(p)+" sortie from "+cellName(i)+"."); break; } } } } });
+  steps.push(()=>{ if(S.R()<prof.sortie){ for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p&&c.proven){ let n=maxSorties(c.cid); while(n-->0){ if(!doSortie(p,i))break; log("◀ "+pname(p)+" sortie from "+cellName(i)+"."); } } } } });
   let k=0; const tick=()=>{ if(S.over)return; if(k<steps.length){ steps[k++](); render(); setTimeout(tick,420); } else { render(); endTurn(); } };
   setTimeout(tick,420);
 }
@@ -394,7 +396,7 @@ function render(){
   $("bSettle").disabled=!(myTurn&&S.mana.S>=COST.settle&&S.cells.some(c=>c&&c.owner==="S"&&!c.proven)); $("bSettle").className=S.mode==="settle"?"on":"";
   $("bSecond").disabled=!(myTurn&&S.summoned===1&&!S.secondPaid&&S.mana.S>=COST.second); $("bSecond").className=S.secondPaid?"on":"";
   $("bBreach").disabled=!(myTurn&&S.mana.S>=COST.breach); $("bBreach").className=S.breachMode?"on":"";
-  $("bSortie").disabled=!(myTurn&&!S.sortieUsed&&S.cells.some(c=>c&&c.owner==="S"&&c.proven)); $("bSortie").className=S.mode==="sortie"?"on":"";
+  $("bSortie").disabled=!(myTurn&&S.cells.some((c,i)=>c&&c.owner==="S"&&sortiesLeft(i)>0)); $("bSortie").className=S.mode==="sortie"?"on":"";
   $("bEnd").disabled=!myTurn;
   let hint="";
   if(S.over)hint="The count is cast. Start a new game to play again.";
@@ -411,9 +413,11 @@ function cellClick(i){
   if(!S||S.over||S.turn!=="S")return;
   if(S.mode==="feed"){ const c=S.cells[i]; if(c&&c.owner==="S"&&c.proven&&!c.fed&&S.amb.S>0){ c.fed=true; S.amb.S--; log("🍷 You feed ambrosia to "+CARDS[c.cid].name+" at "+cellName(i)+" — power "+power(i)+" until your next dawn."); if(S.amb.S<=0)S.mode=null; render(); } return; }
   if(S.mode==="settle"){ const c=S.cells[i]; if(c&&c.owner==="S"&&!c.proven&&S.mana.S>=COST.settle){ S.mana.S-=COST.settle; log("▶ You pay 4 mana to settle "+CARDS[c.cid].name+" at once."); settleCard(i); S.mode=null; render(); } return; }
-  if(S.mode==="sortie"){ if(S.sortieFrom<0){ const c=S.cells[i]; if(c&&c.owner==="S"&&c.proven){ S.sortieFrom=i; render(); } return; }
-    const a=S.cells[S.sortieFrom], t=S.cells[i];
-    if(t&&t.owner==="N"&&neigh(S.sortieFrom).includes(i)&&power(S.sortieFrom)>power(i)){ doSortie("S",S.sortieFrom); S.sortieUsed=true; } S.mode=null; S.sortieFrom=-1; render(); return; }
+  if(S.mode==="sortie"){ if(S.sortieFrom<0){ const c=S.cells[i]; if(c&&c.owner==="S"&&c.proven&&sortiesLeft(i)>0){ S.sortieFrom=i; render(); } return; }
+    const from=S.sortieFrom, t=S.cells[i];
+    if(t&&t.owner==="N"&&neigh(from).includes(i)&&power(from)>power(i)){ doSortie("S",from); if(sortiesLeft(from)<=0){ S.mode=null; S.sortieFrom=-1; } }
+    else { S.mode=null; S.sortieFrom=-1; }
+    render(); return; }
   if(S.selHand>=0&&S.summoned<(S.secondPaid?2:1)){ const r=S.hands.S[S.selHand]; const paidBreach=S.breachMode;
     if(paidBreach&&S.mana.S<COST.breach){ S.breachMode=false; render(); return; }
     if(paidBreach)S.mana.S-=COST.breach;
@@ -451,6 +455,7 @@ $("lawbtn").onclick=()=>{ const P=$("panel"); if(P.style.display==="block"){ P.s
   "<p><b>The keep.</b> Each keep is a node on a point of the lattice, where four squares meet. Fortify it Go-style: hold all four squares around its point, or stand a settled Tower on one of them with the wall unruined and not wholly the enemy's. A ruined square strands every keep whose wall it breaks, forever.</p>"+
   "<p><b>Mana.</b> At dawn each settled card gives 1 mana, plus 1 per 2 roads; never more than 10. Roads count between settled cards — except living roads (pips 1–4: worth double, live on arrival, and they pay their number in mana on summon) and the road builders, the Chariot and the Hermit, whose roads are live the moment they arrive.</p>"+
   "<p><b>Ambrosia.</b> Each keep you hold gives 1 ambrosia at dawn (the Great Keep 2). Feed it to your settled cards — one each — doubling that card's total power until your next dawn. Unspent ambrosia spoils.</p>"+
+  "<p><b>The sortie.</b> Once a turn, each settled card may strike an adjacent enemy it overpowers. Knights ride further — twice a turn, and the Knight of Swords three times.</p>"+
   "<p><b>Ruin.</b> Death and the Devil ruin their square on settling and are consumed. Ruining costs the ruiner their next dawn's mana. The Fool goes anywhere, free, and cures nothing.</p>"+
   "<p><b>The omen.</b> One omen falls on both courts each round. The Moon veils the next.</p>"+
   "<p><b>The count.</b> After 10 rounds: each card counts its number, settled double; the Banner (highest settled number) counts again; 5 per keep; the Long Wall 8; leftover mana 3-to-1. Ties give nothing.</p>"; };
