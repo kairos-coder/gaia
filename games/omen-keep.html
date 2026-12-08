@@ -47,6 +47,12 @@
   .road.foe{ background:linear-gradient(90deg, rgba(200,75,49,.25), rgba(200,75,49,.9), rgba(200,75,49,.25)); }
   .road.v.you{ background:linear-gradient(180deg, rgba(217,164,65,.25), rgba(217,164,65,.9), rgba(217,164,65,.25)); }
   .road.v.foe{ background:linear-gradient(180deg, rgba(200,75,49,.25), rgba(200,75,49,.9), rgba(200,75,49,.25)); }
+  .ruin{ position:absolute; inset:0; background:linear-gradient(135deg,#191917 0%,#232320 45%,#141412 55%,#1e1c18 100%); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+  .ruin .sig{ font-size:1.3rem; color:#c8552e; line-height:1; }
+  .ruin .tag{ font-size:.55rem; letter-spacing:.18em; color:#9a8f7a; }
+  .ruin .vein{ position:absolute; inset:0; background:repeating-linear-gradient(115deg, transparent 0 14px, rgba(200,85,46,.14) 14px 15px, transparent 15px 29px); }
+  .slot.strandwarn{ outline:3px dashed rgba(200,85,46,.85); outline-offset:-3px; cursor:pointer; }
+  .tcard .sh{ position:absolute; top:17px; right:4px; font-size:.5rem; letter-spacing:.1em; color:#ffd98a; background:rgba(10,10,8,.72); border-radius:5px; padding:1px 4px; }
   .tcard .rd{ position:absolute; bottom:16px; left:5px; font-size:.72rem; color:#ffe9a8; background:rgba(10,10,8,.72); border-radius:5px; padding:1px 5px; }
   .node.foe{ }
   .slot{ position:relative; aspect-ratio:.78; background:radial-gradient(circle at 50% 38%, var(--felt2), var(--felt)); border:1px solid var(--line); border-radius:9px; overflow:hidden; }
@@ -136,7 +142,8 @@ var ABILITIES = {
   "The Star":          {tag:"DRAW 1", kind:"draw", n:1},
   "Wheel of Fortune":  {tag:"DRAW 2", kind:"draw", n:2},
   "Death":             {tag:"REAP", kind:"reap"},
-  "The Tower":         {tag:"FALL", kind:"fall"},
+  "The Tower":         {tag:"STRONGHOLD", kind:"stronghold"},
+  "The Devil":         {tag:"RUIN ON SETTLE", kind:"ruin"},
   "The Chariot":       {tag:"CHARGE ×2", kind:"charge"},
   "Judgement":         {tag:"CALL BACK", kind:"callback"}
 };
@@ -196,6 +203,15 @@ function computeNodes(){
     var held = o && idx.every(function(i){ return G.cells[i] && G.cells[i].owner===o; });
     out.push({kind:NODEKIND[r*3+c], owner: held? o : null, r:r, c:c});
   }
+  G.cells.forEach(function(cd){
+    if(cd && cd.name==="The Tower" && cd.stronghold!==undefined && cd.stronghold!==null){
+      var n=out[cd.stronghold]; if(!n) return;
+      var cellsB=blockCells(cd.stronghold);
+      if(cellsB.some(function(x){ return G.ruined[x]; })) return;
+      if(cellsB.every(function(x){ var e=G.cells[x]; return e && e.owner!==cd.owner; })) return;
+      n.owner=cd.owner;
+    }
+  });
   return out;
 }
 function production(owner){
@@ -252,8 +268,25 @@ function longRoad(){
   if(b>=4 && b>a) return {owner:"foe", size:b};
   return null;
 }
+function nodeBlocksOf(cell){
+  var r=Math.floor(cell/4), c=cell%4, out=[];
+  [r-1,r].forEach(function(br){ [c-1,c].forEach(function(bc){
+    if(br>=0&&br<=2&&bc>=0&&bc<=2) out.push(br*3+bc); }); });
+  return out;
+}
+function blockCells(nodeIdx){ var r=Math.floor(nodeIdx/3), c=nodeIdx%3;
+  return [r*4+c, r*4+c+1, (r+1)*4+c, (r+1)*4+c+1]; }
+function keepName(nodeIdx){ var k=NODEKIND[nodeIdx];
+  return k==="hearth"? "Great Keep" : k==="spring"? "Well Keep" : "Library Keep"; }
+function ruinSquare(i, byOwner){
+  var cd=G.cells[i]; if(!cd) return;
+  G.cells[i]=null; G.ruined[i]=true;
+  G.ruinEvents.push({card:cd.name, square:i, by:byOwner, round:G.round});
+  if(byOwner==="foe") say("<span class='who'>MATEGEWAS —</span> “Oh dear! My little friend has made quite a mess. Deliberately, naturally.” The Devil is consumed — the square is a Ruin-Scar now.");
+  else say("<span class='who'>MATEGEWAS —</span> “Your card! How decisive. I do hope you meant to do that.” The Devil is consumed — the square is a Ruin-Scar now.");
+}
 function legalSummon(owner, cell){
-  if(G.cells[cell]) return false;
+  if(G.cells[cell] || G.ruined[cell]) return false;
   var homeRow = owner==="you"? 3 : 0;
   if(Math.floor(cell/4)===homeRow) return true;
   return neighbours(cell).some(function(n){ var e=G.cells[n]; return e && e.owner===owner; });
@@ -315,9 +348,9 @@ function drawOmen(){
 function newGame(){
   var deck=shuffle(MAJORS.slice());
   G={ cells:[], deck:deck, you:[], foe:[], grave:[], turn:0, sel:-1, selCell:-1, over:false,
-      credits:{you:0, foe:0}, mana:{you:2, foe:2}, veil:false, round:1, extraArmed:false, pendingCapture:null, pendingAttack:false, summoned:false, attacked:false,
+      credits:{you:0, foe:0}, mana:{you:2, foe:2}, veil:false, round:1, extraArmed:false, ruined:[], ruinEvents:[], pendingCapture:null, pendingAttack:false, summoned:false, attacked:false,
       opener: persist.lastGame? (persist.lastGame.winner==="player"?"you":"foe") : "you" };
-  for(var i=0;i<16;i++) G.cells.push(null);
+  for(var i=0;i<16;i++){ G.cells.push(null); G.ruined.push(false); }
   for(var k=0;k<3;k++){ G.you.push(deck.pop()); G.foe.push(deck.pop()); }
   var lg=persist.lastGame, said=false;
   if(lg && lg.complete){
@@ -338,7 +371,10 @@ function say(t){ document.getElementById("voice").innerHTML=t; }
 function provePass(owner){
   var lastP=null;
   for(var i=0;i<16;i++){ var cd=G.cells[i];
-    if(cd && cd.owner===owner && !cd.proven && (G.turn - cd.placedAt) >= 2){ cd.proven=true; lastP=cd; }
+    if(cd && cd.owner===owner && !cd.proven && (G.turn - cd.placedAt) >= 2){
+      if(cd.name==="The Devil"){ ruinSquare(i, owner); continue; }
+      cd.proven=true; lastP=cd;
+    }
   }
   if(lastP && owner==="you") say("<span class='who'>MATEGEWAS —</span> “"+HARE.proven+"” ("+lastP.name+")");
 }
@@ -357,6 +393,22 @@ function resolveSummonEffects(owner, card, cell){
   var ab=ABILITIES[card.name]; if(!ab) return;
   if(ab.kind==="draw"){ var d=drawCards(owner, ab.n);
     if(owner==="you" && d) say(card.name+" speaks: draw "+d+". The hand grows."); }
+  if(ab.kind==="stronghold"){
+    var cellNow=G.cells[cell]; if(!cellNow) return;
+    var best=-1, bestScore=-99;
+    nodeBlocksOf(cell).forEach(function(ni){
+      var cellsB=blockCells(ni);
+      if(cellsB.some(function(x){ return G.ruined[x]; })) return;
+      var mine=0, theirs=0;
+      cellsB.forEach(function(x){ var e=G.cells[x]; if(e){ if(e.owner===owner) mine++; else theirs++; } });
+      if(theirs===4) return;
+      var sc=mine*3 - theirs*2 + (NODEKIND[ni]==="hearth"? 2 : NODEKIND[ni]==="spring"? 1 : 0);
+      if(sc>bestScore){ bestScore=sc; best=ni; }
+    });
+    if(best>=0){ cellNow.stronghold=best;
+      say("The Tower rises as its own configuration — it holds the "+keepName(best)+" while it stands."); }
+    return;
+  }
   if(ab.kind==="reap"){
     var cands=neighbours(cell).filter(function(n){ var e=G.cells[n]; return e&&e.owner!==owner&&!e.proven; });
     if(cands.length){ cands.sort(function(a,b){ return G.cells[a].rank-G.cells[b].rank; });
@@ -571,6 +623,13 @@ function chooseFoeMove(){
     if(ab && ab.kind==="reap"){ neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&e.owner==="you"&&!e.proven) gain+=val(e.rank); }); }
     if(ab && ab.kind==="fall"){ neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&!e.proven) gain+= (e.owner==="you"? val(e.rank) : -val(e.rank)/2); }); }
     neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&e.owner==="foe"&&!e.proven) gain+=2; });
+    if(card.name==="The Devil"){
+      nodeBlocksOf(m.cell).forEach(function(ni){ var cellsB=blockCells(ni);
+        var yours=0, mine2=0;
+        cellsB.forEach(function(x){ var e=G.cells[x]; if(e){ if(e.owner==="you") yours++; else mine2++; } });
+        if(yours>=2) gain+=14; if(mine2>=2) gain-=12;
+      });
+    }
     var fr=0; neighbours(m.cell).forEach(function(n){ var e=G.cells[n]; if(e&&e.owner==="foe") fr++; });
     gain += fr*1.5;
     /* nodes: completing a 2x2 of his own, or breaking one of yours */
@@ -591,7 +650,7 @@ function chooseFoeMove(){
   return scored[0];
 }
 function checkEnd(){
-  var full=G.cells.every(function(c){ return !!c; });
+  var full=G.cells.every(function(c,i){ return !!c || G.ruined[i]; });
   if(!full && G.turn<28) return false;
   G.over=true;
   var sc=scores(true);
@@ -607,7 +666,14 @@ function checkEnd(){
   else say("<span class='who'>MATEGEWAS —</span> “"+HARE.draw+"” "+sc.you+" apiece.");
   document.getElementById("bigbtn").textContent="PLAY AGAIN — "+tier().toUpperCase()+" COURT";
   document.getElementById("bigbtn").disabled=false;
-  document.getElementById("turnline").textContent="The game is counted, and the Rabbit has told the truth about the score.";
+  if(G.ruinEvents.length){
+    var stranded=[]; var seenS={};
+    G.ruinEvents.forEach(function(ev){ nodeBlocksOf(ev.square).forEach(function(ni){
+      if(!seenS[ni]){ seenS[ni]=1; stranded.push(keepName(ni)); } }); });
+    document.getElementById("turnline").textContent="Reading of the Keep — “Let us count what remains. Ruins included.” Ruined squares: "+G.ruinEvents.length+" ("+G.ruinEvents.map(function(ev){return ev.card;}).join(", ")+"). Keeps stranded by ruin: "+stranded.join(", ")+".";
+  } else {
+    document.getElementById("turnline").textContent="The game is counted, and the Rabbit has told the truth about the score.";
+  }
   return true;
 }
 function render(){
@@ -650,8 +716,10 @@ function render(){
     else if(G.pendingAttack && cd && cd.owner==="foe" && G.selCell>=0 && neighbours(G.selCell).indexOf(i)>=0) cls+=" atk";
     else if(!G.pendingCapture && G.sel>=0 && !cd && !G.over && legalSummon("you", i)) cls+=" target";
     else if(G.selCell===i) cls+=" mine";
+    if(!cd && !G.ruined[i] && G.sel>=0 && G.you[G.sel] && G.you[G.sel].name==="The Devil" && legalSummon("you", i)) cls+=" strandwarn";
     var d=document.createElement("div"); d.className=cls;
-    if(cd){ d.innerHTML="<div class='tcard "+(cd.owner==="foe"?"foe":"")+(cd.proven?" proven":"")+"'><img class='face' src='"+cd.img+"' alt='"+cd.name+"'><span class='rk'>"+ROMAN[cd.rank]+"</span><span class='nm'>"+cd.name+"</span><span class='pv'>SETTLED</span>"+(roadsOf(i)>0?"<span class='rd'>+"+roadsOf(i)+"</span>":"")+"<span class='pw'>"+val(cd.rank)+"</span></div>"; }
+    if(G.ruined[i] && !cd){ d.innerHTML="<div class='ruin'><div class='vein'></div><span class='sig'>⊘</span><span class='tag'>RUIN-SCAR</span></div>"; }
+    else if(cd){ d.innerHTML="<div class='tcard "+(cd.owner==="foe"?"foe":"")+(cd.proven?" proven":"")+"'><img class='face' src='"+cd.img+"' alt='"+cd.name+"'><span class='rk'>"+ROMAN[cd.rank]+"</span><span class='nm'>"+cd.name+"</span><span class='pv'>SETTLED</span>"+(cd.stronghold!==undefined&&cd.stronghold!==null?"<span class='sh'>STRONGHOLD</span>":"")+(roadsOf(i)>0?"<span class='rd'>+"+roadsOf(i)+"</span>":"")+"<span class='pw'>"+val(cd.rank)+"</span></div>"; }
     d.onclick=function(){ tapCell(i); };
     grid.appendChild(d);
   })(i); }
