@@ -607,15 +607,14 @@
 
         <section class="panel" aria-labelledby="voiceH">
           <h2 id="voiceH">THE VOICE</h2>
-          <p class="lede">One voice for your typed lines and for Autopilot's readings alike — English by default, deep and unhurried, as a fortune teller should sound. Change it here if the booth wants another throat.</p>
-          <select id="voiceSelect" aria-label="Voice"></select>
+          <p class="lede">One voice for your typed lines and for Autopilot's readings alike — Onyx, the deepest throat in the house, slow and unhurried. His voice is made in your browser by Kokoro, not borrowed from your phone; the first waking downloads the model once (about 90&nbsp;MB), and after that he is simply there. George waits as the alternate.</p>
+          <select id="voiceSelect" aria-label="Voice">
+            <option value="am_onyx" selected>Onyx — deepest, American</option>
+            <option value="bm_george">George — British alternate</option>
+          </select>
           <div class="field">
-            <label for="rateRange">Pace <span class="val" id="rateVal">0.74</span></label>
-            <input type="range" id="rateRange" min="0.5" max="1.15" step="0.02" value="0.74" />
-          </div>
-          <div class="field">
-            <label for="pitchRange">Depth <span class="val" id="pitchVal">0.55</span></label>
-            <input type="range" id="pitchRange" min="0.3" max="1.1" step="0.05" value="0.55" />
+            <label for="rateRange">Pace <span class="val" id="rateVal">0.85</span></label>
+            <input type="range" id="rateRange" min="0.6" max="1.1" step="0.01" value="0.85" />
           </div>
           <label class="check-row" for="voiceOn">
             <input type="checkbox" id="voiceOn" checked />
@@ -745,63 +744,133 @@
         ["THE COUNSEL", "And for counsel"]
       ];
 
-      /* ---------------- Voice ---------------- */
+      /* ---------------- Voice ----------------
+         Telos's voice is Kokoro-82M, running in the visitor's browser
+         (kokoro-js, Apache-2.0): real audio the page owns and can time,
+         not the phone's built-in robot. Onyx (am_onyx) is the deepest
+         male voice in the set and holds the booth by default; George
+         (bm_george) is the alternate. The browser's speechSynthesis
+         survives only as an automatic fallback if the model cannot
+         load on this device, and the status line says so when it does. */
       var synth = ("speechSynthesis" in window) ? window.speechSynthesis : null;
-      var voiceSelect = $("voiceSelect"), rateRange = $("rateRange"), pitchRange = $("pitchRange");
+      var voiceSelect = $("voiceSelect"), rateRange = $("rateRange");
       var voiceOn = $("voiceOn"), voiceStatus = $("voiceStatus");
-      var chosenVoice = null, captionTimer = null;
+      var captionTimer = null;
+      var KOKORO_LABELS = { am_onyx: "Onyx", bm_george: "George" };
+      var kokoroVoice = voiceSelect.value || "am_onyx";
+      var kokoro = null, kokoroState = "idle", kokoroPromise = null;
+      var fallbackVoice = null;
+      var audioCtx = null, activeSource = null;
+      var speechToken = 0, speechChain = Promise.resolve(), cancelWaiters = [];
 
-      function loadVoices() {
-        if (!synth) {
-          voiceStatus.textContent = "This browser offers no speech voice, so Telos speaks in captions only.";
-          voiceSelect.innerHTML = "<option>No voice in this browser</option>";
-          return;
-        }
+      function setVoiceStatus(text) { voiceStatus.textContent = text; }
+      function kokoroReadyStatus() {
+        setVoiceStatus("Voice: " + KOKORO_LABELS[kokoroVoice] +
+          " — deep and slow, made in your browser by Kokoro.");
+      }
+      function kokoroFallbackStatus() {
+        setVoiceStatus("Kokoro could not load on this device, so Telos falls back to " +
+          (fallbackVoice ? "the browser voice " + fallbackVoice.name : "captions only") +
+          " for this visit.");
+      }
+
+      /* The fallback throat, chosen quietly in advance: a deep English
+         system voice if the device offers one. It is never the picker —
+         the picker names Telos's own two voices. */
+      function loadFallbackVoice() {
+        if (!synth) return;
         var voices = synth.getVoices();
         if (!voices.length) return;
-        var prev = voiceSelect.value;
-        voiceSelect.innerHTML = "";
-        voices.forEach(function (v, i) {
-          var o = document.createElement("option");
-          o.value = String(i);
-          o.textContent = v.name + " (" + v.lang + ")";
-          voiceSelect.appendChild(o);
-        });
-        if (prev && voices[Number(prev)]) {
-          voiceSelect.value = prev;
-        } else {
-          /* Telos speaks English: deep, slow, and clear. Preselect a deep
-             English voice — British gravity first, then American depth —
-             and only fall back to any English voice, then any voice. */
-          var pick = -1;
-          var deepEnglish = [
-            "Google UK English Male", "Daniel", "Arthur", "George", "Brian",
-            "Microsoft Guy", "Microsoft Christopher", "Microsoft Eric",
-            "Microsoft David", "Alex", "Fred", "Matthew", "James", "Ryan"
-          ];
-          for (var r = 0; r < deepEnglish.length && pick < 0; r++) {
-            for (var m = 0; m < voices.length; m++) {
-              if (/^en[-_]/i.test(voices[m].lang) && voices[m].name.indexOf(deepEnglish[r]) >= 0) { pick = m; break; }
-            }
+        var deepEnglish = [
+          "Google UK English Male", "Daniel", "Arthur", "George", "Brian",
+          "Microsoft Guy", "Microsoft Christopher", "Microsoft Eric",
+          "Microsoft David", "Alex", "Fred", "Matthew", "James", "Ryan"
+        ];
+        var pick = -1;
+        for (var r = 0; r < deepEnglish.length && pick < 0; r++) {
+          for (var m = 0; m < voices.length; m++) {
+            if (/^en[-_]/i.test(voices[m].lang) && voices[m].name.indexOf(deepEnglish[r]) >= 0) { pick = m; break; }
           }
-          if (pick < 0) {
-            for (var k = 0; k < voices.length; k++) {
-              if (/^en[-_]/i.test(voices[k].lang)) { pick = k; break; }
-            }
-          }
-          voiceSelect.value = String(pick >= 0 ? pick : 0);
         }
-        chosenVoice = voices[Number(voiceSelect.value)] || null;
-        voiceStatus.textContent = chosenVoice ? "Voice: " + chosenVoice.name + (/^en[-_]/i.test(chosenVoice.lang) ? " — English, deep and slow." : ".") : "";
+        if (pick < 0) {
+          for (var k = 0; k < voices.length; k++) {
+            if (/^en[-_]/i.test(voices[k].lang)) { pick = k; break; }
+          }
+        }
+        fallbackVoice = voices[pick >= 0 ? pick : 0] || null;
+        if (kokoroState === "failed") kokoroFallbackStatus();
       }
       if (synth) {
-        loadVoices();
-        synth.onvoiceschanged = loadVoices;
-      } else { loadVoices(); }
+        loadFallbackVoice();
+        synth.onvoiceschanged = loadFallbackVoice;
+      }
       voiceSelect.addEventListener("change", function () {
-        if (synth) chosenVoice = synth.getVoices()[Number(voiceSelect.value)] || null;
-        if (chosenVoice) voiceStatus.textContent = "Voice: " + chosenVoice.name + ".";
+        kokoroVoice = voiceSelect.value;
+        if (kokoroState === "ready") kokoroReadyStatus();
+        else if (kokoroState === "failed") kokoroFallbackStatus();
       });
+      voiceOn.addEventListener("change", function () {
+        if (voiceOn.checked) ensureKokoro();
+      });
+
+      /* Wake the model once, in the background, so he is ready when the
+         first line comes. q8 on wasm: the small download, and it runs
+         on phones and laptops alike. Progress lands in the status line;
+         failure lands there too, and the fallback takes over. */
+      var lastProgressAt = 0;
+      function onKokoroProgress(info) {
+        if (!info || info.status !== "progress") return;
+        var now = Date.now();
+        if (now - lastProgressAt < 300) return;
+        lastProgressAt = now;
+        var pct = (typeof info.progress === "number") ? Math.round(info.progress) : null;
+        setVoiceStatus("Waking his voice — downloading Kokoro once" +
+          (pct !== null ? ", " + pct + "%" : "") + "…");
+      }
+      function ensureKokoro() {
+        if (kokoro) return Promise.resolve(kokoro);
+        if (kokoroPromise) return kokoroPromise;
+        if (kokoroState === "failed") return Promise.resolve(null);
+        kokoroState = "loading";
+        setVoiceStatus("Waking his voice — downloading Kokoro once (about 90 MB)…");
+        kokoroPromise = import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js")
+          .then(function (mod) {
+            return mod.KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
+              dtype: "q8",
+              device: "wasm",
+              progress_callback: onKokoroProgress
+            });
+          })
+          .then(function (tts) {
+            kokoro = tts;
+            kokoroState = "ready";
+            kokoroReadyStatus();
+            return tts;
+          })
+          .catch(function () {
+            kokoroState = "failed";
+            kokoroPromise = null;
+            kokoroFallbackStatus();
+            return null;
+          });
+        return kokoroPromise;
+      }
+      if (voiceOn.checked) ensureKokoro();
+
+      /* Real audio needs a context the browser trusts; resume it inside
+         the visitor's own gestures so the first line is not swallowed. */
+      function ensureAudio() {
+        if (!audioCtx) {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) { try { audioCtx = new AC(); } catch (e) { audioCtx = null; } }
+        }
+        if (audioCtx && audioCtx.state === "suspended") {
+          audioCtx.resume().catch(function () {});
+        }
+        return audioCtx;
+      }
+      document.addEventListener("pointerdown", ensureAudio, { passive: true });
+      document.addEventListener("keydown", ensureAudio);
 
       function showCaption(text) {
         caption.textContent = text;
@@ -814,51 +883,162 @@
       }
       function setSpeaking(on) { stage.classList.toggle("speaking", !!on); }
 
-      /* Speak one line. Resolves when the line ends (or its caption time runs out).
-         awaited=true arms a watchdog so Autopilot can never stall on a hung voice. */
-      function speakLine(text, opts) {
-        opts = opts || {};
+      /* Lines queue in order — typed lines, quick lines, and Autopilot's
+         readings all speak through the same throat. Stopping bumps the
+         token: the playing audio cuts, anything queued or still being
+         generated resolves at once and never sounds. */
+      function cancellable(promise, token) {
+        return Promise.race([
+          promise,
+          new Promise(function (resolve) {
+            cancelWaiters.push(function () { resolve(token !== speechToken ? null : undefined); });
+          })
+        ]);
+      }
+      function splitChunks(text) {
+        var parts = text.match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g) || [text];
+        var chunks = [];
+        parts.forEach(function (part) {
+          part = part.trim();
+          while (part.length > 240) {
+            var cut = part.lastIndexOf(", ", 240);
+            if (cut < 80) cut = part.lastIndexOf(" ", 240);
+            if (cut < 80) break;
+            chunks.push(part.slice(0, cut + 1).trim());
+            part = part.slice(cut + 1).trim();
+          }
+          if (part) chunks.push(part);
+        });
+        return chunks.length ? chunks : [text];
+      }
+      function playKokoroAudio(audio, token) {
         return new Promise(function (resolve) {
+          var ctx = ensureAudio();
+          if (!ctx || !audio || !audio.audio || !audio.audio.length) { resolve(false); return; }
+          var buffer = ctx.createBuffer(1, audio.audio.length, audio.sampling_rate || 24000);
+          if (buffer.copyToChannel) buffer.copyToChannel(audio.audio, 0);
+          else buffer.getChannelData(0).set(audio.audio);
+          var source = ctx.createBufferSource();
+          source.buffer = buffer;
+          source.connect(ctx.destination);
+          activeSource = source;
           var done = false;
           function finish() {
             if (done) return;
             done = true;
-            if (opts.cardIndex != null && !opts.keepHighlight) highlightCard(-1);
-            if (!synth || (!synth.speaking && !synth.pending)) setSpeaking(false);
-            fadeCaptionLater(9000);
-            resolve();
+            if (activeSource === source) activeSource = null;
+            resolve(true);
           }
-          function begin() {
-            showCaption(text);
-            setSpeaking(true);
-            if (opts.cardIndex != null) highlightCard(opts.cardIndex);
-          }
-          if (!synth || !voiceOn.checked || !synth.getVoices().length) {
-            begin();
-            setTimeout(finish, Math.max(2400, text.length * 78 / Number(rateRange.value)));
+          source.onended = finish;
+          cancelWaiters.push(finish);
+          /* If the context is ever held suspended, the line still ends
+             on schedule rather than stalling the booth. */
+          setTimeout(finish, (buffer.duration + 5) * 1000);
+          setSpeaking(true);
+          try { source.start(); } catch (e) { finish(); }
+        });
+      }
+      function speakFallback(text, token) {
+        return new Promise(function (resolve) {
+          if (!synth || !synth.getVoices().length) {
+            setTimeout(resolve, Math.max(2400, text.length * 78 / Number(rateRange.value)));
             return;
           }
           var u = new SpeechSynthesisUtterance(text);
-          if (chosenVoice) {
-            u.voice = chosenVoice;
-            u.lang = /^en[-_]/i.test(chosenVoice.lang) ? chosenVoice.lang : "en-GB";
+          if (fallbackVoice) {
+            u.voice = fallbackVoice;
+            u.lang = /^en[-_]/i.test(fallbackVoice.lang) ? fallbackVoice.lang : "en-GB";
           } else { u.lang = "en-GB"; }
           u.rate = Number(rateRange.value);
-          u.pitch = Number(pitchRange.value);
-          u.onstart = begin;
+          u.pitch = 0.6;
+          var done = false;
+          function finish() { if (!done) { done = true; resolve(); } }
+          u.onstart = function () { setSpeaking(true); };
           u.onend = finish;
           u.onerror = finish;
-          begin(); /* the caption lands even if the voice is slow to wake */
+          cancelWaiters.push(finish);
           synth.speak(u);
-          if (opts.awaited) {
-            setTimeout(function () {
-              if (!done) { try { synth.cancel(); } catch (e) {} finish(); }
-            }, 2600 + text.length * 105 / Number(rateRange.value));
-          }
+          /* A hung fallback voice must never stall Autopilot. */
+          setTimeout(function () {
+            if (!done && token === speechToken) { try { synth.cancel(); } catch (e) {} finish(); }
+          }, 2600 + text.length * 115 / Number(rateRange.value));
         });
       }
+      async function speakLineNow(text, opts, token) {
+        showCaption(text);
+        if (opts.cardIndex != null) highlightCard(opts.cardIndex);
+        try {
+          if (!voiceOn.checked) {
+            await cancellable(new Promise(function (resolve) {
+              setTimeout(resolve, Math.max(2400, text.length * 78 / Number(rateRange.value)));
+            }), token);
+            return;
+          }
+          var tts = await cancellable(ensureKokoro(), token);
+          if (token !== speechToken) return;
+          if (!tts) { await speakFallback(text, token); return; }
+          ensureAudio();
+          var chunks = splitChunks(text);
+          var generate = function (chunk) {
+            return tts.generate(chunk, { voice: kokoroVoice, speed: Number(rateRange.value) });
+          };
+          var pending = generate(chunks[0]);
+          pending.catch(function () {});
+          for (var i = 0; i < chunks.length; i++) {
+            var audio = await cancellable(Promise.race([
+              pending,
+              new Promise(function (resolve, reject) {
+                setTimeout(function () { reject(new Error("Kokoro generation timed out")); }, 90000);
+              })
+            ]), token);
+            if (token !== speechToken) return;
+            if (i + 1 < chunks.length) {
+              /* The next sentence is made while this one sounds, so the
+                 pauses stay mystical rather than mechanical. */
+              pending = generate(chunks[i + 1]);
+              pending.catch(function () {});
+            }
+            var played = await playKokoroAudio(audio, token);
+            if (token !== speechToken) return;
+            if (!played) { await speakFallback(chunks[i], token); }
+          }
+        } catch (err) {
+          if (token !== speechToken) return;
+          /* Generation failed on this device: the fallback takes the
+             line, and the status line owns up to it. */
+          kokoroState = "failed";
+          kokoro = null;
+          kokoroPromise = null;
+          kokoroFallbackStatus();
+          await speakFallback(text, token);
+        } finally {
+          if (token === speechToken) {
+            if (opts.cardIndex != null && !opts.keepHighlight) highlightCard(-1);
+            setSpeaking(false);
+            fadeCaptionLater(9000);
+          }
+        }
+      }
+      /* Speak one line. Resolves when the line ends (or is stopped), so
+         Autopilot's pacing — invocation, pauses, card by card — rides
+         on the real length of his voice. */
+      function speakLine(text, opts) {
+        opts = opts || {};
+        var token = speechToken;
+        var run = speechChain.then(function () {
+          if (token !== speechToken) return;
+          return speakLineNow(text, opts, token);
+        });
+        speechChain = run.catch(function () {});
+        return run;
+      }
       function stopVoice() {
+        speechToken++;
+        if (activeSource) { try { activeSource.stop(); } catch (e) {} activeSource = null; }
         if (synth) { try { synth.cancel(); } catch (e) {} }
+        var waiters = cancelWaiters;
+        cancelWaiters = [];
+        waiters.forEach(function (w) { w(); });
         setSpeaking(false);
         highlightCard(-1);
         fadeCaptionLater(1200);
@@ -1077,7 +1257,6 @@
         update();
       }
       bindVal(rateRange, "rateVal", function (v) { return v.toFixed(2); });
-      bindVal(pitchRange, "pitchVal", function (v) { return v.toFixed(2); });
       bindVal(pauseRange, "pauseVal", function (v) { return v + "s"; });
 
       /* ---------------- The skins ---------------- */
