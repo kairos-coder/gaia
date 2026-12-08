@@ -146,8 +146,8 @@ function keepOwner(k){
 function keepsHeld(p){ return S.keeps.filter(k=>keepOwner(k)===p); }
 function ruinCell(i,p,why){
   const c=S.cells[i]; S.cells[i]=null; S.ruined[i]=true; S.skipMana[p]=true;
-  S.events.push("RUIN "+cellName(i)+" — "+(c?NAMES[c.rank]:"a card")+" ("+why+"). "+pname(p)+" gathers no mana at their next dawn.");
-  log("🔥 RUIN at "+cellName(i)+": "+(c?NAMES[c.rank]:"")+" is consumed; the square is dead forever. "+pname(p)+" will gather no mana at the next dawn.");
+  S.events.push("RUIN "+cellName(i)+" — "+(c?NAMES[c.rank]:"a card")+" ("+why+"). The price is a dawn without mana.");
+  log("🔥 RUIN at "+cellName(i)+": "+(c?NAMES[c.rank]:"")+" is consumed; the square is dead forever. The price is a dawn without mana.");
 }
 function settleCard(i){
   const c=S.cells[i]; if(!c||c.proven)return;
@@ -239,9 +239,9 @@ function dawn(p){
   for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p&&!c.proven&&c.placed<S.round)settleCard(i); }
   const f=forecast(p);
   if(S.skipMana[p]){ log("🌑 "+pname(p)+" gather no mana — a ruin's price."); S.skipMana[p]=false; }
-  else { S.mana[p]=Math.min(99,S.mana[p]+f.net); log("🌅 "+pname(p)+" gather "+f.net+" mana ("+f.settled+" settled, "+f.pairs+" roads)."); }
+  else { S.mana[p]=Math.min(99,S.mana[p]+f.net); log("🌅 "+(p==="S"?"You gather ":pname(p)+" gathers ")+f.net+" mana ("+f.settled+" settled, "+f.pairs+" roads)."); }
   S.amb[p]=keepsHeld(p).reduce((a,k)=>a+(k.great?2:1),0);
-  if(S.amb[p])log("🍷 "+pname(p)+"'s keeps yield "+S.amb[p]+" ambrosia.");
+  if(S.amb[p])log("🍷 "+(p==="S"?"Your":pname(p)+"'s")+" keeps yield "+S.amb[p]+" ambrosia.");
   S.summoned=0; S.secondPaid=false; S.breachMode=false; S.sortieUsed=false; S.selHand=-1; S.mode=null; S.sortieFrom=-1;
 }
 function boardFull(){ return S.cells.every((c,i)=>c||S.ruined[i]); }
@@ -377,7 +377,7 @@ function render(){
 function cellClick(i){
   if(!S||S.over||S.turn!=="S")return;
   if(S.mode==="feed"){ const c=S.cells[i]; if(c&&c.owner==="S"&&c.proven&&!c.fed&&S.amb.S>0){ c.fed=true; S.amb.S--; log("🍷 You feed ambrosia to "+NAMES[c.rank]+" at "+cellName(i)+" — power "+power(i)+" until your next dawn."); if(S.amb.S<=0)S.mode=null; render(); } return; }
-  if(S.mode==="settle"){ const c=S.cells[i]; if(c&&c.owner==="S"&&!c.proven&&S.mana.S>=COST.settle){ S.mana.S-=COST.settle; settleCard(i); S.mode=null; render(); } return; }
+  if(S.mode==="settle"){ const c=S.cells[i]; if(c&&c.owner==="S"&&!c.proven&&S.mana.S>=COST.settle){ S.mana.S-=COST.settle; log("▶ You pay 4 mana to settle "+NAMES[c.rank]+" at once."); settleCard(i); S.mode=null; render(); } return; }
   if(S.mode==="sortie"){ if(S.sortieFrom<0){ const c=S.cells[i]; if(c&&c.owner==="S"&&c.proven){ S.sortieFrom=i; render(); } return; }
     const a=S.cells[S.sortieFrom], t=S.cells[i];
     if(t&&t.owner==="N"&&neigh(S.sortieFrom).includes(i)&&power(S.sortieFrom)>power(i)){ doSortie("S",S.sortieFrom); S.sortieUsed=true; } S.mode=null; S.sortieFrom=-1; render(); return; }
