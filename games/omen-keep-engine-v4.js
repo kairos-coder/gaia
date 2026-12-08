@@ -78,16 +78,45 @@ const PATH=[["tutorial","Ⅰ · The Teaching — Mategwas the Rabbit","Learn the
 ["aristaeus","Ⅲ · The Orchard — Aristaeus, Keeper of the Hive","Roads, patience, and a hive that feeds him cards. Win, and the Sun joins your deck.","The Sun"],
 ["asteria","Ⅳ · THE BOSS — Asteria the Star-Fallen","A deeper deck, a settled Star, a falling star. She is meant to be climbed, not walked through.","King of Cups"]];
 function unlocked(key){ const i=PATH.findIndex(x=>x[0]===key); if(i<=0)return true; return !!loadProgress()[PATH[i-1][0]]; }
-function renderMap(){ const pr=loadProgress(); let h="<p class='hint'>The path, bottom to top. Beat a shrine and its prize stands in your deck at every shrine after.</p>";
-  for(const [key,title,desc,prize] of PATH){ const done=!!pr[key], un=unlocked(key);
-    h+="<div class='mapnode"+(done?" done":"")+(un?"":" locked")+"'><h3>"+title+(done?" ✓":"")+"</h3><p>"+desc+"</p><p>Prize: <b>"+prize+"</b></p>"+(un?"<button onclick='startPath(\""+key+"\")'>"+(done?"Play again":"Enter")+"</button>":"<p>🔒 Beat the shrine below first.</p>")+"</div>"; }
+const OPPNAME={tutorial:"Mategwas the Rabbit",palaemon:"Palaemon, the Harbor Guardian",aristaeus:"Aristaeus, Keeper of the Hive",asteria:"Asteria the Star-Fallen",mategwas:"Mategwas the Rabbit",gardener:"The Gardener",ruinkeeper:"The Ruin-Keeper",engineer:"The Engineer",closer:"The Closer"};
+/* Scene art: no god of the circuit has a portrait of their own in the house hoard, so each
+   opponent's scene is their signature Classic face — the very card the game itself binds to them
+   (Mategwas wears The Hare's face, IMG(18); Palaemon's is his standing Tower; Aristaeus's his Sun;
+   Asteria's her Star. The lab stratagems take faces in character: Empress, Death, Magician, Judgement.) */
+const OPP_ART={tutorial:IMG(18),mategwas:IMG(18),palaemon:IMG(16),aristaeus:IMG(19),asteria:IMG(17),gardener:IMG(3),ruinkeeper:IMG(13),engineer:IMG(1),closer:IMG(20)};
+const LAB_SEATS=["mategwas","gardener","ruinkeeper","engineer","closer"];
+function nextShrine(key){ const i=PATH.findIndex(x=>x[0]===key); return (i>=0&&i<PATH.length-1)?PATH[i+1]:null; }
+function sandboxButtonsHTML(){ const pr=loadProgress(); let b="";
+  for(const key of LAB_SEATS)b+="<button onclick='startSandbox(\""+key+"\")'>"+OPPNAME[key]+"</button>";
+  for(const [key] of PATH)if(pr[key])b+="<button onclick='startSandbox(\""+key+"\")'>"+OPPNAME[key]+" · shrine</button>";
+  return b; }
+function renderMap(){ const pr=loadProgress(); let h="<p class='hint'>The path, bottom to top. Beat a shrine and its prize stands in your deck at every shrine after.</p><div class='route'>";
+  PATH.forEach(([key,title,desc,prize],idx)=>{ const done=!!pr[key], un=unlocked(key), nxt=un&&!done&&(idx===0||!!pr[PATH[idx-1][0]]);
+    h+="<div class='mapnode"+(done?" done":"")+(nxt?" next":"")+(un?"":" locked")+"'><img class='nodeart' src='"+OPP_ART[key]+"' alt='' onerror=\"this.style.display='none'\"><div class='nodebody'><h3>"+title+(done?" ✓":"")+"</h3><p>"+desc+"</p><p>Prize: <b>"+prize+"</b> · "+(done?"<span class='st st-done'>BEATEN — the shrine bows</span>":nxt?"<span class='st st-next'>NEXT — the road stands open</span>":un?"<span class='st'>OPEN</span>":"<span class='st'>🔒 LOCKED — beat the shrine below first</span>")+"</p>"+(un?"<button onclick='startPath(\""+key+"\")'>"+(done?"Play again":"Enter the shrine")+"</button>":"")+"</div></div>"; });
+  h+="</div><h2 class='decktitle'>⚖ THE SANDBOX — old strategies, no stakes</h2><p class='hint'>Practice against the stratagems, and re-fight any shrine you have beaten. Sandbox wins take no prizes and gain no ground.</p><div class='sandboxgrid'>"+sandboxButtonsHTML()+"</div>";
   document.getElementById("mapPath").innerHTML=h; }
-function startPath(key){ if(!unlocked(key))return; document.getElementById("opp").value=key; document.getElementById("panel").style.display="none"; showView("battle"); newGame(); render(); }
+function startPath(key){ if(!unlocked(key))return; SANDBOX=false; document.getElementById("opp").value=key; document.getElementById("panel").style.display="none"; showView("battle"); newGame(); render(); }
+function startSandbox(key){ SANDBOX=true; document.getElementById("opp").value=key; document.getElementById("panel").style.display="none"; showView("battle"); newGame(); render(); }
+function winFlowHTML(){ const nx=nextShrine(S.opp); let h="<div class='winflow'>";
+  if(nx){ h+="<h3>THE ROAD AHEAD — "+nx[1]+"</h3><img class='scene' src='"+OPP_ART[nx[0]]+"' alt='' onerror=\"this.style.display='none'\"><p>"+nx[2]+"</p><p>Prize: <b>"+nx[3]+"</b></p><button onclick='startPath(\""+nx[0]+"\")'>Face them →</button> <button onclick='showView(\"map\")'>🗺 Back to the Path</button>"; }
+  else { h+="<h3>THE PATH IS CLIMBED</h3><img class='scene' src='"+IMG(21)+"' alt='' onerror=\"this.style.display='none'\"><p>Every shrine on this road has bowed to you. The World turns, and the sandbox below stays open — the gods will still practice with you.</p><button onclick='showView(\"map\")'>🗺 Back to the Path</button>"; }
+  h+="<h3>⚖ THE SANDBOX — practice, no stakes</h3><p>Re-fight the strategies you have faced:</p><div class='sandboxgrid'>"+sandboxButtonsHTML()+"</div></div>";
+  return h; }
 function showView(v){ document.getElementById("viewMap").style.display=v==="map"?"block":"none"; document.getElementById("viewDeck").style.display=v==="deck"?"block":"none"; document.getElementById("viewBattle").style.display=v==="battle"?"block":"none"; if(v==="map")renderMap(); if(v==="deck")renderDeck(); }
-function renderDeck(){ const byName=n=>CARDS.findIndex(c=>c.name===n); const col=loadCollection(); const names=STARTER_NAMES.concat(col.map(o=>o.name).filter(n=>!STARTER_NAMES.includes(n)));
-  let h="<p class='hint'>"+names.length+" cards — the starter court plus everything you have won. This deck stands at every shrine.</p><div class='deckgrid'>";
-  for(const n of names){ const c=CARDS[byName(n)]; const won=col.find(o=>o.name===n); h+="<div class='dcard'><b>"+c.num+" · "+c.name+"</b><span>"+cardFX(byName(n))+"</span>"+(won?"<em>Won from "+won.from+"</em>":"")+"</div>"; }
-  document.getElementById("deckGrid").innerHTML=h+"</div>"; }
+function renderDeck(){ const byName=n=>CARDS.findIndex(c=>c.name===n);
+  const face=(cid,from)=>{ const c=CARDS[cid]; return "<div class='dcard'><img src='"+c.img+"' alt='"+c.name+"' loading='lazy' onerror=\"this.style.display='none'\"><b>"+c.num+" · "+c.name+"</b><span>"+cardFX(cid)+"</span>"+(from?"<em>Won from "+from+"</em>":"")+"</div>"; };
+  let h="";
+  if(S&&S.shrine){ const col=loadCollection(); const mine=STARTER_NAMES.concat(col.map(o=>o.name).filter(n=>!STARTER_NAMES.includes(n))); const SH=SHRINES[S.opp];
+    h+="<h2 class='decktitle'>🎴 Your shrine deck — "+mine.length+" cards</h2><p class='hint'>The deck that stands for you at this shrine: the starter court plus everything you have won.</p><div class='deckgrid'>";
+    for(const n of mine){ const won=col.find(o=>o.name===n); h+=face(byName(n),won?won.from:null); }
+    h+="</div><h2 class='decktitle'>"+OPPNAME[S.opp]+"'s deck — "+SH.deck.length+" cards</h2><p class='hint'>A god's ground is fixed and known before the first card — their deck is no secret.</p><div class='deckgrid'>";
+    for(const n of SH.deck)h+=face(byName(n),null);
+    h+="</div>"; }
+  else { const ids=[...Array(78).keys()].filter(id=>!SPECIALS.some(sp=>sp.replacesCid===id)); SPECIALS.forEach((sp,i)=>ids.push(78+i));
+    h+="<h2 class='decktitle'>🎴 The Laboratory deck — "+ids.length+" cards</h2><p class='hint'>The full deck in play: all 78, with the earned specials standing in their swapped slots. One deck between the two courts.</p><div class='deckgrid'>";
+    for(const id of ids)h+=face(id,null);
+    h+="</div>"; }
+  document.getElementById("deckGrid").innerHTML=h; }
 const TUT=[["Welcome to the Rabbit's table. A match is three Watches — Dawn, Noon, Dusk — four rounds each, and the first court to two gems holds the Keep. First, summon: tap a card in your hand, then tap a square.",()=>S.cells.some(c=>c&&c.owner==="S")],
 ["Your card stands unsettled until your next dawn — then it settles: double count, and safe from capture. End your turn and watch the dawn come.",()=>S.cells.some(c=>c&&c.owner==="S"&&c.proven)],
 ["See the castle points on the lattice? The four squares around one are its wall. Hold all four and the keep is yours — keeps pay ambrosia at dawn. Work toward a wall.",()=>keepsHeld("S").length>0||S.round>=5],
@@ -95,6 +124,7 @@ const TUT=[["Welcome to the Rabbit's table. A match is three Watches — Dawn, N
 ["When a Watch's rounds run out — or both courts pass — the higher count takes the gem. Passing banks your hand for the next Watch; sometimes that is the play.",()=>S.watch>1||S.gems.S+S.gems.N>0],
 ["First court to two gems holds the Keep. Mategwas is a gentle teacher — the gods up the path are not. Finish him.",()=>S.over]];
 let tutStep=0;
+let SANDBOX=false;
 function updateCoach(){ const el=document.getElementById("coach"); if(!el)return; if(!S||!S.tutorial){ el.style.display="none"; return; } while(tutStep<TUT.length-1&&TUT[tutStep][1]())tutStep++; el.style.display="block"; el.innerHTML="<b>🐇 The Rabbit's lesson "+(tutStep+1)+" of "+TUT.length+":</b> "+TUT[tutStep][0]; }
 
 /* ===== core ===== */
@@ -104,7 +134,7 @@ function newGame(){
   const keeps=shuffle(R,[...Array(16).keys()]).slice(0,K).map(a=>({a,great:false}));
   keeps[(R()*keeps.length)|0].great=true;
   const deck=()=>{ const base=[...Array(78).keys()].filter(id=>!SPECIALS.some(sp=>sp.replacesCid===id)); SPECIALS.forEach((sp,i)=>base.push(78+i)); return shuffle(R,base); };
-  S={ R, opp:document.getElementById("opp").value, round:1, turn:"S", over:false,
+  S={ R, opp:document.getElementById("opp").value, round:1, turn:"S", over:false, sandbox:!!SANDBOX,
     cells:Array(CELLS).fill(null), ruined:Array(CELLS).fill(false), keeps,
     deck:null, hands:{S:[],N:[]}, grave:[], watch:1, gems:{S:0,N:0}, passed:{S:false,N:false},
     mana:{S:6,N:6}, amb:{S:0,N:0}, skipMana:{S:false,N:false},
@@ -308,18 +338,19 @@ function resolveWatch(){
 }
 function endGame(){
   S.over=true;
-  if(S.tutorial){ const pr=loadProgress(); if(!pr.tutorial){ pr.tutorial=true; saveProgress(pr); } }
-  if(S.shrine&&S.opp!=="tutorial"&&S.gems.S>S.gems.N){ const pr=loadProgress(); if(!pr[S.opp]){ pr[S.opp]=true; saveProgress(pr); } } const gs=gravitas("S"), gn=gravitas("N");
+  if(S.tutorial&&!S.sandbox){ const pr=loadProgress(); if(!pr.tutorial){ pr.tutorial=true; saveProgress(pr); } }
+  if(S.shrine&&!S.sandbox&&S.opp!=="tutorial"&&S.gems.S>S.gems.N){ const pr=loadProgress(); if(!pr[S.opp]){ pr[S.opp]=true; saveProgress(pr); } } const gs=gravitas("S"), gn=gravitas("N");
   const win=S.gems.S!==S.gems.N?(S.gems.S>S.gems.N?"YOU HOLD THE KEEP.":"THE KEEP FALLS to "+pname("N")+"."):(gs.total===gn.total?"The Keep is SHARED — a draw.":(gs.total>gn.total?"YOU HOLD THE KEEP.":"THE KEEP FALLS to "+pname("N")+"."));
   const br=g=>("cards "+g.cards+" · banner "+g.banner+" · keeps "+g.keeps+" · long wall "+g.wall+" · mana "+g.manaBonus);
   let reading="THE READING OF THE KEEP — watches: You "+S.gems.S+", "+pname("N")+" "+S.gems.N+". Final count: You "+gs.total+" ("+br(gs)+") · "+pname("N")+" "+gn.total+" ("+br(gn)+"). "+win;
-  if(S.shrine&&S.opp!=="tutorial"&&S.gems.S>S.gems.N){ const SH=SHRINES[S.opp], col=loadCollection();
+  if(S.shrine&&!S.sandbox&&S.opp!=="tutorial"&&S.gems.S>S.gems.N){ const SH=SHRINES[S.opp], col=loadCollection();
     if(col.some(o=>o.name===SH.prize)) reading+=" ✦ THE PRIZE: the "+SH.prize+" was already in your collection — the shrine bows to a repeat victory.";
     else { col.push({name:SH.prize,from:pname("N")}); saveCollection(col); reading+=" ✦ THE PRIZE: the "+SH.prize+" leaves the shrine with you and joins your deck at every shrine from now on. Your collection: "+col.map(o=>o.name).join(", ")+"."; } }
   if(S.tutorial)reading+=" 🐇 The Teaching is complete — the Path is open. Open 🗺 The Path and climb.";
   if(S.events.length)reading+=" The ground remembers: "+S.events.join(" ");
+  if(S.sandbox)reading+=" ⚖ THE SANDBOX: this was practice — no prize was taken and no ground was gained.";
   document.getElementById("panel").style.display="block";
-  document.getElementById("panel").innerHTML="<h2>"+win+"</h2><p>"+reading+"</p>";
+  document.getElementById("panel").innerHTML="<h2>"+win+"</h2><p>"+reading+"</p>"+((S.shrine&&win==="YOU HOLD THE KEEP.")?winFlowHTML():"");
   log("<b>"+win+"</b> Final — You "+gs.total+", "+pname("N")+" "+gn.total+".");
   render();
 }
