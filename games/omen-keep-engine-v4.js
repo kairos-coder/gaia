@@ -325,7 +325,7 @@ function endGame(){
 }
 /* ===== bot ===== */
 const PROFILES={
-  mategwas:{noise:9, settle:0.1, ruinLove:-6, keepLove:1, wallLove:.2, capLove:1, drawAt:1, sortie:0.15},
+  mategwas:{noise:13, settle:0.05, settlePad:0, ruinLove:-12, keepLove:0.2, wallLove:0, capLove:0.2, drawAt:1, sortie:0.05, noRuin:true, lowLove:0.55, feedSkip:0.6, feedWorst:true, passAt:2, passLead:8, passBehind:12},
   gardener:{noise:2.5, settle:.8, ruinLove:-8, keepLove:3, wallLove:1.2, capLove:2, drawAt:2, sortie:.4},
   ruinkeeper:{noise:2, settle:.6, ruinLove:9, keepLove:2, wallLove:.5, capLove:2, drawAt:2, sortie:.5},
   engineer:{noise:1.2, settle:1, ruinLove:-4, keepLove:3.5, wallLove:1.5, capLove:3, drawAt:2, sortie:.6},
@@ -333,7 +333,7 @@ const PROFILES={
   asteria:{noise:2, settle:.85, ruinLove:-6, keepLove:3.5, wallLove:1, capLove:2.5, drawAt:0, sortie:.55},
   palaemon:{noise:3, settle:1.2, ruinLove:-8, keepLove:4, wallLove:1.5, capLove:1.5, drawAt:0, sortie:.3},
   aristaeus:{noise:2.5, settle:.8, ruinLove:-8, keepLove:3, wallLove:1.2, capLove:2, drawAt:0, sortie:.4},
-  tutorial:{noise:9, settle:0.1, ruinLove:-6, keepLove:1, wallLove:.2, capLove:1, drawAt:0, sortie:0.15}
+  tutorial:{noise:13, settle:0.05, settlePad:0, ruinLove:-12, keepLove:0.2, wallLove:0, capLove:0.2, drawAt:0, sortie:0.05, noRuin:true, lowLove:0.55, feedSkip:0.6, feedWorst:true, passAt:2, passLead:8, passBehind:12}
 };
 function strandsEnemyKeep(p,cell){ let n=0; for(const k of S.keeps){ if(keepCells(k).includes(cell)&&keepOwner(k)!==p&&keepOwner(k)!==null)n++; if(keepCells(k).includes(cell)&&keepOwner(k)===null&&keepCells(k).some(i=>S.cells[i]&&S.cells[i].owner!==p))n++; } return n; }
 function botScoreMove(p,prof,cid,cell){
@@ -343,7 +343,8 @@ function botScoreMove(p,prof,cid,cell){
   sc+=clusterSize(p)*prof.wallLove;
   for(const j of neigh(cell)){ const d=S.cells[j]; if(d&&d.owner!==p&&!d.proven&&power(cell)>power(j))sc+=prof.capLove*(CARDS[d.cid].num+2); }
   const mj=CARDS[cid].major;
-  if(mj>=0&&RUIN[mj]){ sc+=prof.ruinLove + strandsEnemyKeep(p,cell)*6; if(keepCellsAll().some(k=>keepCells(k).includes(cell)&&keepOwner(k)===p))sc-=14; }
+  if(prof.lowLove)sc-=CARDS[cid].num*prof.lowLove;
+  if(mj>=0&&RUIN[mj]){ if(prof.noRuin)sc=-1e9; else { sc+=prof.ruinLove + strandsEnemyKeep(p,cell)*6; if(keepCellsAll().some(k=>keepCells(k).includes(cell)&&keepOwner(k)===p))sc-=14; } }
   S.cells[cell]=old; return sc;
 }
 function keepCellsAll(){ return S.keeps; }
@@ -352,8 +353,9 @@ function power0(p,cid,cell){ let pw=CARDS[cid].num; const tmpCounts=isRoadPip(ci
   const mj=CARDS[cid].major, b=mj>=0?BOND[mj]:undefined; if(b!==undefined)for(const j of neigh(cell)){ const d=S.cells[j]; if(d&&d.owner===p&&CARDS[d.cid].major===b)pw+=3; } return pw; }
 function botFeed(p,prof){
   let left=S.amb[p]; if(!left)return;
+  if(prof.feedSkip&&S.R()<prof.feedSkip){ log("🍷 "+pname(p)+" let the ambrosia spoil, unfed."); return; }
   const settled=[...Array(CELLS).keys()].filter(i=>S.cells[i]&&S.cells[i].owner===p&&S.cells[i].proven);
-  settled.sort((a,b)=>basePower(b)-basePower(a));
+  settled.sort((a,b)=>prof.feedWorst?basePower(a)-basePower(b):basePower(b)-basePower(a));
   for(const i of settled){ if(left<=0)break; if(S.cells[i].fed)continue; S.cells[i].fed=true; left--; log("🍷 "+pname(p)+" feed ambrosia to "+CARDS[S.cells[i].cid].name+" at "+cellName(i)+" — its power doubles until their next dawn."); }
   S.amb[p]=0;
 }
@@ -372,7 +374,8 @@ function botTurn(){
     }
   }
   const gMe=gravitas("N").total, gYou=gravitas("S").total, wd=((S.round-1)%WATCHDAWNS)+1;
-  if(!S.passed.N&&(S.hands.N.length===0||(S.passed.S&&gMe>=gYou)||(wd>=3&&gMe-gYou>=15))){
+  const passAt=prof.passAt??3, passLead=prof.passLead??15, passBehind=prof.passBehind??0;
+  if(!S.passed.N&&(S.hands.N.length===0||(S.passed.S&&gMe>=gYou)||(wd>=passAt&&(gMe-gYou>=passLead||(passBehind>0&&gYou-gMe>=passBehind))))){
     S.passed.N=true; log("🏳 "+pname(p)+" passes the "+WATCHNAMES[S.watch-1]+" Watch — the hand is banked.");
     if(S.passed.S){ S.round=S.watch*WATCHDAWNS+1; resolveWatch(); return; }
     render(); endTurn(); return;
@@ -388,7 +391,7 @@ function botTurn(){
   };
   steps.push(()=>{ doOneSummon(false,false); });
   steps.push(()=>{ /* instant settle the best unsettled, by profile */
-    if(S.mana[p]>=COST.settle&&S.R()<prof.settle+0.15){ const un=[...Array(CELLS).keys()].filter(i=>S.cells[i]&&S.cells[i].owner===p&&!S.cells[i].proven&&!(CARDS[S.cells[i].cid].major>=0&&RUIN[CARDS[S.cells[i].cid].major])); if(un.length){ un.sort((a,b)=>CARDS[S.cells[b].cid].num-CARDS[S.cells[a].cid].num); const nm=CARDS[S.cells[un[0]].cid].name; S.mana[p]-=COST.settle; settleCard(un[0]); log("◀ "+pname(p)+" pay 4 mana to settle "+nm+" at once."); } } });
+    if(S.mana[p]>=COST.settle&&S.R()<prof.settle+(prof.settlePad??0.15)){ const un=[...Array(CELLS).keys()].filter(i=>S.cells[i]&&S.cells[i].owner===p&&!S.cells[i].proven&&!(CARDS[S.cells[i].cid].major>=0&&RUIN[CARDS[S.cells[i].cid].major])); if(un.length){ un.sort((a,b)=>CARDS[S.cells[b].cid].num-CARDS[S.cells[a].cid].num); const nm=CARDS[S.cells[un[0]].cid].name; S.mana[p]-=COST.settle; settleCard(un[0]); log("◀ "+pname(p)+" pay 4 mana to settle "+nm+" at once."); } } });
   steps.push(()=>{ if(S.mana[p]>=COST.second&&S.hands[p].length){ S.mana[p]-=COST.second; doOneSummon(true,false); } });
   steps.push(()=>{ if(S.R()<prof.sortie){ for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p&&c.proven){ let n=maxSorties(c.cid); while(n-->0){ if(!doSortie(p,i))break; log("◀ "+pname(p)+" sortie from "+cellName(i)+"."); } } } } });
   let k=0; const tick=()=>{ if(S.over)return; if(k<steps.length){ steps[k++](); render(); setTimeout(tick,420); } else { render(); endTurn(); } };
