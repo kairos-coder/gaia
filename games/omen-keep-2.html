@@ -70,6 +70,7 @@
   </select>
   <button id="newgame">New game</button>
   <button id="lawbtn">The Law</button>
+  <button id="recbtn">📜 Copy the record</button>
 </div>
 <div class="omen" id="omen"></div>
 <div class="scores">
@@ -395,6 +396,19 @@ $("bBreach").onclick=()=>{ S.breachMode=!S.breachMode; render(); };
 $("bSortie").onclick=()=>{ S.mode=S.mode==="sortie"?null:"sortie"; S.sortieFrom=-1; render(); };
 $("bEnd").onclick=()=>{ S.mode=null; S.selHand=-1; endTurn(); render(); };
 $("newgame").onclick=()=>{ document.getElementById("panel").style.display="none"; newGame(); render(); };
+$("recbtn").onclick=()=>{
+  if(!S){ return; }
+  const strip=t=>t.replace(/<[^>]*>/g,"");
+  const gS=gravitas("S"), gN=gravitas("N");
+  const nodes=S.keeps.map(k=>{ const tl=anchorIdx(k.a); return (k.great?"Great Keep":"Keep")+" at "+cellName(tl)+"/"+cellName(tl+1)+"/"+cellName(tl+W)+"/"+cellName(tl+W+1); }).join("; ");
+  let rec="THE OMEN KEEP v2 — PLAYTEST RECORD\n"+new Date().toLocaleString()+" · Opponent: "+pname("N")+" · Rounds: "+Math.min(S.round,ROUNDS)+(S.over?" (finished)":" (in progress)")+"\nNodes dealt ("+S.keeps.length+"): "+nodes+"\n";
+  rec+="Count now — You "+gS.total+" (cards "+gS.cards+", banner "+gS.banner+", keeps "+gS.keeps+", wall "+gS.wall+", mana "+gS.manaBonus+") · "+pname("N")+" "+gN.total+" (cards "+gN.cards+", banner "+gN.banner+", keeps "+gN.keeps+", wall "+gN.wall+", mana "+gN.manaBonus+")\n";
+  if(S.events.length)rec+="Ground remembers: "+S.events.join(" ")+"\n";
+  rec+="— THE RUN —\n"+S.log.map(strip).join("\n")+"\n";
+  const done=()=>{ $("hint").textContent="Record copied — paste it to Clio and she will file it and read the Keep."; };
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(rec).then(done).catch(()=>{ $("panel").style.display="block"; $("panel").innerHTML="<h2>THE RECORD</h2><p style='white-space:pre-wrap'>"+rec.replace(/</g,"&lt;")+"</p>"; }); }
+  else { $("panel").style.display="block"; $("panel").innerHTML="<h2>THE RECORD</h2><p style='white-space:pre-wrap'>"+rec.replace(/</g,"&lt;")+"</p>"; }
+};
 $("lawbtn").onclick=()=>{ const P=$("panel"); if(P.style.display==="block"){ P.style.display="none"; return; } P.style.display="block";
   P.innerHTML="<h2>THE LAW OF THE KEEP — in one breath each</h2>"+
   "<p><b>The field.</b> A 5×5 board. Keeps are dealt fresh each game — 1 to 9 of them, most often 3 or 4; one is the Great Keep.</p>"+
