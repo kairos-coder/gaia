@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE OMEN KEEP v2 — The Law of the Keep</title>
+<style>
+  :root{ --gold:#e8c268; --ink:#efe6d0; --dim:#a89878; --bg:#14100c; --panel:#1e1811; --line:#3a2f1f; --red:#c0452f; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{ background:var(--bg); color:var(--ink); font-family:Georgia,'Times New Roman',serif; padding:10px; max-width:560px; margin:0 auto; }
+  h1{ font-size:1.25rem; letter-spacing:.14em; text-align:center; color:var(--gold); margin:4px 0 2px; }
+  .sub{ text-align:center; color:var(--dim); font-size:.78rem; font-style:italic; margin-bottom:8px; }
+  .bar{ display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-bottom:8px; }
+  select,button{ background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font-family:inherit; font-size:.85rem; cursor:pointer; }
+  button:hover:not(:disabled),select:hover{ border-color:var(--gold); }
+  button:disabled{ opacity:.38; cursor:default; }
+  button.on{ background:#4a3510; border-color:var(--gold); color:var(--gold); }
+  .omen{ text-align:center; padding:6px; border:1px solid var(--line); border-radius:6px; background:var(--panel); margin-bottom:8px; font-size:.9rem; }
+  .omen b{ color:var(--gold); letter-spacing:.08em; }
+  .scores{ display:flex; gap:8px; margin-bottom:8px; }
+  .court{ flex:1; border:1px solid var(--line); border-radius:6px; background:var(--panel); padding:6px 8px; font-size:.8rem; line-height:1.5; }
+  .court b{ color:var(--gold); }
+  .court.me{ border-color:#6b5518; }
+  .fc{ color:var(--dim); font-size:.74rem; }
+  #board{ display:grid; grid-template-columns:repeat(5,1fr); gap:4px; margin-bottom:8px; }
+  .cell{ position:relative; aspect-ratio:.78; border:1px solid var(--line); border-radius:6px; background:#191410; overflow:hidden; }
+  .cell.legal{ outline:2px solid var(--gold); outline-offset:-2px; cursor:pointer; }
+  .cell.pick{ outline:2px solid #fff; outline-offset:-2px; cursor:pointer; }
+  .cell.ruin{ background:#0a0705; display:flex; align-items:center; justify-content:center; color:#6a4034; font-size:.6rem; text-align:center; letter-spacing:.04em; }
+  .cell .keepflag{ position:absolute; top:1px; left:2px; font-size:.58rem; z-index:3; text-shadow:0 1px 2px #000; }
+  .cell.kS{ box-shadow:inset 0 0 0 2px rgba(232,194,104,.5); }
+  .cell.kN{ box-shadow:inset 0 0 0 2px rgba(192,69,47,.55); }
+  .card{ position:absolute; inset:0; }
+  .card img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .card .nm{ position:absolute; left:0; right:0; bottom:0; background:rgba(8,6,3,.84); color:var(--ink); font-size:.52rem; line-height:1.25; padding:2px 3px; }
+  .card .nm b{ color:var(--gold); font-size:.58rem; }
+  .card .own{ position:absolute; top:1px; right:2px; font-size:.6rem; z-index:2; text-shadow:0 1px 2px #000; }
+  .card.un{ opacity:.74; }
+  .card.fed .nm{ background:rgba(96,22,10,.88); }
+  .fx{ color:var(--dim); font-style:italic; }
+  #hand{ display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-bottom:8px; min-height:86px; }
+  .hcard{ width:76px; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:#191410; cursor:pointer; position:relative; }
+  .hcard img{ width:100%; height:64px; object-fit:cover; display:block; }
+  .hcard .nm{ font-size:.54rem; line-height:1.3; padding:2px 3px; }
+  .hcard .nm b{ color:var(--gold); }
+  .hcard.sel{ outline:2px solid var(--gold); }
+  .hcard.ruincard{ border-color:#7a2d1c; }
+  .acts{ display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-bottom:8px; }
+  #log{ border:1px solid var(--line); border-radius:6px; background:var(--panel); padding:7px 9px; font-size:.78rem; line-height:1.55; max-height:170px; overflow-y:auto; }
+  #panel{ display:none; border:1px solid var(--gold); border-radius:8px; background:var(--panel); padding:12px; margin-bottom:8px; line-height:1.6; font-size:.86rem; }
+  #panel h2{ color:var(--gold); font-size:1.02rem; letter-spacing:.08em; margin-bottom:6px; }
+  #panel p{ margin-bottom:5px; }
+  .hint{ text-align:center; color:var(--dim); font-size:.79rem; min-height:1.1em; margin-bottom:6px; font-style:italic; }
+</style>
+</head>
+<body>
+<h1>THE OMEN KEEP</h1>
+<div class="sub">v2 · The Law of the Keep — the spread is the castle, and the reading is the game</div>
+<div class="bar">
+  <select id="opp">
+    <option value="mategwas">Mategwas the Rabbit — super easy</option>
+    <option value="gardener">The Gardener — Calliope's stratagem</option>
+    <option value="ruinkeeper">The Ruin-Keeper — Livia's stratagem</option>
+    <option value="engineer">The Engineer — Daedalus's stratagem</option>
+    <option value="closer">The Closer — Claude's stratagem</option>
+  </select>
+  <button id="newgame">New game</button>
+  <button id="lawbtn">The Law</button>
+</div>
+<div class="omen" id="omen"></div>
+<div class="scores">
+  <div class="court me" id="courtS"></div>
+  <div class="court" id="courtN"></div>
+</div>
+<div id="panel"></div>
+<div id="board"></div>
+<div class="hint" id="hint"></div>
+<div id="hand"></div>
+<div class="acts">
+  <button id="bFeed">Feed ambrosia</button>
+  <button id="bDraw">Draw · 3 mana</button>
+  <button id="bSettle">Settle now · 4 mana</button>
+  <button id="bSecond">Second summon · 5 mana</button>
+  <button id="bBreach">Breach · 8 mana</button>
+  <button id="bSortie">Sortie</button>
+  <button id="bEnd">End turn</button>
+</div>
+<div id="log"></div>
+<script>
+"use strict";
+const NAMES=["The Fool","The Magician","The High Priestess","The Empress","The Emperor","The Hierophant","The Lovers","The Chariot","Strength","The Hermit","Wheel of Fortune","Justice","The Hanged Man","Death","Temperance","The Devil","The Tower","The Star","The Moon","The Sun","Judgement","The World"];
+const FX=["Goes anywhere: summon to any empty square, free.","Draw a card on summon.","Draw a card on summon.","Draw a card on summon.","Nothing but his number.","Nothing but his number.","Bond: +3 beside The Chariot.","Captures up to two on arrival.","Bond: +3 beside The Hermit.","Bond: +3 beside Strength.","Draw a card on summon.","Bond: +3 beside Death.","Nothing but his number.","Reaps the weakest unsettled foe beside him. RUINS his square on settling.","Nothing but her number.","RUINS his square on settling.","Holds a keep alone, settled on its square.","Nothing but her number.","Nothing but her number.","Nothing but his number.","Calls the highest card in the Catacombs back to your hand. Once per match.","Nothing but her number. Usually the Banner."];
+const DRAWFX={1:1,2:1,3:1,10:1};
+const RUIN={13:1,15:1};
+const BOND={6:7,7:6,8:9,9:8,11:13,13:11};
+const IMG=r=>"https://kairos-coder.github.io/divination/data/images/classic/classic_"+String(r).padStart(2,"0")+".jpg";
+const W=5, CELLS=25, ROUNDS=10;
+const KEEPW=[0,2,6,10,10,7,5,3,2,1];
+const COST={draw:3,settle:4,second:5,breach:8};
+const MANACAP=10;
+let S=null;
+function rng(seed){ let a=seed>>>0; return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function neigh(i){ const x=i%W,y=(i/W)|0,o=[]; if(x>0)o.push(i-1); if(x<4)o.push(i+1); if(y>0)o.push(i-W); if(y<4)o.push(i+W); return o; }
+function anchorIdx(a){ return ((a/4)|0)*W+(a%4); }
+function keepCells(k){ const tl=anchorIdx(k.a); return [tl,tl+1,tl+W,tl+W+1]; }
+function blocksOf(i){ const x=i%W,y=(i/W)|0,o=[]; for(const dy of[-1,0])for(const dx of[-1,0]){ const ax=x+dx,ay=y+dy; if(ax>=0&&ax<4&&ay>=0&&ay<4)o.push(ay*4+ax); } return o; }
+function shuffle(r,arr){ for(let i=arr.length-1;i>0;i--){ const j=(r()*(i+1))|0; [arr[i],arr[j]]=[arr[j],arr[i]]; } return arr; }
+function other(p){ return p==="S"?"N":"S"; }
+function cn(r){ return NAMES[r]+" ("+r+")"; }
+function cellName(i){ return "ABCDE"[i%W]+(5-((i/W)|0)); }
+function log(t){ S.log.push(t); }
+function pname(p){ return p==="S"?"You":({mategwas:"Mategwas",gardener:"The Gardener",ruinkeeper:"The Ruin-Keeper",engineer:"The Engineer",closer:"The Closer"})[S.opp]; }
+
+/* ===== core ===== */
+function newGame(){
+  const R=rng((Date.now()%2147483646)+1);
+  const tot=KEEPW.reduce((a,b)=>a+b,0); let roll=R()*tot,K=9; for(let k=1;k<=9;k++){ roll-=KEEPW[k]; if(roll<=0){K=k;break;} }
+  const keeps=shuffle(R,[...Array(16).keys()]).slice(0,K).map(a=>({a,great:false}));
+  keeps[(R()*keeps.length)|0].great=true;
+  const deck=()=>shuffle(R,[...Array(22).keys()]);
+  S={ R, opp:document.getElementById("opp").value, round:1, turn:"S", over:false,
+    cells:Array(CELLS).fill(null), ruined:Array(CELLS).fill(false), keeps,
+    decks:{S:deck(),N:deck()}, hands:{S:[],N:[]}, grave:[],
+    mana:{S:6,N:6}, amb:{S:0,N:0}, skipMana:{S:false,N:false},
+    judUsed:{S:false,N:false}, omenName:"", veil:false, summoned:0, secondPaid:false, breachMode:false, sortieUsed:false,
+    selHand:-1, mode:null, feedLeft:0, sortieFrom:-1, log:[], events:[] };
+  for(let i=0;i<3;i++){ S.hands.S.push(S.decks.S.pop()); S.hands.N.push(S.decks.N.pop()); }
+  log("The keeps are dealt: "+K+" keep"+(K>1?"s":"")+" on the field — one of them Great.");
+  startRound();
+}
+function basePower(i){ const c=S.cells[i]; if(!c)return 0; let p=c.rank; for(const j of neigh(i)){ const d=S.cells[j]; if(d&&d.owner===c.owner)p+=1; } const b=BOND[c.rank]; if(b!==undefined){ for(const j of neigh(i)){ const d=S.cells[j]; if(d&&d.owner===c.owner&&d.rank===b){ p+=3; break; } } } return p; }
+function power(i){ const c=S.cells[i]; if(!c)return 0; const bp=basePower(i); return c.fed? bp*2 : bp; }
+function keepOwner(k){
+  const cs=keepCells(k); if(cs.some(i=>S.ruined[i]))return null;
+  const owners=cs.map(i=>S.cells[i]?S.cells[i].owner:null);
+  if(owners.every(o=>o==="S"))return "S"; if(owners.every(o=>o==="N"))return "N";
+  const tow={S:false,N:false};
+  for(const i of cs){ const c=S.cells[i]; if(c&&c.rank===16&&c.proven)tow[c.owner]=true; }
+  if(tow.S&&!tow.N)return "S"; if(tow.N&&!tow.S)return "N"; return null;
+}
+function keepsHeld(p){ return S.keeps.filter(k=>keepOwner(k)===p); }
+function ruinCell(i,p,why){
+  const c=S.cells[i]; S.cells[i]=null; S.ruined[i]=true; S.skipMana[p]=true;
+  S.events.push("RUIN "+cellName(i)+" — "+(c?NAMES[c.rank]:"a card")+" ("+why+"). "+pname(p)+" gathers no mana at their next dawn.");
+  log("🔥 RUIN at "+cellName(i)+": "+(c?NAMES[c.rank]:"")+" is consumed; the square is dead forever. "+pname(p)+" will gather no mana at the next dawn.");
+}
+function settleCard(i){
+  const c=S.cells[i]; if(!c||c.proven)return;
+  if(RUIN[c.rank]){ ruinCell(i,c.owner,"settled"); return; }
+  c.proven=true;
+  if(c.rank===16) log("🏰 "+pname(c.owner)+"'s Tower settles at "+cellName(i)+" — a stronghold stands.");
+}
+function destroyCard(i,why){
+  const c=S.cells[i]; if(!c)return; S.grave.push(c.rank); S.cells[i]=null;
+  log("✝ "+NAMES[c.rank]+" falls at "+cellName(i)+" ("+why+") — to the Catacombs.");
+}
+function captureOrDestroy(i,newOwner,why){
+  const c=S.cells[i]; if(!c)return;
+  if(c.caps>=1){ destroyCard(i,"captured twice"); return; }
+  c.owner=newOwner; c.proven=false; c.placed=S.round; c.caps+=1; c.fed=false;
+  log("⚔ "+NAMES[c.rank]+" is captured at "+cellName(i)+" ("+why+") and now serves "+pname(newOwner)+".");
+}
+function settleAll(p){ for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p&&!c.proven)settleCard(i); } }
+function encirclement(){
+  for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(!c||c.proven)continue; const ns=neigh(i); if(ns.length<4)continue;
+    if(ns.every(j=>S.cells[j]&&S.cells[j].owner!==c.owner)){ captureOrDestroy(i,other(c.owner),"encircled"); } }
+}
+function legalCells(p,rank,breach){
+  const out=[]; const homeRow=p==="S"?4:0;
+  for(let i=0;i<CELLS;i++){ if(S.cells[i]||S.ruined[i])continue;
+    if(rank===0||breach){ out.push(i); continue; }
+    if(((i/W)|0)===homeRow){ out.push(i); continue; }
+    if(neigh(i).some(j=>S.cells[j]&&S.cells[j].owner===p))out.push(i); }
+  return out;
+}
+function doSummon(p,rank,cell,paidSecond,paidBreach){
+  const hi=S.hands[p].indexOf(rank); if(hi<0)return false;
+  const legal=legalCells(p,rank,paidBreach); if(!legal.includes(cell))return false;
+  S.hands[p].splice(hi,1);
+  S.cells[cell]={rank,owner:p,proven:false,placed:S.round,caps:0,fed:false};
+  log((p==="S"?"▶ ":"◀ ")+pname(p)+" summon "+cn(rank)+" to "+cellName(cell)+(paidBreach?" by BREACH":paidSecond?" (second summon)":"")+".");
+  if(DRAWFX[rank]&&S.decks[p].length){ const d=S.decks[p].pop(); S.hands[p].push(d); log("  ↳ "+pname(p)+" draw "+cn(d)+"."); }
+  if(rank===13){ let best=-1,bp=1e9; for(const j of neigh(cell)){ const d=S.cells[j]; if(d&&d.owner!==p&&!d.proven&&power(j)<bp){bp=power(j);best=j;} } if(best>=0)destroyCard(best,"reaped by Death"); }
+  const targets=neigh(cell).filter(j=>{ const d=S.cells[j]; return d&&d.owner!==p&&!d.proven&&power(cell)>power(j); }).sort((a,b)=>S.cells[b].rank-S.cells[a].rank);
+  const maxCap=rank===7?2:1;
+  for(const t of targets.slice(0,maxCap)){ if(S.cells[cell])captureOrDestroy(t,p,"captured on arrival"); }
+  if(rank===20&&!S.judUsed[p]&&S.grave.length){ const top=Math.max(...S.grave); S.grave.splice(S.grave.indexOf(top),1); S.hands[p].push(top); S.judUsed[p]=true; log("  ↳ Judgement calls "+cn(top)+" back from the Catacombs to "+pname(p)+"'s hand."); }
+  encirclement();
+  return true;
+}
+function doSortie(p,from){
+  const c=S.cells[from]; if(!c||c.owner!==p||!c.proven)return false;
+  const targets=neigh(from).filter(j=>{ const d=S.cells[j]; return d&&d.owner!==p&&power(from)>power(j); }).sort((a,b)=>power(a)-power(b));
+  if(!targets.length)return false;
+  destroyCard(targets[0],"struck down by "+NAMES[c.rank]+"'s sortie"); return true;
+}
+function roadPairs(p,set){ let n=0; for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(!c||c.owner!==p||(set&&!set.has(i)))continue; for(const j of neigh(i)){ if(j>i){ const d=S.cells[j]; if(d&&d.owner===p&&(!set||set.has(j)))n++; } } } return n; }
+function forecast(p){
+  const set=new Set(); for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p&&(c.proven||!RUIN[c.rank]))set.add(i); }
+  const settled=set.size, pairs=roadPairs(p,set), gross=settled+((pairs/2)|0);
+  const net=S.skipMana[p]?0:Math.min(MANACAP,gross);
+  const amb=keepsHeld(p).reduce((a,k)=>a+(k.great?2:1),0);
+  return {settled,pairs,gross,net,amb};
+}
+function clusterSize(p){ const seen=new Set(); let best=0; for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(!c||c.owner!==p||seen.has(i))continue; let n=0; const st=[i]; seen.add(i); while(st.length){ const u=st.pop(); n++; for(const j of neigh(u)){ const d=S.cells[j]; if(d&&d.owner===p&&!seen.has(j)){ seen.add(j); st.push(j); } } } best=Math.max(best,n); } return best; }
+function gravitas(p){
+  let cards=0,top=-1; for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p){ cards+=c.rank*(c.proven?2:1); if(c.proven)top=Math.max(top,c.rank); } }
+  let topOther=-1; for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner!==p&&c.proven)topOther=Math.max(topOther,c.rank); }
+  const banner=top>topOther?top:0;
+  const keeps=keepsHeld(p).length*5;
+  const cs=clusterSize(p), co=clusterSize(other(p)); const wall=cs>=4&&cs>co?8:0;
+  const manaBonus=(S.mana[p]/3)|0;
+  return {cards,banner,keeps,wall,manaBonus,total:cards+banner+keeps+wall+manaBonus};
+}
+
+/* ===== flow ===== */
+const OMENS=["sun","star","moon","wheel","temperance","justice","death","hermit"];
+const OMEN_TEXT={sun:"THE SUN — each court gains 3 mana.",star:"THE STAR — each court draws a card.",moon:"THE MOON — the next omen is veiled.",wheel:"THE WHEEL — each court gains 2 mana and draws a card.",temperance:"TEMPERANCE — each court gains 2 mana.",justice:"JUSTICE — the court with fewer settled cards gains 3 mana.",death:"DEATH WALKS — the strongest unsettled card on each side is destroyed.",hermit:"THE HERMIT — the oldest unsettled card on each side settles at once."};
+function applyOmen(o){
+  S.omenName=o;
+  for(const p of["S","N"]){
+    if(o==="sun")S.mana[p]=Math.min(99,S.mana[p]+3);
+    if(o==="star"&&S.decks[p].length)S.hands[p].push(S.decks[p].pop());
+    if(o==="wheel"){ S.mana[p]=Math.min(99,S.mana[p]+2); if(S.decks[p].length)S.hands[p].push(S.decks[p].pop()); }
+    if(o==="temperance")S.mana[p]=Math.min(99,S.mana[p]+2);
+    if(o==="death"){ let best=-1,bp=-1; for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p&&!c.proven&&power(i)>bp){bp=power(i);best=i;} } if(best>=0)destroyCard(best,"taken by the Death omen"); }
+    if(o==="hermit"){ let best=-1,bold=1e9; for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p&&!c.proven&&c.placed<bold){bold=c.placed;best=i;} } if(best>=0)settleCard(best); }
+  }
+  if(o==="justice"){ const a=[...Array(CELLS).keys()].filter(i=>S.cells[i]&&S.cells[i].owner==="S"&&S.cells[i].proven).length, b=[...Array(CELLS).keys()].filter(i=>S.cells[i]&&S.cells[i].owner==="N"&&S.cells[i].proven).length; if(a<b)S.mana.S+=3; if(b<a)S.mana.N+=3; }
+  S.veil=(o==="moon");
+}
+function dawn(p){
+  for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p)c.fed=false; }
+  for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p&&!c.proven&&c.placed<S.round)settleCard(i); }
+  const f=forecast(p);
+  if(S.skipMana[p]){ log("🌑 "+pname(p)+" gather no mana — a ruin's price."); S.skipMana[p]=false; }
+  else { S.mana[p]=Math.min(99,S.mana[p]+f.net); log("🌅 "+pname(p)+" gather "+f.net+" mana ("+f.settled+" settled, "+f.pairs+" roads)."); }
+  S.amb[p]=keepsHeld(p).reduce((a,k)=>a+(k.great?2:1),0);
+  if(S.amb[p])log("🍷 "+pname(p)+"'s keeps yield "+S.amb[p]+" ambrosia.");
+  S.summoned=0; S.secondPaid=false; S.breachMode=false; S.sortieUsed=false; S.selHand=-1; S.mode=null; S.sortieFrom=-1;
+}
+function boardFull(){ return S.cells.every((c,i)=>c||S.ruined[i]); }
+function startRound(){
+  if(S.round>ROUNDS||boardFull())return endGame();
+  const o=OMENS[(S.R()*OMENS.length)|0]; const wasVeiled=S.veil;
+  applyOmen(o); S.omenShown=wasVeiled?"veiled":o;
+  log("<span style='color:var(--gold)'>— Round "+S.round+" · "+(wasVeiled?"the omen is veiled":OMEN_TEXT[o])+"</span>");
+  S.turn="S"; dawn("S"); beginHumanOrBot();
+}
+function endTurn(){
+  if(S.over)return;
+  if(boardFull())return endGame();
+  if(S.turn==="S"){ S.turn="N"; dawn("N"); render(); botTurn(); }
+  else { S.round++; render(); startRound(); }
+}
+function endGame(){
+  S.over=true; const gs=gravitas("S"), gn=gravitas("N");
+  const win=gs.total===gn.total?"The Keep is SHARED — a draw.":(gs.total>gn.total?"YOU HOLD THE KEEP.":"THE KEEP FALLS to "+pname("N")+".");
+  const br=g=>("cards "+g.cards+" · banner "+g.banner+" · keeps "+g.keeps+" · long wall "+g.wall+" · mana "+g.manaBonus);
+  let reading="THE READING OF THE KEEP — final count: You "+gs.total+" ("+br(gs)+") · "+pname("N")+" "+gn.total+" ("+br(gn)+"). "+win;
+  if(S.events.length)reading+=" The ground remembers: "+S.events.join(" ");
+  document.getElementById("panel").style.display="block";
+  document.getElementById("panel").innerHTML="<h2>"+win+"</h2><p>"+reading+"</p>";
+  log("<b>"+win+"</b> Final — You "+gs.total+", "+pname("N")+" "+gn.total+".");
+  render();
+}
+/* ===== bot ===== */
+const PROFILES={
+  mategwas:{noise:9, settle:0.1, ruinLove:-6, keepLove:1, wallLove:.2, capLove:1, drawAt:1, sortie:0.15},
+  gardener:{noise:2.5, settle:.8, ruinLove:-8, keepLove:3, wallLove:1.2, capLove:2, drawAt:2, sortie:.4},
+  ruinkeeper:{noise:2, settle:.6, ruinLove:9, keepLove:2, wallLove:.5, capLove:2, drawAt:2, sortie:.5},
+  engineer:{noise:1.2, settle:1, ruinLove:-4, keepLove:3.5, wallLove:1.5, capLove:3, drawAt:2, sortie:.6},
+  closer:{noise:.6, settle:1, ruinLove:-2, keepLove:4, wallLove:2, capLove:4, drawAt:2, sortie:1}
+};
+function strandsEnemyKeep(p,cell){ let n=0; for(const k of S.keeps){ if(keepCells(k).includes(cell)&&keepOwner(k)!==p&&keepOwner(k)!==null)n++; if(keepCells(k).includes(cell)&&keepOwner(k)===null&&keepCells(k).some(i=>S.cells[i]&&S.cells[i].owner!==p))n++; } return n; }
+function botScoreMove(p,prof,rank,cell){
+  let sc=power0(p,rank,cell)*0.6 + S.R()*prof.noise;
+  const tmp={rank,owner:p,proven:false,placed:S.round,caps:0,fed:false}; const old=S.cells[cell]; S.cells[cell]=tmp;
+  sc+=keepsHeld(p).length*prof.keepLove*2;
+  sc+=clusterSize(p)*prof.wallLove;
+  for(const j of neigh(cell)){ const d=S.cells[j]; if(d&&d.owner!==p&&!d.proven&&power(cell)>power(j))sc+=prof.capLove*(d.rank+2); }
+  if(RUIN[rank]){ sc+=prof.ruinLove + strandsEnemyKeep(p,cell)*6; if(keepCellsAll().some(k=>keepCells(k).includes(cell)&&keepOwner(k)===p))sc-=14; }
+  S.cells[cell]=old; return sc;
+}
+function keepCellsAll(){ return S.keeps; }
+function power0(p,rank,cell){ let pw=rank; for(const j of neigh(cell)){ const d=S.cells[j]; if(d&&d.owner===p)pw+=1; } const b=BOND[rank]; if(b!==undefined)for(const j of neigh(cell)){ const d=S.cells[j]; if(d&&d.owner===p&&d.rank===b)pw+=3; } return pw; }
+function botFeed(p,prof){
+  let left=S.amb[p]; if(!left)return;
+  const settled=[...Array(CELLS).keys()].filter(i=>S.cells[i]&&S.cells[i].owner===p&&S.cells[i].proven);
+  settled.sort((a,b)=>basePower(b)-basePower(a));
+  for(const i of settled){ if(left<=0)break; if(S.cells[i].fed)continue; S.cells[i].fed=true; left--; log("🍷 "+pname(p)+" feed ambrosia to "+NAMES[S.cells[i].rank]+" at "+cellName(i)+" — its power doubles until their next dawn."); }
+  S.amb[p]=0;
+}
+function botTurn(){
+  const p="N", prof=PROFILES[S.opp];
+  const steps=[];
+  steps.push(()=>botFeed(p,prof));
+  steps.push(()=>{ /* draw if thin */
+    if(S.hands[p].length<=prof.drawAt&&S.mana[p]>=COST.draw&&S.decks[p].length){ S.mana[p]-=COST.draw; const d=S.decks[p].pop(); S.hands[p].push(d); log("◀ "+pname(p)+" pay 3 mana to draw "+cn(d)+"."); } });
+  const doOneSummon=(paidSecond,paidBreach)=>{
+    let best=null,bs=-1e9;
+    for(const rank of [...new Set(S.hands[p])]){ for(const cell of legalCells(p,rank,paidBreach)){ const sc=botScoreMove(p,prof,rank,cell); if(sc>bs){bs=sc;best={rank,cell};} } }
+    if(best&&bs>1){ doSummon(p,best.rank,best.cell,paidSecond,paidBreach); return true; } return false;
+  };
+  steps.push(()=>{ doOneSummon(false,false); });
+  steps.push(()=>{ /* instant settle the best unsettled, by profile */
+    if(S.mana[p]>=COST.settle&&S.R()<prof.settle+0.15){ const un=[...Array(CELLS).keys()].filter(i=>S.cells[i]&&S.cells[i].owner===p&&!S.cells[i].proven&&!RUIN[S.cells[i].rank]); if(un.length){ un.sort((a,b)=>S.cells[b].rank-S.cells[a].rank); S.mana[p]-=COST.settle; settleCard(un[0]); log("◀ "+pname(p)+" pay 4 mana to settle "+NAMES[S.cells[un[0]]?.rank??0]+" at once."); } } });
+  steps.push(()=>{ if(S.mana[p]>=COST.second&&S.hands[p].length){ S.mana[p]-=COST.second; doOneSummon(true,false); } });
+  steps.push(()=>{ if(S.R()<prof.sortie){ for(let i=0;i<CELLS;i++){ const c=S.cells[i]; if(c&&c.owner===p&&c.proven){ if(doSortie(p,i)){ log("◀ "+pname(p)+" sortie from "+cellName(i)+"."); break; } } } } });
+  let k=0; const tick=()=>{ if(S.over)return; if(k<steps.length){ steps[k++](); render(); setTimeout(tick,420); } else { render(); endTurn(); } };
+  setTimeout(tick,420);
+}
+function beginHumanOrBot(){ render(); }
+
+/* ===== render & input ===== */
+const $=id=>document.getElementById(id);
+function strandsNote(p,cell){
+  const parts=[];
+  for(const k of S.keeps){ if(!keepCells(k).includes(cell))continue; const o=keepOwner(k); if(o===p)parts.push("strands YOUR "+(k.great?"Great Keep":"keep")); else if(o)parts.push("strands the enemy "+(k.great?"Great Keep":"keep")); else if(keepCells(k).some(i=>S.cells[i]))parts.push("wounds a contested "+(k.great?"Great Keep":"keep")); }
+  return parts;
+}
+function render(){
+  if(!S)return;
+  $("omen").innerHTML=S.over?"<b>THE COUNT IS CAST</b>":("<b>ROUND "+S.round+" / "+ROUNDS+"</b> · "+(S.omenShown==="veiled"?"🌙 The omen is veiled.":(OMEN_TEXT[S.omenName]||""))+" · "+(S.turn==="S"?"Your turn":"Enemy turn"));
+  const fcS=forecast("S"), fcN=forecast("N"), gS=gravitas("S"), gN=gravitas("N");
+  $("courtS").innerHTML="<b>YOUR COURT</b> · ⚡ mana "+S.mana.S+" · 🍷 ambrosia "+S.amb.S+" · gravitas <b>"+gS.total+"</b><br><span class='fc'>Next dawn: +"+fcS.net+" mana ("+fcS.settled+" settled + "+fcS.pairs+" roads"+(fcS.gross>MANACAP?", capped at 10":"")+") · +"+fcS.amb+" ambrosia</span>";
+  $("courtN").innerHTML="<b>"+pname("N").toUpperCase()+"</b> · ⚡ mana "+S.mana.N+" · 🍷 ambrosia "+S.amb.N+" · gravitas <b>"+gN.total+"</b><br><span class='fc'>Next dawn: +"+fcN.net+" mana ("+fcN.settled+" settled + "+fcN.pairs+" roads"+(fcN.gross>MANACAP?", capped at 10":"")+") · +"+fcN.amb+" ambrosia</span>";
+  const B=$("board"); B.innerHTML="";
+  const legalNow=(S.turn==="S"&&!S.over&&S.selHand>=0&&S.summoned<(S.secondPaid?2:1))?legalCells("S",S.hands.S[S.selHand],S.breachMode):[];
+  for(let i=0;i<CELLS;i++){
+    const d=document.createElement("div"); d.className="cell";
+    if(S.ruined[i]){ d.className+=" ruin"; d.textContent="RUIN"; B.appendChild(d); continue; }
+    const ks=S.keeps.map((k,ki)=>({k,ki})).filter(({k})=>keepCells(k).includes(i));
+    if(ks.length){ const o=keepOwner(ks[0].k); if(o)d.className+=" k"+o; const f=document.createElement("span"); f.className="keepflag"; f.textContent=ks.map(({k})=>k.great?"♛":"♜").join(""); f.title=ks.map(({k})=>"a "+(k.great?"Great Keep":"keep")).join(", "); d.appendChild(f); }
+    const c=S.cells[i];
+    if(c){ const cd=document.createElement("div"); cd.className="card"+(c.proven?"":" un")+(c.fed?" fed":"");
+      cd.innerHTML="<img src='"+IMG(c.rank)+"' alt=''><span class='own'>"+(c.owner==="S"?"🟡":"🔴")+"</span><div class='nm'><b>"+c.rank+" · "+NAMES[c.rank]+"</b> ⚔"+power(i)+(c.proven?" · settled":" · arriving")+(c.fed?" · FED ×2":"")+"</div>";
+      d.appendChild(cd); }
+    if(legalNow.includes(i))d.className+=" legal";
+    if(S.mode==="sortie"&&S.sortieFrom>=0&&S.turn==="S"){ const t=S.cells[i]; if(t&&t.owner==="N"&&neigh(S.sortieFrom).includes(i)&&power(S.sortieFrom)>power(i))d.className+=" pick"; }
+    if(S.mode==="settle"&&S.turn==="S"){ const t=S.cells[i]; if(t&&t.owner==="S"&&!t.proven)d.className+=" pick"; }
+    if(S.mode==="feed"&&S.turn==="S"){ const t=S.cells[i]; if(t&&t.owner==="S"&&t.proven&&!t.fed)d.className+=" pick"; }
+    d.onclick=()=>cellClick(i); B.appendChild(d);
+  }
+  const H=$("hand"); H.innerHTML="";
+  S.hands.S.forEach((r,idx)=>{ const d=document.createElement("div"); d.className="hcard"+(S.selHand===idx?" sel":"")+(RUIN[r]?" ruincard":"");
+    d.innerHTML="<img src='"+IMG(r)+"' alt=''><div class='nm'><b>"+r+" · "+NAMES[r]+"</b><br><span class='fx'>"+FX[r]+"</span></div>";
+    d.onclick=()=>{ if(S.turn!=="S"||S.over)return; S.selHand=S.selHand===idx?-1:idx; S.mode=null; render(); }; H.appendChild(d); });
+  const myTurn=S.turn==="S"&&!S.over;
+  $("bFeed").disabled=!(myTurn&&S.amb.S>0); $("bFeed").className=S.mode==="feed"?"on":"";
+  $("bFeed").textContent="Feed ambrosia · "+S.amb.S+" left";
+  $("bDraw").disabled=!(myTurn&&S.mana.S>=COST.draw&&S.decks.S.length);
+  $("bSettle").disabled=!(myTurn&&S.mana.S>=COST.settle&&S.cells.some(c=>c&&c.owner==="S"&&!c.proven)); $("bSettle").className=S.mode==="settle"?"on":"";
+  $("bSecond").disabled=!(myTurn&&S.summoned===1&&!S.secondPaid&&S.mana.S>=COST.second); $("bSecond").className=S.secondPaid?"on":"";
+  $("bBreach").disabled=!(myTurn&&S.mana.S>=COST.breach); $("bBreach").className=S.breachMode?"on":"";
+  $("bSortie").disabled=!(myTurn&&!S.sortieUsed&&S.cells.some(c=>c&&c.owner==="S"&&c.proven)); $("bSortie").className=S.mode==="sortie"?"on":"";
+  $("bEnd").disabled=!myTurn;
+  let hint="";
+  if(S.over)hint="The count is cast. Start a new game to play again.";
+  else if(S.turn!=="S")hint=pname("N")+" is moving…";
+  else if(S.mode==="feed")hint="Tap one of your settled cards to feed it ambrosia — its total power doubles until your next dawn.";
+  else if(S.mode==="settle")hint="Tap one of your arriving cards to settle it now.";
+  else if(S.mode==="sortie")hint=S.sortieFrom>=0?"Tap an adjacent enemy your card overpowers.":"Tap one of your settled cards to strike from.";
+  else if(S.selHand>=0){ const r=S.hands.S[S.selHand]; hint="Tap a gold-outlined square to summon "+NAMES[r]+"."; if(RUIN[r]){ const all=new Set(); for(const cell of legalCells("S",r,S.breachMode))strandsNote("S",cell).forEach(x=>all.add(x)); hint+=" ⚠ On settling it RUINS its square and costs your next dawn's mana."+(all.size?" On this board it "+[...all].join("; ")+".":""); } }
+  else hint=S.summoned===0?"Choose a card, then a square. Your home row is the bottom (row 1).":"Summon spent — settle, sortie, draw, or end your turn.";
+  $("hint").textContent=hint;
+  $("log").innerHTML=S.log.slice(-40).join("<br>"); $("log").scrollTop=$("log").scrollHeight;
+}
+function cellClick(i){
+  if(!S||S.over||S.turn!=="S")return;
+  if(S.mode==="feed"){ const c=S.cells[i]; if(c&&c.owner==="S"&&c.proven&&!c.fed&&S.amb.S>0){ c.fed=true; S.amb.S--; log("🍷 You feed ambrosia to "+NAMES[c.rank]+" at "+cellName(i)+" — power "+power(i)+" until your next dawn."); if(S.amb.S<=0)S.mode=null; render(); } return; }
+  if(S.mode==="settle"){ const c=S.cells[i]; if(c&&c.owner==="S"&&!c.proven&&S.mana.S>=COST.settle){ S.mana.S-=COST.settle; settleCard(i); S.mode=null; render(); } return; }
+  if(S.mode==="sortie"){ if(S.sortieFrom<0){ const c=S.cells[i]; if(c&&c.owner==="S"&&c.proven){ S.sortieFrom=i; render(); } return; }
+    const a=S.cells[S.sortieFrom], t=S.cells[i];
+    if(t&&t.owner==="N"&&neigh(S.sortieFrom).includes(i)&&power(S.sortieFrom)>power(i)){ doSortie("S",S.sortieFrom); S.sortieUsed=true; } S.mode=null; S.sortieFrom=-1; render(); return; }
+  if(S.selHand>=0&&S.summoned<(S.secondPaid?2:1)){ const r=S.hands.S[S.selHand]; const paidBreach=S.breachMode;
+    if(paidBreach&&S.mana.S<COST.breach){ S.breachMode=false; render(); return; }
+    if(paidBreach)S.mana.S-=COST.breach;
+    if(doSummon("S",r,i,S.summoned===1,paidBreach)){ S.summoned++; if(paidBreach)S.breachMode=false; S.selHand=-1; if(boardFull())return endGame(); }
+    else if(paidBreach)S.mana.S+=COST.breach;
+    render(); }
+}
+$("bFeed").onclick=()=>{ S.mode=S.mode==="feed"?null:"feed"; render(); };
+$("bDraw").onclick=()=>{ if(S.mana.S>=COST.draw&&S.decks.S.length){ S.mana.S-=COST.draw; const d=S.decks.S.pop(); S.hands.S.push(d); log("▶ You pay 3 mana to draw "+cn(d)+"."); render(); } };
+$("bSettle").onclick=()=>{ S.mode=S.mode==="settle"?null:"settle"; render(); };
+$("bSecond").onclick=()=>{ if(S.summoned===1&&!S.secondPaid&&S.mana.S>=COST.second){ S.mana.S-=COST.second; S.secondPaid=true; log("▶ You pay 5 mana for a second summon."); render(); } };
+$("bBreach").onclick=()=>{ S.breachMode=!S.breachMode; render(); };
+$("bSortie").onclick=()=>{ S.mode=S.mode==="sortie"?null:"sortie"; S.sortieFrom=-1; render(); };
+$("bEnd").onclick=()=>{ S.mode=null; S.selHand=-1; endTurn(); render(); };
+$("newgame").onclick=()=>{ document.getElementById("panel").style.display="none"; newGame(); render(); };
+$("lawbtn").onclick=()=>{ const P=$("panel"); if(P.style.display==="block"){ P.style.display="none"; return; } P.style.display="block";
+  P.innerHTML="<h2>THE LAW OF THE KEEP — in one breath each</h2>"+
+  "<p><b>The field.</b> A 5×5 board. Keeps are dealt fresh each game — 1 to 9 of them, most often 3 or 4; one is the Great Keep.</p>"+
+  "<p><b>The blood.</b> Only the 22 Major Arcana. A card a court has lost never returns to its hand; the fallen wait in the Catacombs. Captured twice, a card is destroyed.</p>"+
+  "<p><b>The summon.</b> One summon a turn, to your home row or beside your own. A second summon costs 5 mana, a breach to any empty square 8, settling at once 4, a draw 3.</p>"+
+  "<p><b>The settling.</b> A card that survives to your next dawn settles and doubles its weight. Settled cards cannot be captured — only struck down by a stronger settled neighbour's sortie, or reaped by an omen.</p>"+
+  "<p><b>The keep.</b> Hold all four squares of a keep's block, or stand a settled Tower on one of its squares with the block unruined and not wholly the enemy's. A ruined square strands every keep it touches, forever.</p>"+
+  "<p><b>Mana.</b> At dawn each settled card gives 1 mana, plus 1 per 2 roads between your settled cards; never more than 10.</p>"+
+  "<p><b>Ambrosia.</b> Each keep you hold gives 1 ambrosia at dawn (the Great Keep 2). Feed it to your settled cards — one each — doubling that card's total power until your next dawn. Unspent ambrosia spoils.</p>"+
+  "<p><b>Ruin.</b> Death and the Devil ruin their square on settling and are consumed. Ruining costs the ruiner their next dawn's mana. The Fool goes anywhere, free, and cures nothing.</p>"+
+  "<p><b>The omen.</b> One omen falls on both courts each round. The Moon veils the next.</p>"+
+  "<p><b>The count.</b> After 10 rounds: each card counts its number, settled double; the Banner (highest settled number) counts again; 5 per keep; the Long Wall 8; leftover mana 3-to-1. Ties give nothing.</p>"; };
+newGame(); render();
+</script>
+</body>
+</html>
