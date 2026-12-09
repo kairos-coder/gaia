@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EALDFORN BAY — The Layered Matrices</title>
+<style>
+  :root{
+    --gold:#c9a84c; --gold-bright:#f0d080; --gold-dim:#6b5520;
+    --deep:#05050f; --mist:#e8e0d0; --panel:rgba(10,10,22,0.88);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--deep);color:var(--mist);font-family:Georgia,'EB Garamond',serif;min-height:100vh;overflow-x:hidden;}
+  body::before{content:'';position:fixed;inset:0;pointer-events:none;opacity:0.03;
+    background-image:repeating-linear-gradient(0deg,var(--gold) 0px,transparent 1px,transparent 80px),
+                     repeating-linear-gradient(90deg,var(--gold) 0px,transparent 1px,transparent 80px);}
+  .wrap{position:relative;max-width:1020px;margin:0 auto;padding:1.2rem 1rem 3rem;display:flex;flex-direction:column;gap:1rem;}
+  header{text-align:center;padding-top:1.4rem;}
+  header::before{content:'';display:block;width:1px;height:1.6rem;margin:0 auto 0.6rem;background:linear-gradient(to bottom,transparent,var(--gold));}
+  h1{font-family:'Cinzel Decorative','Playfair Display',Georgia,serif;font-weight:900;letter-spacing:0.28em;
+     font-size:clamp(1.6rem,5vw,3.2rem);
+     background:linear-gradient(135deg,var(--gold-dim),var(--gold-bright),var(--gold),var(--gold-dim));
+     -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+     filter:drop-shadow(0 0 22px rgba(201,168,76,0.45));}
+  .subtitle{font-family:'Cinzel',Georgia,serif;font-size:0.72rem;letter-spacing:0.42em;color:var(--gold-dim);margin-top:0.45rem;}
+  .panel{border:1px solid rgba(201,168,76,0.16);background:var(--panel);border-radius:3px;padding:0.9rem 1rem;}
+  .panel h2{font-family:'Cinzel',Georgia,serif;font-size:0.66rem;letter-spacing:0.34em;color:var(--gold);margin-bottom:0.6rem;font-weight:600;}
+  canvas#bay{display:block;width:100%;height:auto;background:#070a12;border:1px solid rgba(201,168,76,0.25);border-radius:2px;}
+  .controls{display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;justify-content:center;}
+  button{font-family:'Cinzel',Georgia,serif;font-size:0.66rem;letter-spacing:0.18em;cursor:pointer;
+    background:rgba(201,168,76,0.07);color:var(--mist);border:1px solid rgba(201,168,76,0.35);
+    padding:0.5rem 0.85rem;border-radius:2px;transition:all 0.15s;}
+  button:hover{background:rgba(201,168,76,0.18);color:var(--gold-bright);}
+  button.on{background:rgba(201,168,76,0.28);color:var(--gold-bright);border-color:var(--gold);}
+  .ctl-label{font-family:'Cinzel',Georgia,serif;font-size:0.62rem;letter-spacing:0.2em;color:var(--gold-dim);}
+  input[type=range]{accent-color:var(--gold);width:110px;}
+  .genread{font-family:'Cinzel',Georgia,serif;font-size:0.78rem;letter-spacing:0.2em;color:var(--gold-bright);min-width:9.5em;text-align:center;}
+  .seedread{font-family:'Cinzel',Georgia,serif;font-size:0.62rem;letter-spacing:0.16em;color:var(--gold-dim);}
+  .viewrow{display:flex;flex-wrap:wrap;gap:0.45rem;justify-content:center;align-items:center;}
+  .chk{display:flex;gap:0.4rem;align-items:center;font-family:'Cinzel',Georgia,serif;font-size:0.62rem;letter-spacing:0.18em;color:var(--gold-dim);cursor:pointer;}
+  .chk input{accent-color:var(--gold);}
+  .layers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.55rem;}
+  .lrow{border:1px solid rgba(201,168,76,0.12);border-radius:2px;padding:0.45rem 0.6rem;background:rgba(0,0,0,0.25);}
+  .lname{font-family:'Cinzel',Georgia,serif;font-size:0.64rem;letter-spacing:0.26em;display:flex;align-items:center;gap:0.45rem;}
+  .swatch{width:11px;height:11px;border-radius:1px;display:inline-block;flex-shrink:0;}
+  .lnet{font-size:1.05rem;color:var(--mist);margin-top:0.15rem;}
+  .lcounts{font-size:0.72rem;color:rgba(232,224,208,0.55);font-style:italic;}
+  .bar{height:4px;background:rgba(255,255,255,0.07);margin-top:0.35rem;position:relative;border-radius:2px;overflow:hidden;}
+  .bar i{position:absolute;top:0;bottom:0;display:block;}
+  #chronicle{list-style:none;display:flex;flex-direction:column;gap:0.35rem;}
+  #chronicle li{font-size:0.98rem;line-height:1.35;border-left:2px solid var(--gold-dim);padding-left:0.7rem;color:var(--mist);}
+  #chronicle li:first-child{border-left-color:var(--gold-bright);color:#fff;}
+  #chronicle li .cg{font-family:'Cinzel',Georgia,serif;font-size:0.6rem;letter-spacing:0.2em;color:var(--gold-dim);display:block;}
+  .legend{display:flex;flex-wrap:wrap;gap:0.5rem 1.1rem;}
+  .legend .li{display:flex;gap:0.45rem;align-items:center;font-size:0.82rem;}
+  .law p{margin:0.42rem 0;font-size:0.98rem;line-height:1.45;}
+  .law b{color:var(--gold-bright);font-weight:600;}
+  footer{text-align:center;margin-top:0.5rem;}
+  footer a{font-family:'Cinzel',Georgia,serif;font-size:0.66rem;letter-spacing:0.3em;color:var(--gold-dim);text-decoration:none;}
+  footer a:hover{color:var(--gold-bright);}
+  .quietline{font-family:'Cinzel',Georgia,serif;font-size:0.7rem;letter-spacing:0.2em;color:#aebfd2;text-align:center;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>EALDFORN BAY</h1>
+    <div class="subtitle">THE LAYERED MATRICES &middot; &minus;1 &middot; 0 &middot; +1</div>
+  </header>
+
+  <div class="panel">
+    <canvas id="bay" width="960" height="720"></canvas>
+  </div>
+
+  <div class="panel controls">
+    <button id="btnRun" class="on">&#10074;&#10074; HOLD</button>
+    <button id="btnStep">STEP &#9654;</button>
+    <button id="btnNew">NEW BAY</button>
+    <span class="genread" id="genOut">GENERATION 0</span>
+    <span class="ctl-label">SPEED</span>
+    <input type="range" id="speed" min="1" max="30" value="8">
+    <span class="seedread" id="seedOut">SEED 1</span>
+  </div>
+
+  <div class="panel">
+    <div class="viewrow" id="viewRow">
+      <button data-view="-1" class="on">THE BAY WHOLE</button>
+      <button data-view="0">TIDE</button>
+      <button data-view="1">HEARTH</button>
+      <button data-view="2">SWORD</button>
+      <button data-view="3">FAITH</button>
+      <button data-view="4">COIN</button>
+      <label class="chk"><input type="checkbox" id="quietToggle"> MARK THE QUIET</label>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>THE FIVE LAYERS &mdash; NET STRENGTH</h2>
+    <div class="layers" id="layersOut"></div>
+    <div class="quietline" id="quietOut" style="margin-top:0.7rem;">THE QUIET: 0%</div>
+  </div>
+
+  <div class="panel">
+    <h2>THE CHRONICLE</h2>
+    <ul id="chronicle"></ul>
+  </div>
+
+  <div class="panel">
+    <h2>THE LEGEND</h2>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="panel law">
+    <h2>THE LAW OF THE BAY</h2>
+    <p>Every cell in every layer holds one of three values: <b>&minus;1</b> against, <b>0</b> holding, <b>+1</b> for. The 0 is not an absence. It is a position.</p>
+    <p>Five layers lie over one water: <b>TIDE</b> the sea's claim, <b>HEARTH</b> the settled fire, <b>SWORD</b> the war-band, <b>FAITH</b> the shrines &mdash; gold for the old gods, violet for the new &mdash; and <b>COIN</b> the trade that rides the river.</p>
+    <p>Each dawn, every cell listens three ways: to its own layer's neighbours, to the other layers pressing on the same ground, and to the ground itself, which remembers what it is for.</p>
+    <p>The layers are not neutral to one another. Hearth and Faith and Coin feed each other. The Tide feeds Coin and drowns Hearth. The Sword burns Hearth, robs Coin, and profanes Faith &mdash; and the Sword follows the Coin, for raiders gather where the trade is rich.</p>
+    <p>The ground itself keeps two laws: no hearth, sword, or shrine stands on water &mdash; the sea keeps only Tide and Coin &mdash; and the Tide holds nothing three fields from the shore.</p>
+    <p>A held cell falls only under real pressure. An empty cell kindles only when the voices around it agree. A lone fire, untended, gutters out.</p>
+    <p>A single voice alone on a cell is only a <i>lean</i> upon the ground, and the map draws it faintly; a holding takes more than one voice, or one voice rooted deep.</p>
+    <p>Where several forces stand on the same ground, the map names the one that <i>holds</i> it &mdash; hearth, shrine, or sword before tide and trade, which pass through everything.</p>
+    <p>The map you see is the <b>sum</b> of the five layers. Where the sum is nothing yet the forces are present &mdash; a plus and a minus standing on the same ground &mdash; the cell is <b>QUIET</b>: contested into stillness. No binary map can draw that country. This one can.</p>
+    <p>A bay is dealt from its seed, and the same seed always deals the same bay. What happens after the dealing, no one scripts. The matrices argue, and the chronicle is what is left standing.</p>
+  </div>
+
+  <footer><a href="../">&larr; RETURN TO GAIA</a></footer>
+</div>
+
+<script>
+'use strict';
+// === SIM CORE START ===
+// Ealdforn Bay — five ternary layers over one grid. Pure logic, no DOM.
+var BAY_W = 48, BAY_H = 36, BAY_N = BAY_W * BAY_H;
+var L_TIDE = 0, L_HEARTH = 1, L_SWORD = 2, L_FAITH = 3, L_COIN = 4;
+var LAYER_NAMES = ['TIDE', 'HEARTH', 'SWORD', 'FAITH', 'COIN'];
+// ALLY[L][M]: how layer M's value at a cell presses on layer L there. -1, 0, +1.
+var ALLY = [
+  [ 0, -1,  0,  0,  1],   // TIDE:  drowns Hearth, feeds Coin
+  [-1,  0, -1,  1,  1],   // HEARTH: drowned by Tide, burned by Sword, fed by Faith & Coin
+  [ 0, -1,  0, -1,  1],   // SWORD: burns Hearth, profanes Faith — and follows Coin, for raiders gather where trade is rich
+  [ 0,  1, -1,  0,  0],   // FAITH: anchors Hearth, profaned by Sword
+  [ 1,  1, -1,  0,  0]    // COIN:  rides Tide, feeds Hearth, robbed by Sword
+];
+// Kindling thresholds per layer: Hearth and Faith spread house by house and shrine by
+// shrine, so they need one more agreeing voice than the rest.
+var IGNITE = [4, 5, 4, 5, 5];
+// Kindling an against: slower for every layer but FAITH, whose against is a rival presence, not a ruin.
+var IGNITE_NEG = [5, 5, 5, 4, 5];
+var NEI = (function () {
+  var out = new Array(BAY_N);
+  for (var y = 0; y < BAY_H; y++) for (var x = 0; x < BAY_W; x++) {
+    var list = [];
+    for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      var nx = x + dx, ny = y + dy;
+      if (nx >= 0 && nx < BAY_W && ny >= 0 && ny < BAY_H) list.push(ny * BAY_W + nx);
+    }
+    out[y * BAY_W + x] = list;
+  }
+  return out;
+})();
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function bfsDist(sources) {
+  var d = new Int16Array(BAY_N).fill(-1);
+  var q = [];
+  for (var i = 0; i < sources.length; i++) { d[sources[i]] = 0; q.push(sources[i]); }
+  var head = 0;
+  while (head < q.length) {
+    var c = q[head++], cx = c % BAY_W, cy = (c / BAY_W) | 0;
+    var nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (var k = 0; k < 4; k++) {
+      var nx = cx + nb[k][0], ny = cy + nb[k][1];
+      if (nx < 0 || nx >= BAY_W || ny < 0 || ny >= BAY_H) continue;
+      var ni = ny * BAY_W + nx;
+      if (d[ni] === -1) { d[ni] = d[c] + 1; q.push(ni); }
+    }
+  }
+  return d;
+}
+function createBay(seed) {
+  var rng = mulberry32(seed * 2654435761 >>> 0);
+  var geo = new Uint8Array(BAY_N);          // 0 sea, 1 land
+  var riverMask = new Uint8Array(BAY_N);
+  var coastPhase = rng() * 6.283, riverPhase = rng() * 6.283;
+  var coastX = [];
+  var y;
+  for (y = 0; y < BAY_H; y++) {
+    coastX.push(13 + Math.round(3 * Math.sin(y * 0.33 + coastPhase)) + Math.round(1.5 * Math.sin(y * 0.9 + coastPhase * 2)));
+  }
+  var mouthY = 10 + Math.floor(rng() * 16);
+  var sourceY = Math.max(2, Math.min(BAY_H - 3, mouthY + Math.floor(rng() * 13) - 6));
+  function riverY(x) {
+    var t = Math.pow(Math.max(0, x - 8) / (BAY_W - 9), 1.25);
+    return Math.round(mouthY + (sourceY - mouthY) * t + 1.8 * Math.sin(x * 0.3 + riverPhase) * Math.sin(Math.PI * Math.min(1, Math.max(0, (x - 8) / (BAY_W - 9)))));
+  }
+  var x, i;
+  for (y = 0; y < BAY_H; y++) for (x = 0; x < BAY_W; x++) {
+    geo[y * BAY_W + x] = (x < coastX[y]) ? 0 : 1;
+  }
+  // the river: water cut through the land to its mouth, widening at the estuary
+  for (x = 0; x < BAY_W; x++) {
+    var ry = riverY(x);
+    var wide = (x <= coastX[Math.max(0, Math.min(BAY_H - 1, ry))] + 2) ? 1 : 0;
+    for (var dy = -wide; dy <= wide; dy++) {
+      var yy = ry + dy;
+      if (yy < 0 || yy >= BAY_H) continue;
+      if (geo[yy * BAY_W + x] === 1 || x < coastX[yy]) { geo[yy * BAY_W + x] = 0; riverMask[yy * BAY_W + x] = 1; }
+    }
+  }
+  // one island in the sea — a rock for a sea-shrine
+  var ix = 4 + Math.floor(rng() * 5), iy = 6 + Math.floor(rng() * (BAY_H - 12));
+  for (y = 0; y < BAY_H; y++) for (x = 0; x < BAY_W; x++) {
+    var dx = x - ix, dyy = y - iy;
+    if (dx * dx + dyy * dyy <= 2) geo[y * BAY_W + x] = 1;
+  }
+  var waterCells = [], riverCells = [];
+  for (i = 0; i < BAY_N; i++) { if (geo[i] === 0) waterCells.push(i); if (riverMask[i]) riverCells.push(i); }
+  var distW = bfsDist(waterCells);
+  var distR = bfsDist(riverCells.length ? riverCells : waterCells);
+  // the port: the land cell standing closest over the river mouth
+  var port = -1, portBest = 1e9;
+  for (i = 0; i < BAY_N; i++) {
+    if (geo[i] !== 1 || distW[i] !== 1) continue;
+    var px = i % BAY_W, py = (i / BAY_W) | 0;
+    var dd = Math.abs(py - mouthY) * 2 + Math.abs(px - coastX[Math.max(0, Math.min(BAY_H - 1, mouthY))]);
+    if (dd < portBest) { portBest = dd; port = i; }
+  }
+  function nearCenters(centers, cell) {
+    var cx = cell % BAY_W, cy = (cell / BAY_W) | 0, best = 1e9;
+    for (var k = 0; k < centers.length; k++) {
+      var ddx = cx - (centers[k] % BAY_W), ddy = cy - ((centers[k] / BAY_W) | 0);
+      var d = Math.sqrt(ddx * ddx + ddy * ddy);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+  function pickLand(pred, tries) {
+    for (var t = 0; t < (tries || 400); t++) {
+      var c = Math.floor(rng() * BAY_N);
+      if (geo[c] === 1 && pred(c)) return c;
+    }
+    return -1;
+  }
+  var layers = [], anchor = [];
+  for (var L = 0; L < 5; L++) { layers.push(new Int8Array(BAY_N)); anchor.push(new Int8Array(BAY_N)); }
+  // — TIDE: the sea claims its own and reaches one field inland.
+  for (i = 0; i < BAY_N; i++) {
+    if (geo[i] === 0) { layers[L_TIDE][i] = 1; anchor[L_TIDE][i] = 1; }
+    else if (distW[i] === 1) { layers[L_TIDE][i] = rng() < 0.8 ? 1 : 0; anchor[L_TIDE][i] = 0; }
+    else { layers[L_TIDE][i] = 0; anchor[L_TIDE][i] = distW[i] >= 3 ? -1 : 0; }
+    anchor[L_HEARTH][i] = geo[i] === 0 ? -1 : 0;
+    anchor[L_SWORD][i] = geo[i] === 0 ? -1 : 0;
+    anchor[L_FAITH][i] = geo[i] === 0 ? -1 : 0;
+    anchor[L_COIN][i] = (geo[i] === 1 && distW[i] >= 8) ? -1 : 0;
+  }
+  // — HEARTH: fires cluster where land meets water.
+  var hearthCenters = [];
+  for (var h = 0; h < 6; h++) {
+    var hc = pickLand(function (c) { return distW[c] >= 1 && distW[c] <= 3; });
+    if (hc >= 0) hearthCenters.push(hc);
+  }
+  for (i = 0; i < BAY_N; i++) {
+    if (geo[i] === 0) { layers[L_HEARTH][i] = 0; continue; }
+    var dh = nearCenters(hearthCenters, i);
+    if (dh < 0.5) layers[L_HEARTH][i] = 1;
+    else if (dh < 1.5) layers[L_HEARTH][i] = rng() < 0.75 ? 1 : 0;
+    else if (dh < 2.5) layers[L_HEARTH][i] = rng() < 0.25 ? 1 : 0;
+    else layers[L_HEARTH][i] = 0;
+  }
+  // — SWORD: strongpoints at the port, the north shore, the inland hill; one raider landing denied.
+  var sp = [];
+  if (port >= 0) sp.push(port);
+  var spN = pickLand(function (c) { return (c / BAY_W) < 10 && distW[c] <= 2; }); if (spN >= 0) sp.push(spN);
+  var spH = pickLand(function (c) { return distW[c] >= 4; }); if (spH >= 0) sp.push(spH);
+  var raid = pickLand(function (c) { return (c / BAY_W) > BAY_H - 10 && distW[c] === 1; });
+  for (i = 0; i < BAY_N; i++) {
+    if (geo[i] === 0) { layers[L_SWORD][i] = 0; continue; }
+    var ds = nearCenters(sp, i);
+    if (ds < 0.5) layers[L_SWORD][i] = 1;
+    else if (ds < 1.5) layers[L_SWORD][i] = rng() < 0.6 ? 1 : 0;
+    else layers[L_SWORD][i] = 0;
+    if (raid >= 0) {
+      var dr = nearCenters([raid], i);
+      if (dr < 1.5) layers[L_SWORD][i] = -1;
+    }
+  }
+  // — FAITH: old shrines (+1) on the coast, the island, the riverbank; new shrines (−1) inland.
+  var oldS = [], newS = [];
+  var isl = iy * BAY_W + ix; if (geo[isl] === 1) oldS.push(isl);
+  var oc = pickLand(function (c) { return distW[c] === 1; }); if (oc >= 0) oldS.push(oc);
+  var orv = pickLand(function (c) { return distR[c] === 1 && distW[c] >= 2; }); if (orv >= 0) oldS.push(orv);
+  var n1 = pickLand(function (c) { return distW[c] >= 2 && distW[c] <= 4; }); if (n1 >= 0) newS.push(n1);
+  var n3 = pickLand(function (c) { return distW[c] >= 2 && distW[c] <= 5; }); if (n3 >= 0) newS.push(n3);
+  var n4 = pickLand(function (c) { return layers[L_HEARTH][c] === 1; }); if (n4 >= 0) newS.push(n4);
+  var n2 = pickLand(function (c) { return distW[c] >= 5; }); if (n2 >= 0) newS.push(n2);
+  for (var aOld = 0; aOld < oldS.length; aOld++) anchor[L_FAITH][oldS[aOld]] = 1;
+  for (var aNew = 0; aNew < newS.length; aNew++) anchor[L_FAITH][newS[aNew]] = -1;
+  for (i = 0; i < BAY_N; i++) {
+    if (geo[i] === 0) { layers[L_FAITH][i] = 0; continue; }
+    var dOld = nearCenters(oldS, i), dNew = nearCenters(newS, i);
+    if (dOld < 0.5) layers[L_FAITH][i] = 1;
+    else if (dNew < 0.5) layers[L_FAITH][i] = -1;
+    else if (dOld < 1.5 && dOld <= dNew) layers[L_FAITH][i] = rng() < 0.8 ? 1 : 0;
+    else if (dNew < 1.5) layers[L_FAITH][i] = rng() < 0.8 ? -1 : 0;
+    else if (dOld < 2.5 && dOld <= dNew) layers[L_FAITH][i] = rng() < 0.3 ? 1 : 0;
+    else if (dNew < 2.5) layers[L_FAITH][i] = rng() < 0.3 ? -1 : 0;
+    else layers[L_FAITH][i] = 0;
+  }
+  // — COIN: the port, the riverbanks, the anchorage; the deep inland refuses it.
+  for (i = 0; i < BAY_N; i++) {
+    if (i === port) { layers[L_COIN][i] = 1; continue; }
+    if (geo[i] === 1) {
+      if (distR[i] === 1) layers[L_COIN][i] = rng() < 0.7 ? 1 : 0;
+      else if (port >= 0 && nearCenters([port], i) < 6) layers[L_COIN][i] = rng() < 0.45 ? 1 : 0;
+      else if (distW[i] >= 7) layers[L_COIN][i] = rng() < 0.6 ? -1 : 0;
+      else layers[L_COIN][i] = 0;
+    } else {
+      var ax = i % BAY_W, ay = (i / BAY_W) | 0;
+      layers[L_COIN][i] = (distW[i] <= 2 && Math.abs(ay - mouthY) <= 6 && ax < coastX[ay] + 2 && rng() < 0.5) ? 1 : 0;
+    }
+  }
+  var st = {
+    seed: seed, gen: 0, geo: geo, distW: distW, distR: distR, port: port,
+    mouthY: mouthY, layers: layers, anchor: anchor, rng: rng,
+    winUp: null, winDown: null, lastNets: null, quietPct: 0
+  };
+  resetWindow(st);
+  st.lastNets = layerNets(st);
+  return st;
+}
+function resetWindow(st) {
+  st.winUp = []; st.winDown = [];
+  for (var L = 0; L < 5; L++) st.winUp.push({ n: 0, sx: 0, sy: 0, sea: 0 });
+  for (var M = 0; M < 5; M++) st.winDown.push({ n: 0, sx: 0, sy: 0, sea: 0 });
+}
+function layerNets(st) {
+  var nets = [0, 0, 0, 0, 0];
+  for (var L = 0; L < 5; L++) {
+    var s = 0, arr = st.layers[L];
+    for (var i = 0; i < BAY_N; i++) s += arr[i];
+    nets[L] = s;
+  }
+  return nets;
+}
+function layerCounts(st, L) {
+  var p = 0, m = 0, arr = st.layers[L];
+  for (var i = 0; i < BAY_N; i++) { if (arr[i] > 0) p++; else if (arr[i] < 0) m++; }
+  return { plus: p, minus: m, net: p - m };
+}
+function cellSum(st, i) {
+  return st.layers[0][i] + st.layers[1][i] + st.layers[2][i] + st.layers[3][i] + st.layers[4][i];
+}
+function isQuiet(st, i) {
+  var pos = false, neg = false, s = 0;
+  for (var L = 0; L < 5; L++) {
+    var v = st.layers[L][i];
+    s += v;
+    if (v > 0) pos = true; else if (v < 0) neg = true;
+  }
+  return s === 0 && pos && neg;
+}
+function quietStats(st) {
+  var q = 0;
+  for (var i = 0; i < BAY_N; i++) if (isQuiet(st, i)) q++;
+  return { count: q, pct: Math.round(1000 * q / BAY_N) / 10 };
+}
+function stepBay(st) {
+  var old = st.layers;
+  var next = [];
+  for (var L = 0; L < 5; L++) next.push(new Int8Array(BAY_N));
+  for (var l = 0; l < 5; l++) {
+    var arr = old[l], out = next[l], anch = st.anchor[l];
+    for (var i = 0; i < BAY_N; i++) {
+      var nb = NEI[i], nSum = 0;
+      for (var k = 0; k < nb.length; k++) nSum += arr[nb[k]];
+      var cross = 0;
+      for (var m = 0; m < 5; m++) {
+        if (m === l) continue;
+        var mv = old[m][i];
+        if (mv < 0 && m !== L_FAITH) mv = 0;   // an absence presses on no one; only Faith's against is a presence
+        cross += ALLY[l][m] * mv;
+      }
+      var score = nSum + cross + 2 * anch[i];
+      var cur = arr[i], nv = cur;
+      if (cur === 1) { if (score <= -3) nv = 0; }
+      else if (cur === -1) { if (score >= 2) nv = 0; }
+      else { if (score >= IGNITE[l]) nv = 1; else if (score <= -IGNITE_NEG[l]) nv = -1; }
+      if (nv !== cur) {
+        if (st.rng() < 0.06) nv = cur;                    // inertia: the ground resists
+      } else if (cur !== 0 && nSum === 0 && score >= -2 && score <= 2) {
+        if (st.rng() < 0.03) nv = 0;                      // a lone fire, untended, gutters out
+      }
+      if (st.geo[i] === 0 && (l === L_HEARTH || l === L_SWORD || l === L_FAITH)) nv = 0;
+      if (l === L_TIDE && st.geo[i] === 1 && st.distW[i] >= 3) nv = 0;
+      out[i] = nv;
+      if (nv > cur) { var wu = st.winUp[l]; wu.n++; wu.sx += i % BAY_W; wu.sy += (i / BAY_W) | 0; if (st.geo[i] === 0) wu.sea++; }
+      else if (nv < cur) { var wd = st.winDown[l]; wd.n++; wd.sx += i % BAY_W; wd.sy += (i / BAY_W) | 0; if (st.geo[i] === 0) wd.sea++; }
+    }
+  }
+  st.layers = next;
+  // sparks: a landing, a pilgrimage, a storm-tide — a few empty cells catch each dawn
+  for (var sp2 = 0; sp2 < 4; sp2++) {
+    var sc = Math.floor(st.rng() * BAY_N), sl = Math.floor(st.rng() * 5);
+    if (next[sl][sc] !== 0) continue;
+    if (st.geo[sc] === 0 && (sl === L_HEARTH || sl === L_SWORD || sl === L_FAITH)) continue;
+    if (sl === L_TIDE && st.geo[sc] === 1 && st.distW[sc] >= 3) continue;
+    var sv = st.rng() < 0.65 ? 1 : -1;
+    next[sl][sc] = sv;
+    var sw = sv > 0 ? st.winUp[sl] : st.winDown[sl];
+    sw.n++; sw.sx += sc % BAY_W; sw.sy += (sc / BAY_W) | 0; if (st.geo[sc] === 0) sw.sea++;
+  }
+  st.gen++;
+}
+function regionName(st, w) {
+  if (!w || w.n === 0) return 'the bay';
+  if (w.sea / w.n > 0.6) return 'the open sea';
+  var cx = w.sx / w.n, cy = w.sy / w.n;
+  var ci = Math.max(0, Math.min(BAY_N - 1, Math.round(cy) * BAY_W + Math.round(cx)));
+  if (st.port >= 0) {
+    var pdx = cx - (st.port % BAY_W), pdy = cy - ((st.port / BAY_W) | 0);
+    if (Math.sqrt(pdx * pdx + pdy * pdy) <= 4 && st.distW[ci] <= 2) return 'the river mouth';
+  }
+  if (st.distR[ci] <= 1) return 'the river';
+  if (st.distW[ci] <= 2) return cy < BAY_H / 2 ? 'the north shore' : 'the south shore';
+  if (cy < BAY_H / 3) return 'the northern hills';
+  if (cy > 2 * BAY_H / 3) return 'the southern hills';
+  return 'the heartland';
+}
+// Called every 10 generations. Returns a chronicle line, or null when nothing notable moved.
+function narrate(st) {
+  var nets = layerNets(st);
+  var bestL = -1, bestD = 0;
+  for (var L = 0; L < 5; L++) {
+    var d = nets[L] - st.lastNets[L];
+    if (Math.abs(d) > Math.abs(bestD)) { bestD = d; bestL = L; }
+  }
+  var line = null;
+  var order = [0, 1, 2, 3, 4].sort(function (a, b) { return Math.abs(nets[b] - st.lastNets[b]) - Math.abs(nets[a] - st.lastNets[a]); });
+  for (var oi = 0; oi < 5 && line === null; oi++) {
+    var candL = order[oi], candD = nets[candL] - st.lastNets[candL];
+    if (Math.abs(candD) < 6) break;
+    var w = candD > 0 ? st.winUp[candL] : st.winDown[candL];
+    var verbs = {
+      TIDE: ['The Tide strengthens over ', 'The Tide ebbs from '],
+      HEARTH: ['Hearth-fires multiply across ', 'The hearths go dark across '],
+      SWORD: ['The Sword advances through ', 'The Sword fades from '],
+      FAITH: ['Faith spreads through ', 'Faith recedes from '],
+      COIN: ['Coin flows into ', 'Trade abandons ']
+    };
+    var v = verbs[LAYER_NAMES[candL]];
+    var candLine = (candD > 0 ? v[0] : v[1]) + regionName(st, w) + '.';
+    if (candLine !== st.lastLine) { line = candLine; st.lastLine = candLine; }
+  }
+  st.lastNets = nets;
+  resetWindow(st);
+  return line;
+}
+// === SIM CORE END ===
+</script>
+<script>
+(function () {
+  var LCOL = [
+    { p: [63, 167, 214], n: [29, 58, 74] },    // TIDE
+    { p: [232, 145, 58], n: [110, 51, 37] },   // HEARTH
+    { p: [214, 69, 69],  n: [92, 46, 62] },    // SWORD
+    { p: [232, 200, 90], n: [154, 134, 216] }, // FAITH — old gold, new violet
+    { p: [79, 195, 138], n: [39, 92, 70] }     // COIN
+  ];
+  var GEO_SEA = [10, 20, 31], GEO_LAND = [26, 19, 9];
+  var QUIET = [126, 147, 168], QUIET_HI = [205, 219, 235];
+  var cvs = document.getElementById('bay');
+  var ctx = cvs.getContext('2d');
+  var CW = cvs.width / BAY_W, CH = cvs.height / BAY_H;
+  var seedParam = parseInt((location.search.match(/[?&]seed=(\d+)/) || [])[1], 10);
+  var seed = isFinite(seedParam) && seedParam > 0 ? seedParam : 1;
+  var st = createBay(seed);
+  var view = -1;               // -1 composite, else layer index
+  var running = true;
+  var markQuiet = false;
+  var speed = 8, acc = 0, lastT = 0, shownGen = -1;
+  var genOut = document.getElementById('genOut');
+  var seedOut = document.getElementById('seedOut');
+  var layersOut = document.getElementById('layersOut');
+  var quietOut = document.getElementById('quietOut');
+  var chronEl = document.getElementById('chronicle');
+
+  function rgb(c, b) { return 'rgb(' + Math.round(c[0] * b) + ',' + Math.round(c[1] * b) + ',' + Math.round(c[2] * b) + ')'; }
+  function geoColor(i) { return st.geo[i] === 0 ? GEO_SEA : GEO_LAND; }
+
+  function drawCell(i, x, y) {
+    var fill;
+    if (view >= 0) {
+      var v = st.layers[view][i];
+      fill = v === 0 ? rgb(geoColor(i), 1) : rgb(v > 0 ? LCOL[view].p : LCOL[view].n, v > 0 ? 1 : 0.9);
+      ctx.fillStyle = fill;
+      ctx.fillRect(x * CW, y * CH, CW, CH);
+      return;
+    }
+    if (isQuiet(st, i)) {
+      ctx.fillStyle = rgb(markQuiet ? QUIET_HI : QUIET, markQuiet ? 1 : 0.82);
+      ctx.fillRect(x * CW, y * CH, CW, CH);
+      if (markQuiet) {
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.fillRect(x * CW + CW * 0.38, y * CH + CH * 0.38, CW * 0.24, CH * 0.24);
+      }
+      return;
+    }
+    var S = cellSum(st, i);
+    if (S === 0) { ctx.fillStyle = rgb(geoColor(i), 1); ctx.fillRect(x * CW, y * CH, CW, CH); return; }
+    var act = 0, onlyL = -1;
+    for (var aL = 0; aL < 5; aL++) if (st.layers[aL][i] !== 0) { act++; onlyL = aL; }
+    if (act === 1 && Math.abs(S) === 1) {
+      // one voice alone is a lean upon the ground, not a holding
+      var gc = geoColor(i), lc = S > 0 ? LCOL[onlyL].p : LCOL[onlyL].n;
+      ctx.fillStyle = 'rgb(' + Math.round(gc[0] * 0.5 + lc[0] * 0.5) + ',' + Math.round(gc[1] * 0.5 + lc[1] * 0.5) + ',' + Math.round(gc[2] * 0.5 + lc[2] * 0.5) + ')';
+      ctx.fillRect(x * CW, y * CH, CW, CH);
+      return;
+    }
+    var sgn = S > 0 ? 1 : -1, bestL = -1, bestM = -1;
+    for (var L = 0; L < 5; L++) {
+      var lv = st.layers[L][i];
+      if (lv !== sgn) continue;
+      var nb = NEI[i], same = 0;
+      for (var k = 0; k < nb.length; k++) if (st.layers[L][nb[k]] === sgn) same++;
+      var mag = 2 + same / 8 + ((L === 1 || L === 2 || L === 3) ? 0.35 : 0);
+      if (mag > bestM) { bestM = mag; bestL = L; }
+    }
+    var b = 0.42 + 0.58 * Math.min(5, Math.abs(S)) / 5;
+    ctx.fillStyle = rgb(sgn > 0 ? LCOL[bestL].p : LCOL[bestL].n, b);
+    ctx.fillRect(x * CW, y * CH, CW, CH);
+  }
+  function render() {
+    for (var y = 0; y < BAY_H; y++) for (var x = 0; x < BAY_W; x++) drawCell(y * BAY_W + x, x, y);
+    if (view === -1 && st.port >= 0) {
+      var px = (st.port % BAY_W) * CW, py = ((st.port / BAY_W) | 0) * CH;
+      ctx.fillStyle = '#f0d080';
+      ctx.beginPath();
+      ctx.moveTo(px + CW / 2, py + 2); ctx.lineTo(px + CW - 2, py + CH / 2);
+      ctx.lineTo(px + CW / 2, py + CH - 2); ctx.lineTo(px + 2, py + CH / 2);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  function readouts() {
+    genOut.textContent = 'GENERATION ' + st.gen;
+    seedOut.textContent = 'SEED ' + st.seed;
+    var html = '';
+    for (var L = 0; L < 5; L++) {
+      var c = layerCounts(st, L);
+      var tot = Math.max(1, c.plus + c.minus);
+      html += '<div class="lrow"><div class="lname"><span class="swatch" style="background:' + rgb(LCOL[L].p, 1) + '"></span>' + LAYER_NAMES[L] + '</div>' +
+        '<div class="lnet">' + (c.net >= 0 ? '+' : '&minus;') + Math.abs(c.net) + '</div>' +
+        '<div class="lcounts">' + c.plus + ' for &middot; ' + c.minus + ' against</div>' +
+        '<div class="bar"><i style="left:0;width:' + (100 * c.minus / tot) + '%;background:' + rgb(LCOL[L].n, 1) + '"></i>' +
+        '<i style="right:0;width:' + (100 * c.plus / tot) + '%;background:' + rgb(LCOL[L].p, 1) + '"></i></div></div>';
+    }
+    layersOut.innerHTML = html;
+    var q = quietStats(st);
+    quietOut.textContent = 'THE QUIET: ' + q.pct + '% OF THE BAY — ' + q.count + ' CELLS CONTESTED INTO STILLNESS';
+  }
+  function chronLine(gen, text) {
+    var li = document.createElement('li');
+    li.innerHTML = '<span class="cg">GENERATION ' + gen + '</span>' + text;
+    chronEl.insertBefore(li, chronEl.firstChild);
+    while (chronEl.children.length > 6) chronEl.removeChild(chronEl.lastChild);
+  }
+  function afterSteps() {
+    if (st.gen % 10 === 0 && st.gen > 0) {
+      var line = narrate(st);
+      if (line) chronLine(st.gen, line);
+    }
+    render();
+    readouts();
+    shownGen = st.gen;
+  }
+  function frame(t) {
+    requestAnimationFrame(frame);
+    if (!lastT) lastT = t;
+    var dt = (t - lastT) / 1000; lastT = t;
+    if (running) {
+      acc += dt * speed;
+      var steps = Math.floor(acc);
+      if (steps > 0) {
+        acc -= steps;
+        if (steps > 12) steps = 12;
+        for (var s = 0; s < steps; s++) {
+          stepBay(st);
+          if (st.gen % 10 === 0) { var line = narrate(st); if (line) chronLine(st.gen, line); }
+        }
+        render(); readouts(); shownGen = st.gen;
+      }
+    }
+  }
+  var btnRun = document.getElementById('btnRun');
+  function setRunning(r) {
+    running = r;
+    btnRun.innerHTML = r ? '&#10074;&#10074; HOLD' : '&#9654; RUN';
+    btnRun.className = r ? 'on' : '';
+  }
+  btnRun.addEventListener('click', function () { setRunning(!running); });
+  document.getElementById('btnStep').addEventListener('click', function () {
+    setRunning(false);
+    stepBay(st);
+    afterSteps();
+  });
+  document.getElementById('btnNew').addEventListener('click', function () {
+    seed++;
+    st = createBay(seed);
+    chronEl.innerHTML = '';
+    chronLine(0, 'A new bay is dealt from seed ' + seed + '. Five layers over one water.');
+    render(); readouts(); shownGen = st.gen;
+  });
+  document.getElementById('speed').addEventListener('input', function (e) { speed = parseInt(e.target.value, 10) || 8; });
+  document.getElementById('quietToggle').addEventListener('change', function (e) { markQuiet = e.target.checked; render(); });
+  document.getElementById('viewRow').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    view = parseInt(b.getAttribute('data-view'), 10);
+    var btns = this.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) btns[i].className = btns[i] === b ? 'on' : '';
+    render();
+  });
+  // the legend
+  var legend = document.getElementById('legend');
+  var notes = ['the sea\u2019s claim', 'the settled fire', 'the war-band', 'old gods / new faith', 'the trade'];
+  var lh = '';
+  for (var L = 0; L < 5; L++) {
+    lh += '<span class="li"><span class="swatch" style="background:' + rgb(LCOL[L].p, 1) + '"></span>' + LAYER_NAMES[L] + ' for' +
+          ' &nbsp;<span class="swatch" style="background:' + rgb(LCOL[L].n, 1) + '"></span> against' +
+          ' <span style="color:rgba(232,224,208,0.5);font-style:italic;">' + notes[L] + '</span></span>';
+  }
+  lh += '<span class="li"><span class="swatch" style="background:' + rgb(QUIET, 1) + '"></span> THE QUIET <span style="color:rgba(232,224,208,0.5);font-style:italic;">forces present, sum nothing</span></span>';
+  lh += '<span class="li"><span style="color:#f0d080;">&#9670;</span> THE PORT</span>';
+  legend.innerHTML = lh;
+
+  chronLine(0, 'The bay is dealt from seed ' + seed + '. Five layers over one water — the matrices begin to argue.');
+  render(); readouts();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
