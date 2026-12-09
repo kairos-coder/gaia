@@ -38,6 +38,19 @@
     font-family:'Cinzel',Georgia,serif;font-size:0.58rem;letter-spacing:0.3em;color:rgba(207,222,238,0.85);
     text-shadow:0 0 6px #000,0 0 2px #000;}
   .skylabel.cardinal{font-size:0.85rem;color:var(--gold-bright);letter-spacing:0.1em;}
+  .skylabel.body{font-size:0.62rem;color:#e8dfc8;letter-spacing:0.34em;}
+  #bodyInfo{position:absolute;left:0.55rem;bottom:0.55rem;z-index:5;max-width:min(19rem,84%);
+    background:var(--panel);border:1px solid rgba(174,191,210,0.4);border-radius:3px;
+    padding:0.6rem 0.8rem 0.65rem;pointer-events:auto;}
+  #bodyInfo .bi-name{font-family:'Cinzel',Georgia,serif;font-size:0.78rem;letter-spacing:0.3em;color:var(--gold-bright);margin-bottom:0.35rem;}
+  #bodyInfo .bi-rows{font-size:0.86rem;line-height:1.5;color:var(--mist);}
+  #bodyInfo .bi-rows b{font-family:'Cinzel',Georgia,serif;font-size:0.6rem;letter-spacing:0.18em;color:var(--gold-dim);font-weight:600;margin-right:0.5em;}
+  #biClose{position:absolute;top:0.15rem;right:0.3rem;background:none;border:none;color:var(--gold-dim);
+    font-size:1rem;line-height:1;padding:0.3rem 0.4rem;letter-spacing:0;}
+  #biClose:hover{color:var(--gold-bright);background:none;}
+  .ctlrow{display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;justify-content:center;}
+  .ctlrow + .ctlrow{margin-top:0.55rem;}
+  #roSim.live{color:#bfe3c0;}
   .hint{font-family:'Cinzel',Georgia,serif;font-size:0.6rem;letter-spacing:0.24em;color:var(--gold-dim);text-align:center;margin-top:0.55rem;}
   .controls{display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;justify-content:center;}
   button{font-family:'Cinzel',Georgia,serif;font-size:0.66rem;letter-spacing:0.18em;cursor:pointer;
@@ -80,6 +93,11 @@
     <div id="stage">
       <canvas id="gl" width="960" height="720"></canvas>
       <div id="labels"></div>
+      <div id="bodyInfo" hidden>
+        <button id="biClose" aria-label="Close">&#10005;</button>
+        <div class="bi-name" id="biName"></div>
+        <div class="bi-rows" id="biRows"></div>
+      </div>
       <div id="glfallback" hidden>
         <p><b>THE DOME NEEDS WEBGL 2</b></p>
         <p>This browser or device could not open a WebGL 2 context, so the sky cannot be raised here.<br>
@@ -87,7 +105,7 @@
         <a href="../bay3d/">THE HOLOGRAM TABLE &rarr;</a></p>
       </div>
     </div>
-    <div class="hint">DRAG TO LOOK &middot; SCROLL OR PINCH TO NARROW THE EYE &middot; LET IT WHEEL AND THE STARS MARCH</div>
+    <div class="hint">DRAG TO LOOK &middot; SCROLL OR PINCH TO NARROW THE EYE &middot; TAP A WANDERER TO KNOW IT &middot; LET IT WHEEL AND THE STARS MARCH</div>
   </div>
 
   <div class="panel">
@@ -111,20 +129,30 @@
 
   <div class="panel">
     <h2>WHEN YOU STAND THERE</h2>
-    <div class="controls">
+    <div class="ctlrow">
       <button id="btnWheel" class="on">&#10074;&#10074; HOLD THE SKY</button>
-      <button id="btnHour">+1 HOUR</button>
       <button id="btnNow">NOW</button>
       <span class="ctl-label">WHEEL</span>
       <select id="selSpeed">
+        <option value="1">REAL TIME &middot; 1&times;</option>
         <option value="60">1 MIN / SEC</option>
         <option value="300">5 MIN / SEC</option>
         <option value="900" selected>15 MIN / SEC</option>
         <option value="3600">1 HOUR / SEC</option>
+        <option value="21600">6 HOURS / SEC</option>
+        <option value="86400">1 DAY / SEC</option>
       </select>
       <input type="datetime-local" id="inTime" step="60">
     </div>
+    <div class="ctlrow">
+      <span class="ctl-label">STEP THE SKY</span>
+      <button id="btnDayBack">&minus;1 DAY</button>
+      <button id="btnHourBack">&minus;1 HOUR</button>
+      <button id="btnHour">+1 HOUR</button>
+      <button id="btnDay">+1 DAY</button>
+    </div>
     <div class="readgrid" style="margin-top:0.7rem;">
+      <span class="r"><b>THE SKY SHOWN</b><span id="roSim" class="live">LIVE</span></span>
       <span class="r"><b>UTC</b><span id="roUTC">&mdash;</span></span>
       <span class="r"><b>SIDEREAL TIME</b><span id="roLST">&mdash;</span></span>
       <span class="r"><b>OBSERVER</b><span id="roObs">&mdash;</span></span>
@@ -141,6 +169,7 @@
       <span class="li"><span class="swatch" style="background:#dfe9f5;"></span>THE STAR MAP &mdash; <span id="lgStars"></span></span>
       <span class="li"><span class="swatch" style="background:#aebfd2;"></span>GALAXIES &mdash; M31 &middot; M33 &middot; THE MAGELLANIC CLOUDS, FAINT AS THE EYE FINDS THEM</span>
       <span class="li"><span class="swatch" style="background:#aebfd2;"></span>THE RING &mdash; your horizon, N &middot; E &middot; S &middot; W</span>
+      <span class="li"><span class="swatch" style="background:#ffe9b8;"></span>THE WANDERERS &mdash; SUN, MOON &amp; THE PLANETS AT THEIR TRUE PLACES; THE MOON WEARS HER TRUE FACE (URANUS &amp; NEPTUNE RIDE WITH NAMES)</span>
     </div>
   </div>
 
@@ -173,6 +202,12 @@
     stars ride on the <b>HYG Database</b> (v4.1, compiled by David Nash from the Hipparcos, Yale Bright Star, and
     Gliese catalogues; distributed under CC BY-SA), with constellation names from <b>d3-celestial</b> (Olaf Frohn,
     BSD-3-Clause) &mdash; every label anchored to a real catalogued star, none drawn from memory.</p>
+    <p><b>The wanderers are borrowed reckonings, and proud of it.</b> The Sun, the Moon and the planets are placed by
+    <b>Astronomy Engine</b> (Don Cross, MIT) &mdash; topocentric places, checked against JPL's ephemeris &mdash; and their
+    risings, settings and the Moon's lit fraction are kept by <b>SunCalc</b> (Vladimir Agafonkin, BSD-2-Clause). Both
+    libraries are vendored beside this page (see <b>sky/vendor</b>), so the dome still works with no network at all.
+    The Moon's face is drawn from the reckoning itself: the terminator is laid by her true lit fraction, and the bright
+    limb is turned toward the Sun, as the eye finds it. What has not risen is below the ring; what has set is gone.</p>
   </div>
 
   <footer>
@@ -250,6 +285,10 @@ var ASTRO = (function () {
 })();
 </script>
 
+<!-- The wanderers' reckonings, vendored (sky/vendor): no runtime network. -->
+<script src="./vendor/suncalc.js"></script>
+<script src="./vendor/astronomy.browser.min.js"></script>
+
 <script type="module">
 import * as THREE from './three.module.js';
 
@@ -263,11 +302,38 @@ var labelsEl = document.getElementById('labels');
 
 var state = {
   lat: 44.57, lon: -68.79, ms: Date.now(),
-  playing: true, speed: 900,
+  playing: true, speed: 900, live: true,
   layers: { names: false, ring: true }
 };
+/* Optional deep-link / test overrides: ?lat=..&lon=..&t=<ISO or ms>&speed=..&live=0
+ * Absent them, the page behaves exactly as it always has: Bucksport, now, live. */
+(function () {
+  try {
+    var q = new URLSearchParams(location.search);
+    var la = parseFloat(q.get('lat')), lo = parseFloat(q.get('lon'));
+    if (isFinite(la)) state.lat = Math.max(-90, Math.min(90, la));
+    if (isFinite(lo)) state.lon = Math.max(-180, Math.min(180, lo));
+    var t = q.get('t');
+    if (t) {
+      var ms = /^\d+$/.test(t) ? parseInt(t, 10) : new Date(t).getTime();
+      if (isFinite(ms)) { state.ms = ms; state.live = false; }
+    }
+    var sp = parseFloat(q.get('speed'));
+    if (isFinite(sp) && sp > 0) state.speed = sp;
+    if (q.get('live') === '0') state.live = false;
+  } catch (e) { /* a bad query string changes nothing */ }
+})();
 var viewTgt = { az: 185, alt: 46, fov: 55 };
 var view = { az: 185, alt: 46, fov: 55 };
+(function () {
+  try {
+    var q = new URLSearchParams(location.search);
+    var vaz = parseFloat(q.get('az')), valt = parseFloat(q.get('alt')), vfov = parseFloat(q.get('fov'));
+    if (isFinite(vaz)) { viewTgt.az = vaz; view.az = vaz; }
+    if (isFinite(valt)) { viewTgt.alt = Math.max(-2, Math.min(88, valt)); view.alt = viewTgt.alt; }
+    if (isFinite(vfov)) { viewTgt.fov = Math.max(28, Math.min(85, vfov)); view.fov = viewTgt.fov; }
+  } catch (e) { /* a bad query string changes nothing */ }
+})();
 
 // ---------- renderer ----------
 var renderer = null;
@@ -368,6 +434,147 @@ GALAXIES.forEach(function (g) {
   galSprites.push(sp);
 });
 
+// ---------- the wanderers: sun, moon and planets at their true places ----------
+// Placed by Astronomy Engine (topocentric, of-date), timed by SunCalc — both
+// vendored beside this page (sky/vendor). The catalogue above precesses J2000
+// star places; body places come from the library already of-date, so they are
+// turned with Astronomy.Horizon and never precessed twice. SunCalc's own moon
+// place carries no full topocentric parallax (it sits ~0.5 deg off the
+// ephemeris), so SunCalc keeps the times and the Moon's lit fraction, and
+// Astronomy Engine keeps every body's place.
+var AE = window.Astronomy, SC = window.SunCalc;
+var planetTex = (function () {
+  var cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  var g2 = cv.getContext('2d');
+  var gr = g2.createRadialGradient(64, 64, 1, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.22, 'rgba(255,255,255,0.95)');
+  gr.addColorStop(0.5, 'rgba(255,255,255,0.28)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g2.fillStyle = gr; g2.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(cv);
+})();
+var sunTex = (function () {
+  var cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  var g2 = cv.getContext('2d');
+  var gr = g2.createRadialGradient(128, 128, 1, 128, 128, 128);
+  gr.addColorStop(0, 'rgba(255,248,224,1)');
+  gr.addColorStop(0.3, 'rgba(255,240,196,0.95)');
+  gr.addColorStop(0.55, 'rgba(255,226,160,0.30)');
+  gr.addColorStop(1, 'rgba(255,214,140,0)');
+  g2.fillStyle = gr; g2.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(cv);
+})();
+/* The Moon's face, drawn from the reckoning: the dark disc first (earthshine,
+ * barely there), then the lit part — the limb semicircle on the sunward side
+ * and the terminator ellipse laid by the true lit fraction. Drawn with the
+ * bright limb toward +x; the sprite is then turned so +x faces the Sun. */
+var moonCv = document.createElement('canvas'); moonCv.width = moonCv.height = 256;
+var moonTex = new THREE.CanvasTexture(moonCv);
+moonTex.colorSpace = THREE.SRGBColorSpace;
+function drawMoonPhase(f) {
+  var g = moonCv.getContext('2d'), S = 256, c = S / 2, r = S / 2 - 6;
+  g.clearRect(0, 0, S, S);
+  g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2);
+  g.fillStyle = '#333d52'; g.fill();
+  g.lineWidth = 2; g.strokeStyle = 'rgba(190,205,228,0.35)'; g.stroke();
+  if (f > 0.001) {
+    g.beginPath();
+    g.arc(c, c, r, -Math.PI / 2, Math.PI / 2, false);
+    g.ellipse(c, c, Math.max(0.01, r * Math.abs(2 * f - 1)), r, 0, Math.PI / 2, -Math.PI / 2, f < 0.5);
+    g.closePath();
+    var gr = g.createRadialGradient(c - r * 0.35, c - r * 0.35, r * 0.1, c, c, r);
+    gr.addColorStop(0, '#fdfdf6'); gr.addColorStop(1, '#c6cdd8');
+    g.fillStyle = gr; g.fill();
+  }
+  moonTex.needsUpdate = true;
+}
+drawMoonPhase(0);
+var BODIES = [
+  { id: 'Sun', name: 'THE SUN', kind: 'sun' },
+  { id: 'Moon', name: 'THE MOON', kind: 'moon' },
+  { id: 'Mercury', name: 'MERCURY', kind: 'planet', color: 0xd8cdbd },
+  { id: 'Venus', name: 'VENUS', kind: 'planet', color: 0xfff6e0 },
+  { id: 'Mars', name: 'MARS', kind: 'planet', color: 0xe8a37c },
+  { id: 'Jupiter', name: 'JUPITER', kind: 'planet', color: 0xeadfc6 },
+  { id: 'Saturn', name: 'SATURN', kind: 'planet', color: 0xe8d194 },
+  { id: 'Uranus', name: 'URANUS', kind: 'planet', color: 0xbcd8d4, faint: true },
+  { id: 'Neptune', name: 'NEPTUNE', kind: 'planet', color: 0xaebfe0, faint: true }
+];
+BODIES.forEach(function (b) {
+  var mat;
+  if (b.kind === 'sun') { mat = new THREE.SpriteMaterial({ map: sunTex, transparent: true, depthWrite: false }); b.spriteScale = 6.6; }
+  else if (b.kind === 'moon') { mat = new THREE.SpriteMaterial({ map: moonTex, transparent: true, depthWrite: false }); b.spriteScale = 1.53; }
+  else mat = new THREE.SpriteMaterial({ map: planetTex, color: b.color, transparent: true, depthWrite: false });
+  b.sprite = new THREE.Sprite(mat);
+  b.sprite.scale.set(b.spriteScale || 2, b.spriteScale || 2, 1);
+  b.sprite.frustumCulled = false;
+  b.sprite.visible = false;
+  scene.add(b.sprite);
+  b.ra = 0; b.dec = 0; b.mag = 0; b.alt = -90; b.az = 0;
+  b.pos = new THREE.Vector3(0, -R, 0);
+});
+var bodyObs = null, bodyObsKey = '', bodyCacheMs = -1e18, moonPhaseKey = -1;
+var moonIllum = { fraction: 0, phase: 0 };
+function computeBodies(force) {
+  if (!AE || !SC) return;
+  var key = state.lat.toFixed(4) + ',' + state.lon.toFixed(4);
+  if (key !== bodyObsKey) { bodyObsKey = key; bodyObs = new AE.Observer(state.lat, state.lon, 0); force = true; }
+  if (!force && Math.abs(state.ms - bodyCacheMs) < 45000) return;
+  bodyCacheMs = state.ms;
+  var date = new Date(state.ms), i, b, eq;
+  for (i = 0; i < BODIES.length; i++) {
+    b = BODIES[i];
+    eq = AE.Equator(b.id, date, bodyObs, true, false);
+    b.ra = eq.ra; b.dec = eq.dec;
+    try { b.mag = AE.Illumination(b.id, date).mag; } catch (e) { b.mag = 0; }
+    if (b.kind === 'planet') {
+      var s = Math.max(0.76, Math.min(2.64, 1.73 - 0.193 * b.mag));
+      b.sprite.scale.set(s, s, 1);
+    }
+  }
+  moonIllum = SC.getMoonIllumination(date);
+  var pk = Math.round(moonIllum.fraction * 400);
+  if (pk !== moonPhaseKey) { moonPhaseKey = pk; drawMoonPhase(moonIllum.fraction); }
+}
+var _pv2 = new THREE.Vector3();
+function projectNDC(p) {
+  _pv2.copy(p).project(camera);
+  if (_pv2.z > 1 || _pv2.z < -1) return null;
+  return { x: _pv2.x, y: _pv2.y };
+}
+function placeBodies() {
+  if (!bodyObs) return;
+  var date = new Date(state.ms), i, b, hor, altR, azR, ca, fade;
+  for (i = 0; i < BODIES.length; i++) {
+    b = BODIES[i];
+    hor = AE.Horizon(date, bodyObs, b.ra, b.dec, 'normal');
+    b.alt = hor.altitude; b.az = hor.azimuth;
+    altR = hor.altitude * D2R; azR = hor.azimuth * D2R; ca = Math.cos(altR);
+    /* The wanderers ride at 0.50R, well inside the star shell: at 0.985R — and
+     * even at 0.90R — their depth sat within the interpolation error of the
+     * sphere's giant triangles, and the depth buffer swallowed them whole
+     * (proven headlessly: depthTest off, or the sphere hidden, and they
+     * shine). From the centre of the dome the eye cannot tell 50 from 98.5 —
+     * but the depth buffer can. */
+    b.pos.set(ca * Math.sin(azR) * R * 0.50, Math.sin(altR) * R * 0.50, -ca * Math.cos(azR) * R * 0.50);
+    b.sprite.position.copy(b.pos);
+    /* Below the ring, the wanderers fade through a band of a few degrees and
+     * are gone — the galaxies' own convention, kept. */
+    if (b.kind === 'planet') fade = Math.max(0, Math.min(1, (hor.altitude + 1) / 6));
+    else fade = Math.max(0, Math.min(1, (hor.altitude + 2) / 4));
+    if (b.faint && !state.layers.names) fade = 0;
+    b.sprite.material.opacity = fade;
+    b.sprite.visible = fade > 0.01;
+  }
+  /* Turn the Moon's bright limb toward the Sun, as the eye finds it. */
+  var moon = BODIES[1], sun = BODIES[0];
+  if (moon.sprite.visible && sun.alt > -18) {
+    var pm = projectNDC(moon.pos), ps = projectNDC(sun.pos);
+    if (pm && ps) moon.sprite.material.rotation = Math.atan2(ps.y - pm.y, ps.x - pm.x);
+  }
+}
+
 // ---------- the catalogue: kept for the names and the roll of the up ----------
 // The map is the sky's face; the catalogue (871 bright stars) still anchors
 // every label and feeds the list of what stands above the ring.
@@ -401,6 +608,8 @@ function refreshSky() {
     galSprites[gi].material.opacity = g.op * fade;
     galSprites[gi].visible = galAlt[gi] > -2;
   }
+  computeBodies(false);
+  placeBodies();
 }
 
 // ---------- labels (HTML, projected — no GL cost) ----------
@@ -421,6 +630,15 @@ GALAXIES.forEach(function (g) {
   d.style.display = 'none';
   labelsEl.appendChild(d);
   galDivs.push(d);
+});
+var bodyDivs = [];
+BODIES.forEach(function (b) {
+  var d = document.createElement('div');
+  d.className = 'skylabel body';
+  d.textContent = b.name;
+  d.style.display = 'none';
+  labelsEl.appendChild(d);
+  bodyDivs.push(d);
 });
 var cardDivs = [];
 [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(function (cd) {
@@ -451,6 +669,11 @@ function updateLabels() {
   for (var gi = 0; gi < GALAXIES.length; gi++) {
     if (!state.layers.names || galAlt[gi] < 1) { galDivs[gi].style.display = 'none'; continue; }
     placeLabel(galDivs[gi], galPos[gi * 3], galPos[gi * 3 + 1], galPos[gi * 3 + 2]);
+  }
+  for (var bi = 0; bi < BODIES.length; bi++) {
+    var bb = BODIES[bi];
+    if (!state.layers.names || bb.alt < 1 || !bb.sprite.visible) { bodyDivs[bi].style.display = 'none'; continue; }
+    placeLabel(bodyDivs[bi], bb.pos.x, bb.pos.y, bb.pos.z);
   }
   for (var k = 0; k < cardDivs.length; k++) {
     if (!state.layers.ring) { cardDivs[k].el.style.display = 'none'; continue; }
@@ -514,17 +737,25 @@ function localInput(ms) {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 var roUTC = document.getElementById('roUTC'), roLST = document.getElementById('roLST'), roObs = document.getElementById('roObs');
+var roSim = document.getElementById('roSim');
 var inTime = document.getElementById('inTime');
+var MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 function fmtLat(lat) { return Math.abs(lat).toFixed(2) + '° ' + (lat >= 0 ? 'N' : 'S'); }
 function fmtLon(lon) { return Math.abs(lon).toFixed(2) + '° ' + (lon >= 0 ? 'E' : 'W'); }
 function readouts() {
   var d = new Date(state.ms);
   roUTC.textContent = d.toUTCString().replace('GMT', 'UTC');
+  if (state.live) { roSim.textContent = 'LIVE'; roSim.className = 'live'; }
+  else {
+    roSim.textContent = 'SIMULATED · ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() + ' · ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    roSim.className = '';
+  }
   var lst = A.lstDeg(state.ms, state.lon) / 15;
   var lh = Math.floor(lst), lm = Math.floor((lst - lh) * 60), ls = Math.floor((((lst - lh) * 60) - lm) * 60);
   roLST.textContent = pad(lh) + ':' + pad(lm) + ':' + pad(ls);
   roObs.textContent = fmtLat(state.lat) + ' · ' + fmtLon(state.lon);
   if (document.activeElement !== inTime) inTime.value = localInput(state.ms);
+  if (selectedBody && !bodyInfoEl.hidden) showBodyInfo();
 }
 var upList = document.getElementById('upList'), upCount = document.getElementById('upCount');
 function upFigures() {
@@ -575,16 +806,29 @@ document.getElementById('btnGeo').addEventListener('click', function () {
   }, function () { /* denied or unavailable: the dome stays where it was */ }, { timeout: 8000 });
 });
 var btnWheel = document.getElementById('btnWheel');
-function setPlaying(p) {
-  state.playing = p;
-  btnWheel.innerHTML = p ? '&#10074;&#10074; HOLD THE SKY' : '&#9654; LET IT WHEEL';
-  btnWheel.className = p ? 'on' : '';
+function syncWheelBtn() {
+  var running = state.live || state.playing;
+  btnWheel.innerHTML = running ? '&#10074;&#10074; HOLD THE SKY' : '&#9654; LET IT WHEEL';
+  btnWheel.className = running ? 'on' : '';
 }
-btnWheel.addEventListener('click', function () { setPlaying(!state.playing); });
-document.getElementById('btnNow').addEventListener('click', function () { state.ms = Date.now(); refreshSky(); readouts(); upFigures(); });
-document.getElementById('btnHour').addEventListener('click', function () { state.ms += 3600000; refreshSky(); readouts(); upFigures(); });
-document.getElementById('selSpeed').addEventListener('change', function () { state.speed = parseFloat(this.value); });
-inTime.addEventListener('change', function () { if (inTime.value) { state.ms = new Date(inTime.value).getTime(); refreshSky(); readouts(); upFigures(); } });
+function setPlaying(p) { state.playing = p; syncWheelBtn(); }
+btnWheel.addEventListener('click', function () {
+  if (state.live) { state.live = false; setPlaying(false); }
+  else setPlaying(!state.playing);
+  readouts();
+});
+function stepSky(deltaMs) {
+  state.live = false;
+  state.ms += deltaMs;
+  refreshSky(); readouts(); upFigures();
+}
+document.getElementById('btnNow').addEventListener('click', function () { state.live = true; state.ms = Date.now(); setPlaying(true); refreshSky(); readouts(); upFigures(); });
+document.getElementById('btnHour').addEventListener('click', function () { stepSky(3600000); });
+document.getElementById('btnHourBack').addEventListener('click', function () { stepSky(-3600000); });
+document.getElementById('btnDay').addEventListener('click', function () { stepSky(86400000); });
+document.getElementById('btnDayBack').addEventListener('click', function () { stepSky(-86400000); });
+document.getElementById('selSpeed').addEventListener('change', function () { state.live = false; state.speed = parseFloat(this.value); setPlaying(true); readouts(); });
+inTime.addEventListener('change', function () { if (inTime.value) { state.live = false; state.ms = new Date(inTime.value).getTime(); refreshSky(); readouts(); upFigures(); } });
 document.querySelectorAll('#layerRow button').forEach(function (b) {
   b.addEventListener('click', function () {
     var key = b.getAttribute('data-layer');
@@ -594,17 +838,98 @@ document.querySelectorAll('#layerRow button').forEach(function (b) {
     if (!state.layers.names) {
       labelDivs.forEach(function (d) { d.style.display = 'none'; });
       galDivs.forEach(function (d) { d.style.display = 'none'; });
+      bodyDivs.forEach(function (d) { d.style.display = 'none'; });
     }
   });
 });
 document.getElementById('lgStars').textContent = 'NASA/GODDARD SVS DEEP STAR MAPS 2020 · ~1.7 BILLION STARS · ' + NS + ' CATALOGUE STARS ANCHOR THE NAMES (' + namedCount + ' NAMED)';
+
+// ---------- tap a wanderer: the knowing panel ----------
+var bodyInfoEl = document.getElementById('bodyInfo'), biName = document.getElementById('biName'), biRows = document.getElementById('biRows');
+var selectedBody = null;
+document.getElementById('biClose').addEventListener('click', function () { selectedBody = null; bodyInfoEl.hidden = true; });
+var WINDS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+var PHASE_NAMES = ['NEW MOON', 'WAXING CRESCENT', 'FIRST QUARTER', 'WAXING GIBBOUS', 'FULL MOON', 'WANING GIBBOUS', 'LAST QUARTER', 'WANING CRESCENT'];
+function fmtTimeHM(d) { return d ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : '&mdash;'; }
+function riseSetRows(b) {
+  var rows = '';
+  try {
+    if (b.id === 'Sun') {
+      var t = SC.getTimes(new Date(state.ms), state.lat, state.lon);
+      rows += '<div><b>RISE</b>' + fmtTimeHM(t.sunrise) + '</div><div><b>SET</b>' + fmtTimeHM(t.sunset) + '</div>';
+    } else if (b.id === 'Moon') {
+      var mt = SC.getMoonTimes(new Date(state.ms), state.lat, state.lon);
+      if (mt.alwaysUp) rows += '<div><b>RISE / SET</b>ABOVE ALL DAY</div>';
+      else if (mt.alwaysDown) rows += '<div><b>RISE / SET</b>BELOW ALL DAY</div>';
+      else rows += '<div><b>RISE</b>' + fmtTimeHM(mt.rise) + '</div><div><b>SET</b>' + fmtTimeHM(mt.set) + '</div>';
+    } else if (bodyObs) {
+      var d0 = new Date(state.ms); d0.setHours(0, 0, 0, 0);
+      var r = AE.SearchRiseSet(b.id, bodyObs, 1, d0, 1);
+      var s = AE.SearchRiseSet(b.id, bodyObs, -1, d0, 1);
+      rows += '<div><b>RISE</b>' + (r ? fmtTimeHM(r.date) : '&mdash;') + '</div><div><b>SET</b>' + (s ? fmtTimeHM(s.date) : '&mdash;') + '</div>';
+    }
+  } catch (e) { rows = '<div><b>RISE / SET</b>&mdash;</div>'; }
+  return rows;
+}
+function showBodyInfo() {
+  if (!selectedBody) return;
+  var b = selectedBody;
+  computeBodies(false); placeBodies();
+  var rows = '<div><b>ALT</b>' + b.alt.toFixed(1) + '&deg;</div>' +
+             '<div><b>AZ</b>' + b.az.toFixed(1) + '&deg; &middot; ' + WINDS[Math.round(b.az / 22.5) % 16] + '</div>';
+  rows += riseSetRows(b);
+  if (b.kind === 'moon') {
+    var ill = SC.getMoonIllumination(new Date(state.ms));
+    rows += '<div><b>PHASE</b>' + PHASE_NAMES[Math.floor(((ill.phase * 8) + 0.5)) % 8] + '</div>';
+    rows += '<div><b>LIT</b>' + Math.round(ill.fraction * 100) + '%</div>';
+  } else {
+    rows += '<div><b>MAG</b>' + b.mag.toFixed(1) + '</div>';
+  }
+  biName.textContent = b.name;
+  biRows.innerHTML = rows;
+  bodyInfoEl.hidden = false;
+}
+function projectPx(p) {
+  _pv2.copy(p).project(camera);
+  if (_pv2.z > 1 || _pv2.z < -1) return null;
+  return { x: (_pv2.x * 0.5 + 0.5) * labelsEl.clientWidth, y: (-_pv2.y * 0.5 + 0.5) * labelsEl.clientHeight };
+}
+function pickBody(cx, cy) {
+  var rect = canvas.getBoundingClientRect();
+  var px = cx - rect.left, py = cy - rect.top, best = null, bestD = 38, i, b, s, d;
+  for (i = 0; i < BODIES.length; i++) {
+    b = BODIES[i];
+    if (!b.sprite.visible || b.alt < -1) continue;
+    s = projectPx(b.pos);
+    if (!s) continue;
+    d = Math.hypot(s.x - px, s.y - py);
+    if (d < bestD) { bestD = d; best = b; }
+  }
+  if (best) { selectedBody = best; showBodyInfo(); }
+  else { selectedBody = null; bodyInfoEl.hidden = true; }
+}
+var tapStart = null;
+canvas.addEventListener('pointerdown', function (e) { tapStart = { x: e.clientX, y: e.clientY, t: performance.now(), n: pointers.size }; });
+canvas.addEventListener('pointerup', function (e) {
+  if (!tapStart) return;
+  var moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
+  var dt = performance.now() - tapStart.t, n = tapStart.n;
+  tapStart = null;
+  if (n > 1 || moved > 10 || dt > 500) return;
+  pickBody(e.clientX, e.clientY);
+});
 
 // ---------- the wheeling ----------
 var lastT = performance.now(), acc = 0, listAcc = 0;
 function animate(now) {
   requestAnimationFrame(animate);
   var dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
-  if (state.playing) {
+  if (state.live) {
+    state.ms = Date.now();
+    refreshSky();
+    acc += dt;
+    if (acc > 0.25) { acc = 0; readouts(); }
+  } else if (state.playing) {
     state.ms += dt * 1000 * state.speed;
     refreshSky();
     acc += dt;
@@ -624,11 +949,22 @@ function animate(now) {
   updateLabels();
   renderer.render(scene, camera);
 }
+inLat.value = state.lat; inLon.value = state.lon;
+if (state.lat !== 44.57 || state.lon !== -68.79) placeName.textContent = 'CUSTOM GROUND';
+(function () {
+  var sel = document.getElementById('selSpeed');
+  var opt = sel.querySelector('option[value="' + state.speed + '"]');
+  if (opt) sel.value = String(state.speed);
+})();
+syncWheelBtn();
 sizeRenderer();
 refreshSky();
 readouts();
 upFigures();
 requestAnimationFrame(animate);
+/* A small handle for headless checking, in the page's own tradition (the
+ * ASTRO script above is likewise extracted and checked): read-only. */
+window.SKYDBG = { state: state, bodies: BODIES, view: view, scene: scene, camera: camera, renderer: renderer };
 </script>
 </body>
 </html>
