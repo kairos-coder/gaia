@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE CROSSING — Dante's Inferno in Layers</title>
+<style>
+  :root{
+    --gold:#c9a84c; --gold-bright:#f0d080; --gold-dim:#6b5520;
+    --deep:#05050f; --mist:#e8e0d0; --panel:rgba(10,10,22,0.88);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--deep);color:var(--mist);font-family:Georgia,'EB Garamond',serif;min-height:100vh;overflow-x:hidden;}
+  body::before{content:'';position:fixed;inset:0;pointer-events:none;opacity:0.03;
+    background-image:repeating-linear-gradient(0deg,var(--gold) 0px,transparent 1px,transparent 80px),
+                     repeating-linear-gradient(90deg,var(--gold) 0px,transparent 1px,transparent 80px);}
+  .wrap{position:relative;max-width:1060px;margin:0 auto;padding:1.2rem 1rem 3rem;display:flex;flex-direction:column;gap:1rem;}
+  header{text-align:center;padding-top:1.4rem;}
+  header::before{content:'';display:block;width:1px;height:1.6rem;margin:0 auto 0.6rem;background:linear-gradient(to bottom,transparent,var(--gold));}
+  h1{font-family:'Cinzel Decorative','Playfair Display',Georgia,serif;font-weight:900;letter-spacing:0.28em;
+     font-size:clamp(1.6rem,5vw,3.2rem);
+     background:linear-gradient(135deg,var(--gold-dim),var(--gold-bright),var(--gold),var(--gold-dim));
+     -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+     filter:drop-shadow(0 0 22px rgba(201,168,76,0.45));}
+  .subtitle{font-family:'Cinzel',Georgia,serif;font-size:0.72rem;letter-spacing:0.42em;color:var(--gold-dim);margin-top:0.45rem;}
+  .panel{border:1px solid rgba(201,168,76,0.16);background:var(--panel);border-radius:3px;padding:0.9rem 1rem;}
+  .panel h2{font-family:'Cinzel',Georgia,serif;font-size:0.66rem;letter-spacing:0.34em;color:var(--gold);margin-bottom:0.6rem;font-weight:600;}
+  canvas#hell{display:block;width:100%;height:auto;background:#04040a;border:1px solid rgba(201,168,76,0.25);border-radius:2px;}
+  .controls{display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;justify-content:center;}
+  button{font-family:'Cinzel',Georgia,serif;font-size:0.66rem;letter-spacing:0.18em;cursor:pointer;
+    background:rgba(201,168,76,0.07);color:var(--mist);border:1px solid rgba(201,168,76,0.35);
+    padding:0.5rem 0.85rem;border-radius:2px;transition:all 0.15s;}
+  button:hover{background:rgba(201,168,76,0.18);color:var(--gold-bright);}
+  button.on{background:rgba(201,168,76,0.28);color:var(--gold-bright);border-color:var(--gold);}
+  .ctl-label{font-family:'Cinzel',Georgia,serif;font-size:0.62rem;letter-spacing:0.2em;color:var(--gold-dim);}
+  input[type=range]{accent-color:var(--gold);width:110px;}
+  .genread{font-family:'Cinzel',Georgia,serif;font-size:0.78rem;letter-spacing:0.2em;color:var(--gold-bright);min-width:9.5em;text-align:center;}
+  .seedread{font-family:'Cinzel',Georgia,serif;font-size:0.62rem;letter-spacing:0.16em;color:var(--gold-dim);}
+  .viewrow{display:flex;flex-wrap:wrap;gap:0.45rem;justify-content:center;align-items:center;}
+  .chk{display:flex;gap:0.4rem;align-items:center;font-family:'Cinzel',Georgia,serif;font-size:0.62rem;letter-spacing:0.18em;color:var(--gold-dim);cursor:pointer;}
+  .chk input{accent-color:var(--gold);}
+  .layers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.55rem;}
+  .lrow{border:1px solid rgba(201,168,76,0.12);border-radius:2px;padding:0.45rem 0.6rem;background:rgba(0,0,0,0.25);}
+  .lname{font-family:'Cinzel',Georgia,serif;font-size:0.64rem;letter-spacing:0.26em;display:flex;align-items:center;gap:0.45rem;}
+  .swatch{width:11px;height:11px;border-radius:1px;display:inline-block;flex-shrink:0;}
+  .lnet{font-size:1.05rem;color:var(--mist);margin-top:0.15rem;}
+  .lcounts{font-size:0.72rem;color:rgba(232,224,208,0.55);font-style:italic;}
+  .bar{height:4px;background:rgba(255,255,255,0.07);margin-top:0.35rem;position:relative;border-radius:2px;overflow:hidden;}
+  .bar i{position:absolute;top:0;bottom:0;display:block;}
+  #chronicle{list-style:none;display:flex;flex-direction:column;gap:0.35rem;}
+  #chronicle li{font-size:0.98rem;line-height:1.35;border-left:2px solid var(--gold-dim);padding-left:0.7rem;color:var(--mist);}
+  #chronicle li:first-child{border-left-color:var(--gold-bright);color:#fff;}
+  #chronicle li .cg{font-family:'Cinzel',Georgia,serif;font-size:0.6rem;letter-spacing:0.2em;color:var(--gold-dim);display:block;}
+  .legend{display:flex;flex-wrap:wrap;gap:0.5rem 1.1rem;}
+  .legend .li{display:flex;gap:0.45rem;align-items:center;font-size:0.82rem;}
+  .law p{margin:0.42rem 0;font-size:0.98rem;line-height:1.45;}
+  .law b{color:var(--gold-bright);font-weight:600;}
+  footer{text-align:center;margin-top:0.5rem;}
+  footer a{font-family:'Cinzel',Georgia,serif;font-size:0.66rem;letter-spacing:0.3em;color:var(--gold-dim);text-decoration:none;margin:0 0.9rem;}
+  footer a:hover{color:var(--gold-bright);}
+  .quietline{font-family:'Cinzel',Georgia,serif;font-size:0.7rem;letter-spacing:0.2em;color:#aebfd2;text-align:center;}
+  .tellline{font-family:'Cinzel',Georgia,serif;font-size:0.7rem;letter-spacing:0.18em;color:var(--gold-bright);text-align:center;margin-top:0.55rem;line-height:1.9;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>THE CROSSING</h1>
+    <div class="subtitle">DANTE&rsquo;S INFERNO &middot; CANTOS I&ndash;V &middot; THE LAYERED MATRICES</div>
+  </header>
+
+  <div class="panel">
+    <canvas id="hell" width="1020" height="748"></canvas>
+  </div>
+
+  <div class="panel controls">
+    <button id="btnRun" class="on">&#10074;&#10074; HOLD</button>
+    <button id="btnStep">STEP &#9654;</button>
+    <button id="btnNew">NEW TELLING</button>
+    <span class="genread" id="genOut">GENERATION 0</span>
+    <span class="ctl-label">SPEED</span>
+    <input type="range" id="speed" min="1" max="30" value="8">
+    <span class="seedread" id="seedOut">SEED 1</span>
+  </div>
+
+  <div class="panel">
+    <div class="viewrow" id="viewRow">
+      <button data-view="-1" class="on">THE CROSSING WHOLE</button>
+      <button data-view="0">ARRIVALS</button>
+      <button data-view="1">THE FERRY</button>
+      <button data-view="2">THE NEUTRALS</button>
+      <button data-view="3">JUDGMENT</button>
+      <button data-view="4">LIGHT</button>
+      <label class="chk"><input type="checkbox" id="quietToggle"> MARK THE QUIET</label>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>THE FIVE LAYERS &mdash; NET STRENGTH</h2>
+    <div class="layers" id="layersOut"></div>
+    <div class="tellline" id="tellOut"></div>
+    <div class="quietline" id="quietOut" style="margin-top:0.4rem;">THE QUIET: 0%</div>
+  </div>
+
+  <div class="panel">
+    <h2>THE CHRONICLE</h2>
+    <ul id="chronicle"></ul>
+  </div>
+
+  <div class="panel">
+    <h2>THE LEGEND</h2>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="panel law">
+    <h2>THE LAW OF THE CROSSING</h2>
+    <p>Every cell in every layer holds one of three values: <b>&minus;1</b> against, <b>0</b> holding, <b>+1</b> for. The 0 is not an absence. It is a position.</p>
+    <p>The country is a funnel, and the map is its disc: the <b>Gate</b> at the rim&rsquo;s north, the vestibule of the <b>Neutrals</b> beneath it, the ring of the <b>Acheron</b>, broad <b>Limbo</b> with its noble castle, and at the inner threshold <b>Minos</b>, where the second circle&rsquo;s storm begins. Radius is depth.</p>
+    <p><b>ARRIVALS</b> &mdash; +1 the newly dead press here, spurred by celestial Justice, their fear turned into desire; &minus;1 the press is turned back, where the castle holds its own; 0 no shade passes.</p>
+    <p><b>THE FERRY</b> &mdash; +1 Charon is here, gathering, beckoning, beating the laggards, carrying his load; &minus;1 the shore waits empty, the boat away; 0 still water.</p>
+    <p><b>THE NEUTRALS</b> &mdash; +1 the swarm presses here, running for ever after the whirling banner; &minus;1 the ground the swarm has swept and left; 0 a breath of pause, which the banner does not permit for long.</p>
+    <p><b>JUDGMENT</b> &mdash; +1 Minos&rsquo;s pressure, the queue before his seat and the dread of the threshold; &minus;1 his writ refused, in the castle&rsquo;s light; 0 beyond the reach of his office.</p>
+    <p><b>LIGHT</b> &mdash; +1 the noble castle&rsquo;s fire, that overcame a hemisphere of darkness; &minus;1 the place where nothing shines; 0 the dim air of Limbo between.</p>
+    <p>The book is nearly still, so the clock is driven by <b>arrivals</b>: shades enter at the Gate without ceasing, gather on the accursed shore, and Charon ferries them load by load &mdash; and ere the landed are gone, a new troop has assembled. Of the ferried, some settle in Limbo among the sighing crowds; the evil-born press on to Minos, who girds himself with his tail as many times as grades each shall be thrust down.</p>
+    <p>The layers press on one another. The crowd on the shore summons the boat; the boat delivers candidates to judgment; celestial Justice spurs the flow inward; the castle&rsquo;s light calms the press and refuses the judge; and Justice disdains the Neutrals, who are refused even judgment.</p>
+    <p>The ground keeps its laws: the Neutrals never cross the river; the Ferry never leaves it; Judgment&rsquo;s writ stops at the castle&rsquo;s light; Light shines only in Limbo and fails at the threshold, where nothing shines.</p>
+    <p>The map you see is the <b>sum</b> of the five layers. Where the sum is nothing yet the forces are present &mdash; a plus and a minus standing on the same ground &mdash; the cell is <b>QUIET</b>: contested into stillness.</p>
+    <p>A telling is dealt from its seed, and the same seed always deals the same telling. What happens after the dealing, no one scripts. The matrices argue, and the chronicle is what is left standing.</p>
+    <p style="color:rgba(232,224,208,0.6);font-size:0.88rem;">The text is Dante in Longfellow&rsquo;s translation of 1867, public domain, from Project Gutenberg (eBook #1004). Every place, faction, and layer in this world is cited to its canto and line in the extraction file, <i>world-crossing.json</i>, which stands beside this page; what the poem states is tagged <i>text</i>, and what the build had to decide is tagged <i>build</i>.</p>
+  </div>
+
+  <footer><a href="../inferno3d/">THE FUNNEL RAISED &rarr;</a><a href="../">&larr; RETURN TO GAIA</a></footer>
+</div>
+
+<script>
+'use strict';
+// === SIM CORE START ===
+// The Crossing — Dante's Inferno, Cantos I–V, as five ternary layers over the funnel
+// disc, driven by arrivals. Pure logic, no DOM. The 3D funnel splices this core verbatim.
+var HW = 60, HH = 44, HN = HW * HH;
+var HCX = 29.5, HCY = 21.5;
+var L_ARR = 0, L_FERRY = 1, L_NEUT = 2, L_JUDGE = 3, L_LIGHT = 4;
+var LAYER_NAMES = ['ARRIVALS', 'THE FERRY', 'THE NEUTRALS', 'JUDGMENT', 'LIGHT'];
+var Z_OUT = 0, Z_VEST = 1, Z_OSHORE = 2, Z_ACH = 3, Z_ISHORE = 4, Z_LIMBO = 5,
+    Z_THR = 6, Z_C2 = 7, Z_PIT = 8, Z_CASTLE = 9, Z_MEADOW = 10, Z_ROAD = 11;
+// ALLY[L][M]: how layer M's value at a cell presses on layer L there. -1, 0, +1.
+var ALLY = [
+  [ 0,  1,  0,  1, -1],   // ARRIVALS: drawn on by the Ferry, spurred by Judgment, calmed by the Light
+  [ 1,  0,  0,  0,  0],   // THE FERRY: the crowd on the shore summons the boat
+  [ 0,  0,  0, -1,  0],   // THE NEUTRALS: disdained by Justice — refused even judgment
+  [ 1,  1,  0,  0, -1],   // JUDGMENT: fed by arrivals and by the boat's delivery, refused by the Light
+  [ 0,  0,  0, -1,  0]    // LIGHT: fails where the pit's darkness opens
+];
+var IGNITE = [4, 5, 4, 5, 6];        // LIGHT kindles slowest — it is an enclave, not a fire
+var IGNITE_NEG = [5, 5, 5, 5, 4];    // and darkness kindles fastest — it is the native element
+var PRESENCE_NEG = L_LIGHT;          // only LIGHT's against presses as a presence: darkness is a thing here
+var FERRY_DUR = { gather: 4, cross: 3, land: 3, back: 3 };
+var BOAT_CAP = 22, AGENT_CAP = 300;
+var NEI = (function () {
+  var out = new Array(HN);
+  for (var y = 0; y < HH; y++) for (var x = 0; x < HW; x++) {
+    var list = [];
+    for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      var nx = x + dx, ny = y + dy;
+      if (nx >= 0 && nx < HW && ny >= 0 && ny < HH) list.push(ny * HW + nx);
+    }
+    out[y * HW + x] = list;
+  }
+  return out;
+})();
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+var WZ_ROAD = {}; WZ_ROAD[Z_ROAD] = 1; WZ_ROAD[Z_VEST] = 1; WZ_ROAD[Z_OSHORE] = 1;
+var WZ_LIMBO = {}; WZ_LIMBO[Z_ISHORE] = 1; WZ_LIMBO[Z_LIMBO] = 1; WZ_LIMBO[Z_MEADOW] = 1; WZ_LIMBO[Z_CASTLE] = 1; WZ_LIMBO[Z_THR] = 1;
+var WZ_ALL = {}; (function () { for (var z = 1; z <= 11; z++) WZ_ALL[z] = 1; })();
+function createHell(seed) {
+  var rng = mulberry32(seed * 2654435761 >>> 0);
+  var zone = new Uint8Array(HN), rad = new Float32Array(HN);
+  var CCX = 21.7, CCY = 29.3;                       // the noble castle's centre
+  var x, y, i;
+  for (y = 0; y < HH; y++) for (x = 0; x < HW; x++) {
+    i = y * HW + x;
+    var dx = x - HCX, dy = y - HCY, r = Math.sqrt(dx * dx + dy * dy);
+    rad[i] = r;
+    var cd = Math.sqrt((x - CCX) * (x - CCX) + (y - CCY) * (y - CCY));
+    var z = Z_OUT;
+    if (r <= 1.6) z = Z_PIT;
+    else if (r <= 6.4) z = Z_C2;
+    else if (r <= 7.2) z = Z_THR;
+    else if (r <= 15.4) z = cd <= 2.7 ? Z_CASTLE : (cd <= 3.6 ? Z_MEADOW : Z_LIMBO);
+    else if (r <= 16.2) z = Z_ISHORE;
+    else if (r <= 17.3) z = Z_ACH;
+    else if (r <= 18.4) z = Z_OSHORE;
+    else if (r <= 20.9) z = Z_VEST;
+    if (z === Z_OUT && Math.abs(x - HCX) <= 2.2 && y < HCY - 19) z = Z_ROAD;
+    zone[i] = z;
+  }
+  function nearestCell(pred, tx, ty) {
+    var best = -1, bd = 1e18;
+    for (var j = 0; j < HN; j++) {
+      if (!pred(zone[j], j)) continue;
+      var ddx = (j % HW) - tx, ddy = ((j / HW) | 0) - ty, d = ddx * ddx + ddy * ddy;
+      if (d < bd) { bd = d; best = j; }
+    }
+    return best;
+  }
+  var gateCell = nearestCell(function (z) { return z === Z_VEST; }, HCX, HCY - 20.2);
+  var minosCell = nearestCell(function (z) { return z === Z_THR; }, HCX, HCY - 6.8);
+  var pitCell = nearestCell(function (z) { return z === Z_PIT; }, HCX, HCY);
+  var castleCell = nearestCell(function (z) { return z === Z_CASTLE; }, CCX, CCY);
+  var roadTop = nearestCell(function (z) { return z === Z_ROAD; }, HCX, 0);
+  // the ferry lane: one radial line of water, due north, shore to shore
+  var lane = [], laneR = [19.0, 18.4, 17.8, 17.2, 16.6];
+  for (var li = 0; li < laneR.length; li++) {
+    var lc = nearestCell(function (z) { return z === Z_OSHORE || z === Z_ACH || z === Z_ISHORE; }, HCX, HCY - laneR[li]);
+    if (lc >= 0 && lane[lane.length - 1] !== lc) lane.push(lc);
+  }
+  var berthOut = lane[0], berthIn = lane[lane.length - 1];
+  var shoreCells = [], queueCells = [], limboCells = [], meadowCells = [], castleCells = [];
+  for (i = 0; i < HN; i++) {
+    if (zone[i] === Z_OSHORE && ((i / HW) | 0) < HCY - 9 && Math.abs((i % HW) - HCX) <= 9.5) shoreCells.push(i);
+    if (zone[i] === Z_LIMBO) limboCells.push(i);
+    if (zone[i] === Z_MEADOW) meadowCells.push(i);
+    if (zone[i] === Z_CASTLE) castleCells.push(i);
+  }
+  for (i = 0; i < HN; i++) {
+    if (zone[i] !== Z_THR) continue;
+    var qdx = (i % HW) - (minosCell % HW), qdy = ((i / HW) | 0) - ((minosCell / HW) | 0);
+    if (Math.sqrt(qdx * qdx + qdy * qdy) <= 2.8) queueCells.push(i);
+  }
+  if (queueCells.indexOf(minosCell) < 0) queueCells.push(minosCell);
+  // masks and anchors — the ground laws of the Crossing
+  var mask = [], anchor = [];
+  for (var L = 0; L < 5; L++) { mask.push(new Uint8Array(HN)); anchor.push(new Int8Array(HN)); }
+  for (i = 0; i < HN; i++) {
+    var zz = zone[i];
+    mask[L_ARR][i] = (zz === Z_ROAD || zz === Z_VEST || zz === Z_OSHORE || zz === Z_ISHORE || zz === Z_LIMBO || zz === Z_MEADOW || zz === Z_CASTLE || zz === Z_THR) ? 1 : 0;
+    mask[L_FERRY][i] = (zz === Z_OSHORE || zz === Z_ACH || zz === Z_ISHORE) ? 1 : 0;
+    mask[L_NEUT][i] = (zz === Z_VEST) ? 1 : 0;
+    mask[L_JUDGE][i] = (zz === Z_THR || zz === Z_C2 || zz === Z_PIT || (zz === Z_LIMBO && rad[i] <= 9.2)) ? 1 : 0;
+    mask[L_LIGHT][i] = (zz === Z_LIMBO || zz === Z_MEADOW || zz === Z_CASTLE || zz === Z_THR) ? 1 : 0;
+    anchor[L_ARR][i] = zz === Z_CASTLE ? -1 : 0;
+    anchor[L_JUDGE][i] = (zz === Z_LIMBO && Math.sqrt((x0(i) - CCX) * (x0(i) - CCX) + (y0(i) - CCY) * (y0(i) - CCY)) <= 4.5) ? -1 : 0;
+    anchor[L_LIGHT][i] = (zz === Z_CASTLE || zz === Z_MEADOW) ? 1 : (zz === Z_THR ? -1 : 0);
+  }
+  function x0(c) { return c % HW; }
+  function y0(c) { return (c / HW) | 0; }
+  anchor[L_ARR][gateCell] = 1;
+  anchor[L_JUDGE][minosCell] = 1;
+  // the layers, dealt
+  var layers = [];
+  for (L = 0; L < 5; L++) layers.push(new Int8Array(HN));
+  for (i = 0; i < HN; i++) {
+    if (!mask[L_LIGHT][i]) continue;
+    if (zone[i] === Z_CASTLE || zone[i] === Z_MEADOW) layers[L_LIGHT][i] = 1;
+    else if (zone[i] === Z_THR) layers[L_LIGHT][i] = -1;
+    else if (Math.sqrt((x0(i) - CCX) * (x0(i) - CCX) + (y0(i) - CCY) * (y0(i) - CCY)) <= 5.5 && rng() < 0.35) layers[L_LIGHT][i] = 1;
+  }
+  layers[L_JUDGE][minosCell] = 1;
+  var mnb = NEI[minosCell];
+  for (var mk = 0; mk < mnb.length; mk++) if (mask[L_JUDGE][mnb[mk]] && rng() < 0.5) layers[L_JUDGE][mnb[mk]] = 1;
+  for (i = 0; i < HN; i++) if (anchor[L_JUDGE][i] === -1 && mask[L_JUDGE][i]) layers[L_JUDGE][i] = -1;
+  for (var nc = 0; nc < 5; nc++) {
+    var vc = -1;
+    for (var tr = 0; tr < 60 && vc < 0; tr++) { var cand = Math.floor(rng() * HN); if (zone[cand] === Z_VEST) vc = cand; }
+    if (vc < 0) continue;
+    layers[L_NEUT][vc] = 1;
+    var vnb = NEI[vc];
+    for (var vk = 0; vk < vnb.length; vk++) if (zone[vnb[vk]] === Z_VEST && rng() < 0.6) layers[L_NEUT][vnb[vk]] = 1;
+  }
+  layers[L_FERRY][berthOut] = 1;
+  var bnb = NEI[berthOut];
+  for (var bk = 0; bk < bnb.length; bk++) if (mask[L_FERRY][bnb[bk]]) layers[L_FERRY][bnb[bk]] = 1;
+  for (i = 0; i < HN; i++) {
+    if (zone[i] === Z_ROAD && rng() < 0.4) layers[L_ARR][i] = 1;
+    else if (zone[i] === Z_VEST && rng() < 0.15) layers[L_ARR][i] = 1;
+  }
+  // the troop, pre-staged: the Telling opens mid-flow
+  var agents = [];
+  function pick(arr) { return arr[Math.floor(rng() * arr.length)]; }
+  function addAgent(stage, cell, tgt, lot) { agents.push({ stage: stage, i: cell, tgt: tgt, wait: 0, lot: lot || '', dead: false }); }
+  var v;
+  for (v = 0; v < 8; v++) { var vc2 = pick(limboCells); addAgent('road', nearestCell(function (z) { return z === Z_VEST; }, HCX + (rng() * 16 - 8), HCY - 19 + rng() * 3), pick(shoreCells)); }
+  for (v = 0; v < 8; v++) addAgent('wait', pick(shoreCells), berthOut);
+  for (v = 0; v < 5; v++) {
+    var isL = v < 3;
+    addAgent('walk', pick(limboCells.concat([berthIn])), isL ? pick(meadowCells.concat(limboCells)) : pick(queueCells), isL ? 'limbo' : 'minos');
+  }
+  for (v = 0; v < 3; v++) addAgent('queue', pick(queueCells), minosCell, 'minos');
+  for (v = 0; v < 4; v++) addAgent('settle', pick(meadowCells.concat(limboCells)), 0, 'limbo');
+  var st = {
+    seed: seed, gen: 0, zone: zone, rad: rad, layers: layers, anchor: anchor, mask: mask, rng: rng,
+    gateCell: gateCell, minosCell: minosCell, pitCell: pitCell, castleCell: castleCell, roadTop: roadTop,
+    lane: lane, berthOut: berthOut, berthIn: berthIn,
+    shoreCells: shoreCells, queueCells: queueCells, limboCells: limboCells, meadowCells: meadowCells,
+    agents: agents,
+    ferry: { phase: 'gather', t: 0, boat: berthOut },
+    bannerA: rng() * 6.283, bannerCells: [], bannerAnti: [],
+    pilgrim: { i: roadTop, ri: 0, mode: 'walk', lt: 0 },
+    route: [gateCell, berthOut, berthIn, castleCell, minosCell],
+    stats: { arrived: 26, ferried: 0, judged: 0, settled: 4, crowd: 0, coils: { 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 } },
+    win: null, winUp: null, winDown: null, lastNets: null, lastLine: null, lastShore: 0
+  };
+  resetWindow(st);
+  st.win = { arrived: 0, ferried: 0, judged: 0, settled: 0 };
+  st.lastNets = layerNets(st);
+  st.lastShore = countStage(st, 'wait');
+  return st;
+}
+function resetWindow(st) {
+  st.winUp = []; st.winDown = [];
+  for (var L = 0; L < 5; L++) { st.winUp.push({ n: 0, sx: 0, sy: 0 }); st.winDown.push({ n: 0, sx: 0, sy: 0 }); }
+  st.win = { arrived: 0, ferried: 0, judged: 0, settled: 0 };
+}
+function countStage(st, stage) {
+  var n = 0;
+  for (var k = 0; k < st.agents.length; k++) if (st.agents[k].stage === stage) n++;
+  return n;
+}
+function layerNets(st) {
+  var nets = [0, 0, 0, 0, 0];
+  for (var L = 0; L < 5; L++) {
+    var s = 0, arr = st.layers[L];
+    for (var i = 0; i < HN; i++) s += arr[i];
+    nets[L] = s;
+  }
+  return nets;
+}
+function layerCounts(st, L) {
+  var p = 0, m = 0, arr = st.layers[L];
+  for (var i = 0; i < HN; i++) { if (arr[i] > 0) p++; else if (arr[i] < 0) m++; }
+  return { plus: p, minus: m, net: p - m };
+}
+function cellSum(st, i) {
+  return st.layers[0][i] + st.layers[1][i] + st.layers[2][i] + st.layers[3][i] + st.layers[4][i];
+}
+function isQuiet(st, i) {
+  var pos = false, neg = false, s = 0;
+  for (var L = 0; L < 5; L++) {
+    var v = st.layers[L][i];
+    s += v;
+    if (v > 0) pos = true; else if (v < 0) neg = true;
+  }
+  return s === 0 && pos && neg;
+}
+function quietStats(st) {
+  var q = 0;
+  for (var i = 0; i < HN; i++) if (isQuiet(st, i)) q++;
+  return { count: q, pct: Math.round(1000 * q / HN) / 10 };
+}
+function stepToward(st, a, target, walkZones) {
+  if (a.i === target) return true;
+  var cx = a.i % HW, cy = (a.i / HW) | 0;
+  var tx = target % HW, ty = (target / HW) | 0;
+  var best = -1, bestD = 1e18;
+  for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    var nx = cx + dx, ny = cy + dy;
+    if (nx < 0 || nx >= HW || ny < 0 || ny >= HH) continue;
+    var ni = ny * HW + nx;
+    if (!walkZones[st.zone[ni]]) continue;
+    var ddx = nx - tx, ddy = ny - ty;
+    var d = ddx * ddx + ddy * ddy + st.rng() * 0.7;
+    if (d < bestD) { bestD = d; best = ni; }
+  }
+  if (best >= 0) a.i = best;
+  return a.i === target;
+}
+function ferryBoatCell(st) {
+  var f = st.ferry, Ln = st.lane, last = Ln.length - 1;
+  if (f.phase === 'gather') return st.berthOut;
+  if (f.phase === 'land') return st.berthIn;
+  if (f.phase === 'cross') return Ln[Math.min(last, Math.round((f.t / FERRY_DUR.cross) * last))];
+  return Ln[Math.max(0, last - Math.round((f.t / FERRY_DUR.back) * last))];
+}
+function ferryStep(st) {
+  var f = st.ferry;
+  f.boat = ferryBoatCell(st);
+  f.t++;
+  if (f.t < FERRY_DUR[f.phase]) return;
+  f.t = 0;
+  var k, a;
+  if (f.phase === 'gather') {
+    var boarded = 0;
+    for (k = 0; k < st.agents.length && boarded < BOAT_CAP; k++) {
+      a = st.agents[k];
+      if (a.stage === 'wait') { a.stage = 'ride'; boarded++; }
+    }
+    st.stats.ferried += boarded; st.win.ferried += boarded;
+    f.phase = 'cross';
+  } else if (f.phase === 'cross') {
+    f.phase = 'land';
+  } else if (f.phase === 'land') {
+    for (k = 0; k < st.agents.length; k++) {
+      a = st.agents[k];
+      if (a.stage !== 'ride') continue;
+      a.stage = 'landed'; a.i = st.berthIn;
+      if (st.rng() < 0.45) {
+        a.lot = 'limbo';
+        a.tgt = st.rng() < 0.4 ? st.meadowCells[Math.floor(st.rng() * st.meadowCells.length)]
+                               : st.limboCells[Math.floor(st.rng() * st.limboCells.length)];
+      } else {
+        a.lot = 'minos';
+        a.tgt = st.queueCells[Math.floor(st.rng() * st.queueCells.length)];
+      }
+    }
+    f.phase = 'back';
+  } else {
+    f.phase = 'gather';
+  }
+  f.boat = ferryBoatCell(st);
+}
+function ferryAnchors(st) {
+  var anch = st.anchor[L_FERRY];
+  for (var i = 0; i < HN; i++) anch[i] = 0;
+  if (st.ferry.phase === 'gather') { anch[st.berthOut] = 1; anch[st.berthIn] = -1; }
+  else if (st.ferry.phase === 'land') { anch[st.berthIn] = 1; anch[st.berthOut] = -1; }
+  else anch[st.ferry.boat] = 1;
+}
+function bannerStep(st) {
+  st.bannerA += 0.055;
+  function cellAt(ang) {
+    var px = HCX + 19.65 * Math.cos(ang), py = HCY + 19.65 * Math.sin(ang);
+    var best = -1, bd = 1e18;
+    for (var j = 0; j < HN; j++) {
+      if (st.zone[j] !== Z_VEST) continue;
+      var ddx = (j % HW) - px, ddy = ((j / HW) | 0) - py, d = ddx * ddx + ddy * ddy;
+      if (d < bd) { bd = d; best = j; }
+    }
+    return best;
+  }
+  st.bannerCells = [];
+  var offs = [0, -0.06, -0.12, -0.18];
+  for (var k = 0; k < offs.length; k++) { var c = cellAt(st.bannerA + offs[k]); if (c >= 0 && st.bannerCells.indexOf(c) < 0) st.bannerCells.push(c); }
+  st.bannerAnti = [];
+  var aoffs = [Math.PI, Math.PI - 0.06];
+  for (var m = 0; m < aoffs.length; m++) { var c2 = cellAt(st.bannerA + aoffs[m]); if (c2 >= 0 && st.bannerAnti.indexOf(c2) < 0) st.bannerAnti.push(c2); }
+}
+function spawnShade(st) {
+  if (st.agents.length >= AGENT_CAP) return;
+  var tgt = st.shoreCells[Math.floor(st.rng() * st.shoreCells.length)];
+  st.agents.push({ stage: 'road', i: st.gateCell, tgt: tgt, wait: 0, lot: '', dead: false });
+  st.stats.arrived++; st.win.arrived++;
+}
+function agentStep(st, a) {
+  if (a.stage === 'road') {
+    if (stepToward(st, a, a.tgt, WZ_ROAD)) a.stage = 'wait';
+  } else if (a.stage === 'ride') {
+    a.i = st.ferry.boat;
+  } else if (a.stage === 'landed') {
+    a.stage = 'walk';
+  } else if (a.stage === 'walk') {
+    if (stepToward(st, a, a.tgt, WZ_LIMBO)) {
+      if (a.lot === 'limbo') { a.stage = 'settle'; st.stats.settled++; st.win.settled++; }
+      else a.stage = 'queue';
+    }
+  } else if (a.stage === 'queue') {
+    a.wait++;
+  } else if (a.stage === 'hurl') {
+    a.wait++;
+    if (stepToward(st, a, st.pitCell, WZ_ALL) || a.wait > 3) a.dead = true;
+  }
+}
+function pilgrimStep(st) {
+  var p = st.pilgrim;
+  if (p.mode === 'linger') {
+    p.lt--;
+    if (p.lt <= 0) { p.i = st.roadTop; p.ri = 0; p.mode = 'walk'; }
+    return;
+  }
+  if (p.mode === 'waitboat') {
+    if (st.ferry.phase === 'cross') p.mode = 'ride';
+    return;
+  }
+  if (p.mode === 'ride') {
+    p.i = st.ferry.boat;
+    if (st.ferry.phase === 'land') { p.i = st.berthIn; p.ri = 3; p.mode = 'walk'; }
+    return;
+  }
+  var tgt = st.route[p.ri];
+  if (stepToward(st, p, tgt, p.ri <= 1 ? WZ_ROAD : WZ_LIMBO)) {
+    if (p.ri === 1) p.mode = 'waitboat';
+    else if (p.ri >= st.route.length - 1) { p.mode = 'linger'; p.lt = 30; }
+    else p.ri++;
+  }
+}
+function minosStep(st) {
+  var q = [];
+  for (var k = 0; k < st.agents.length; k++) if (st.agents[k].stage === 'queue') q.push(st.agents[k]);
+  q.sort(function (a, b) { return b.wait - a.wait; });
+  var n = Math.min(2, q.length);
+  for (var j = 0; j < n; j++) {
+    var a = q[j];
+    a.stage = 'hurl'; a.wait = 0;
+    var circle = 2 + Math.min(6, Math.floor(Math.pow(st.rng(), 1.4) * 7));
+    st.stats.coils[circle]++;
+    st.stats.judged++; st.win.judged++;
+  }
+}
+function stepLayers(st) {
+  var old = st.layers;
+  var next = [];
+  for (var L = 0; L < 5; L++) next.push(new Int8Array(HN));
+  for (var l = 0; l < 5; l++) {
+    var arr = old[l], out = next[l], anch = st.anchor[l], mask = st.mask[l];
+    for (var i = 0; i < HN; i++) {
+      if (!mask[i]) { out[i] = 0; continue; }
+      var nb = NEI[i], nSum = 0;
+      for (var k = 0; k < nb.length; k++) nSum += arr[nb[k]];
+      var cross = 0;
+      for (var m = 0; m < 5; m++) {
+        if (m === l) continue;
+        var mv = old[m][i];
+        if (mv < 0 && m !== PRESENCE_NEG) mv = 0;   // an absence presses on no one; only darkness is a presence
+        cross += ALLY[l][m] * mv;
+      }
+      var score = nSum + cross + 2 * anch[i];
+      var cur = arr[i], nv = cur;
+      if (cur === 1) { if (score <= -3) nv = 0; }
+      else if (cur === -1) { if (score >= 2) nv = 0; }
+      else { if (score >= IGNITE[l]) nv = 1; else if (score <= -IGNITE_NEG[l]) nv = -1; }
+      if (nv !== cur) {
+        if (st.rng() < 0.06) nv = cur;                    // inertia: the ground resists
+      } else if (cur !== 0 && nSum === 0 && score >= -2 && score <= 2) {
+        if (st.rng() < 0.03) nv = 0;                      // a lone voice, untended, gutters out
+      }
+      out[i] = nv;
+      if (nv > cur) { var wu = st.winUp[l]; wu.n++; wu.sx += i % HW; wu.sy += (i / HW) | 0; }
+      else if (nv < cur) { var wd = st.winDown[l]; wd.n++; wd.sx += i % HW; wd.sy += (i / HW) | 0; }
+    }
+  }
+  st.layers = next;
+}
+function stamps(st) {
+  var k, a;
+  for (k = 0; k < st.agents.length; k++) {
+    a = st.agents[k];
+    if (a.stage === 'road' || a.stage === 'wait' || a.stage === 'landed' || a.stage === 'walk') st.layers[L_ARR][a.i] = 1;
+    else if (a.stage === 'queue') { st.layers[L_ARR][a.i] = 1; st.layers[L_JUDGE][a.i] = 1; }
+  }
+  st.layers[L_FERRY][st.ferry.boat] = 1;
+  var bnb = NEI[st.ferry.boat];
+  for (k = 0; k < bnb.length; k++) if (st.mask[L_FERRY][bnb[k]]) st.layers[L_FERRY][bnb[k]] = 1;
+  for (k = 0; k < st.bannerCells.length; k++) st.layers[L_NEUT][st.bannerCells[k]] = 1;
+  for (k = 0; k < st.bannerAnti.length; k++) st.layers[L_NEUT][st.bannerAnti[k]] = -1;
+  st.layers[L_JUDGE][st.minosCell] = 1;
+}
+function stepHell(st) {
+  ferryStep(st);
+  bannerStep(st);
+  var nSpawn = 1 + (st.rng() < 0.55 ? 1 : 0) + (st.rng() < 0.15 ? 1 : 0);
+  for (var s = 0; s < nSpawn; s++) spawnShade(st);
+  for (var k = 0; k < st.agents.length; k++) agentStep(st, st.agents[k]);
+  pilgrimStep(st);
+  minosStep(st);
+  // Limbo's crowd is many and great: past a throng, the longest-settled merge into it,
+  // so the flow at the Gate is never choked by eternity filling.
+  var nSet = 0, si;
+  for (si = 0; si < st.agents.length; si++) if (st.agents[si].stage === 'settle') nSet++;
+  if (nSet > 150) {
+    var fade = nSet - 150;
+    for (si = 0; si < st.agents.length && fade > 0; si++) {
+      if (st.agents[si].stage === 'settle') { st.agents[si].dead = true; fade--; st.stats.crowd++; }
+    }
+  }
+  st.agents = st.agents.filter(function (a) { return !a.dead; });
+  ferryAnchors(st);
+  stepLayers(st);
+  stamps(st);
+  st.gen++;
+}
+function zoneName(st, cell) {
+  switch (st.zone[cell]) {
+    case Z_ROAD: return 'the savage way';
+    case Z_VEST: return 'the vestibule';
+    case Z_OSHORE: return 'the accursed shore';
+    case Z_ACH: return 'the Acheron';
+    case Z_ISHORE: return 'the far shore';
+    case Z_LIMBO: return 'Limbo';
+    case Z_CASTLE: case Z_MEADOW: return 'the noble castle';
+    case Z_THR: return 'the threshold of Minos';
+    case Z_C2: return 'the storm of the second circle';
+    case Z_PIT: return 'the pit';
+    default: return 'the dark wood';
+  }
+}
+function regionOf(st, w, L) {
+  if (!w || w.n === 0) return 'the crossing';
+  var cx = Math.round(w.sx / w.n), cy = Math.round(w.sy / w.n);
+  var ci = Math.max(0, Math.min(HN - 1, cy * HW + cx));
+  if (L === undefined || st.mask[L][ci]) return zoneName(st, ci);
+  // a ring's changes average toward its middle; walk out to ground the layer truly holds
+  for (var rr = 1; rr <= 5; rr++) {
+    for (var oy = -rr; oy <= rr; oy++) for (var ox = -rr; ox <= rr; ox++) {
+      var nx = cx + ox, ny = cy + oy;
+      if (nx < 0 || nx >= HW || ny < 0 || ny >= HH) continue;
+      var ni = ny * HW + nx;
+      if (st.mask[L][ni]) return zoneName(st, ni);
+    }
+  }
+  return zoneName(st, ci);
+}
+// Called every 10 generations. Returns a chronicle line, or null when nothing notable moved.
+function narrate(st) {
+  var nets = layerNets(st);
+  var w = st.win;
+  var cands = [];
+  if (w.judged >= 6) cands.push({ s: w.judged * 2, t: 'Minos coils his tail \u2014 ' + w.judged + ' judged since the last telling, and downward hurled.' });
+  if (w.ferried >= 12) cands.push({ s: w.ferried, t: 'Charon ferries load on load across the dusky wave \u2014 ' + w.ferried + ' souls carried over since the last telling.' });
+  var shore = countStage(st, 'wait');
+  if (shore >= 24 && shore > st.lastShore + 4) cands.push({ s: shore, t: 'Again on this side a new troop assembles \u2014 the accursed shore is thronged with the newly dead.' });
+  var dN = nets[L_NEUT] - st.lastNets[L_NEUT];
+  if (dN >= 8) cands.push({ s: dN * 2, t: 'The banner whirls on through the vestibule, and the swarm presses after it.' });
+  var dL = nets[L_LIGHT] - st.lastNets[L_LIGHT];
+  if (dL <= -6) cands.push({ s: -dL * 2, t: 'The castle\u2019s light draws in upon the meadow; the sighs deepen over Limbo.' });
+  if (dL >= 6) cands.push({ s: dL * 2, t: 'The fire overcomes more of the darkness above the noble castle.' });
+  var dA = nets[L_ARR] - st.lastNets[L_ARR];
+  if (dA >= 10) cands.push({ s: dA, t: 'The press of the newly dead thickens at the Gate.' });
+  var order = [0, 1, 2, 3, 4].sort(function (a, b) { return Math.abs(nets[b] - st.lastNets[b]) - Math.abs(nets[a] - st.lastNets[a]); });
+  for (var oi = 0; oi < 5; oi++) {
+    var candL = order[oi], candD = nets[candL] - st.lastNets[candL];
+    if (Math.abs(candD) < 6) break;
+    var ww = candD > 0 ? st.winUp[candL] : st.winDown[candL];
+    var verbs = [
+      ['The shade-flow strengthens toward ', 'The shade-flow thins toward '],
+      ['The Ferry\u2019s power gathers at ', 'The Ferry\u2019s power leaves '],
+      ['The swarm surges through ', 'The swarm drains out of '],
+      ['Judgment presses harder on ', 'Judgment slackens over '],
+      ['The light spreads over ', 'The darkness closes over ']
+    ];
+    cands.push({ s: Math.abs(candD), t: (candD > 0 ? verbs[candL][0] : verbs[candL][1]) + regionOf(st, ww, candL) + '.' });
+    break;
+  }
+  cands.sort(function (a, b) { return b.s - a.s; });
+  var line = null;
+  for (var ci = 0; ci < cands.length; ci++) {
+    if (cands[ci].t !== st.lastLine) { line = cands[ci].t; break; }
+  }
+  if (line) st.lastLine = line;
+  st.lastShore = shore;
+  st.lastNets = nets;
+  resetWindow(st);
+  return line;
+}
+// === SIM CORE END ===
+</script>
+<script>
+(function () {
+  var LCOL = [
+    { p: [198, 190, 172], n: [74, 68, 60] },    // ARRIVALS — pale ash
+    { p: [64, 182, 170],  n: [18, 58, 56] },    // THE FERRY — livid teal
+    { p: [219, 166, 58],  n: [98, 68, 28] },    // THE NEUTRALS — wasp amber
+    { p: [208, 84, 72],   n: [66, 32, 42] },    // JUDGMENT — vermilion
+    { p: [242, 216, 122], n: [34, 30, 50] }     // LIGHT — castle gold / darkness
+  ];
+  var ZCOL = [];
+  ZCOL[Z_OUT] = [7, 10, 7];       // the dark wood
+  ZCOL[Z_ROAD] = [17, 14, 10];    // the savage way
+  ZCOL[Z_VEST] = [26, 17, 11];    // the vestibule
+  ZCOL[Z_OSHORE] = [41, 35, 26];  // the accursed shore
+  ZCOL[Z_ACH] = [11, 33, 36];     // the livid fen
+  ZCOL[Z_ISHORE] = [37, 32, 24];  // the far shore
+  ZCOL[Z_LIMBO] = [19, 23, 17];   // Limbo's dim air
+  ZCOL[Z_MEADOW] = [28, 41, 22];  // the meadow of fresh verdure
+  ZCOL[Z_CASTLE] = [46, 39, 20];  // the noble castle
+  ZCOL[Z_THR] = [25, 19, 25];     // the threshold
+  ZCOL[Z_C2] = [13, 15, 25];      // the storm
+  ZCOL[Z_PIT] = [3, 3, 6];        // the pit
+  var QUIET = [126, 147, 168], QUIET_HI = [205, 219, 235];
+  var cvs = document.getElementById('hell');
+  var ctx = cvs.getContext('2d');
+  var CW = cvs.width / HW, CH = cvs.height / HH;
+  var seedParam = parseInt((location.search.match(/[?&]seed=(\d+)/) || [])[1], 10);
+  var seed = isFinite(seedParam) && seedParam > 0 ? seedParam : 1;
+  var st = createHell(seed);
+  var view = -1;
+  var running = true;
+  var markQuiet = false;
+  var speed = 8, acc = 0, lastT = 0;
+  var genOut = document.getElementById('genOut');
+  var seedOut = document.getElementById('seedOut');
+  var layersOut = document.getElementById('layersOut');
+  var quietOut = document.getElementById('quietOut');
+  var tellOut = document.getElementById('tellOut');
+  var chronEl = document.getElementById('chronicle');
+
+  function rgb(c, b) { return 'rgb(' + Math.round(c[0] * b) + ',' + Math.round(c[1] * b) + ',' + Math.round(c[2] * b) + ')'; }
+
+  function drawCell(i, x, y) {
+    var fill;
+    if (view >= 0) {
+      var v = st.layers[view][i];
+      fill = v === 0 ? rgb(ZCOL[st.zone[i]], 1) : rgb(v > 0 ? LCOL[view].p : LCOL[view].n, v > 0 ? 1 : 0.9);
+      ctx.fillStyle = fill;
+      ctx.fillRect(x * CW, y * CH, CW, CH);
+      return;
+    }
+    if (isQuiet(st, i)) {
+      ctx.fillStyle = rgb(markQuiet ? QUIET_HI : QUIET, markQuiet ? 1 : 0.82);
+      ctx.fillRect(x * CW, y * CH, CW, CH);
+      if (markQuiet) {
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.fillRect(x * CW + CW * 0.38, y * CH + CH * 0.38, CW * 0.24, CH * 0.24);
+      }
+      return;
+    }
+    var S = cellSum(st, i);
+    if (S === 0) {
+      var zb = 1;
+      if (st.zone[i] === Z_C2) zb = 0.9 + 0.1 * (0.5 + 0.5 * Math.sin(st.gen * 0.6 + i * 0.37));  // the storm breathes
+      ctx.fillStyle = rgb(ZCOL[st.zone[i]], zb);
+      ctx.fillRect(x * CW, y * CH, CW, CH);
+      return;
+    }
+    var act = 0, onlyL = -1;
+    for (var aL = 0; aL < 5; aL++) if (st.layers[aL][i] !== 0) { act++; onlyL = aL; }
+    if (act === 1 && Math.abs(S) === 1) {
+      var gc = ZCOL[st.zone[i]], lc = S > 0 ? LCOL[onlyL].p : LCOL[onlyL].n;
+      ctx.fillStyle = 'rgb(' + Math.round(gc[0] * 0.5 + lc[0] * 0.5) + ',' + Math.round(gc[1] * 0.5 + lc[1] * 0.5) + ',' + Math.round(gc[2] * 0.5 + lc[2] * 0.5) + ')';
+      ctx.fillRect(x * CW, y * CH, CW, CH);
+      return;
+    }
+    var sgn = S > 0 ? 1 : -1, bestL = -1, bestM = -1;
+    for (var L = 0; L < 5; L++) {
+      var lv = st.layers[L][i];
+      if (lv !== sgn) continue;
+      var nb = NEI[i], same = 0;
+      for (var k = 0; k < nb.length; k++) if (st.layers[L][nb[k]] === sgn) same++;
+      var mag = 2 + same / 8 + ((L === 2 || L === 3 || L === 4) ? 0.35 : 0);
+      if (mag > bestM) { bestM = mag; bestL = L; }
+    }
+    var b = 0.42 + 0.58 * Math.min(5, Math.abs(S)) / 5;
+    ctx.fillStyle = rgb(sgn > 0 ? LCOL[bestL].p : LCOL[bestL].n, b);
+    ctx.fillRect(x * CW, y * CH, CW, CH);
+  }
+  function diamond(cell, color, scale) {
+    var px = (cell % HW) * CW, py = ((cell / HW) | 0) * CH;
+    var s = scale || 1;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(px + CW / 2, py + CH * (0.5 - 0.42 * s));
+    ctx.lineTo(px + CW * (0.5 + 0.42 * s), py + CH / 2);
+    ctx.lineTo(px + CW / 2, py + CH * (0.5 + 0.42 * s));
+    ctx.lineTo(px + CW * (0.5 - 0.42 * s), py + CH / 2);
+    ctx.closePath(); ctx.fill();
+  }
+  function render() {
+    for (var y = 0; y < HH; y++) for (var x = 0; x < HW; x++) drawCell(y * HW + x, x, y);
+    if (view !== -1) return;
+    // the shades themselves, as pale points on the ground they press
+    for (var k = 0; k < st.agents.length; k++) {
+      var a = st.agents[k];
+      var ax = (a.i % HW) * CW, ay = ((a.i / HW) | 0) * CH;
+      ctx.fillStyle = a.stage === 'settle' ? 'rgba(232,224,208,0.30)' : 'rgba(240,236,220,0.55)';
+      ctx.fillRect(ax + CW * 0.36, ay + CH * 0.36, CW * 0.28, CH * 0.28);
+    }
+    diamond(st.gateCell, '#f0d080', 1);
+    diamond(st.ferry.boat, '#7fe8dc', 0.95);
+    diamond(st.minosCell, '#ff7a6e', 1);
+    if (st.bannerCells.length) diamond(st.bannerCells[0], '#ffc95e', 0.8);
+    // the pilgrims: one white point, gold-ringed
+    var p = st.pilgrim;
+    var px = (p.i % HW) * CW + CW / 2, py = ((p.i / HW) | 0) * CH + CH / 2;
+    ctx.beginPath(); ctx.arc(px, py, CW * 0.30, 0, 6.29);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(px, py, CW * 0.46, 0, 6.29);
+    ctx.strokeStyle = '#f0d080'; ctx.lineWidth = 1.4; ctx.stroke();
+  }
+  function readouts() {
+    genOut.textContent = 'GENERATION ' + st.gen;
+    seedOut.textContent = 'SEED ' + st.seed;
+    var html = '';
+    for (var L = 0; L < 5; L++) {
+      var c = layerCounts(st, L);
+      var tot = Math.max(1, c.plus + c.minus);
+      html += '<div class="lrow"><div class="lname"><span class="swatch" style="background:' + rgb(LCOL[L].p, 1) + '"></span>' + LAYER_NAMES[L] + '</div>' +
+        '<div class="lnet">' + (c.net >= 0 ? '+' : '&minus;') + Math.abs(c.net) + '</div>' +
+        '<div class="lcounts">' + c.plus + ' for &middot; ' + c.minus + ' against</div>' +
+        '<div class="bar"><i style="left:0;width:' + (100 * c.minus / tot) + '%;background:' + rgb(LCOL[L].n, 1) + '"></i>' +
+        '<i style="right:0;width:' + (100 * c.plus / tot) + '%;background:' + rgb(LCOL[L].p, 1) + '"></i></div></div>';
+    }
+    layersOut.innerHTML = html;
+    var q = quietStats(st);
+    quietOut.textContent = 'THE QUIET: ' + q.pct + '% OF THE DISC — ' + q.count + ' CELLS CONTESTED INTO STILLNESS';
+    tellOut.textContent = 'ARRIVED ' + st.stats.arrived + ' · CARRIED OVER ' + st.stats.ferried + ' · JUDGED ' + st.stats.judged +
+      ' · SETTLED IN LIMBO ' + st.stats.settled + ' · ON THE SHORE ' + countStage(st, 'wait') + ' · BEFORE MINOS ' + countStage(st, 'queue');
+  }
+  function chronLine(gen, text) {
+    var li = document.createElement('li');
+    li.innerHTML = '<span class="cg">GENERATION ' + gen + '</span>' + text;
+    chronEl.insertBefore(li, chronEl.firstChild);
+    while (chronEl.children.length > 6) chronEl.removeChild(chronEl.lastChild);
+  }
+  function afterSteps() {
+    if (st.gen % 10 === 0 && st.gen > 0) {
+      var line = narrate(st);
+      if (line) chronLine(st.gen, line);
+    }
+    render();
+    readouts();
+  }
+  function frame(t) {
+    requestAnimationFrame(frame);
+    if (!lastT) lastT = t;
+    var dt = (t - lastT) / 1000; lastT = t;
+    if (running) {
+      acc += dt * speed;
+      var steps = Math.floor(acc);
+      if (steps > 0) {
+        acc -= steps;
+        if (steps > 12) steps = 12;
+        for (var s = 0; s < steps; s++) {
+          stepHell(st);
+          if (st.gen % 10 === 0) { var line = narrate(st); if (line) chronLine(st.gen, line); }
+        }
+        render(); readouts();
+      }
+    }
+  }
+  var btnRun = document.getElementById('btnRun');
+  function setRunning(r) {
+    running = r;
+    btnRun.innerHTML = r ? '&#10074;&#10074; HOLD' : '&#9654; RUN';
+    btnRun.className = r ? 'on' : '';
+  }
+  btnRun.addEventListener('click', function () { setRunning(!running); });
+  document.getElementById('btnStep').addEventListener('click', function () {
+    setRunning(false);
+    stepHell(st);
+    afterSteps();
+  });
+  document.getElementById('btnNew').addEventListener('click', function () {
+    seed++;
+    st = createHell(seed);
+    chronEl.innerHTML = '';
+    chronLine(0, 'A new telling is dealt from seed ' + seed + ' — the Gate opens again.');
+    render(); readouts();
+  });
+  document.getElementById('speed').addEventListener('input', function (e) { speed = parseInt(e.target.value, 10) || 8; });
+  document.getElementById('quietToggle').addEventListener('change', function (e) { markQuiet = e.target.checked; render(); });
+  document.getElementById('viewRow').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    view = parseInt(b.getAttribute('data-view'), 10);
+    var btns = this.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) btns[i].className = btns[i] === b ? 'on' : '';
+    render();
+  });
+  var legend = document.getElementById('legend');
+  var notes = ['the shade-flow', 'Charon\u2019s passage', 'the banner swarm', 'Minos\u2019s writ', 'the castle\u2019s fire'];
+  var lh = '';
+  for (var L = 0; L < 5; L++) {
+    lh += '<span class="li"><span class="swatch" style="background:' + rgb(LCOL[L].p, 1) + '"></span>' + LAYER_NAMES[L] + ' for' +
+          ' &nbsp;<span class="swatch" style="background:' + rgb(LCOL[L].n, 1) + '"></span> against' +
+          ' <span style="color:rgba(232,224,208,0.5);font-style:italic;">' + notes[L] + '</span></span>';
+  }
+  lh += '<span class="li"><span class="swatch" style="background:' + rgb(QUIET, 1) + '"></span> THE QUIET <span style="color:rgba(232,224,208,0.5);font-style:italic;">forces present, sum nothing</span></span>';
+  lh += '<span class="li"><span style="color:#f0d080;">&#9670;</span> THE GATE</span>';
+  lh += '<span class="li"><span style="color:#7fe8dc;">&#9670;</span> THE BOAT</span>';
+  lh += '<span class="li"><span style="color:#ff7a6e;">&#9670;</span> MINOS</span>';
+  lh += '<span class="li"><span style="color:#ffc95e;">&#9670;</span> THE BANNER</span>';
+  lh += '<span class="li"><span style="color:#ffffff;">&#9679;</span> THE PILGRIMS</span>';
+  legend.innerHTML = lh;
+
+  chronLine(0, 'A telling is dealt from seed ' + seed + '. The troop is already gathering on the accursed shore — the matrices begin to argue.');
+  render(); readouts();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
