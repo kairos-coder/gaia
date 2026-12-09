@@ -19,19 +19,36 @@
   section.world{margin:26px 0 8px;border-top:1px solid var(--line);padding-top:16px}
   h2{font-size:21px;margin:0 0 2px}
   .meta{color:var(--dim);font-size:13px;margin-bottom:10px;line-height:1.5}
-  .baserow{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:14px}
-  .basebox{background:var(--panel);border:1px solid var(--line);padding:8px;border-radius:4px}
-  .basebox .cap{font-size:12px;color:var(--dim);margin-top:6px;letter-spacing:.08em}
-  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px}
-  .card h3{margin:0 0 2px;font-size:16px}
-  .card .border-tag{color:var(--silver);letter-spacing:.14em;font-size:11px;text-transform:uppercase}
-  .card .desc{color:var(--dim);font-style:italic;font-size:13px;margin:4px 0 8px;line-height:1.45}
+  .stripwrap{overflow-x:auto;padding-bottom:4px}
+  .strip{position:relative;min-width:600px;border-radius:6px;overflow:hidden;background:#0b0d0b;line-height:0}
+  .band{display:flex}
+  .tile{flex:1 1 0;min-width:0;position:relative}
+  .tile canvas{width:100%;height:100%;display:block}
+  .rep1{opacity:.5;filter:saturate(.82)}
+  .rep2{opacity:.27;filter:saturate(.7)}
+  .rep3{opacity:.16;filter:saturate(.6)}
+  .rep2 canvas{transform:scaleX(.95)}
+  .rep3 canvas{transform:scaleX(.9)}
+  .oceanfade{opacity:.88}
+  @keyframes drift{from{transform:translateX(-7px)}to{transform:translateX(7px)}}
+  .drift{animation:drift 52s ease-in-out infinite alternate;will-change:transform}
+  @media (prefers-reduced-motion: reduce){.drift{animation:none}}
+  .haze{position:absolute;inset:0;pointer-events:none;z-index:3;
+    background:
+      linear-gradient(90deg, rgba(203,211,196,.30), rgba(203,211,196,0) 17%, rgba(203,211,196,0) 83%, rgba(203,211,196,.30)),
+      linear-gradient(0deg, rgba(203,211,196,.20), rgba(203,211,196,0) 20%, rgba(203,211,196,0) 80%, rgba(203,211,196,.20)),
+      radial-gradient(ellipse 90% 88% at 50% 46%, rgba(0,0,0,0) 52%, rgba(3,5,3,.38) 82%, rgba(2,3,2,.66) 100%);
+    box-shadow: inset 70px 0 70px -34px rgba(2,4,2,.62), inset -70px 0 70px -34px rgba(2,4,2,.62), inset 0 44px 54px -30px rgba(2,4,2,.5), inset 0 -44px 54px -30px rgba(2,4,2,.5)}
+  .stripcap{font-size:12px;color:var(--dim);margin-top:6px;letter-spacing:.06em;line-height:1.5}
+  .key{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+  .keyitem{border-top:1px solid var(--line);padding-top:8px}
+  .keyitem h3{margin:0 0 2px;font-size:16px}
+  .keyitem .border-tag{color:var(--silver);letter-spacing:.14em;font-size:11px;text-transform:uppercase}
+  .keyitem .desc{color:var(--dim);font-style:italic;font-size:13px;margin:4px 0 8px;line-height:1.45}
   .render{margin:8px 0}
   .render .cap{font-size:12px;color:var(--dim);margin:4px 0 2px;letter-spacing:.06em}
   .render .cap b{color:var(--ink);font-weight:normal}
-  canvas{width:100%;height:auto;display:block;border-radius:2px}
-  .ghostframe{outline:1px dashed #6d7268;outline-offset:-1px}
+  .render canvas{width:100%;height:auto;display:block;border-radius:2px}
   .failed{border:1px dashed #7a4a3a;color:#d8a58f;padding:10px;font-size:13px;font-style:italic}
   .recipe{font-size:12px;color:var(--silver);line-height:1.5}
   footer{max-width:1100px;margin:0 auto;padding:0 16px 30px;color:var(--dim);font-size:12.5px;line-height:1.6}
@@ -40,7 +57,7 @@
 <body>
 <header>
   <h1>The Next Quadrants</h1>
-  <div class="law">Tribes of Ealdforn — land-border previews grown from the four living countries. The ocean stays on the west; beyond each land border, the next quadrant of the world shows as shaded ghost-land, so the country reads as one shore of an endless globe. Previews by Calliope (Gemini, the Maker); each preview then customized by a local Ollama seat designing in the character of its own world — every customized render is labelled with its recipe.</div>
+  <div class="law">Tribes of Ealdforn — land-border previews grown from the four living countries. The ocean stays on the west; beyond each land border, the next quadrant of the world shows as shaded ghost-land. Stand at the edge of any of these countries and the land does not stop: each base and its three charted quadrants are laid below as one unbroken shore, and beyond them the shading only repeats and thins into haze — uncharted continuation, the way a coast runs on around a massive globe. Previews by Calliope (Gemini, the Maker); each preview then customized by a local Ollama seat designing in the character of its own world — every customized render is labelled with its recipe.</div>
 </header>
 <div class="controls">
   <span>View:</span>
@@ -50,11 +67,11 @@
 </div>
 <main id="main"></main>
 <footer>
-  Legend — W water · C coast · L land · H highland · G ghost land · U ghost highland. Ghost quadrants are shaded and dashed: they are the world continuing, not yet the world. Base sketches are coarse reductions (24×18) of each living country's live map, read from its state on 2026-12-09. The customization pass was attempted for all twelve previews across the bench local seats (fast, tiny, coder, reasoner), in whole-grid and half-grid formats, each with its own recipe of world, brief angle and framing. Under the station load on 2026-12-09 no local seat returned a clean grid — the larger seats timed out mid-generation and the smallest echoed the legend back — so every customization is marked failed below with its recipe shown. Nothing was invented in their place; the pass can be re-run when the station is quiet.
+  Legend — W water · C coast · L land · H highland · G ghost land · U ghost highland. Ghost quadrants are shaded: they are the world continuing, not yet the world. The repeated land beyond each charted quadrant is a mirrored echo of that same quadrant, faded, hazed and slowly drifting — a presentational device for endlessness, not charted land and not new geography; only the named quadrants in each world's key were grown by Calliope. Base sketches are coarse reductions (24×18) of each living country's live map, read from its state on 2026-12-09. The customization pass was attempted for all twelve previews across the bench local seats (fast, tiny, coder, reasoner), in whole-grid and half-grid formats, each with its own recipe of world, brief angle and framing. Under the station load on 2026-12-09 no local seat returned a clean grid — the larger seats timed out mid-generation and the smallest echoed the legend back — so every customization is marked failed below with its recipe shown. Nothing was invented in their place; the pass can be re-run when the station is quiet.
 </footer>
 <script>
 const DATA = [{"seed": 2, "name": "Second Country", "generation": 78, "base": ["WWCCLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCLLHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHLHHHHHHHHHHHH", "WWCLLLLLLLLLLLLLLLLLLLLL", "WWCCCCCCCCCCCCCCCCCCCCCC", "WCCCCLLLLCLLLCCLLLLLLLLL", "WCCCLHHHLLHHHLLHHHHLHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWWCLHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWCCHHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCCLHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH"], "tribes": [{"name": "Ash-Bearers", "age": 1, "pop": 10}, {"name": "Tide-Keepers", "age": 1, "pop": 9}, {"name": "Elm-Watchers", "age": 1, "pop": 9}, {"name": "Far Ash-Makers", "age": 1, "pop": 16}, {"name": "Far Tide-Bearers", "age": 3, "pop": 79}, {"name": "Far Elm-Wardens", "age": 1, "pop": 9}, {"name": "Far Tide-Makers", "age": 3, "pop": 96}, {"name": "Far Elm-Singers", "age": 1, "pop": 15}, {"name": "Far Tide-Singers", "age": 1, "pop": 23}, {"name": "Far Elm-Watchers", "age": 1, "pop": 19}, {"name": "Far Ash-Walkers", "age": 1, "pop": 12}, {"name": "Far Ash-Wardens", "age": 1, "pop": 9}, {"name": "Far Elm-Keepers", "age": 1, "pop": 21}, {"name": "Far Elm-Makers", "age": 1, "pop": 15}, {"name": "Far Elm-Walkers", "age": 1, "pop": 14}, {"name": "Far Tide-Watchers", "age": 3, "pop": 48}, {"name": "Far Ash-Singers", "age": 1, "pop": 10}, {"name": "Far Tide-Wardens", "age": 3, "pop": 75}, {"name": "Far Tide-Walkers", "age": 3, "pop": 75}, {"name": "Far Tide-Keepers", "age": 1, "pop": 19}], "herd_count": 10, "herd_total": 194, "previews": [{"border": "east", "name": "The Salt-Spine", "description": "Steep highland spine breaking into lowland plateau.", "grid": ["HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "LLLLLLLLLLLLLLLLLLLLLLLL", "CCCCCCCCCCCCCCCCCCCCCCCC", "LLLLLLLLLLLLLLLLLLLLLLLL", "HHHHLLHHHLLHHHHLHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH"], "cleanup": [], "custom": {"status": "failed", "seat": "fast", "angle": "coast", "framing": "grow wild"}}, {"border": "north", "name": "The Deep Reach", "description": "Continuation of northern alpine barrier with coastal fjords.", "grid": ["WWCCLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCLLHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHLHHHHHHHHHHHH", "WWCLLLLLLLLLLLLLLLLLLLLL", "WWCCCCCCCCCCCCCCCCCCCCCC", "WCCCCLLLLCLLLCCLLLLLLLLL", "WCCCLHHHLLHHHLLHHHHLHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWWCLHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWCCHHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCCLHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH"], "cleanup": [], "custom": {"status": "failed", "seat": "tiny", "angle": "highlands", "framing": "grow ancient, with ruins"}}, {"border": "south", "name": "The Sunk Reach", "description": "Southern flood plains and broken coastal marsh.", "grid": ["WWCCLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCLLHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHLHHHHHHHHHHHH", "WWCLLLLLLLLLLLLLLLLLLLLL", "WWCCCCCCCCCCCCCCCCCCCCCC", "WCCCCLLLLCLLLCCLLLLLLLLL", "WCCCLHHHLLHHHLLHHHHLHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWWCLHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWCCHHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCCLHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH"], "cleanup": [], "custom": {"status": "failed", "seat": "coder", "angle": "herds", "framing": "grow settled"}}]}, {"seed": 3, "name": "Third Country", "generation": 44, "base": ["WWWCLHHHHHHHHHHHHHHHHHHH", "CCCCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHLHHHHHHHHHHH", "WWWCLLLLLLLLCLLLLLLLLLLL", "WWWWCCCCCCCCLCCCCCCCCCCC", "WWWCCLLLLLLLLLLLLLLLLLLL", "WWCCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWCLLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH"], "tribes": [{"name": "Tide-Walkers", "age": 1, "pop": 7}, {"name": "Elm-Makers", "age": 1, "pop": 30}, {"name": "Salt-Singers", "age": 2, "pop": 10}, {"name": "Far Tide-Walkers", "age": 1, "pop": 10}, {"name": "Far Elm-Makers", "age": 3, "pop": 40}, {"name": "Far Elm-Singers", "age": 1, "pop": 47}, {"name": "Far Elm-Keepers", "age": 1, "pop": 19}, {"name": "Far Elm-Walkers", "age": 1, "pop": 19}, {"name": "Far Elm-Watchers", "age": 1, "pop": 42}, {"name": "Far Elm-Bearers", "age": 1, "pop": 19}, {"name": "Far Elm-Wardens", "age": 1, "pop": 34}, {"name": "Ash-Walkers", "age": 1, "pop": 38}, {"name": "Elm-Walkers", "age": 1, "pop": 23}, {"name": "Flint-Singers", "age": 1, "pop": 23}, {"name": "Moss-Singers", "age": 1, "pop": 21}], "herd_count": 9, "herd_total": 122, "previews": [{"border": "east", "name": "The Great Plateau", "description": "An interior upland plateau sweeping eastward with dry steppes and broken ridges.", "grid": ["HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "LLLLLLLLLLLLLLLLLLLLLLLL", "CCCCCCCCCCCCCCCCCCCCCCCC", "LLLLLLLLLLLLLLLLLLLLLLLL", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH"], "cleanup": [], "custom": {"status": "failed", "seat": "reasoner", "angle": "tribes", "framing": "grow settled"}}, {"border": "north", "name": "The Northern Bight", "description": "A northern gulf opening to the western ocean with coastal marshes and northern foothills.", "grid": ["WWWWCCCCGGGGGGGGGGGGGGGG", "WWWCCGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WCCGGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWWCCGGGGGGGGGGGGGGGGGGG", "WWWWCCCCGGGGGGGGGGGGGGGG", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWCLLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH"], "cleanup": [], "custom": {"status": "failed", "seat": "fast", "angle": "highlands", "framing": "grow wild"}}, {"border": "south", "name": "The Southern Archipelago", "description": "A fragmented southern margin of broken coastlines, shallow waters, and low islands.", "grid": ["WWCLHHHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWWWCCCCGGGGGGGGGGGGGGGG", "WWWCCGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWWWCCCCCCCCLCCCCCCCCCCC", "WWWCLLLLLLLLCLLLLLLLLLLL", "WWCLHHHHHHHHLHHHHHHHHHHH", "CCCCLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWWCCCCGGGGGGGGGGGGGGGG", "WWWCCGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWWWCCCCGGGGGGGGGGGGGGGG", "WWWCCGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWWWCCCCGGGGGGGGGGGGGGGG"], "cleanup": [], "custom": {"status": "failed", "seat": "tiny", "angle": "coast", "framing": "grow ancient, with ruins"}}]}, {"seed": 4, "name": "Fourth Country", "generation": 44, "base": ["WWCLHHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH", "WWCLLLHHHLLLHHLLLLLLLLLL", "WWCLLLLLLCCCLLCCCCCCCCCC", "WWWWCCCCCCLCCCCLLLCLLLLL", "WWWCLLLLLLHHLLHHHLLHHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCCLHHHHHHHHHHHHHHHHHH", "WWWCCLHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH", "WCCLHHHHHHHHHHHHHHHHHHHH", "WCWCLHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH"], "tribes": [{"name": "Wolf-Wardens", "age": 2, "pop": 13}, {"name": "Reed-Makers", "age": 2, "pop": 9}, {"name": "Tide-Keepers", "age": 1, "pop": 13}, {"name": "Far Wolf-Wardens", "age": 3, "pop": 37}, {"name": "Far Reed-Bearers", "age": 2, "pop": 15}, {"name": "Far Tide-Makers", "age": 1, "pop": 10}, {"name": "Far Tide-Keepers", "age": 1, "pop": 14}, {"name": "Far Reed-Singers", "age": 2, "pop": 25}, {"name": "Far Reed-Watchers", "age": 1, "pop": 28}, {"name": "Far Tide-Bearers", "age": 1, "pop": 13}, {"name": "Far Tide-Wardens", "age": 1, "pop": 7}, {"name": "Far Tide-Singers", "age": 1, "pop": 12}, {"name": "Far Tide-Watchers", "age": 1, "pop": 13}, {"name": "Far Tide-Walkers", "age": 1, "pop": 7}], "herd_count": 9, "herd_total": 83, "previews": [{"border": "east", "name": "The Great Plateau", "description": "An endless interior highland expanse cut by ancient stone ridges and sparse lowland channels.", "grid": ["HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "LLLLLLLLGGGGGUUUUUUUUUUU", "CCCCCCCCGGGGGGGGGGGGGGGG", "LLLLLLLLGGGGGGGGGGGGGGGG", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH"], "cleanup": [], "custom": {"status": "failed", "seat": "coder", "angle": "herds", "framing": "grow wild"}}, {"border": "north", "name": "The Frost-Spine", "description": "A rugged northern extension where coastal waters narrow and towering highlands press toward the sea.", "grid": ["WWWWCCUUUUUUUUUUUUUUUUUU", "WWWCCUUUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU", "WWCCGGGUUUUUUUUUUUUUUUUU", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU", "WWCCUUUUUUUUUUUUUUUUUUUU"], "cleanup": [], "custom": {"status": "failed", "seat": "reasoner", "angle": "coast", "framing": "grow ancient, with ruins"}}, {"border": "south", "name": "The Sunken Fens", "description": "A widening coastal lowland delta characterized by sprawling marshlands and receding highlands.", "grid": ["WCWWCCGGGGGGGGGGGGGGGGGG", "WWWWCCGGGGGGGGGGGGGGGGGG", "WWWCCGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WCCGGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WCCGGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG", "WWCCGGGGGGGGGGGGGGGGGGGG"], "cleanup": [], "custom": {"status": "failed", "seat": "fast", "angle": "tribes", "framing": "grow settled"}}]}, {"seed": 5, "name": "Fifth Country", "generation": 28, "base": ["WWWCCHHHHHHHHHHHHHHHHHHH", "CCWCLHHHHLLHHHLLLLLLLLLL", "WWCLLLLLLLLLLLCCCLCCCCCC", "WWWCCCCCCCCCCCCLCCCLLLLL", "WWWCCLLLLLLLLLHHLLLHHHHH", "WWWCCHLLHHHHHHHHHHHHHHHH", "WWWLLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWCLLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWCCLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWWCLHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH", "WWCLHHHHHHHHHHHHHHHHHHHH"], "tribes": [{"name": "Flint-Makers", "age": 1, "pop": 5}, {"name": "Birch-Walkers", "age": 2, "pop": 40}, {"name": "Salt-Walkers", "age": 1, "pop": 7}, {"name": "Far Flint-Watchers", "age": 1, "pop": 7}, {"name": "Far Salt-Bearers", "age": 1, "pop": 7}, {"name": "Far Salt-Watchers", "age": 1, "pop": 8}, {"name": "Far Salt-Wardens", "age": 1, "pop": 7}], "herd_count": 8, "herd_total": 141, "previews": [{"border": "east", "name": "The Great Plateau", "description": "Highland interior continuing the massive eastern mountain spine with narrow lowland valleys.", "grid": ["HHHHHHHHHHHHHHHHHHHHHHHH", "LLLLLLLLHHHHHHHHHHHHHHHH", "CCCCCCLLLLLLLLLLLLLLLLLL", "LLLLGGGGGGGGGGGGGGGGGGGG", "HHHHLLLLGGGGGGGGGGGGGGGG", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHHHHHHHHHH"], "cleanup": [], "custom": {"status": "failed", "seat": "tiny", "angle": "tribes", "framing": "grow wild"}}, {"border": "north", "name": "The Northern Fjord", "description": "Rugged northern extension maintaining the western ocean strait and carving deep coastal bays into highlands.", "grid": ["WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCGGGGGGGGGGGGGGGGGGG", "WWWCCGGGGGGGGGGGGGGGGGGG", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH", "WWWCCHHHHHHHHHHHHHHHHHHH"], "cleanup": [], "custom": {"status": "failed", "seat": "coder", "angle": "coast", "framing": "grow settled"}}, {"border": "south", "name": "The Southern Bight", "description": "Broad coastal lowlands opening southward with scattered highland ridges near the interior.", "grid": ["WWCLHHHHHHHHHHHHHHHHHHHH", "WWCLGGGGGGGGGGGGGGGGGGGG", "WWCLGGGGGGGGGGGGGGGGGGGG", "WWCCCCCCCCCGGGGGGGGGGGGG", "WWLLLLLLLLGGGGGGGGGGGGGG", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL", "WWLLLLLLLLLLLLLLLLLLLLLL"], "cleanup": ["invalid chars ['S', 'S', 'S', 'S', 'S', 'S', 'S', 'S', 'S', 'S', 'S', 'S', 'S'] replaced with G"], "custom": {"status": "failed", "seat": "reasoner", "angle": "highlands", "framing": "grow ancient, with ruins"}}]}];
-let MODE = 'flat';
+let MODE = (location.hash === '#3d') ? '3d' : 'flat';
 const PAL = {
   flat:  {W:'#2b5ea7', C:'#c9b083', L:'#5d7d3a', H:'#7a6a55', G:'#8a927f', U:'#9aa0a3'},
   ghost: {W:'#3d6ea8', C:'#a99e83', L:'#77816d', H:'#86837b', G:'#98a28c', U:'#a8adb0'}
@@ -62,6 +79,14 @@ const PAL = {
 function cellColor(ch, ghost){
   const p = ghost ? PAL.ghost : PAL.flat;
   return p[ch] || '#555';
+}
+function mirrorGrid(grid){ return grid.map(row => row.split('').reverse().join('')); }
+function oceanGrid(base){
+  // the sea west of the base: an echo of its coastline, then open water
+  return base.map(row => {
+    const edge = row.slice(0,4).split('').reverse().map(ch => (ch==='L'||ch==='H') ? 'C' : ch).join('');
+    return (edge + 'W'.repeat(24)).slice(0,24);
+  });
 }
 function drawFlat(cv, grid, ghost){
   const rows = grid.length, cols = grid[0].length, s = 16;
@@ -111,57 +136,80 @@ function draw(cv, grid, ghost){
 }
 const main = document.getElementById('main');
 const canvases = [];
+function tile(parent, grid, ghost, cls, driftSecs){
+  const t = document.createElement('div'); t.className = 'tile' + (cls ? ' '+cls : '');
+  const cv = document.createElement('canvas'); t.appendChild(cv); parent.appendChild(t);
+  if(driftSecs){ t.classList.add('drift'); t.style.animationDuration = driftSecs+'s'; t.style.animationDelay = (-driftSecs/3)+'s'; }
+  canvases.push([cv, grid, ghost]); draw(cv, grid, ghost);
+  return t;
+}
+function band(parent){
+  const b = document.createElement('div'); b.className='band'; parent.appendChild(b); return b;
+}
 function addRender(parent, capHTML, grid, ghost){
   const div = document.createElement('div'); div.className='render';
   const cap = document.createElement('div'); cap.className='cap'; cap.innerHTML = capHTML;
-  const cv = document.createElement('canvas'); if(ghost) cv.className='ghostframe';
+  const cv = document.createElement('canvas');
   div.appendChild(cap); div.appendChild(cv); parent.appendChild(div);
-  canvases.push([cv, grid, ghost]);
-  draw(cv, grid, ghost);
+  canvases.push([cv, grid, ghost]); draw(cv, grid, ghost);
 }
 for(const w of DATA){
   const sec = document.createElement('section'); sec.className='world';
   const tribes = w.tribes.map(t=>t.name+' · Age '+t.age+' · pop '+t.pop).join(' &nbsp;|&nbsp; ');
   sec.innerHTML = '<h2>Seed '+w.seed+' — The '+w.name+'</h2><div class="meta">Generation '+w.generation+' · '+w.herd_total+' mammoths in '+w.herd_count+' herds<br>'+tribes+'</div>';
-  const br = document.createElement('div'); br.className='baserow';
-  const bb = document.createElement('div'); bb.className='basebox';
-  const bcv = document.createElement('canvas'); bb.appendChild(bcv);
-  const bcap = document.createElement('div'); bcap.className='cap'; bcap.textContent='THE BASE — live map sketch, ocean west';
-  bb.appendChild(bcap); br.appendChild(bb); sec.appendChild(br);
-  canvases.push([bcv, w.base, false]); draw(bcv, w.base, false);
-  const cards = document.createElement('div'); cards.className='cards';
+  const byBorder = {}; for(const p of w.previews) byBorder[p.border] = p;
+  const N = byBorder.north.grid, S = byBorder.south.grid, E = byBorder.east.grid;
+  const Nm = mirrorGrid(N), Sm = mirrorGrid(S), Em = mirrorGrid(E);
+  const wrap = document.createElement('div'); wrap.className='stripwrap';
+  const strip = document.createElement('div'); strip.className='strip';
+  // north band — the northern frontier running on in both directions
+  const bn = band(strip);
+  tile(bn, Nm, true, 'rep2', 61); tile(bn, N, true, '', 0); tile(bn, Nm, true, 'rep1', 47); tile(bn, N, true, 'rep2', 55); tile(bn, Nm, true, 'rep3', 67);
+  // middle band — ocean, the base, the east quadrant, then its echoes
+  const bm = band(strip);
+  tile(bm, oceanGrid(w.base), false, 'oceanfade', 0); tile(bm, w.base, false, '', 0); tile(bm, E, true, '', 0); tile(bm, Em, true, 'rep1', 43); tile(bm, E, true, 'rep2', 58);
+  // south band — the southern frontier running on
+  const bs = band(strip);
+  tile(bs, Sm, true, 'rep2', 64); tile(bs, S, true, '', 0); tile(bs, Sm, true, 'rep1', 49); tile(bs, S, true, 'rep2', 52); tile(bs, Sm, true, 'rep3', 71);
+  const haze = document.createElement('div'); haze.className='haze'; strip.appendChild(haze);
+  wrap.appendChild(strip); sec.appendChild(wrap);
+  const sc = document.createElement('div'); sc.className='stripcap';
+  sc.textContent = 'THE SHORE — the base (true colours) and its charted quadrants (shaded), laid as one land; beyond them, mirrored echoes thin into haze, uncharted.';
+  sec.appendChild(sc);
+  // the key — the charted quadrants keep their names, descriptions, recipes and honest marks
+  const key = document.createElement('div'); key.className='key';
   for(const p of w.previews){
-    const card = document.createElement('div'); card.className='card';
-    card.innerHTML = '<div class="border-tag">'+p.border+' border</div><h3>'+p.name+'</h3><div class="desc">'+p.description+' — Calliope</div>';
-    addRender(card, '<b>Preview</b> · Calliope (Gemini)', p.grid, true);
+    const item = document.createElement('div'); item.className='keyitem';
+    item.innerHTML = '<div class="border-tag">'+p.border+' border</div><h3>'+p.name+'</h3><div class="desc">'+p.description+' — Calliope</div>';
     const cu = p.custom;
     if(cu && cu.status==='ok'){
-      addRender(card, '<b>Customized</b> · '+cu.name, cu.grid, true);
+      addRender(item, '<b>Customized</b> · '+cu.name, cu.grid, true);
       const rec = document.createElement('div'); rec.className='recipe';
       rec.textContent = 'Recipe: designed by the '+w.name+' · seat '+cu.seat+' · led by '+cu.angle+' · '+cu.framing+(cu.description? ' — '+cu.description : '');
-      card.appendChild(rec);
+      item.appendChild(rec);
     } else {
       const f = document.createElement('div'); f.className='failed';
       f.textContent = 'Customization failed — the local model ('+(cu?cu.seat:'?')+') could not return a clean grid. Marked honestly; nothing invented.';
-      card.appendChild(f);
+      item.appendChild(f);
       const rec = document.createElement('div'); rec.className='recipe';
       rec.textContent = 'Attempted recipe: designed by the '+w.name+' · seat '+(cu?cu.seat:'?')+' · led by '+(cu?cu.angle:'?')+' · '+(cu?cu.framing:'?');
-      card.appendChild(rec);
+      item.appendChild(rec);
     }
-    cards.appendChild(card);
+    key.appendChild(item);
   }
-  sec.appendChild(cards);
+  sec.appendChild(key);
   main.appendChild(sec);
 }
 function setMode(m){
   MODE = m;
   document.getElementById('btnFlat').className = m==='flat' ? 'on' : '';
   document.getElementById('btn3d').className = m==='3d' ? 'on' : '';
-  document.getElementById('modeNote').textContent = m==='flat' ? 'flat renders, true palette for the base, ghost palette for the quadrants' : 'extruded renders of the same grid data — highland stands taller';
+  document.getElementById('modeNote').textContent = m==='flat' ? 'flat renders, true palette for the base, ghost palette for the quadrants' : 'extruded renders of the same grid data — highland stands taller; the shore still runs on into haze';
   for(const [cv, grid, ghost] of canvases) draw(cv, grid, ghost);
 }
 document.getElementById('btnFlat').onclick = ()=>setMode('flat');
 document.getElementById('btn3d').onclick = ()=>setMode('3d');
+if(MODE==='3d') setMode('3d');
 </script>
 </body>
 </html>
