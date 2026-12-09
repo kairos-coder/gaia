@@ -1,0 +1,1597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>TRIBES OF EALDFORN — a country of peoples, in Gaia</title>
+<style>
+  :root{ --ink:#e8e2d4; --dim:#9a917e; --panel:#14161c; --panel2:#1b1e26; --line:#2c2f3a;
+         --gold:#c9a86a; --silver:#cfd6dd; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; background:#0b0d11; color:var(--ink);
+    font-family:Georgia,'Times New Roman',serif; -webkit-text-size-adjust:100%; }
+  header{ padding:10px 14px 6px; border-bottom:1px solid var(--line); }
+  h1{ font-size:19px; letter-spacing:.14em; margin:0; font-weight:normal; }
+  h1 .sub{ color:var(--dim); font-size:12px; letter-spacing:.05em; }
+  #statusline{ color:var(--gold); font-size:13px; min-height:18px; margin-top:3px; font-style:italic; }
+  #wrap{ display:flex; flex-wrap:wrap; gap:10px; padding:10px; align-items:flex-start; }
+  #stage{ flex:1 1 340px; min-width:300px; }
+  canvas#cv{ width:100%; height:auto; display:block; background:#0e1420; border:1px solid var(--line);
+    image-rendering:pixelated; touch-action:manipulation; }
+  #side{ flex:1 1 300px; min-width:280px; max-width:520px; display:flex; flex-direction:column; gap:10px; }
+  .panel{ background:var(--panel); border:1px solid var(--line); padding:9px 11px; }
+  .panel h2{ font-size:12px; letter-spacing:.18em; color:var(--dim); margin:0 0 6px; font-weight:normal; }
+  .row{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  button{ background:var(--panel2); color:var(--ink); border:1px solid var(--line); padding:6px 10px;
+    font-family:inherit; font-size:13px; cursor:pointer; }
+  button:hover{ border-color:var(--gold); }
+  button.on{ background:#3a3222; border-color:var(--gold); color:#fff; }
+  button:disabled{ opacity:.45; cursor:default; }
+  .small{ font-size:12px; color:var(--dim); }
+  #worldline{ font-size:14px; }
+  #seasonbar{ height:6px; background:#22242e; margin-top:6px; position:relative; }
+  #seasonfill{ height:100%; background:var(--gold); width:0%; }
+  .tribe{ border-top:1px dotted #333; padding:5px 0; font-size:13px; }
+  .tribe:first-of-type{ border-top:none; }
+  .tribe .nm{ color:#fff; }
+  .tribe.dead{ color:var(--dim); font-style:italic; }
+  #chronicle, #ledgerlog{ max-height:300px; overflow-y:auto; font-size:13px; line-height:1.45; }
+  #ledgerlog{ font-size:12px; color:var(--dim); max-height:220px; }
+  .ev{ padding:3px 0; border-top:1px dotted #262833; }
+  .ev:first-child{ border-top:none; }
+  .ev .yr{ color:var(--gold); }
+  .receipt{ color:#8fa3b8; }
+  #witness{ font-size:13px; line-height:1.5; white-space:pre-line; }
+  #msg{ font-size:13px; font-style:italic; color:var(--silver); min-height:18px; }
+  .chip{ border:1px solid var(--line); padding:4px 8px; font-size:12px; cursor:pointer; background:var(--panel2); }
+  .chip.on{ border-color:var(--gold); color:#fff; background:#3a3222; }
+  .sw{ display:inline-block; width:10px; height:10px; margin-right:5px; border:1px solid #0006; vertical-align:-1px; }
+  #banner{ display:none; background:#2a2416; border:1px solid var(--gold); color:var(--ink);
+    padding:8px 11px; font-size:13px; margin:10px 10px 0; }
+  footer{ padding:4px 14px 16px; color:var(--dim); font-size:12px; line-height:1.6; }
+  a{ color:var(--gold); }
+</style>
+</head>
+<body>
+<header>
+  <h1>TRIBES OF EALDFORN <span class="sub">— a country of peoples · Gaia</span></h1>
+  <div id="statusline"></div>
+</header>
+<div id="banner"></div>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv" width="720" height="540"></canvas>
+    <div class="row" style="margin-top:8px">
+      <button id="btnpause">❚❚ Pause</button>
+      <button data-speed="0.5">½×</button>
+      <button data-speed="1" class="on">1×</button>
+      <button data-speed="2">2×</button>
+      <button data-speed="4">4×</button>
+      <button id="btnnew">New world</button>
+      <span class="small" id="seedline"></span>
+    </div>
+    <div class="row" id="layertabs" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:8px">
+      <span class="small">Hand:</span>
+      <button data-tool="inspect" class="on">Witness</button>
+      <button data-tool="touch">Touch</button>
+      <button data-tool="still">Still</button>
+      <span id="touchctl" style="display:none">
+        <span id="elemchips"></span>
+        <button id="signbtn">raise +</button>
+      </span>
+    </div>
+    <div id="msg" style="margin-top:6px"></div>
+    <div class="panel" style="margin-top:8px">
+      <h2>WITNESS</h2>
+      <div id="witness">Tap any ground to read it. Ruins and monuments keep their chronicle here.</div>
+    </div>
+  </div>
+  <div id="side">
+    <div class="panel">
+      <h2>THE WORLD</h2>
+      <div id="worldline">—</div>
+      <div id="seasonbar"><div id="seasonfill"></div></div>
+      <div class="small" id="worldsub" style="margin-top:5px"></div>
+      <div class="row" style="margin-top:7px">
+        <button id="btnsave">Save world</button>
+        <button id="btnload">Load saved</button>
+        <button id="btnexport">Export JSON</button>
+      </div>
+      <div class="small" id="saveline" style="margin-top:5px"></div>
+    </div>
+    <div class="panel">
+      <h2>THE PEOPLES</h2>
+      <div id="tribes"></div>
+    </div>
+    <div class="panel">
+      <h2>CHRONICLE</h2>
+      <div id="chronicle"></div>
+    </div>
+    <div class="panel">
+      <h2>LEDGER — EVERY DECISION, WITH ITS RECEIPT</h2>
+      <div id="ledgerlog"></div>
+    </div>
+  </div>
+</div>
+<footer>
+  Three peoples wake on a northern coast. They sow, hunt, raise temples on the Quiet and castles on the
+  high ground, and crown their ages with monuments — or they fall, and their works stand empty.
+  You are the witness with hands: <b>Touch</b> a cell to nudge an element (five families of the nearest
+  tribe pay), <b>Still</b> a patch into forced Quiet for one generation (twenty families), or simply
+  <b>Witness</b> — tap the ground and read what the chronicle remembers of it. What the peoples know is
+  never shown as numbers; you read the world by its works and its colours, as they do.
+  The Quiet is silver: ground where the forces stand and cancel. The mammoths are the only other lives,
+  and their pool is finite. The world saves to this browser; a saved world does <i>not</i> live while you
+  are away, and the page will tell you so plainly when you return.
+  <br>Flat country · the hologram of this same world hangs at <a href="../tribes3d/">tribes3d</a>.
+</footer>
+
+<script>
+// === SIM CORE START ===
+// TRIBES OF EALDFORN — four elemental ternary matrices + one oddball (OMEN),
+// tribes, mammoths, ages by knowledge. Pure logic, no DOM. Deterministic from
+// seed: every random draw runs through st.rngState. No Date, no Math.random.
+//
+// DECISION MENUS (for the later Qwen bridge): tribe decisions are enumerated
+// by enumerateMenu() as [{id, label}] — legality by construction. A decider
+// (rules in v1, a model over the bridge later) only ever picks an id from the
+// menu it was handed. resolveBoundary() records every decision in the ledger
+// with its menu, its rule-default, the pick, and the pick's source.
+var TW = 48, TH = 36, TN = TW * TH;
+var L_WATER = 0, L_EARTH = 1, L_FIRE = 2, L_AIR = 3, L_OMEN = 4;
+var LAYER_NAMES = ['WATER', 'EARTH', 'FIRE', 'AIR', 'OMEN'];
+var TRAIT_NAMES = ['Weir-Craft', 'Tillage & Stone', 'Hearth & Forge', 'Wind-Lore'];
+// ALLY[L][M]: how layer M's value at a cell presses on layer L there.
+var ALLY = [
+  [ 0,  0, -1,  0,  0],   // WATER: fire boils it off; little else presses
+  [ 1,  0, -1,  0,  0],   // EARTH: water feeds it, fire burns it clear
+  [-1,  1,  0,  1,  0],   // FIRE: water quenches, dry earth feeds, air fans
+  [ 1,  0,  0,  0,  0],   // AIR: the sea wind rises off the water
+  [ 0,  0,  1,  0,  0]    // OMEN: hearths feed it; temples anchor it (see anchors)
+];
+var IGNITE = [4, 5, 4, 5, 6];
+var IGNITE_NEG = [5, 5, 5, 5, 6];
+var SEASON_TICKS = 48, YEAR_TICKS = 192;
+var SEASON_NAMES = ['Spring Thaw', 'High Summer', 'Autumn', 'Deep Winter'];
+var WORK_NONE = 0, WORK_HUT = 1, WORK_TEMPLE = 2, WORK_CASTLE = 3, WORK_MON1 = 4, WORK_MON2 = 5, WORK_RUIN = 6;
+var WORK_NAMES = { 2: 'temple', 3: 'castle', 4: 'monument', 5: 'monument', 6: 'ruin' };
+var POOL_MAX = 48;
+// The era ladder is DATA, not code (research refusal of a fixed ladder):
+// a book-world's ages would be dealt from its own world.json the same way.
+var WORLD_DATA = {
+  title: 'TRIBES OF EALDFORN — a northern-coast country',
+  works: {
+    temple:   { cost: 8,  name: 'temple' },
+    castle:   { cost: 12, name: 'castle' },
+    monument: { cost: 14, name: 'monument' }
+  },
+  milestones: {
+    'first-winter':  { points: 3, name: 'First Winter Survived' },
+    'first-kill':    { points: 3, name: 'First Mammoth Kill' },
+    'tusk-found':    { points: 2, name: 'A Tusk Found' },
+    'first-harvest': { points: 3, name: 'First Harvest Stored' },
+    'first-temple':  { points: 2, name: 'First Temple Raised' },
+    'two-temples':   { points: 3, name: 'Two Temples Linked' },
+    'first-castle':  { points: 2, name: 'First Castle Raised' }
+  },
+  ages: [
+    { n: 1, name: 'The Bone & Hearth Age',
+      monument: 'The Tusk-Cairn & Standing Ring',
+      templeNeeds: ['first-winter'],
+      monumentNeeds: ['first-winter', 'first-kill|tusk-found'],
+      unlocks: [
+        { id: 'tide-weirs',   name: 'Tide-Weirs',   cost: 4 },
+        { id: 'hearth-stores', name: 'Hearth-Stores', cost: 4 }
+      ] },
+    { n: 2, name: 'The Furrow & Timber Age',
+      monument: 'The Terraced Granary-Mound & Tide-Weir',
+      castleNeeds: ['first-harvest', 'two-temples'],
+      monumentNeeds: ['first-harvest', 'two-temples', 'first-castle'],
+      unlocks: [
+        { id: 'granaries', name: 'Granaries', cost: 6 },
+        { id: 'keel-craft', name: 'Keel-Craft', cost: 6 }
+      ] },
+    { n: 3, name: 'The Iron & Keel Age', future: true,
+      note: 'Named in the ladder, not built in v1. Its works are locked.' }
+  ]
+};
+var NEI = (function () {
+  var out = new Array(TN);
+  for (var y = 0; y < TH; y++) for (var x = 0; x < TW; x++) {
+    var list = [];
+    for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      var nx = x + dx, ny = y + dy;
+      if (nx >= 0 && nx < TW && ny >= 0 && ny < TH) list.push(ny * TW + nx);
+    }
+    out[y * TW + x] = list;
+  }
+  return out;
+})();
+function clampV(v) { return v < -1 ? -1 : v > 1 ? 1 : v; }
+function rnd(st) {
+  st.rngState |= 0; st.rngState = (st.rngState + 0x6D2B79F5) | 0;
+  var t = Math.imul(st.rngState ^ (st.rngState >>> 15), 1 | st.rngState);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+function bfsDistFrom(sources) {
+  var d = new Int16Array(TN).fill(-1);
+  var q = [];
+  for (var i = 0; i < sources.length; i++) { d[sources[i]] = 0; q.push(sources[i]); }
+  var head = 0;
+  while (head < q.length) {
+    var c = q[head++], cx = c % TW, cy = (c / TW) | 0;
+    var nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (var k = 0; k < 4; k++) {
+      var nx = cx + nb[k][0], ny = cy + nb[k][1];
+      if (nx < 0 || nx >= TW || ny < 0 || ny >= TH) continue;
+      var ni = ny * TW + nx;
+      if (d[ni] === -1) { d[ni] = d[c] + 1; q.push(ni); }
+    }
+  }
+  return d;
+}
+function seasonOf(st) { return Math.floor(st.tick / SEASON_TICKS) % 4; }
+function yearOf(st) { return Math.floor(st.tick / YEAR_TICKS); }
+function ageDef(st, tribe) { return WORLD_DATA.ages[Math.min(tribe.age, WORLD_DATA.ages.length) - 1]; }
+function hasMilestone(tribe, id) { return !!tribe.milestones[id]; }
+function needsMet(tribe, needs) {
+  for (var i = 0; i < needs.length; i++) {
+    var n = needs[i];
+    if (n.indexOf('|') >= 0) {
+      var parts = n.split('|'), ok = false;
+      for (var j = 0; j < parts.length; j++) if (tribe.milestones[parts[j]]) ok = true;
+      if (!ok) return false;
+    } else if (!tribe.milestones[n]) return false;
+  }
+  return true;
+}
+function addEvent(st, type, tribeId, cell, text, chron) {
+  var ev = { id: st.nextEventId++, tick: st.tick, year: yearOf(st), type: type,
+             tribe: tribeId, cell: cell, text: text, chron: !!chron };
+  st.ledger.push(ev);
+  return ev;
+}
+function regionName(st, i) {
+  if (i < 0) return 'the country';
+  if (st.geo[i] === 0) return 'the open sea';
+  var x = i % TW, y = (i / TW) | 0;
+  if (st.port >= 0) {
+    var pdx = x - (st.port % TW), pdy = y - ((st.port / TW) | 0);
+    if (Math.sqrt(pdx * pdx + pdy * pdy) <= 4 && st.distW[i] <= 2) return 'the river mouth';
+  }
+  if (st.distR[i] <= 1) return 'the river';
+  if (st.distW[i] <= 2) return y < TH / 2 ? 'the north shore' : 'the south shore';
+  if (st.elev[i] >= 2) return y < TH / 2 ? 'the northern ridges' : 'the southern ridges';
+  if (y < TH / 3) return 'the northern hills';
+  if (y > 2 * TH / 3) return 'the southern hills';
+  return 'the heartland';
+}
+// --- the dealing: geography in the bay's language (west sea, a river, a port, an island)
+function createWorld(seed) {
+  var st = {
+    seed: seed, tick: 0, rngState: (seed * 2654435761) >>> 0,
+    geo: null, elev: null, river: null, distW: null, distR: null, port: -1,
+    layers: [], anchor: [], delta: {}, still: {},
+    pop: new Int16Array(TN), stockCell: new Int16Array(TN),
+    owner: new Int8Array(TN), work: new Uint8Array(TN),
+    workTribe: new Int8Array(TN), workYear: new Int16Array(TN),
+    workDist: null, homeDist: null,
+    tribes: [], herds: [], pool: 0, extinctionLogged: false,
+    fossils: [], carcasses: [], enrich: {},
+    ledger: [], nextEventId: 1, pending: null, focus: -1, usedNames: {}
+  };
+  function R() { return rnd(st); }
+  var geo = new Uint8Array(TN), river = new Uint8Array(TN), elev = new Uint8Array(TN);
+  var coastPhase = R() * 6.283, riverPhase = R() * 6.283;
+  var coastX = [], y, x, i;
+  for (y = 0; y < TH; y++) coastX.push(13 + Math.round(3 * Math.sin(y * 0.33 + coastPhase)) + Math.round(1.5 * Math.sin(y * 0.9 + coastPhase * 2)));
+  var mouthY = 10 + Math.floor(R() * 16);
+  var sourceY = Math.max(2, Math.min(TH - 3, mouthY + Math.floor(R() * 13) - 6));
+  function riverY(xx) {
+    var t = Math.pow(Math.max(0, xx - 8) / (TW - 9), 1.25);
+    return Math.round(mouthY + (sourceY - mouthY) * t + 1.8 * Math.sin(xx * 0.3 + riverPhase) * Math.sin(Math.PI * Math.min(1, Math.max(0, (xx - 8) / (TW - 9)))));
+  }
+  for (y = 0; y < TH; y++) for (x = 0; x < TW; x++) geo[y * TW + x] = (x < coastX[y]) ? 0 : 1;
+  for (x = 0; x < TW; x++) {
+    var ry = riverY(x);
+    var wide = (x <= coastX[Math.max(0, Math.min(TH - 1, ry))] + 2) ? 1 : 0;
+    for (var dy = -wide; dy <= wide; dy++) {
+      var yy = ry + dy;
+      if (yy < 0 || yy >= TH) continue;
+      if (geo[yy * TW + x] === 1 || x < coastX[yy]) { geo[yy * TW + x] = 0; river[yy * TW + x] = 1; }
+    }
+  }
+  var ix = 4 + Math.floor(R() * 5), iy = 6 + Math.floor(R() * (TH - 12));
+  for (y = 0; y < TH; y++) for (x = 0; x < TW; x++) {
+    var dx = x - ix, dyy = y - iy;
+    if (dx * dx + dyy * dyy <= 2) geo[y * TW + x] = 1;
+  }
+  var waterCells = [], riverCells = [];
+  for (i = 0; i < TN; i++) { if (geo[i] === 0) waterCells.push(i); if (river[i]) riverCells.push(i); }
+  var distW = bfsDistFrom(waterCells);
+  var distR = bfsDistFrom(riverCells.length ? riverCells : waterCells);
+  var port = -1, portBest = 1e9;
+  for (i = 0; i < TN; i++) {
+    if (geo[i] !== 1 || distW[i] !== 1) continue;
+    var px = i % TW, py = (i / TW) | 0;
+    var dd = Math.abs(py - mouthY) * 2 + Math.abs(px - coastX[Math.max(0, Math.min(TH - 1, mouthY))]);
+    if (dd < portBest) { portBest = dd; port = i; }
+  }
+  for (i = 0; i < TN; i++) {
+    if (geo[i] === 0) { elev[i] = 0; continue; }
+    if (distW[i] >= 6) elev[i] = (((i % TW) * 7 + ((i / TW) | 0) * 13) % 5) < 3 ? 2 : 1;
+    else if (distW[i] >= 3) elev[i] = 1;
+    else elev[i] = 0;
+  }
+  st.geo = geo; st.river = river; st.elev = elev; st.distW = distW; st.distR = distR; st.port = port;
+  // --- the five layers, seeded from the ground
+  var layers = [], anchor = [];
+  for (var L = 0; L < 5; L++) { layers.push(new Int8Array(TN)); anchor.push(new Int8Array(TN)); }
+  for (i = 0; i < TN; i++) {
+    // WATER — the sea and the river hold it; the deep inland is dry
+    if (geo[i] === 0 || river[i]) { layers[L_WATER][i] = 1; anchor[L_WATER][i] = 1; }
+    else if (distR[i] === 1) { layers[L_WATER][i] = R() < 0.6 ? 1 : 0; }
+    else if (distW[i] === 1) { layers[L_WATER][i] = R() < 0.3 ? 1 : 0; }
+    else if (distW[i] >= 6 && distR[i] >= 3) { layers[L_WATER][i] = -1; anchor[L_WATER][i] = -1; }
+    // EARTH — the river valley is fertile, the ridges barren, the sea has none
+    if (geo[i] === 0) { layers[L_EARTH][i] = -1; anchor[L_EARTH][i] = -1; }
+    else if (distR[i] <= 2) { layers[L_EARTH][i] = R() < 0.8 ? 1 : 0; anchor[L_EARTH][i] = 1; }
+    else if (elev[i] === 2) { layers[L_EARTH][i] = R() < 0.6 ? -1 : 0; anchor[L_EARTH][i] = -1; }
+    else layers[L_EARTH][i] = R() < 0.35 ? 1 : 0;
+    // FIRE — embers only, at the deal; hearths will anchor it
+    layers[L_FIRE][i] = 0;
+    // AIR — the sea wind, the ridge wind; the deep valley is still
+    if (geo[i] === 0) { layers[L_AIR][i] = 1; anchor[L_AIR][i] = 1; }
+    else if (distW[i] === 1) layers[L_AIR][i] = R() < 0.7 ? 1 : 0;
+    else if (elev[i] === 2) layers[L_AIR][i] = R() < 0.4 ? 1 : 0;
+    else if (distR[i] <= 1) layers[L_AIR][i] = R() < 0.3 ? -1 : 0;
+    // OMEN — nothing yet. Temples will seed it.
+    layers[L_OMEN][i] = 0;
+  }
+  st.layers = layers; st.anchor = anchor;
+  // --- three tribes set down on good ground, far apart
+  var profiles = [ [3, 1, 1, 1], [1, 3, 1, 1], [1, 1, 3, 1] ];
+  var homes = [];
+  for (var t = 0; t < 3; t++) {
+    var best = -1, bestScore = -1e9;
+    for (var tries = 0; tries < 600; tries++) {
+      var c = Math.floor(R() * TN);
+      if (geo[c] !== 1 || distW[c] < 1 || distW[c] > 3 || distR[c] > 5) continue;
+      var ok = true;
+      for (var hh = 0; hh < homes.length; hh++) {
+        var hdx = (c % TW) - (homes[hh] % TW), hdy = ((c / TW) | 0) - ((homes[hh] / TW) | 0);
+        if (Math.sqrt(hdx * hdx + hdy * hdy) < 13) ok = false;
+      }
+      if (!ok) continue;
+      var sc = 0;
+      var nb0 = NEI[c];
+      for (var k2 = 0; k2 < nb0.length; k2++) sc += layers[L_EARTH][nb0[k2]] + layers[L_WATER][nb0[k2]];
+      sc += layers[L_EARTH][c] * 2;
+      if (sc > bestScore) { bestScore = sc; best = c; }
+    }
+    if (best < 0) best = port >= 0 ? port : (20 * TW + 20);
+    homes.push(best);
+    var tribe = {
+      id: t + 1, name: '', parent: 0, alive: true, fallYear: -1,
+      traits: profiles[t].slice(), pop: 14, stock: 18,
+      knowledge: 0, earned: 0, milestones: {}, unlocks: [], age: 1,
+      cells: [], starve: 0, buildTarget: null, buildProgress: 0,
+      labour: { sow: 0.4, hunt: 0.25, build: 0.35 }, huntStreak: 0, decisions: 0
+    };
+    tribe.name = nameTribe(st, tribe);
+    st.tribes.push(tribe);
+    claimCell(st, tribe, best);
+    // two good neighbours come with the home
+    var cand = NEI[best].slice().sort(function (a, b) {
+      return (layers[L_EARTH][b] + layers[L_WATER][b]) - (layers[L_EARTH][a] + layers[L_WATER][a]);
+    });
+    for (var cn = 0; cn < cand.length && tribe.cells.length < 3; cn++) {
+      if (geo[cand[cn]] === 1 && st.owner[cand[cn]] === 0) claimCell(st, tribe, cand[cn]);
+    }
+    // hearths: fire anchored at the home
+    layers[L_FIRE][best] = 1;
+    syncCells(st, tribe);
+  }
+  // --- the mammoths: a finite regional pool, herds under matriarchs
+  var nHerds = 5 + Math.floor(R() * 3);
+  var herdCells = [];
+  for (var hd = 0; hd < nHerds; hd++) {
+    var hc2 = -1;
+    for (var tr2 = 0; tr2 < 400 && hc2 < 0; tr2++) {
+      var cc = Math.floor(R() * TN);
+      if (geo[cc] !== 1 || layers[L_EARTH][cc] !== 1 || distW[cc] < 1 || distW[cc] > 4) continue;
+      var ok2 = true;
+      for (var q2 = 0; q2 < herdCells.length; q2++) {
+        var qdx = (cc % TW) - (herdCells[q2] % TW), qdy = ((cc / TW) | 0) - ((herdCells[q2] / TW) | 0);
+        if (Math.sqrt(qdx * qdx + qdy * qdy) < 8) ok2 = false;
+      }
+      if (ok2) hc2 = cc;
+    }
+    if (hc2 < 0) continue;
+    herdCells.push(hc2);
+    var size = 3 + Math.floor(R() * 4);
+    st.herds.push({ id: hd + 1, cell: hc2, size: size, alive: true, grazeCell: hc2, grazeTicks: 0 });
+  }
+  var inHerds = 0;
+  for (var hs = 0; hs < st.herds.length; hs++) inHerds += st.herds[hs].size;
+  st.pool = Math.max(0, POOL_MAX - inHerds);
+  refreshWorkDist(st);
+  refreshHomeDist(st);
+  st.focus = homes.length ? homes[0] : -1;
+  addEvent(st, 'deal', 0, -1,
+    'Three tribes are set down in the country: ' + st.tribes.map(function (t3) { return 'the ' + t3.name; }).join(', ') + '.', true);
+  return st;
+}
+var NAME_PRE = ['Reed', 'Ash', 'Stone', 'Tide', 'Wolf', 'Elm', 'Flint', 'Moss', 'Heron', 'Birch', 'Salt', 'Crow'];
+var NAME_SUF = ['Bearers', 'Wardens', 'Singers', 'Keepers', 'Walkers', 'Makers', 'Watchers'];
+function nameTribe(st, tribe) {
+  for (var t = 0; t < 60; t++) {
+    var n = NAME_PRE[Math.floor(rnd(st) * NAME_PRE.length)] + '-' + NAME_SUF[Math.floor(rnd(st) * NAME_SUF.length)];
+    if (tribe.parent > 0) {
+      var parent = st.tribes[tribe.parent - 1];
+      if (parent && t < 30) n = 'Far ' + parent.name.replace(/^(Far )+/, '').split('-')[0] + '-' + NAME_SUF[Math.floor(rnd(st) * NAME_SUF.length)];
+    }
+    if (!st.usedNames[n]) { st.usedNames[n] = 1; return n; }
+  }
+  var n2 = 'Tribe ' + tribe.id;
+  st.usedNames[n2] = 1;
+  return n2;
+}
+function claimCell(st, tribe, cell) {
+  st.owner[cell] = tribe.id;
+  tribe.cells.push(cell);
+  if (st.work[cell] === WORK_NONE && st.geo[cell] === 1) st.work[cell] = WORK_HUT;
+  st.workTribe[cell] = tribe.id;
+}
+function cellCapacity(st, cell) {
+  if (st.geo[cell] === 0) return 0;
+  if (isStilled(st, cell)) return 1;
+  var cap = 3 + 2 * Math.max(0, effL(st, L_EARTH, cell)) + 2 * Math.max(0, effL(st, L_WATER, cell));
+  if (st.work[cell] === WORK_TEMPLE) cap += 5;
+  if (st.work[cell] === WORK_CASTLE) cap += 7;
+  if (st.work[cell] >= WORK_MON1 && st.work[cell] <= WORK_MON2) cap += 4;
+  return cap;
+}
+function tribeCapacity(st, tribe) {
+  var s = 0;
+  for (var i = 0; i < tribe.cells.length; i++) s += cellCapacity(st, tribe.cells[i]);
+  return s;
+}
+function syncCells(st, tribe) {
+  // the tribe's people and stores, spread over its ground by capacity (pinned, never drawn)
+  var cap = Math.max(1, tribeCapacity(st, tribe));
+  for (var i = 0; i < tribe.cells.length; i++) {
+    var c = tribe.cells[i], share = cellCapacity(st, c) / cap;
+    st.pop[c] = Math.round(tribe.pop * share);
+    st.stockCell[c] = Math.round(tribe.stock * share);
+  }
+}
+function refreshWorkDist(st) {
+  var src = [];
+  for (var i = 0; i < TN; i++) if (st.work[i] >= WORK_TEMPLE && st.work[i] <= WORK_MON2) src.push(i);
+  st.workDist = src.length ? bfsDistFrom(src) : new Int16Array(TN).fill(99);
+}
+function refreshHomeDist(st) {
+  var src = [];
+  for (var t = 0; t < st.tribes.length; t++) {
+    if (!st.tribes[t].alive) continue;
+    for (var i = 0; i < st.tribes[t].cells.length; i++) src.push(st.tribes[t].cells[i]);
+  }
+  st.homeDist = src.length ? bfsDistFrom(src) : new Int16Array(TN).fill(99);
+}
+function isStilled(st, i) { return st.still[i] !== undefined && st.tick < st.still[i]; }
+function deltaAt(st, L, i) {
+  var d = st.delta[L * TN + i];
+  return d ? d.v : 0;
+}
+function effL(st, L, i) {
+  var v = st.layers[L][i] + deltaAt(st, L, i);
+  return clampV(v);
+}
+function cellSum(st, i) {
+  var s = 0;
+  for (var L = 0; L < 5; L++) s += effL(st, L, i);
+  return s;
+}
+function isQuiet(st, i) {
+  if (isStilled(st, i)) return false;   // a forced stillness is not the Quiet
+  var pos = false, neg = false, s = 0;
+  for (var L = 0; L < 5; L++) {
+    var v = effL(st, L, i);
+    s += v;
+    if (v > 0) pos = true; else if (v < 0) neg = true;
+  }
+  return s === 0 && pos && neg;
+}
+function quietStats(st) {
+  var q = 0;
+  for (var i = 0; i < TN; i++) if (isQuiet(st, i)) q++;
+  return { count: q, pct: Math.round(1000 * q / TN) / 10 };
+}
+function layerCounts(st, L) {
+  var p = 0, m = 0;
+  for (var i = 0; i < TN; i++) { var v = effL(st, L, i); if (v > 0) p++; else if (v < 0) m++; }
+  return { plus: p, minus: m, net: p - m };
+}
+// --- the turning of the matrices, season by season
+function anchorEff(st, L, i) {
+  var a = st.anchor[L][i];
+  var season = seasonOf(st);
+  if (L === L_WATER) {
+    if (season === 0 && (st.distR[i] <= 1 || st.distW[i] <= 1)) a += 1;        // spring flood pulse
+    if (season === 3 && st.geo[i] === 0) a = -1;                                // winter: the water locks
+  } else if (L === L_EARTH) {
+    if (season === 0 && st.geo[i] === 1 && st.distR[i] <= 2) a += 1;            // silt after the thaw
+    if (season === 3 && st.geo[i] === 1) a -= 1;                                // the frozen ground
+  } else if (L === L_FIRE) {
+    if (st.owner[i] > 0 && st.tribes[st.owner[i] - 1] && st.tribes[st.owner[i] - 1].alive) a += 1;  // hearths
+    else if (st.work[i] === WORK_TEMPLE || st.work[i] === WORK_MON1 || st.work[i] === WORK_MON2) a += 1;
+    if (season === 1 && st.geo[i] === 1 && st.distW[i] >= 4) a += 1;            // dry summer brush
+    if (season === 3) a -= (st.homeDist[i] <= 2 ? -1 : 1);                      // winter: fire shrinks to the hearths
+  } else if (L === L_AIR) {
+    if (season === 2 && st.distW[i] <= 2) a += 1;                                // autumn gales on the coast
+    if (season === 3 && st.elev[i] === 2) a += 1;                               // ridge winds
+  } else if (L === L_OMEN) {
+    if (st.workDist[i] <= 1) a = 1;                                             // temples and monuments seed it
+    else if (st.work[i] === WORK_RUIN) a = -1;                                  // ruins are ill-omened ground
+    else a = 0;                                                                // elsewhere the omen is simply absent
+  }
+  return a < -1 ? -1 : a > 1 ? 1 : a;
+}
+function stepMatrices(st) {
+  var old = st.layers;
+  var next = [];
+  for (var L = 0; L < 5; L++) next.push(new Int8Array(TN));
+  for (var l = 0; l < 5; l++) {
+    var arr = old[l], out = next[l];
+    for (var i = 0; i < TN; i++) {
+      if (isStilled(st, i)) { out[i] = arr[i]; continue; }        // a forced stillness holds the ground fast
+      var nb = NEI[i], nSum = 0;
+      for (var k = 0; k < nb.length; k++) nSum += effL(st, l, nb[k]);
+      var cross = 0;
+      for (var m = 0; m < 5; m++) {
+        if (m === l) continue;
+        var mv = effL(st, m, i);
+        if (mv < 0 && m !== L_OMEN) mv = 0;   // an absence presses on no one; only Omen's against is a presence
+        cross += ALLY[l][m] * mv;
+      }
+      var score = nSum + cross + 2 * anchorEff(st, l, i);
+      var cur = arr[i], nv = cur;
+      if (cur === 1) { if (score <= -3) nv = 0; }
+      else if (cur === -1) { if (score >= 2) nv = 0; }
+      else { if (score >= IGNITE[l]) nv = 1; else if (score <= -IGNITE_NEG[l]) nv = -1; }
+      if (nv !== cur) { if (rnd(st) < 0.06) nv = cur; }
+      else if (cur !== 0 && nSum === 0 && score >= -2 && score <= 2) { if (rnd(st) < 0.03) nv = 0; }
+      if (st.geo[i] === 0) {
+        if (l === L_FIRE) nv = 0;
+        if (l === L_EARTH) nv = -1;
+      }
+      if (l === L_WATER && st.geo[i] === 1 && st.distW[i] >= 3 && st.distR[i] >= 2) nv = Math.min(nv, 0);
+      out[i] = nv;
+    }
+  }
+  st.layers = next;
+  for (var sp = 0; sp < 4; sp++) {
+    var sc = Math.floor(rnd(st) * TN), sl = Math.floor(rnd(st) * 5);
+    if (next[sl][sc] !== 0 || isStilled(st, sc)) continue;
+    if (st.geo[sc] === 0 && (sl === L_FIRE || sl === L_EARTH)) continue;
+    if (sl === L_WATER && st.geo[sc] === 1 && st.distW[sc] >= 3 && st.distR[sc] >= 2) continue;
+    next[sl][sc] = rnd(st) < 0.65 ? 1 : -1;
+  }
+}
+// --- the mammoths: instinct, not chiefs (rule-based in v1 and after)
+function herdScore(st, herd, cell) {
+  if (isStilled(st, cell)) return -99;
+  var e = effL(st, L_EARTH, cell), w = effL(st, L_WATER, cell), f = effL(st, L_FIRE, cell);
+  var s = 0;
+  if (e === 1) s += 3; else if (e === -1) s -= 2;
+  if (w === 0 || w === 1) s += 2; else s -= 2;
+  if (f === 1) s -= 4;
+  if (st.geo[cell] === 0) s -= st.river[cell] ? 1 : 6;         // the river they may cross; the sea, never
+  if (seasonOf(st) === 3 && st.elev[cell] === 2) s -= 2;       // winter drives them off the ridges
+  return s;
+}
+function stepHerds(st) {
+  for (var h = 0; h < st.herds.length; h++) {
+    var herd = st.herds[h];
+    if (!herd.alive) continue;
+    var bestCell = herd.cell, bestScore = herdScore(st, herd, herd.cell);
+    var nb = NEI[herd.cell];
+    for (var k = 0; k < nb.length; k++) {
+      var s = herdScore(st, herd, nb[k]) + rnd(st) * 0.7;
+      if (s > bestScore + 0.4) { bestScore = s; bestCell = nb[k]; }
+    }
+    herd.cell = bestCell;
+    if (herd.cell === herd.grazeCell) herd.grazeTicks++; else { herd.grazeCell = herd.cell; herd.grazeTicks = 0; }
+    if (herd.grazeTicks >= 12 && effL(st, L_EARTH, herd.cell) === 1) {
+      // heavy grazing: the grass is eaten down; wet ground is trampled to mud
+      st.layers[L_EARTH][herd.cell] = effL(st, L_WATER, herd.cell) === 1 ? -1 : 0;
+      herd.grazeTicks = 0;
+    }
+  }
+}
+function totalMammoths(st) {
+  var s = st.pool;
+  for (var i = 0; i < st.herds.length; i++) if (st.herds[i].alive) s += st.herds[i].size;
+  return s;
+}
+function mammothDeath(st, herd, cause) {
+  if (!herd.alive || herd.size <= 0) return;
+  herd.size--;
+  st.carcasses.push({ cell: herd.cell, springYear: yearOf(st) + (seasonOf(st) === 0 ? 0 : 1) });
+  addEvent(st, 'mammoth-death', 0, herd.cell,
+    'A mammoth died at ' + regionName(st, herd.cell) + ' — ' + cause + '. Its bones will feed the ground.', false);
+  if (herd.size <= 0) { herd.alive = false; }
+  if (totalMammoths(st) <= 0 && !st.extinctionLogged) {
+    st.extinctionLogged = true;
+    addEvent(st, 'extinction', 0, -1, 'The last mammoth is gone from the country.', true);
+  }
+}
+function seasonEvents(st) {
+  var season = seasonOf(st), yr = yearOf(st);
+  if (season === 0) {
+    // spring: carcasses enrich the ground and leave their bone mounds in the fossil bed
+    for (var ci = st.carcasses.length - 1; ci >= 0; ci--) {
+      var car = st.carcasses[ci];
+      if (car.springYear <= yr) {
+        st.layers[L_EARTH][car.cell] = 1;
+        st.enrich[car.cell] = yr + 1;
+        st.fossils.push({ cell: car.cell, year: yr, kind: 'bone-mound', tribe: 0 });
+        addEvent(st, 'bone-mound', 0, car.cell, 'A bone mound stands at ' + regionName(st, car.cell) + ', where a mammoth fell.', false);
+        st.carcasses.splice(ci, 1);
+      }
+    }
+    // spring births draw on the finite pool
+    for (var h = 0; h < st.herds.length; h++) {
+      var herd = st.herds[h];
+      if (herd.alive && herd.size < 9 && st.pool > 0 && rnd(st) < 0.3) { herd.size++; st.pool--; }
+    }
+    if (st.pool < POOL_MAX && rnd(st) < 0.5) st.pool++;   // the wild slowly renews what was not taken
+  }
+  if (season === 3) {
+    // deep winter: the hunger test for the herds
+    for (var h2 = 0; h2 < st.herds.length; h2++) {
+      var herd2 = st.herds[h2];
+      if (herd2.alive && rnd(st) < 0.22) mammothDeath(st, herd2, 'winter hunger');
+    }
+  }
+}
+// --- tribes: knowledge, works, hunger, falling
+function grantMilestone(st, tribe, id) {
+  if (tribe.milestones[id]) return;
+  tribe.milestones[id] = yearOf(st);
+  var def = WORLD_DATA.milestones[id];
+  tribe.knowledge += def.points; tribe.earned += def.points;
+  addEvent(st, 'milestone', tribe.id, tribe.cells.length ? tribe.cells[0] : -1,
+    'The ' + tribe.name + ' — ' + def.name + '.', id === 'first-kill');
+}
+function tribeWorks(st, tribe, kind) {
+  var n = 0;
+  for (var i = 0; i < TN; i++) if (st.workTribe[i] === tribe.id && st.work[i] === kind) n++;
+  return n;
+}
+function herdInRange(st, tribe, radius) {
+  var best = null, bestD = 1e9;
+  for (var h = 0; h < st.herds.length; h++) {
+    var herd = st.herds[h];
+    if (!herd.alive) continue;
+    for (var c = 0; c < tribe.cells.length; c++) {
+      var dx = (herd.cell % TW) - (tribe.cells[c] % TW), dy = ((herd.cell / TW) | 0) - ((tribe.cells[c] / TW) | 0);
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < bestD) { bestD = d; best = herd; }
+    }
+  }
+  return bestD <= radius ? best : null;
+}
+function findCellNear(st, cells, radius, pred) {
+  var best = -1, bestD = 1e9;
+  for (var i = 0; i < TN; i++) {
+    if (!pred(i)) continue;
+    for (var c = 0; c < cells.length; c++) {
+      var dx = (i % TW) - (cells[c] % TW), dy = ((i / TW) | 0) - ((cells[c] / TW) | 0);
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+  }
+  return bestD <= radius ? best : -1;
+}
+function templeCellFor(st, tribe) {
+  // the first temple roots near home; the second is sought across the whole
+  // country — "two temples linked" means the people range wide for Quiet ground
+  var radius = tribeWorks(st, tribe, WORK_TEMPLE) >= 1 ? 8 : 4;
+  return findCellNear(st, tribe.cells, radius, function (i) {
+    return st.geo[i] === 1 && st.work[i] === WORK_NONE && !isStilled(st, i) && isQuiet(st, i);
+  });
+}
+function castleCellFor(st, tribe) {
+  var best = -1, bestE = -1, bestD = 1e9;
+  for (var i = 0; i < TN; i++) {
+    if (st.geo[i] !== 1 || st.work[i] !== WORK_NONE && st.owner[i] !== tribe.id) continue;
+    if (st.work[i] !== WORK_NONE && st.work[i] !== WORK_HUT) continue;
+    if (st.elev[i] < 1) continue;
+    for (var c = 0; c < tribe.cells.length; c++) {
+      var dx = (i % TW) - (tribe.cells[c] % TW), dy = ((i / TW) | 0) - ((tribe.cells[c] / TW) | 0);
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (st.elev[i] > bestE || (st.elev[i] === bestE && d < bestD)) { bestE = st.elev[i]; bestD = d; best = i; }
+    }
+  }
+  return bestD <= 5 ? best : -1;
+}
+function canBuildTemple(st, tribe) {
+  var temples = tribeWorks(st, tribe, WORK_TEMPLE);
+  if (!hasMilestone(tribe, 'first-winter')) return false;
+  if (tribe.age === 1 && temples >= 1) return false;
+  if (temples >= 2) return false;
+  return templeCellFor(st, tribe) >= 0;
+}
+function canBuildCastle(st, tribe) {
+  if (tribe.age < 2) return false;
+  if (tribeWorks(st, tribe, WORK_CASTLE) >= 1) return false;
+  if (!needsMet(tribe, WORLD_DATA.ages[1].castleNeeds)) return false;
+  return castleCellFor(st, tribe) >= 0;
+}
+function monumentEligible(st, tribe) {
+  var def = ageDef(st, tribe);
+  if (tribe.age === 1) {
+    if (tribeWorks(st, tribe, WORK_MON1) >= 1) return false;
+    if (tribeWorks(st, tribe, WORK_TEMPLE) < 1) return false;
+    return needsMet(tribe, def.monumentNeeds);
+  }
+  if (tribe.age === 2) {
+    if (tribeWorks(st, tribe, WORK_MON2) >= 1) return false;
+    return needsMet(tribe, def.monumentNeeds);
+  }
+  return false;
+}
+function placeWork(st, tribe, kind) {
+  var cell = -1;
+  if (kind === WORK_TEMPLE) cell = templeCellFor(st, tribe);
+  else if (kind === WORK_CASTLE) cell = castleCellFor(st, tribe);
+  else if (kind === WORK_MON1 || kind === WORK_MON2) {
+    var anchorWorks = [];
+    for (var i = 0; i < TN; i++) if (st.workTribe[i] === tribe.id && (st.work[i] === WORK_TEMPLE || st.work[i] === WORK_CASTLE)) anchorWorks.push(i);
+    if (!anchorWorks.length) anchorWorks = tribe.cells;
+    cell = findCellNear(st, anchorWorks, 3, function (j) {
+      return st.geo[j] === 1 && st.work[j] === WORK_NONE && !isStilled(st, j);
+    });
+    if (cell < 0) cell = findCellNear(st, tribe.cells, 3, function (j) {
+      return st.geo[j] === 1 && st.work[j] === WORK_NONE && !isStilled(st, j);
+    });
+  }
+  if (cell < 0) return -1;
+  st.work[cell] = kind;
+  st.workTribe[cell] = tribe.id;
+  st.workYear[cell] = yearOf(st);
+  if (st.owner[cell] === 0) { st.owner[cell] = tribe.id; if (tribe.cells.indexOf(cell) < 0) tribe.cells.push(cell); }
+  refreshWorkDist(st);
+  return cell;
+}
+function fallTribe(st, tribe) {
+  tribe.alive = false;
+  tribe.fallYear = yearOf(st);
+  var home = tribe.cells.length ? tribe.cells[0] : -1;
+  for (var i = 0; i < tribe.cells.length; i++) {
+    var c = tribe.cells[i];
+    if (st.work[c] !== WORK_NONE) { st.work[c] = WORK_RUIN; }
+    st.owner[c] = 0; st.pop[c] = Math.max(1, Math.round(st.pop[c] / 2)); st.stockCell[c] = 0;
+  }
+  st.fossils.push({ cell: home, year: yearOf(st), kind: 'tribe', tribe: tribe.id });
+  addEvent(st, 'fall', tribe.id, home,
+    'The ' + tribe.name + ' are gone. Their works stand empty at ' + regionName(st, home) + '.', true);
+  refreshWorkDist(st);
+  refreshHomeDist(st);
+}
+function doSplit(st, tribe) {
+  var cell = findCellNear(st, tribe.cells, 6, function (i) {
+    return st.geo[i] === 1 && st.owner[i] === 0 && st.work[i] === WORK_NONE && cellCapacity(st, i) >= 6;
+  });
+  if (cell < 0) return null;
+  var daughter = {
+    id: st.tribes.length + 1, name: '', parent: tribe.id, alive: true, fallYear: -1,
+    traits: tribe.traits.slice(), pop: Math.floor(tribe.pop / 2), stock: Math.floor(tribe.stock / 2),
+    knowledge: Math.floor(tribe.knowledge / 2), earned: Math.floor(tribe.earned / 2),
+    milestones: {}, unlocks: tribe.unlocks.slice(), age: tribe.age,
+    cells: [], starve: 0, buildTarget: null, buildProgress: 0, lastSplit: yearOf(st),
+    labour: { sow: 0.4, hunt: 0.25, build: 0.35 }, huntStreak: 0, decisions: 0
+  };
+  // a daughter carries her people's knowledge in her head, but must raise her own works:
+  // the knowing milestones travel; the building milestones are re-earned by her own hands.
+  var knowMs = ['first-winter', 'first-kill', 'tusk-found', 'first-harvest'];
+  for (var km = 0; km < knowMs.length; km++) if (tribe.milestones[knowMs[km]] !== undefined) daughter.milestones[knowMs[km]] = tribe.milestones[knowMs[km]];
+  tribe.lastSplit = yearOf(st);
+  var ti = Math.floor(rnd(st) * 4);
+  daughter.traits[ti] = Math.max(0, Math.min(3, daughter.traits[ti] + (rnd(st) < 0.5 ? -1 : 1)));
+  daughter.name = nameTribe(st, daughter);
+  tribe.pop -= daughter.pop; tribe.stock -= daughter.stock; tribe.knowledge -= daughter.knowledge;
+  st.tribes.push(daughter);
+  claimCell(st, daughter, cell);
+  var cand = NEI[cell].slice().sort(function (a, b) { return cellCapacity(st, b) - cellCapacity(st, a); });
+  for (var cn = 0; cn < cand.length && daughter.cells.length < 2; cn++) {
+    if (st.geo[cand[cn]] === 1 && st.owner[cand[cn]] === 0) claimCell(st, daughter, cand[cn]);
+  }
+  st.layers[L_FIRE][cell] = 1;
+  syncCells(st, tribe); syncCells(st, daughter);
+  refreshHomeDist(st);
+  addEvent(st, 'split', daughter.id, cell,
+    'The ' + tribe.name + ' budded off the ' + daughter.name + ', who went to settle ' + regionName(st, cell) + '.', true);
+  return daughter;
+}
+function economyYear(st) {
+  var yr = yearOf(st);
+  for (var t = 0; t < st.tribes.length; t++) {
+    var tribe = st.tribes[t];
+    if (!tribe.alive) continue;
+    // claim new ground when the people press against their capacity
+    var cap = tribeCapacity(st, tribe);
+    if (tribe.pop > cap * 0.95 && tribe.cells.length < 7) {
+      var nc = findCellNear(st, tribe.cells, 2, function (i) {
+        return st.geo[i] === 1 && st.owner[i] === 0 && st.work[i] === WORK_NONE;
+      });
+      if (nc >= 0) { claimCell(st, tribe, nc); cap = tribeCapacity(st, tribe); }
+    }
+    // production: fields, gathering, the hunt
+    var field = 0;
+    for (var ci = 0; ci < tribe.cells.length; ci++) {
+      var c = tribe.cells[ci];
+      if (isStilled(st, c)) continue;
+      var y = 2 + effL(st, L_EARTH, c) + (effL(st, L_WATER, c) > 0 ? 1 : 0);
+      if (st.enrich[c] !== undefined && st.enrich[c] >= yr) y += 1;   // a mammoth's gift
+      if (tribe.unlocks.indexOf('tide-weirs') >= 0 && effL(st, L_WATER, c) === 1) y += 1;
+      field += Math.max(0, y);
+    }
+    field = field * (0.7 + 0.15 * tribe.traits[L_EARTH]) * (tribe.labour.sow * 2);
+    var gather = tribe.cells.length * 2 * (tribe.labour.sow > 0.5 ? 1.5 : 1);
+    var meat = 0;
+    if (tribe.labour.hunt >= 0.3) {
+      var herd = herdInRange(st, tribe, 8);
+      if (herd) {
+        var p = 0.4 + 0.08 * tribe.traits[L_FIRE];
+        var omenSum = 0;
+        for (var oc = 0; oc < tribe.cells.length; oc++) omenSum += effL(st, L_OMEN, tribe.cells[oc]);
+        if (tribe.cells.length && omenSum / tribe.cells.length >= 0.5) p += 0.05;
+        if (rnd(st) < p) {
+          var kills = 1 + (rnd(st) < 0.3 ? 1 : 0);
+          kills = Math.min(kills, herd.size);
+          for (var kk = 0; kk < kills; kk++) mammothDeath(st, herd, 'the hunt of the ' + tribe.name);
+          meat = 7 * kills;
+          if (kills > 0) grantMilestone(st, tribe, 'first-kill');
+        } else if (rnd(st) < 0.15 && tribe.pop > 3) {
+          tribe.pop -= 1;
+          addEvent(st, 'hunt-loss', tribe.id, herd.cell, 'A hunter of the ' + tribe.name + ' did not come back from the mammoth.', false);
+        }
+      }
+    }
+    var production = field + gather + meat;
+    if (tribe.unlocks.indexOf('granaries') >= 0) production *= 1.15;
+    if (tribe.huntStreak >= 2 && tribe.labour.hunt > 0.45) production *= 0.6;  // over-hunting leaves the fields unsown
+    var consumption = tribe.pop * (tribe.unlocks.indexOf('hearth-stores') >= 0 ? 0.8 : 1);
+    if (rnd(st) < 0.18) {
+      consumption *= 1.35;   // a hard winter: the stores run thin and the cold takes its tithe
+      addEvent(st, 'hard-winter', tribe.id, tribe.cells.length ? tribe.cells[0] : -1,
+        'A hard winter fell on the ' + tribe.name + '.', false);
+    }
+    tribe.stock += Math.round(production - consumption);
+    var starved = false;
+    if (tribe.stock < 0) {
+      var deficit = -tribe.stock;
+      tribe.stock = 0;
+      tribe.pop -= Math.ceil(deficit / 3) + (rnd(st) < 0.5 ? 1 : 0);
+      starved = true;
+    }
+    if (starved) tribe.starve++; else tribe.starve = 0;
+    if (!starved) grantMilestone(st, tribe, 'first-winter');
+    if (tribe.stock >= 12) grantMilestone(st, tribe, 'first-harvest');
+    // a tusk found: bone mounds near home teach the people
+    if (!hasMilestone(tribe, 'tusk-found')) {
+      for (var fi = 0; fi < st.fossils.length; fi++) {
+        if (st.fossils[fi].kind !== 'bone-mound') continue;
+        var fcell = st.fossils[fi].cell, near = false;
+        for (var fc = 0; fc < tribe.cells.length; fc++) {
+          var fdx = (fcell % TW) - (tribe.cells[fc] % TW), fdy = ((fcell / TW) | 0) - ((tribe.cells[fc] / TW) | 0);
+          if (Math.sqrt(fdx * fdx + fdy * fdy) <= 4) near = true;
+        }
+        if (near) { grantMilestone(st, tribe, 'tusk-found'); break; }
+      }
+    }
+    // growth
+    if (!starved && tribe.stock > tribe.pop * 0.3 && tribe.pop < cap * 1.8) {
+      var growth = Math.max(1, Math.floor(tribe.pop * 0.12));
+      tribe.pop += growth;
+      tribe.stock -= Math.floor(tribe.pop * 0.1);
+    }
+    if (tribe.pop < 0) tribe.pop = 0;
+    // building: labour turns to works
+    if (tribe.buildTarget) {
+      var def = WORLD_DATA.works[tribe.buildTarget];
+      tribe.buildProgress += tribe.labour.build * tribe.pop * 0.16 * (1 + 0.2 * tribe.traits[L_EARTH]);
+      // a ruin under the site lowers the cost — the old stones are half the wall
+      if (tribe.buildProgress >= def.cost) {
+        var kind = tribe.buildTarget === 'temple' ? WORK_TEMPLE : tribe.buildTarget === 'castle' ? WORK_CASTLE : (tribe.age === 1 ? WORK_MON1 : WORK_MON2);
+        var placed = placeWork(st, tribe, kind);
+        if (placed >= 0) {
+          tribe.buildProgress = 0;
+          var doneTarget = tribe.buildTarget;
+          tribe.buildTarget = null;
+          if (kind === WORK_TEMPLE) {
+            grantMilestone(st, tribe, 'first-temple');
+            if (tribeWorks(st, tribe, WORK_TEMPLE) >= 2) grantMilestone(st, tribe, 'two-temples');
+            addEvent(st, 'temple', tribe.id, placed,
+              'The ' + tribe.name + ' raised a temple on the Quiet at ' + regionName(st, placed) + '.', true);
+          } else if (kind === WORK_CASTLE) {
+            grantMilestone(st, tribe, 'first-castle');
+            addEvent(st, 'castle', tribe.id, placed,
+              'The ' + tribe.name + ' raised a castle on the high ground at ' + regionName(st, placed) + '.', true);
+          } else {
+            var ageName = ageDef(st, tribe).name, monName = ageDef(st, tribe).monument;
+            addEvent(st, 'monument', tribe.id, placed,
+              'The ' + tribe.name + ' crowned ' + ageName + ' with ' + monName + '.', true);
+            if (tribe.age < WORLD_DATA.ages.length) {
+              tribe.age++;
+              addEvent(st, 'age', tribe.id, placed,
+                'The ' + tribe.name + ' entered ' + ageDef(st, tribe).name + '.', true);
+            }
+          }
+          refreshHomeDist(st);
+        }
+      }
+    }
+    syncCells(st, tribe);
+    // falling
+    if (tribe.pop <= 2 || (tribe.starve >= 2 && tribe.pop <= 10)) fallTribe(st, tribe);
+  }
+  // the player's touches fade: one step toward nothing each generation
+  var dkeys = Object.keys(st.delta);
+  for (var di = 0; di < dkeys.length; di++) {
+    var d = st.delta[dkeys[di]];
+    d.ttl--;
+    if (d.ttl <= 0) delete st.delta[dkeys[di]];
+  }
+}
+// --- decisions: menus enumerated by the engine; a decider only picks an id.
+// This is the seam where a later Qwen bridge plugs in (legality by construction):
+// the bridge receives exactly these menus and returns one id per tribe.
+function enumerateMenu(st, tribe, kind) {
+  var menu = [];
+  if (kind === 'crisis') {
+    if (herdInRange(st, tribe, 8)) menu.push({ id: 'hunt', label: 'Hunt the mammoth — the stores are low' });
+    menu.push({ id: 'forage', label: 'Forage and gather' });
+    menu.push({ id: 'sow', label: 'Work the fields' });
+    menu.push({ id: 'consolidate', label: 'Draw in and consolidate' });
+    return menu;
+  }
+  var def = ageDef(st, tribe);
+  if (tribe.buildTarget) menu.push({ id: 'build-continue', label: 'Keep raising the ' + tribe.buildTarget });
+  if (monumentEligible(st, tribe)) menu.push({ id: 'build-monument', label: 'Raise ' + def.monument + ' — the monument of ' + def.name });
+  if (!tribe.buildTarget && canBuildTemple(st, tribe)) menu.push({ id: 'build-temple', label: 'Raise a temple on the Quiet' });
+  if (!tribe.buildTarget && canBuildCastle(st, tribe)) menu.push({ id: 'build-castle', label: 'Raise a castle on the high ground' });
+  if (def.unlocks) {
+    for (var u = 0; u < def.unlocks.length; u++) {
+      var un = def.unlocks[u];
+      if (tribe.unlocks.indexOf(un.id) < 0 && tribe.knowledge >= un.cost) {
+        menu.push({ id: 'unlock:' + un.id, label: 'Learn ' + un.name + ' (knowledge ' + un.cost + ')' });
+      }
+    }
+  }
+  var aliveCount = 0;
+  for (var ac = 0; ac < st.tribes.length; ac++) if (st.tribes[ac].alive) aliveCount++;
+  if (tribe.pop > tribeCapacity(st, tribe) * 1.6 && tribe.cells.length >= 2 &&
+      yearOf(st) - (tribe.lastSplit || 0) >= 3 && aliveCount < 9) {
+    menu.push({ id: 'split', label: 'Bud off a daughter tribe' });
+  }
+  if (herdInRange(st, tribe, 8)) menu.push({ id: 'hunt', label: 'Hunt the mammoth' });
+  menu.push({ id: 'sow', label: 'Work the fields' });
+  menu.push({ id: 'forage', label: 'Forage and gather' });
+  menu.push({ id: 'consolidate', label: 'Draw in and consolidate' });
+  return menu;
+}
+function ruleDefault(st, tribe, menu) {
+  var cap = tribeCapacity(st, tribe);
+  var hungry = tribe.starve >= 1 || tribe.stock < tribe.pop * 0.15;
+  var best = menu[0].id, bestScore = -1e9;
+  for (var i = 0; i < menu.length; i++) {
+    var id = menu[i].id, s = 0;
+    if (id === 'build-monument') s = 90;
+    else if (id === 'build-continue') s = 75;
+    else if (id === 'build-castle') s = 70;
+    else if (id === 'build-temple') s = 65;
+    else if (id.indexOf('unlock:') === 0) s = tribe.knowledge >= 7 ? 55 : 30;
+    else if (id === 'split') s = tribe.pop > cap * 1.55 ? 58 : 10;
+    else if (id === 'hunt') s = 30 + 3 * tribe.traits[L_FIRE] + (tribe.stock < tribe.pop ? 10 : 0);
+    else if (id === 'sow') s = 35 + 2 * tribe.traits[L_EARTH];
+    else if (id === 'forage') s = 25;
+    else if (id === 'consolidate') s = 15 + (tribe.starve >= 1 ? 40 : 0);
+    if (hungry) {
+      if (id === 'forage') s = 50;
+      else if (id === 'sow') s = 45 + 2 * tribe.traits[L_WATER];
+      else if (id === 'hunt') s = 40 + 3 * tribe.traits[L_FIRE];
+      else if (id.indexOf('build') === 0) s = 5;
+    }
+    s += rnd(st) * 2;
+    if (s > bestScore) { bestScore = s; best = id; }
+  }
+  return best;
+}
+function setLabour(tribe, sow, hunt, build) { tribe.labour = { sow: sow, hunt: hunt, build: build }; }
+function applyDecision(st, tribe, id) {
+  if (id === 'hunt') { setLabour(tribe, 0.25, 0.55, 0.2); tribe.huntStreak++; }
+  else if (id === 'sow') { setLabour(tribe, 0.6, 0.15, 0.25); tribe.huntStreak = 0; }
+  else if (id === 'forage') {
+    setLabour(tribe, 0.4, 0.3, 0.3); tribe.huntStreak = 0;
+    if (!hasMilestone(tribe, 'tusk-found') && rnd(st) < 0.4) {
+      for (var fi = 0; fi < st.fossils.length; fi++) {
+        if (st.fossils[fi].kind !== 'bone-mound') continue;
+        var fcell = st.fossils[fi].cell, near = false;
+        for (var fc = 0; fc < tribe.cells.length; fc++) {
+          var fdx = (fcell % TW) - (tribe.cells[fc] % TW), fdy = ((fcell / TW) | 0) - ((tribe.cells[fc] / TW) | 0);
+          if (Math.sqrt(fdx * fdx + fdy * fdy) <= 5) near = true;
+        }
+        if (near) { grantMilestone(st, tribe, 'tusk-found'); break; }
+      }
+    }
+  }
+  else if (id === 'consolidate') {
+    setLabour(tribe, 0.45, 0.2, 0.35); tribe.huntStreak = 0;
+    if (tribe.cells.length > 3) {
+      var home = tribe.cells[0], far = tribe.cells[tribe.cells.length - 1], farD = -1;
+      for (var ci = 1; ci < tribe.cells.length; ci++) {
+        var c = tribe.cells[ci];
+        if (st.work[c] === WORK_TEMPLE || st.work[c] === WORK_CASTLE || st.work[c] >= WORK_MON1) continue;
+        var dx = (c % TW) - (home % TW), dy = ((c / TW) | 0) - ((home / TW) | 0);
+        var d = dx * dx + dy * dy;
+        if (d > farD) { farD = d; far = c; }
+      }
+      if (far !== home && st.work[far] === WORK_HUT) {
+        st.owner[far] = 0; st.work[far] = WORK_NONE; st.workTribe[far] = 0; st.pop[far] = 0; st.stockCell[far] = 0;
+        tribe.cells.splice(tribe.cells.indexOf(far), 1);
+        tribe.stock += 3;
+      }
+    }
+  }
+  else if (id === 'build-temple') { tribe.buildTarget = 'temple'; setLabour(tribe, 0.3, 0.15, 0.55); tribe.huntStreak = 0; }
+  else if (id === 'build-castle') { tribe.buildTarget = 'castle'; setLabour(tribe, 0.3, 0.15, 0.55); tribe.huntStreak = 0; }
+  else if (id === 'build-monument') { tribe.buildTarget = 'monument'; setLabour(tribe, 0.3, 0.15, 0.55); tribe.huntStreak = 0; }
+  else if (id === 'build-continue') { setLabour(tribe, 0.3, 0.15, 0.55); tribe.huntStreak = 0; }
+  else if (id.indexOf('unlock:') === 0) {
+    var uid = id.slice(7), def = ageDef(st, tribe);
+    if (def.unlocks) for (var u = 0; u < def.unlocks.length; u++) {
+      if (def.unlocks[u].id === uid && tribe.unlocks.indexOf(uid) < 0 && tribe.knowledge >= def.unlocks[u].cost) {
+        tribe.knowledge -= def.unlocks[u].cost;
+        tribe.unlocks.push(uid);
+        addEvent(st, 'unlock', tribe.id, tribe.cells.length ? tribe.cells[0] : -1,
+          'The ' + tribe.name + ' learned ' + def.unlocks[u].name + '.', false);
+      }
+    }
+  }
+  else if (id === 'split') { doSplit(st, tribe); tribe.huntStreak = 0; }
+  tribe.decisions++;
+}
+// A decision boundary: stepWorld() sets st.pending and holds the world.
+// beginBoundary() runs the year's economy (year boundaries) and enumerates menus.
+// resolveBoundary() applies picks (or rule-defaults) and records every decision.
+function beginBoundary(st) {
+  var p = st.pending;
+  if (!p || p.begun) return;
+  if (p.kind === 'year') economyYear(st);
+  p.menus = {};
+  p.defaults = {};
+  for (var i = 0; i < p.tribes.length; i++) {
+    var tribe = st.tribes[p.tribes[i] - 1];
+    if (!tribe || !tribe.alive) continue;
+    var menu = enumerateMenu(st, tribe, p.kind);
+    p.menus[tribe.id] = menu;
+    p.defaults[tribe.id] = ruleDefault(st, tribe, menu);
+  }
+  p.begun = true;
+}
+function resolveBoundary(st, picks) {
+  var p = st.pending;
+  if (!p) return;
+  if (!p.begun) beginBoundary(st);
+  for (var i = 0; i < p.tribes.length; i++) {
+    var tribe = st.tribes[p.tribes[i] - 1];
+    if (!tribe || !tribe.alive || !p.menus[tribe.id]) continue;
+    var menu = p.menus[tribe.id];
+    var entry = picks && picks[tribe.id];
+    var pick = p.defaults[tribe.id], source = 'rules', model = null, fallback = false;
+    if (entry) {
+      if (typeof entry === 'string') entry = { pick: entry };
+      var legal = false;
+      for (var m = 0; m < menu.length; m++) if (menu[m].id === entry.pick) legal = true;
+      if (legal && entry.pick) { pick = entry.pick; source = entry.source || 'rules'; model = entry.model || null; fallback = !!entry.fallback; }
+      else if (entry.source === 'model') { fallback = true; model = entry.model || null; }
+    }
+    var ev = addEvent(st, 'decision', tribe.id, tribe.cells.length ? tribe.cells[0] : -1,
+      'The chief of the ' + tribe.name + ' chose: ' + menuLabel(menu, pick) + '.', false);
+    ev.menu = menu; ev.def = p.defaults[tribe.id]; ev.pick = pick;
+    ev.source = source; ev.model = model; ev.fallback = fallback;
+    applyDecision(st, tribe, pick);
+  }
+  st.pending = null;
+}
+function menuLabel(menu, id) {
+  for (var i = 0; i < menu.length; i++) if (menu[i].id === id) return menu[i].label;
+  return id;
+}
+function stepWorld(st) {
+  if (st.pending) return 'held';
+  st.tick++;
+  stepMatrices(st);
+  if (st.tick % 6 === 0) stepHerds(st);
+  if (st.tick % SEASON_TICKS === 0) seasonEvents(st);
+  if (st.tick % YEAR_TICKS === 0) {
+    var alive = [];
+    for (var t = 0; t < st.tribes.length; t++) if (st.tribes[t].alive) alive.push(st.tribes[t].id);
+    if (alive.length) { st.pending = { kind: 'year', tribes: alive, begun: false, menus: null, defaults: null }; return 'boundary'; }
+  } else if (st.tick % YEAR_TICKS === SEASON_TICKS * 2) {
+    // autumn: a tribe whose stores run low faces a crisis decision
+    var crisis = [];
+    for (var t2 = 0; t2 < st.tribes.length; t2++) {
+      var tr = st.tribes[t2];
+      if (tr.alive && tr.stock < tr.pop * 0.35) crisis.push(tr.id);
+    }
+    if (crisis.length) { st.pending = { kind: 'crisis', tribes: crisis, begun: false, menus: null, defaults: null }; return 'boundary'; }
+  }
+  return 'ok';
+}
+// --- the player's three verbs (witness-with-hands, priced in people)
+function payerFor(st, cell) {
+  var oid = st.owner[cell];
+  if (oid > 0 && st.tribes[oid - 1] && st.tribes[oid - 1].alive) return st.tribes[oid - 1];
+  var best = null, bestD = 1e9;
+  for (var t = 0; t < st.tribes.length; t++) {
+    var tribe = st.tribes[t];
+    if (!tribe.alive || !tribe.cells.length) continue;
+    var home = tribe.cells[0];
+    var dx = (cell % TW) - (home % TW), dy = ((cell / TW) | 0) - ((home / TW) | 0);
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (d < bestD) { bestD = d; best = tribe; }
+  }
+  return best;
+}
+function applyTouch(st, cell, L, dir) {
+  var payer = payerFor(st, cell);
+  if (!payer) return { ok: false, msg: 'The land does not answer — no tribe remains to pay the price in people.' };
+  if (payer.pop - 5 < 3) return { ok: false, msg: 'The land does not answer — the ' + payer.name + ' cannot spare five families.' };
+  payer.pop -= 5;
+  var patch = [cell].concat(NEI[cell].filter(function (n) {
+    return Math.abs((n % TW) - (cell % TW)) + Math.abs(((n / TW) | 0) - ((cell / TW) | 0)) === 1;
+  }));
+  for (var i = 0; i < patch.length; i++) st.delta[L * TN + patch[i]] = { v: dir, ttl: 2 };
+  syncCells(st, payer);
+  addEvent(st, 'touch', payer.id, cell,
+    'A hand touched the ' + LAYER_NAMES[L] + ' at ' + regionName(st, cell) + ' — five families of the ' + payer.name + ' paid for it.', false);
+  return { ok: true, msg: 'The ' + LAYER_NAMES[L] + ' shifts at ' + regionName(st, cell) + '. The ' + payer.name + ' paid five families.' };
+}
+function applyStill(st, cell) {
+  var payer = payerFor(st, cell);
+  if (!payer) return { ok: false, msg: 'The land does not answer — no tribe remains to pay the price in people.' };
+  if (payer.pop - 20 < 3) return { ok: false, msg: 'The land does not answer — the ' + payer.name + ' cannot spare twenty families.' };
+  payer.pop -= 20;
+  var patch = [cell].concat(NEI[cell].filter(function (n) {
+    return Math.abs((n % TW) - (cell % TW)) + Math.abs(((n / TW) | 0) - ((cell / TW) | 0)) === 1;
+  }));
+  for (var i = 0; i < patch.length; i++) st.still[patch[i]] = st.tick + YEAR_TICKS;
+  syncCells(st, payer);
+  addEvent(st, 'still', payer.id, cell,
+    'A stillness was forced at ' + regionName(st, cell) + ' for one generation — twenty families of the ' + payer.name + ' paid for it.', false);
+  return { ok: true, msg: 'The ground at ' + regionName(st, cell) + ' is stilled for one generation. The ' + payer.name + ' paid twenty families.' };
+}
+function witnessCell(st, cell) {
+  var lines = [];
+  var terr = st.geo[cell] === 0 ? (st.river[cell] ? 'The river runs here.' : 'Open water.') :
+    st.elev[cell] === 2 ? 'High ridge country.' : st.elev[cell] === 1 ? 'Rising ground.' : 'Low ground by the water.';
+  lines.push(terr + ' ' + regionName(st, cell) + '.');
+  if (isStilled(st, cell)) lines.push('A forced stillness lies on this ground.');
+  else if (isQuiet(st, cell)) lines.push('This ground is Quiet — the forces stand here and cancel. Temples root in such ground.');
+  var w = st.work[cell];
+  if (w === WORK_TEMPLE || w === WORK_CASTLE || w >= WORK_MON1 && w <= WORK_MON2) {
+    var bt = st.tribes[st.workTribe[cell] - 1];
+    var what = w === WORK_TEMPLE ? 'A temple' : w === WORK_CASTLE ? 'A castle' :
+      (st.workTribe[cell] > 0 && st.tribes[st.workTribe[cell] - 1] && st.tribes[st.workTribe[cell] - 1].age >= 2 && w === WORK_MON2) ? 'A monument — ' + WORLD_DATA.ages[1].monument : 'A monument — ' + WORLD_DATA.ages[0].monument;
+    lines.push(what + ', raised by the ' + (bt ? bt.name : 'unknown') + ' in Year ' + st.workYear[cell] + '.');
+  } else if (w === WORK_RUIN) {
+    var rt = st.tribes[st.workTribe[cell] - 1];
+    lines.push('A ruin. The ' + (rt ? rt.name : 'unknown') + ' built here; their works stand empty.');
+  } else if (w === WORK_HUT) {
+    var ht = st.tribes[st.workTribe[cell] - 1];
+    if (ht && ht.alive) lines.push('Smoke-huts of the ' + ht.name + '.');
+  }
+  for (var fi = 0; fi < st.fossils.length; fi++) {
+    if (st.fossils[fi].cell === cell && st.fossils[fi].kind === 'bone-mound') {
+      lines.push('A bone mound: a mammoth fell here in Year ' + st.fossils[fi].year + '. The ground remembers.');
+    }
+  }
+  var told = 0;
+  for (var ei = st.ledger.length - 1; ei >= 0 && told < 3; ei--) {
+    if (st.ledger[ei].cell === cell && st.ledger[ei].chron) { lines.push(st.ledger[ei].text); told++; }
+  }
+  addEvent(st, 'witness', 0, cell, 'A witness read the ground at ' + regionName(st, cell) + '.', false);
+  return lines;
+}
+// --- persistence: one state, plainly written (Livia's v1 minimum)
+function serializeWorld(st) {
+  return {
+    version: 1, seed: st.seed, tick: st.tick, rngState: st.rngState,
+    geo: Array.from(st.geo), elev: Array.from(st.elev), river: Array.from(st.river),
+    distW: Array.from(st.distW), distR: Array.from(st.distR), port: st.port,
+    layers: st.layers.map(function (a) { return Array.from(a); }),
+    anchor: st.anchor.map(function (a) { return Array.from(a); }),
+    delta: Object.keys(st.delta).map(function (k) { return [Number(k), st.delta[k].v, st.delta[k].ttl]; }),
+    still: Object.keys(st.still).map(function (k) { return [Number(k), st.still[k]]; }),
+    pop: Array.from(st.pop), stockCell: Array.from(st.stockCell),
+    owner: Array.from(st.owner), work: Array.from(st.work),
+    workTribe: Array.from(st.workTribe), workYear: Array.from(st.workYear),
+    tribes: st.tribes, herds: st.herds, pool: st.pool, extinctionLogged: st.extinctionLogged,
+    fossils: st.fossils, carcasses: st.carcasses, enrich: st.enrich,
+    ledger: st.ledger, nextEventId: st.nextEventId, focus: st.focus, usedNames: st.usedNames
+  };
+}
+function deserializeWorld(o) {
+  var st = {
+    seed: o.seed, tick: o.tick, rngState: o.rngState,
+    geo: Uint8Array.from(o.geo), elev: Uint8Array.from(o.elev), river: Uint8Array.from(o.river),
+    distW: Int16Array.from(o.distW), distR: Int16Array.from(o.distR), port: o.port,
+    layers: o.layers.map(function (a) { return Int8Array.from(a); }),
+    anchor: o.anchor.map(function (a) { return Int8Array.from(a); }),
+    delta: {}, still: {},
+    pop: Int16Array.from(o.pop), stockCell: Int16Array.from(o.stockCell),
+    owner: Int8Array.from(o.owner), work: Uint8Array.from(o.work),
+    workTribe: Int8Array.from(o.workTribe), workYear: Int16Array.from(o.workYear),
+    workDist: null, homeDist: null,
+    tribes: o.tribes, herds: o.herds, pool: o.pool, extinctionLogged: o.extinctionLogged,
+    fossils: o.fossils, carcasses: o.carcasses, enrich: o.enrich,
+    ledger: o.ledger, nextEventId: o.nextEventId, pending: null, focus: o.focus, usedNames: o.usedNames
+  };
+  for (var i = 0; i < o.delta.length; i++) st.delta[o.delta[i][0]] = { v: o.delta[i][1], ttl: o.delta[i][2] };
+  for (var j = 0; j < o.still.length; j++) st.still[o.still[j][0]] = o.still[j][1];
+  refreshWorkDist(st);
+  refreshHomeDist(st);
+  return st;
+}
+function dumpState(st) { return JSON.stringify(serializeWorld(st)); }
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { createWorld: createWorld, stepWorld: stepWorld, beginBoundary: beginBoundary,
+    resolveBoundary: resolveBoundary, serializeWorld: serializeWorld, deserializeWorld: deserializeWorld,
+    dumpState: dumpState, quietStats: quietStats, layerCounts: layerCounts, isQuiet: isQuiet,
+    cellSum: cellSum, effL: effL, applyTouch: applyTouch, applyStill: applyStill, witnessCell: witnessCell,
+    WORLD_DATA: WORLD_DATA, TW: TW, TH: TH, TN: TN, LAYER_NAMES: LAYER_NAMES,
+    WORK_TEMPLE: WORK_TEMPLE, WORK_CASTLE: WORK_CASTLE, WORK_MON1: WORK_MON1, WORK_MON2: WORK_MON2, WORK_RUIN: WORK_RUIN, WORK_HUT: WORK_HUT };
+}
+// === SIM CORE END ===
+</script>
+<script>
+"use strict";
+// ============================== TRIBES — FLAT PAGE ==============================
+// One state, drawn two ways (this page, and the hologram in tribes3d). The sim
+// core above is spliced in verbatim by build.js and is byte-identical in both.
+var TICK_MS = 110;
+var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+var CELL = 15;
+var params = new URLSearchParams(location.search);
+var seedParam = parseInt(params.get('seed') || '', 10);
+var SAVE_KEY = 'tribes-of-ealdforn-save-v1';
+
+var st = null, running = true, speed = 1, layerView = -1; // -1 composite, 0..4 single layer
+var tool = 'inspect', touchLayer = L_FIRE, touchDir = 1;
+var selected = -1;
+var deciding = false;
+
+// ---------- BRIDGE SEAM ----------
+// The public page is pure and offline: BRIDGE.enabled is false and every tribe
+// decision falls to the deterministic rule default. The station fork
+// (serve/make-bridge-page.js) replaces ONLY this block: it points decide() at
+// the tribes-serve bridge, where a local model (Qwen, chief-persona) may pick
+// from the same enumerated menu. Legality is by construction either way — the
+// decider, human rules or model, only ever returns a menu id.
+var BRIDGE = {
+  enabled: false,
+  model: null,
+  decide: function (req) { return Promise.resolve(null); } // null → rule default
+};
+// ---------- END BRIDGE SEAM ----------
+
+function seasonName(tick) {
+  var s = Math.floor((tick % YEAR_TICKS) / SEASON_TICKS);
+  return ['Spring Thaw', 'High Summer', 'Autumn', 'Deep Winter'][s];
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+// ---------- terrain underlay (drawn once per world) ----------
+var terrainCv = document.createElement('canvas'); terrainCv.width = 720; terrainCv.height = 540;
+function paintTerrain() {
+  var t = terrainCv.getContext('2d');
+  for (var i = 0; i < TN; i++) {
+    var x = (i % TW) * CELL, y = ((i / TW) | 0) * CELL;
+    var c;
+    if (st.geo[i] === 0) c = st.river[i] ? '#274b63' : (st.distW[i] === 0 ? '#1d3a55' : '#24455f');
+    else if (st.elev[i] === 2) c = '#5c5348';
+    else if (st.elev[i] === 1) c = '#4a4a3e';
+    else c = '#3d4436';
+    t.fillStyle = c; t.fillRect(x, y, CELL, CELL);
+  }
+}
+// layer colours: shade = value, family = element (the Tribune's palette)
+var LCOL = [
+  ['#123a5e', '#24455f', '#3f8fd2'],   // WATER blue
+  ['#5e4630', '#3d4436', '#57a047'],   // EARTH brown→green
+  ['#6e1f16', '#43302a', '#e8a33d'],   // FIRE red→yellow
+  ['#3a3f4a', '#454a55', '#e8ecf2'],   // AIR clear→white
+  ['#3d2a5e', '#2c2140', '#9a6ae0']    // OMEN violet (the oddball)
+];
+function cellColor(i) {
+  if (layerView >= 0) {
+    var v = effL(st, layerView, i);
+    return LCOL[layerView][v + 1];
+  }
+  var sum = cellSum(st, i);
+  if (isQuiet(st, i)) return '#c8ccd4';                       // THE QUIET — silver
+  if (sum >= 3) return '#e8e4da'; else if (sum === 2) return '#b9ac8f'; else if (sum === 1) return '#7d7460';
+  if (sum === 0) return null;                                  // plain ground: terrain shows
+  if (sum === -1) return '#4c4438'; else if (sum === -2) return '#37312a'; return '#262019';
+}
+var WORK_GLYPH = {};
+WORK_GLYPH[WORK_HUT] = '⌂'; WORK_GLYPH[WORK_TEMPLE] = '†'; WORK_GLYPH[WORK_CASTLE] = '♜';
+WORK_GLYPH[WORK_MON1] = '○'; WORK_GLYPH[WORK_MON2] = '◍'; WORK_GLYPH[WORK_RUIN] = '✕';
+function draw() {
+  ctx.drawImage(terrainCv, 0, 0);
+  for (var i = 0; i < TN; i++) {
+    var c = cellColor(i);
+    if (c) { ctx.fillStyle = c; ctx.globalAlpha = layerView >= 0 ? 0.92 : 0.55; ctx.fillRect((i % TW) * CELL, ((i / TW) | 0) * CELL, CELL, CELL); ctx.globalAlpha = 1; }
+    if (isStilled(st, i)) { ctx.strokeStyle = '#8a93a5'; ctx.strokeRect((i % TW) * CELL + 1.5, ((i / TW) | 0) * CELL + 1.5, CELL - 3, CELL - 3); }
+  }
+  // fossils: bone mounds
+  ctx.fillStyle = '#d8d2c2'; ctx.font = '9px serif'; ctx.textAlign = 'center';
+  for (var f = 0; f < st.fossils.length; f++) {
+    var fc = st.fossils[f].cell;
+    if (st.fossils[f].kind === 'bone-mound') ctx.fillText('∴', (fc % TW) * CELL + 7, ((fc / TW) | 0) * CELL + 11);
+  }
+  // works
+  ctx.font = '12px serif';
+  for (var j = 0; j < TN; j++) {
+    var w = st.work[j];
+    if (w === WORK_NONE) continue;
+    var x = (j % TW) * CELL + 7, y = ((j / TW) | 0) * CELL + 12;
+    ctx.fillStyle = w === WORK_RUIN ? '#777' : (w >= WORK_MON1 ? '#e8c96a' : '#f2ead8');
+    ctx.fillText(WORK_GLYPH[w] || '?', x, y);
+  }
+  // mammoths
+  for (var h = 0; h < st.herds.length; h++) {
+    var herd = st.herds[h];
+    if (!herd.alive) continue;
+    var hx = (herd.cell % TW) * CELL, hy = ((herd.cell / TW) | 0) * CELL;
+    ctx.fillStyle = '#a89880';
+    var n = Math.min(herd.size, 5);
+    for (var m = 0; m < n; m++) ctx.fillRect(hx + 2 + (m % 3) * 4, hy + 3 + ((m / 3) | 0) * 5, 3, 3);
+  }
+  // the player's focus
+  if (st.focus >= 0) {
+    ctx.strokeStyle = '#e8c96a'; ctx.lineWidth = 2;
+    ctx.strokeRect((st.focus % TW) * CELL + 1, ((st.focus / TW) | 0) * CELL + 1, CELL - 2, CELL - 2);
+    ctx.lineWidth = 1;
+  }
+  if (selected >= 0) {
+    ctx.strokeStyle = '#fff'; ctx.strokeRect((selected % TW) * CELL + 0.5, ((selected / TW) | 0) * CELL + 0.5, CELL - 1, CELL - 1);
+  }
+}
+function renderPanels() {
+  var yr = yearOf(st), gen = yr + 1;
+  document.getElementById('worldline').textContent =
+    'Generation ' + gen + ' · ' + seasonName(st.tick) + ' · Year ' + yr + ' of the world';
+  document.getElementById('seasonfill').style.width = ((st.tick % SEASON_TICKS) / SEASON_TICKS * 100) + '%';
+  var q = quietStats(st);
+  var mammoths = st.pool; for (var h = 0; h < st.herds.length; h++) if (st.herds[h].alive) mammoths += st.herds[h].size;
+  document.getElementById('worldsub').textContent =
+    'The Quiet holds ' + q.pct + '% of the country · mammoths in the world: ' + mammoths + ' (pool ' + st.pool + ')';
+  document.getElementById('seedline').textContent = 'seed ' + st.seed + ' · ?seed= in the address deals another country';
+  var th = '';
+  for (var t = 0; t < st.tribes.length; t++) {
+    var tr = st.tribes[t];
+    var counts = {};
+    for (var i = 0; i < TN; i++) if (st.workTribe[i] === tr.id && st.work[i] >= WORK_TEMPLE) counts[st.work[i]] = (counts[st.work[i]] || 0) + 1;
+    var works = [];
+    if (counts[WORK_TEMPLE]) works.push('†×' + counts[WORK_TEMPLE]);
+    if (counts[WORK_CASTLE]) works.push('♜');
+    if (counts[WORK_MON1]) works.push('○ Monument I');
+    if (counts[WORK_MON2]) works.push('◍ Monument II');
+    if (counts[WORK_RUIN]) works.push('✕×' + counts[WORK_RUIN]);
+    th += '<div class="tribe' + (tr.alive ? '' : ' dead') + '"><span class="nm">' + esc(tr.name) + '</span> · ' +
+      esc(ageDef(st, tr).name.replace(/^The /, '')) +
+      (tr.parent > 0 ? ' · daughter of the ' + esc(st.tribes[tr.parent - 1].name) : '') +
+      (tr.alive ? (works.length ? ' · ' + works.join(' ') : ' · smoke-huts only') : ' · fallen, Year ' + tr.fallYear) + '</div>';
+  }
+  document.getElementById('tribes').innerHTML = th;
+  // chronicle + ledger, newest first
+  var ch = '', lg = '', chN = 0, lgN = 0;
+  for (var e = st.ledger.length - 1; e >= 0; e--) {
+    var ev = st.ledger[e];
+    if (ev.chron && chN < 60) { ch += '<div class="ev"><span class="yr">Year ' + ev.year + '</span> · ' + esc(ev.text) + '</div>'; chN++; }
+    if (lgN < 26) {
+      var rec = '';
+      if (ev.type === 'decision') {
+        rec = ' <span class="receipt">[' + (ev.source === 'model' ? 'CHIEF · ' + esc(ev.model || 'model') + (ev.fallback ? ' · FELL BACK' : '') : 'RULES') +
+          ' · default: ' + esc(ev.def || '') + ' · chose: ' + esc(ev.pick || '') + ']</span>';
+      }
+      lg += '<div class="ev"><span class="yr">Y' + ev.year + '</span> ' + esc(ev.text) + rec + '</div>'; lgN++;
+    }
+    if (chN >= 60 && lgN >= 26) break;
+  }
+  document.getElementById('chronicle').innerHTML = ch || '<div class="ev">Nothing has been chronicled yet. The world is young.</div>';
+  document.getElementById('ledgerlog').innerHTML = lg;
+}
+function setMsg(s) { document.getElementById('msg').textContent = s; }
+function setStatus(s) { document.getElementById('statusline').textContent = s; }
+
+// ---------- the decision boundary: menus out, picks in, receipts kept ----------
+async function handleBoundary() {
+  if (deciding || !st.pending) return;
+  deciding = true;
+  beginBoundary(st);
+  var p = st.pending, picks = {};
+  for (var i = 0; i < p.tribes.length; i++) {
+    var tid = p.tribes[i], tribe = st.tribes[tid - 1];
+    if (!tribe || !tribe.alive || !p.menus[tid]) continue;
+    var pick = null;
+    if (BRIDGE.enabled) {
+      setStatus('The chief of the ' + tribe.name + ' is thinking…');
+      try {
+        pick = await BRIDGE.decide({
+          tribe: { id: tribe.id, name: tribe.name, traits: tribe.traits, age: tribe.age,
+                   cells: tribe.cells.length, fallen: false },
+          generation: yearOf(st) + 1, season: seasonName(st.tick), kind: p.kind,
+          menu: p.menus[tid], defaultId: p.defaults[tid]
+        });
+      } catch (err) { pick = null; }
+    }
+    if (pick && pick.id) {
+      picks[tid] = { pick: pick.id, source: 'model', model: pick.model || BRIDGE.model, fallback: !!pick.fallback };
+      if (!pick.fallback) setStatus('The chief of the ' + tribe.name + ' chose: ' + menuLabel(p.menus[tid], pick.id));
+    } else if (BRIDGE.enabled) {
+      picks[tid] = { pick: p.defaults[tid], source: 'model', model: BRIDGE.model, fallback: true };
+    }
+  }
+  resolveBoundary(st, picks);
+  if (!BRIDGE.enabled) setStatus('');
+  deciding = false;
+  autosave();
+  renderPanels();
+}
+
+// ---------- main loop ----------
+var acc = 0, lastTs = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (!lastTs) lastTs = ts;
+  var dt = ts - lastTs; lastTs = ts;
+  if (running && !deciding && !st.pending) {
+    acc += dt * speed;
+    var steps = Math.floor(acc / TICK_MS);
+    if (steps > 40) { steps = 40; acc = 0; } else acc -= steps * TICK_MS;
+    for (var s = 0; s < steps; s++) {
+      stepWorld(st);
+      if (st.pending) break;
+    }
+    draw();
+    if (steps > 0) renderPanels();
+  }
+  if (st.pending && !deciding) handleBoundary();
+}
+
+// ---------- interaction: the three verbs ----------
+cv.addEventListener('pointerdown', function (ev) {
+  var r = cv.getBoundingClientRect();
+  var cx = Math.floor((ev.clientX - r.left) / r.width * TW), cy = Math.floor((ev.clientY - r.top) / r.height * TH);
+  if (cx < 0 || cy < 0 || cx >= TW || cy >= TH) return;
+  var cell = cy * TW + cx;
+  selected = cell; st.focus = cell;
+  if (tool === 'touch') {
+    var res = applyTouch(st, cell, touchLayer, touchDir);
+    setMsg(res.msg);
+  } else if (tool === 'still') {
+    var res2 = applyStill(st, cell);
+    setMsg(res2.msg);
+  } else {
+    var lines = witnessCell(st, cell);
+    document.getElementById('witness').textContent = lines.join('\n');
+    setMsg('');
+  }
+  draw(); renderPanels();
+});
+document.querySelectorAll('[data-tool]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('[data-tool]').forEach(function (x) { x.classList.remove('on'); });
+    b.classList.add('on'); tool = b.getAttribute('data-tool');
+    document.getElementById('touchctl').style.display = tool === 'touch' ? '' : 'none';
+  });
+});
+var chips = '';
+for (var L = 0; L < 5; L++) chips += '<button class="chip' + (L === touchLayer ? ' on' : '') + '" data-elem="' + L + '"><span class="sw" style="background:' + LCOL[L][2] + '"></span>' + LAYER_NAMES[L] + '</button> ';
+document.getElementById('elemchips').innerHTML = chips;
+document.querySelectorAll('[data-elem]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('[data-elem]').forEach(function (x) { x.classList.remove('on'); });
+    b.classList.add('on'); touchLayer = parseInt(b.getAttribute('data-elem'), 10);
+  });
+});
+document.getElementById('signbtn').addEventListener('click', function () {
+  touchDir = -touchDir; this.textContent = touchDir > 0 ? 'raise +' : 'lower −';
+});
+var tabs = '<button class="chip' + (layerView === -1 ? ' on' : '') + '" data-view="-1">Composite</button> ';
+for (var L2 = 0; L2 < 5; L2++) tabs += '<button class="chip' + (layerView === L2 ? ' on' : '') + '" data-view="' + L2 + '"><span class="sw" style="background:' + LCOL[L2][2] + '"></span>' + LAYER_NAMES[L2] + '</button> ';
+document.getElementById('layertabs').innerHTML = tabs;
+document.querySelectorAll('[data-view]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('[data-view]').forEach(function (x) { x.classList.remove('on'); });
+    b.classList.add('on'); layerView = parseInt(b.getAttribute('data-view'), 10); draw();
+  });
+});
+document.getElementById('btnpause').addEventListener('click', function () {
+  running = !running; this.textContent = running ? '❚❚ Pause' : '▶ Run';
+});
+document.querySelectorAll('[data-speed]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('[data-speed]').forEach(function (x) { x.classList.remove('on'); });
+    b.classList.add('on'); speed = parseFloat(b.getAttribute('data-speed'));
+  });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); document.getElementById('btnpause').click(); }
+});
+document.getElementById('btnnew').addEventListener('click', function () {
+  var s = (Math.random() * 1e9) | 0;
+  location.search = '?seed=' + s;
+});
+
+// ---------- persistence: honest saves (no invented catch-up, ever) ----------
+function autosave() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ savedAtTick: st.tick, savedAtYear: yearOf(st), state: serializeWorld(st) }));
+    document.getElementById('saveline').textContent = 'Saved in this browser · Generation ' + (yearOf(st) + 1) + '.';
+  } catch (err) { /* storage full/blocked: the world lives on in the page */ }
+}
+document.getElementById('btnsave').addEventListener('click', autosave);
+document.getElementById('btnload').addEventListener('click', function () {
+  var raw = localStorage.getItem(SAVE_KEY);
+  if (!raw) { setMsg('No saved world in this browser.'); return; }
+  loadSave(JSON.parse(raw), true);
+});
+document.getElementById('btnexport').addEventListener('click', function () {
+  var out = {
+    kind: 'tribes-of-ealdforn-world', version: 1, exportedAtTick: st.tick,
+    manifest: { seed: st.seed, generation: yearOf(st) + 1, tribes: st.tribes.length,
+                note: 'Knowledge points are pinned state and are never drawn on the map; they are recorded here because a ledger keeps what the eye is not shown.' },
+    eraLadder: WORLD_DATA, ledger: st.ledger, state: serializeWorld(st)
+  };
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
+  a.download = 'tribes-world-seed' + st.seed + '-gen' + (yearOf(st) + 1) + '.json';
+  a.click(); URL.revokeObjectURL(a.href);
+});
+function loadSave(save, announce) {
+  st = deserializeWorld(save.state);
+  selected = -1; paintTerrain(); draw(); renderPanels();
+  if (announce) {
+    var b = document.getElementById('banner');
+    b.style.display = 'block';
+    b.textContent = 'This world was saved in Generation ' + (save.savedAtYear + 1) + ' and has slept since. ' +
+      'It did NOT live while you were away — no seasons passed in your absence, no history was invented to fill the gap. It wakes exactly as it slept.';
+  }
+}
+
+// ---------- deal the world ----------
+(function init() {
+  var raw = null;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch (err) {}
+  if (raw && !seedParam) {
+    loadSave(JSON.parse(raw), true);
+  } else {
+    st = createWorld(seedParam || ((Math.random() * 1e9) | 0) + 1);
+    paintTerrain(); draw(); renderPanels();
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
