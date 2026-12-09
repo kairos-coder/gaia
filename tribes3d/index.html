@@ -73,6 +73,7 @@
       <button data-speed="4">4×</button>
       <button id="btnnew">New world</button>
       <span class="small" id="seedline"></span>
+      <span class="small" id="dayclock"></span>
     </div>
     <div class="row" id="layertabs" style="margin-top:8px"></div>
     <div class="row" style="margin-top:8px">
@@ -123,7 +124,10 @@
   page is byte-identical to the flat page's — the hologram can no more drift from the country than a
   shadow from a hill. Works rise as silhouettes: huts, temples, castles, the two monuments; ruins lean.
   The gold frame is where your witness stands. Ground-level view is a later age's work; v1 keeps the
-  whole country in view. Flat country: <a href="../tribes/">../tribes/</a>.
+  whole country in view. Flat country: <a href="../tribes/">../tribes/</a>.<br>
+  The night sky over the hologram is the real one: NASA/Goddard SVS <i>Deep Star Maps 2020</i>
+  (celestial plate carrée; Hipparcos-2, Tycho-2 and Gaia DR2 — ESA/Gaia/DPAC), public domain,
+  vendored beside this page so it works offline. A day over the country lasts four minutes at 1×.
 </footer>
 
 <script>
@@ -149,8 +153,11 @@ var ALLY = [
   [ 1,  0,  0,  0,  0],   // AIR: the sea wind rises off the water
   [ 0,  0,  1,  0,  0]    // OMEN: hearths feed it; temples anchor it (see anchors)
 ];
-var IGNITE = [4, 5, 4, 5, 6];
+var IGNITE = [4, 5, 3, 6, 6];
 var IGNITE_NEG = [5, 5, 5, 5, 6];
+// The prevailing wind: off the sea and inland — west to east, with a breath of
+// south in it. AIR is wind, not territory: it kindles downwind and dies upwind.
+var WIND_DX = 1, WIND_DY = 0.3;
 var SEASON_TICKS = 48, YEAR_TICKS = 192;
 var SEASON_NAMES = ['Spring Thaw', 'High Summer', 'Autumn', 'Deep Winter'];
 var WORK_NONE = 0, WORK_HUT = 1, WORK_TEMPLE = 2, WORK_CASTLE = 3, WORK_MON1 = 4, WORK_MON2 = 5, WORK_RUIN = 6;
@@ -273,7 +280,7 @@ function createWorld(seed) {
   var st = {
     seed: seed, tick: 0, rngState: (seed * 2654435761) >>> 0,
     geo: null, elev: null, river: null, distW: null, distR: null, port: -1,
-    layers: [], anchor: [], delta: {}, still: {},
+    layers: [], anchor: [], delta: {}, still: {}, scar: null,
     pop: new Int16Array(TN), stockCell: new Int16Array(TN),
     owner: new Int8Array(TN), work: new Uint8Array(TN),
     workTribe: new Int8Array(TN), workYear: new Int16Array(TN),
@@ -351,6 +358,7 @@ function createWorld(seed) {
     layers[L_OMEN][i] = 0;
   }
   st.layers = layers; st.anchor = anchor;
+  st.scar = new Int32Array(TN);   // burn scars: tick until which a cell's fuel is spent
   // --- three tribes set down on good ground, far apart
   var profiles = [ [3, 1, 1, 1], [1, 3, 1, 1], [1, 1, 3, 1] ];
   var homes = [];
@@ -526,13 +534,17 @@ function anchorEff(st, L, i) {
     if (season === 0 && st.geo[i] === 1 && st.distR[i] <= 2) a += 1;            // silt after the thaw
     if (season === 3 && st.geo[i] === 1) a -= 1;                                // the frozen ground
   } else if (L === L_FIRE) {
-    if (st.owner[i] > 0 && st.tribes[st.owner[i] - 1] && st.tribes[st.owner[i] - 1].alive) a += 1;  // hearths
+    if (st.owner[i] > 0 && st.tribes[st.owner[i] - 1] && st.tribes[st.owner[i] - 1].alive && st.homeDist[i] <= 2) a += 1;  // hearths — the home ground, not the whole territory
     else if (st.work[i] === WORK_TEMPLE || st.work[i] === WORK_MON1 || st.work[i] === WORK_MON2) a += 1;
-    if (season === 1 && st.geo[i] === 1 && st.distW[i] >= 4) a += 1;            // dry summer brush
+    if (season === 1 && st.geo[i] === 1 && st.distW[i] >= 4 && st.layers[L_WATER][i] <= 0) a += 1;  // dry summer brush
+    if (st.layers[L_WATER][i] === 1 || st.distR[i] <= 1) a -= 1;                // soaked ground: the riverbank and the marsh quench
     if (season === 3) a -= (st.homeDist[i] <= 2 ? -1 : 1);                      // winter: fire shrinks to the hearths
   } else if (L === L_AIR) {
-    if (season === 2 && st.distW[i] <= 2) a += 1;                                // autumn gales on the coast
+    if (season === 2 && st.distW[i] <= 1) a += 1;                                // autumn gales hug the shore
     if (season === 3 && st.elev[i] === 2) a += 1;                               // ridge winds
+    if (st.geo[i] === 1 && st.elev[i] === 0 && st.distW[i] >= 5) a -= 1;         // deep sheltered valley: still air pools
+    if (st.geo[i] === 1 && st.elev[i] <= 1 && st.distW[i] >= 4 && (i % TW) > 0 && st.geo[i - 1] === 1 && st.elev[i - 1] === 2
+      && ((i - 1 - TW >= 0 && st.elev[i - 1 - TW] === 2) || (i - 1 + TW < TN && st.elev[i - 1 + TW] === 2))) a -= 1;  // the lee of a ridge WALL — two upwind heights, not one
   } else if (L === L_OMEN) {
     if (st.workDist[i] <= 1) a = 1;                                             // temples and monuments seed it
     else if (st.work[i] === WORK_RUIN) a = -1;                                  // ruins are ill-omened ground
@@ -550,6 +562,18 @@ function stepMatrices(st) {
       if (isStilled(st, i)) { out[i] = arr[i]; continue; }        // a forced stillness holds the ground fast
       var nb = NEI[i], nSum = 0;
       for (var k = 0; k < nb.length; k++) nSum += effL(st, l, nb[k]);
+      if (l === L_AIR) {
+        // wind is a flow: what arrives from upwind (the sea side) weighs
+        // double; what has already passed downwind barely presses back.
+        var ix = i % TW, wSum = 0;
+        for (var wk = 0; wk < nb.length; wk++) {
+          var wdx = (nb[wk] % TW) - ix;
+          var wdy = ((nb[wk] / TW) | 0) - ((i / TW) | 0);
+          var along = wdx * WIND_DX + wdy * WIND_DY;   // >0: neighbour is downwind
+          wSum += (along < -0.2 ? 1.5 : (along > 0.2 ? 0.5 : 1)) * effL(st, l, nb[wk]);
+        }
+        nSum = wSum;
+      }
       var cross = 0;
       for (var m = 0; m < 5; m++) {
         if (m === l) continue;
@@ -564,6 +588,54 @@ function stepMatrices(st) {
       else { if (score >= IGNITE[l]) nv = 1; else if (score <= -IGNITE_NEG[l]) nv = -1; }
       if (nv !== cur) { if (rnd(st) < 0.06) nv = cur; }
       else if (cur !== 0 && nSum === 0 && score >= -2 && score <= 2) { if (rnd(st) < 0.03) nv = 0; }
+      if (l === L_FIRE) {
+        var fAnch = anchorEff(st, l, i);
+        var hearthA = (st.owner[i] > 0 && st.tribes[st.owner[i] - 1] && st.tribes[st.owner[i] - 1].alive && st.homeDist[i] <= 2)
+          || st.work[i] === WORK_TEMPLE || st.work[i] === WORK_MON1 || st.work[i] === WORK_MON2;
+        // a tended hearth IS fire: while its people live, it does not gutter.
+        if (hearthA) nv = 1;
+        // fire spreads from fire, or catches at a true hearth — dry brush
+        // alone never self-starts; wildfire is seeded by sparks (lightning).
+        if (cur === 0 && nv === 1 && nSum < 1 && !hearthA) nv = 0;
+        // and catching is chancy: a wildfire front creeps, it does not leap —
+        // most sparks in dry grass still gutter out before they take.
+        if (cur === 0 && nv === 1 && !hearthA && rnd(st) < 0.55) nv = 0;
+        // spent fuel: ground that burned this season will not catch again
+        // until the scar heals — a wildfire eats country and moves on.
+        if (cur === 0 && nv === 1 && !hearthA && st.scar && st.tick < st.scar[i]) nv = 0;
+        if (cur === 1 && !hearthA) {
+          var wet = 0;
+          for (var wk2 = 0; wk2 < nb.length; wk2++) if (effL(st, L_WATER, nb[wk2]) === 1) wet++;
+          var winter = seasonOf(st) === 3, summer = seasonOf(st) === 1;
+          if (wet >= 2) nv = 0;                                   // quenched by wet ground around it
+          else if (nSum <= 2 && rnd(st) < (winter ? 0.24 : 0.12)) nv = 0;   // an unfed fire burns down
+          else if (rnd(st) < (winter ? 0.12 : (summer ? 0.14 : 0.06))) nv = 0;  // and even a front eats its fuel and gutters
+          if (nv === 0 && st.scar) st.scar[i] = st.tick + 60;   // the burn leaves a scar: fuel spent for a season and more
+        }
+        // soaked ground is fire's against: a real, persistent -1 along water
+        var soaked = st.layers[L_WATER][i] === 1 || st.distR[i] <= 1;
+        if (cur === 0 && nv === 0 && soaked && rnd(st) < 0.05) nv = -1;
+        // but the quench is not contagious: -1 is born only on wet ground,
+        // and ground that is no longer wet dries back to neutral.
+        if (cur === 0 && nv === -1 && !soaked) nv = 0;
+        if (cur === -1 && !soaked && rnd(st) < 0.05) nv = 0;
+      }
+      if (l === L_AIR) {
+        // wind does not stand: an unanchored gust lives a few ticks and is
+        // gone, so +1 reads as weather bands crossing, never a blanket.
+        if (cur === 1 && anchorEff(st, l, i) <= 0 && rnd(st) < 0.26) nv = 0;
+        // still air settles into sheltered ground and stays there
+        if (cur === 0 && nv === 0 && anchorEff(st, l, i) < 0 && rnd(st) < 0.025) nv = -1;
+        // stillness is not contagious either: -1 is born only in shelter,
+        // and unsheltered still air is eventually stirred back to moving.
+        if (cur === 0 && nv === -1 && anchorEff(st, l, i) >= 0) nv = 0;
+        if (cur === -1 && anchorEff(st, l, i) >= 0 && rnd(st) < 0.04) nv = 0;
+      }
+      if (l === L_OMEN) {
+        // an omen fades: away from the works that seeded it, the sign thins
+        // and is gone, instead of soaking the whole country in violet.
+        if (cur === 1 && anchorEff(st, l, i) <= 0 && nSum <= 3 && rnd(st) < 0.05) nv = 0;
+      }
       if (st.geo[i] === 0) {
         if (l === L_FIRE) nv = 0;
         if (l === L_EARTH) nv = -1;
@@ -578,7 +650,12 @@ function stepMatrices(st) {
     if (next[sl][sc] !== 0 || isStilled(st, sc)) continue;
     if (st.geo[sc] === 0 && (sl === L_FIRE || sl === L_EARTH)) continue;
     if (sl === L_WATER && st.geo[sc] === 1 && st.distW[sc] >= 3 && st.distR[sc] >= 2) continue;
-    next[sl][sc] = rnd(st) < 0.65 ? 1 : -1;
+    var sparkV = rnd(st) < 0.65 ? 1 : -1;
+    // lightning strikes often and catches rarely: an unfiltered fire spark
+    // every other tick seeds brush epidemics that merge into a blanket.
+    if (sl === L_FIRE && sparkV === 1 && rnd(st) < 0.7) continue;
+    if (sl === L_FIRE && sparkV === 1 && st.scar && st.tick < st.scar[sc]) continue;   // scarred ground will not catch
+    next[sl][sc] = sparkV;
   }
 }
 // --- the mammoths: instinct, not chiefs (rule-based in v1 and after)
@@ -1221,6 +1298,7 @@ function serializeWorld(st) {
     delta: Object.keys(st.delta).map(function (k) { return [Number(k), st.delta[k].v, st.delta[k].ttl]; }),
     still: Object.keys(st.still).map(function (k) { return [Number(k), st.still[k]]; }),
     pop: Array.from(st.pop), stockCell: Array.from(st.stockCell),
+    scar: Array.from(st.scar),
     owner: Array.from(st.owner), work: Array.from(st.work),
     workTribe: Array.from(st.workTribe), workYear: Array.from(st.workYear),
     tribes: st.tribes, herds: st.herds, pool: st.pool, extinctionLogged: st.extinctionLogged,
@@ -1237,6 +1315,7 @@ function deserializeWorld(o) {
     anchor: o.anchor.map(function (a) { return Int8Array.from(a); }),
     delta: {}, still: {},
     pop: Int16Array.from(o.pop), stockCell: Int16Array.from(o.stockCell),
+    scar: o.scar ? Int32Array.from(o.scar) : new Int32Array(TN),
     owner: Int8Array.from(o.owner), work: Uint8Array.from(o.work),
     workTribe: Int8Array.from(o.workTribe), workYear: Int16Array.from(o.workYear),
     workDist: null, homeDist: null,
@@ -1298,13 +1377,22 @@ var LCOL = [
   ['#3a3f4a', '#454a55', '#e8ecf2'],
   ['#3d2a5e', '#2c2140', '#9a6ae0']
 ];
+// The composite law, same as the flat page (the bay's law): geography
+// first, then the DOMINANT element's colour family — a presence (+1)
+// outranks an absence (-1); precedence FIRE, EARTH, WATER, OMEN. AIR never
+// dominates: wind is a translucent sheen above the ground, drawn separately.
+var DOM_POS = [L_FIRE, L_EARTH, L_WATER, L_OMEN];
+var DOM_NEG = [L_EARTH, L_WATER, L_FIRE, L_OMEN];
 function cellColorHex(i) {
-  if (layerView >= 0) return LCOL[layerView][effL(st, layerView, i) + 1];
-  var sum = cellSum(st, i);
+  if (layerView >= 0) {
+    if (layerView === L_AIR) return '#10131c';                 // the wind view: dark ground
+    return LCOL[layerView][effL(st, layerView, i) + 1];
+  }
   if (isQuiet(st, i)) return '#c8ccd4';
-  if (sum >= 3) return '#e8e4da'; if (sum === 2) return '#b9ac8f'; if (sum === 1) return '#7d7460';
-  if (sum === 0) return st.geo[i] === 0 ? '#24455f' : (st.elev[i] === 2 ? '#5c5348' : st.elev[i] === 1 ? '#4a4a3e' : '#3d4436');
-  if (sum === -1) return '#4c4438'; if (sum === -2) return '#37312a'; return '#262019';
+  if (st.geo[i] === 0) return LCOL[L_WATER][effL(st, L_WATER, i) + 1];
+  for (var a = 0; a < 4; a++) { var L = DOM_POS[a]; if (effL(st, L, i) === 1) return LCOL[L][2]; }
+  for (var b = 0; b < 4; b++) { var M = DOM_NEG[b]; if (effL(st, M, i) === -1) return LCOL[M][0]; }
+  return st.elev[i] === 2 ? '#5c5348' : st.elev[i] === 1 ? '#4a4a3e' : '#3d4436';
 }
 function cellH(i) {
   if (st.geo[i] === 0) return 0.18;
@@ -1328,7 +1416,8 @@ if (!webglOK) {
   scene.background = new THREE.Color('#0e1420');
   scene.fog = new THREE.Fog('#0e1420', 90, 170);
   camera = new THREE.PerspectiveCamera(46, 4 / 3, 0.1, 400);
-  scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2118, 0.95));
+  hemiLight = new THREE.HemisphereLight(0xdfe8ff, 0x2a2118, 0.95);
+  scene.add(hemiLight);
   var sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
   sun.position.set(30, 46, 18); scene.add(sun);
   var geo = new THREE.BoxGeometry(0.96, 1, 0.96);
@@ -1345,6 +1434,76 @@ if (!webglOK) {
     new THREE.EdgesGeometry(new THREE.BoxGeometry(1.06, 1.5, 1.06)),
     new THREE.LineBasicMaterial({ color: 0xe8c96a }));
   scene.add(focusBox);
+  // wind sheen: translucent streaks drifting above the ground (set per-cell in syncScene)
+  windMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 0.03, 0.15),
+    new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), TN);
+  windMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  windMesh.frustumCulled = false;
+  scene.add(windMesh);
+  // ---------- the living sky: the real star map on a dome, and a travelling sun ----------
+  // The dome wears NASA/Goddard SVS Deep Star Maps 2020 (celestial plate
+  // carrée, Hipparcos-2/Tycho-2/Gaia DR2) — the actual sky, not a painting of
+  // one: stars, the Milky Way band and the Magellanic Clouds as imaged.
+  skyGroup = new THREE.Group(); scene.add(skyGroup);
+  var skyTex = new THREE.TextureLoader().load('./starmap.jpg');
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+  skyTex.wrapS = THREE.RepeatWrapping;   // the plate's u = (180-ra)/360 is the sphere's own uv — no flip needed (calibrated on the sky page)
+  skyDome = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, transparent: true, fog: false, depthWrite: false }));
+  skyDome.rotation.set(0.1, 2.2, 0.42);          // the galactic band arcs across the dome
+  skyDome.frustumCulled = false;
+  skyGroup.add(skyDome);
+  sunDisc = new THREE.Mesh(new THREE.CircleGeometry(9, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffd98a, fog: false, transparent: true }));
+  sunDisc.frustumCulled = false;
+  skyGroup.add(sunDisc);
+  var glowCv = document.createElement('canvas'); glowCv.width = glowCv.height = 128;
+  var g2 = glowCv.getContext('2d');
+  var grad = g2.createRadialGradient(64, 64, 2, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,214,140,0.85)'); grad.addColorStop(0.35, 'rgba(255,190,110,0.28)'); grad.addColorStop(1, 'rgba(255,190,110,0)');
+  g2.fillStyle = grad; g2.fillRect(0, 0, 128, 128);
+  sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowCv), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
+  sunGlow.scale.set(95, 95, 1);
+  sunGlow.frustumCulled = false;
+  skyGroup.add(sunGlow);
+}
+var hemiLight, windMesh, skyGroup, skyDome, sunDisc, sunGlow;   // assigned in the scene setup above (bare declarations: no reset)
+// One full day over the country: four minutes at 1x — long enough to feel
+// like a day passing, short enough to watch the stars come out.
+var DAY_MS = 240000, dayPhase = 0.08;
+var SKY_NIGHT = null, SKY_DAY = null, SKY_DAWN = null;
+function phaseName(p) {
+  if (p < 0.05) return 'Dawn';
+  if (p < 0.20) return 'Morning';
+  if (p < 0.30) return 'Midday';
+  if (p < 0.45) return 'Afternoon';
+  if (p < 0.55) return 'Dusk';
+  if (p < 0.70) return 'Nightfall';
+  return 'Night';
+}
+function updateSky(dt) {
+  if (!webglOK || !skyGroup) return;
+  if (!SKY_NIGHT) { SKY_NIGHT = new THREE.Color('#060a18'); SKY_DAY = new THREE.Color('#79a8d8'); SKY_DAWN = new THREE.Color('#c7a06a'); }
+  if (running) dayPhase = (dayPhase + Math.min(dt, 100) * speed / DAY_MS) % 1;
+  var ang = dayPhase * Math.PI * 2 - Math.PI / 2;      // phase 0: the sun at the eastern horizon
+  var sx = Math.cos(ang), sy = Math.sin(ang);
+  var sp = new THREE.Vector3(sx * 260, sy * 260, -120);
+  sunDisc.position.copy(sp); sunDisc.lookAt(0, 0, 0);
+  sunGlow.position.copy(sp);
+  var dayness = Math.min(1, Math.max(0, (sy + 0.12) / 0.35));
+  var duskness = Math.max(0, 1 - Math.abs(sy) * 3.2);
+  var bg = SKY_NIGHT.clone().lerp(SKY_DAY, dayness).lerp(SKY_DAWN, duskness * 0.30 * (1 - dayness * 0.5));
+  scene.background = bg;
+  if (scene.fog) scene.fog.color.copy(bg);
+  skyDome.material.opacity = 1 - dayness * 0.97;       // the stars drown in daylight, return at night
+  sun.intensity = 0.22 + 1.5 * dayness;
+  sun.position.set(sx * 60, Math.max(6, sy * 60), 18);
+  sun.color.set(dayness > 0.55 ? '#fff2d8' : '#ffb36b');
+  hemiLight.intensity = 0.30 + 0.68 * dayness;
+  sunDisc.material.opacity = sy > -0.18 ? 1 : 0;
+  sunGlow.material.opacity = sy > -0.18 ? 0.5 + 0.45 * duskness : 0;
+  var el = document.getElementById('dayclock');
+  if (el) el.textContent = (sy >= -0.12 ? '☀ ' : '☾ ') + phaseName(dayPhase) + ' over the country';
 }
 var MATS = {
   hut: new THREE.MeshLambertMaterial({ color: 0x8a6f4d }),
@@ -1379,6 +1538,28 @@ function syncScene() {
   }
   cellsMesh.instanceMatrix.needsUpdate = true;
   if (cellsMesh.instanceColor) cellsMesh.instanceColor.needsUpdate = true;
+  // wind: a translucent sheen drifting east above the ground — a breath
+  // passing over the country, never a colour of the country itself.
+  if (windMesh) {
+    var wBright = layerView === L_AIR ? 0.8 : 0.30;
+    var wShow = (layerView === -1 || layerView === L_AIR);
+    for (var wi = 0; wi < TN; wi++) {
+      if (wShow && effL(st, L_AIR, wi) === 1) {
+        var wxz = cellXZ(wi);
+        var wDrift = (((st.tick * 2) + ((wi / TW) | 0) * 3 + (wi % TW)) % 12) / 12 - 0.5;
+        dummy.position.set(wxz[0] + wDrift, cellH(wi) + 0.85, wxz[1]);
+        dummy.scale.set(1, 1, 1);
+      } else {
+        dummy.position.set(0, -10, 0);
+        dummy.scale.set(0.001, 0.001, 0.001);
+      }
+      dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+      windMesh.setMatrixAt(wi, dummy.matrix);
+      windMesh.setColorAt(wi, colTmp.setRGB(wBright, wBright, wBright * 1.06));
+    }
+    windMesh.instanceMatrix.needsUpdate = true;
+    if (windMesh.instanceColor) windMesh.instanceColor.needsUpdate = true;
+  }
   // works markers, rebuilt only when the works change
   var sig = '';
   for (var j = 0; j < TN; j++) if (st.work[j] !== WORK_NONE) sig += j + ':' + st.work[j] + ':' + st.workTribe[j] + ',';
@@ -1595,7 +1776,7 @@ function frame(ts) {
     if (steps > 0) { syncScene(); renderPanels(); }
   }
   if (st.pending && !deciding) handleBoundary();
-  if (webglOK) { applyCam(); renderer.render(scene, camera); }
+  if (webglOK) { applyCam(); updateSky(dt); renderer.render(scene, camera); }
 }
 
 // ---------- the three verbs ----------
