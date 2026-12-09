@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DESCENT · The Path to the Underworld</title>
+    <!-- BUILD A — Descent Refactor, Round 1.
+         Fully self-contained: no CDN, no external scripts, no webfonts.
+         The Gaia Deck registry and the Gaia Beings library are vendored
+         inline, verbatim, where the original page loaded them. -->
+    <style>
+        :root {
+            --gold-thread: #c9a84c; --gold-glow: #f0d080;
+            --fire: #ff4400; --fire-dim: #882200; --fire-bright: #ff8833;
+            --deep: #020001; --dark: #0a0305; --mist: #887777;
+            --olympian-gold: #e8c840; --chthonic-purple: #8866aa;
+            --surface: #1a0f08; --panel-bg: rgba(10,3,5,0.85);
+            /* System serif stacks — the original's Google Fonts, replaced.
+               Display faces favour Palatino-class serifs, which carry the
+               inscriptional, small-caps character Cinzel provided. */
+            --font-display: "Palatino Linotype", "Book Antiqua", Palatino, "URW Palladio L", Georgia, serif;
+            --font-caps: "Palatino Linotype", "Book Antiqua", Palatino, "URW Palladio L", Georgia, serif;
+            --font-body: Georgia, "Iowan Old Style", "Times New Roman", Times, serif;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        html { scroll-behavior: smooth; }
+        body {
+            background: var(--deep);
+            color: var(--mist);
+            font-family: var(--font-body);
+            min-height: 100vh;
+            overflow-x: hidden;
+            transition: opacity 1.5s;
+        }
+        :focus-visible { outline: 2px solid var(--gold-thread); outline-offset: 3px; }
+        .sr-only {
+            position: absolute; width: 1px; height: 1px;
+            overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+        }
+
+        /* Golden thread */
+        #goldenThread {
+            position: fixed; top: 0; left: 50%; width: 2px; height: 100%;
+            background: linear-gradient(to bottom, transparent 0%, var(--gold-thread) 5%, var(--gold-glow) 50%, var(--gold-thread) 95%, transparent 100%);
+            z-index: 0; pointer-events: none; opacity: 0.5;
+            animation: threadPulse 4s ease-in-out infinite;
+        }
+        @keyframes threadPulse {
+            0%,100% { opacity: 0.3; box-shadow: 0 0 6px var(--gold-glow); }
+            50% { opacity: 0.8; box-shadow: 0 0 18px var(--gold-glow); }
+        }
+
+        /* Depth progress — a hairline of gold that fills as you descend */
+        #depthProgress {
+            position: fixed; top: 0; left: 0; height: 2px; width: 100%;
+            background: linear-gradient(to right, var(--gold-thread), var(--gold-glow));
+            box-shadow: 0 0 8px rgba(201,168,76,0.55);
+            transform-origin: left center; transform: scaleX(0);
+            z-index: 60; pointer-events: none;
+        }
+
+        .descent-path { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 3rem 1.5rem 8rem; }
+
+        /* ── LAYER SYSTEM ── */
+        .layer {
+            position: relative; margin-bottom: 5rem; padding: 2rem 1.5rem;
+            opacity: 0.5; transform: translateY(20px);
+            transition: opacity 0.8s, transform 0.8s;
+            scroll-margin-top: 1.5rem;
+        }
+        .layer.revealed { opacity: 1; transform: translateY(0); }
+        .layer::before {
+            content: ''; position: absolute; top: -1.5rem; left: 25%; right: 25%; height: 1px;
+            background: linear-gradient(to right, transparent, rgba(255,68,0,0.35), transparent);
+        }
+        .layer:first-child::before { display: none; }
+
+        /* ── SECTION TITLES ── */
+        .section-title {
+            font-family: var(--font-display);
+            font-size: clamp(1rem, 3vw, 1.4rem);
+            letter-spacing: 0.3em;
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+        .title-fire { color: var(--fire); text-shadow: 0 0 30px rgba(255,68,0,0.5); }
+        .title-gold { color: var(--gold-glow); text-shadow: 0 0 20px rgba(201,168,76,0.4); }
+        .title-river { color: #8899cc; }
+
+        /* ── NARRATIVE TEXT ── */
+        .narrative {
+            font-size: 1.05rem; font-style: italic; line-height: 2;
+            color: rgba(180,160,150,0.7); text-align: center; margin-bottom: 1.5rem;
+        }
+        .narrative .glow { color: var(--gold-thread); font-style: normal; text-shadow: 0 0 8px rgba(201,168,76,0.5); }
+
+        /* ── DIVINE CARD DISPLAY ── */
+        .divine-card {
+            display: flex; gap: 1.5rem; align-items: center;
+            background: var(--panel-bg); border: 1px solid rgba(201,168,76,0.2);
+            border-radius: 8px; padding: 1.5rem; margin: 1.5rem 0;
+            transition: all 0.5s;
+        }
+        .divine-card.olympian { border-left: 3px solid var(--olympian-gold); }
+        .divine-card.chthonic { border-left: 3px solid var(--chthonic-purple); }
+        .divine-card img {
+            width: 120px; height: 120px; object-fit: cover;
+            border-radius: 6px; flex-shrink: 0;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+            border: 2px solid rgba(201,168,76,0.3);
+        }
+        .divine-card.chthonic img { border-color: rgba(136,102,170,0.3); }
+        .card-info { flex: 1; }
+        .card-god-name {
+            font-family: var(--font-display);
+            font-size: 1.1rem; letter-spacing: 0.2em;
+            color: var(--olympian-gold); margin-bottom: 0.3rem;
+        }
+        .divine-card.chthonic .card-god-name { color: var(--chthonic-purple); }
+        .card-arcana {
+            font-family: var(--font-caps); font-size: 0.62rem;
+            letter-spacing: 0.25em; color: rgba(201,168,76,0.55); margin-bottom: 0.5rem;
+        }
+        .card-domain {
+            font-family: var(--font-caps); font-size: 0.55rem;
+            letter-spacing: 0.15em; color: rgba(180,160,140,0.45); margin-bottom: 0.8rem;
+            text-transform: uppercase;
+        }
+        .card-whisper {
+            font-size: 0.9rem; font-style: italic; line-height: 1.7;
+            color: rgba(200,180,160,0.65);
+        }
+
+        /* ── DIVINE PAIR ── */
+        .divine-pair {
+            display: grid; grid-template-columns: 1fr auto 1fr; gap: 1rem;
+            align-items: center; margin: 2rem 0;
+        }
+        .pair-card {
+            background: var(--panel-bg); border-radius: 8px;
+            padding: 1rem; text-align: center;
+            border: 1px solid rgba(201,168,76,0.15);
+        }
+        .pair-card.thesis { border-color: rgba(232,200,64,0.3); }
+        .pair-card.antithesis { border-color: rgba(136,102,170,0.3); }
+        .pair-card img {
+            width: 90px; height: 90px; object-fit: cover;
+            border-radius: 4px; margin-bottom: 0.5rem;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+        }
+        .pair-vs {
+            font-family: var(--font-display);
+            font-size: 1.5rem; color: rgba(201,168,76,0.4);
+        }
+        .pair-synthesis {
+            grid-column: 1 / -1; text-align: center;
+            font-size: 0.9rem; font-style: italic; line-height: 1.8;
+            color: rgba(200,180,150,0.6);
+            padding: 1rem; background: rgba(0,0,0,0.3);
+            border-radius: 4px; margin-top: 0.5rem;
+        }
+
+        /* ── INTERVENTION PANEL ── */
+        .intervention {
+            background: linear-gradient(135deg, rgba(30,20,5,0.9), rgba(10,5,15,0.9));
+            border: 1px solid rgba(232,200,64,0.3);
+            border-radius: 8px; padding: 1.5rem; margin-top: 1.5rem;
+            display: none;
+            animation: fadeIn 0.6s ease-out;
+        }
+        .intervention.active { display: block; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .intervention .god-name {
+            font-family: var(--font-display);
+            font-size: 1rem; letter-spacing: 0.25em;
+            color: var(--olympian-gold); margin-bottom: 0.8rem;
+            text-align: center;
+        }
+        .intervention .god-message {
+            font-size: 0.95rem; font-style: italic; line-height: 1.9;
+            color: rgba(200,185,160,0.7); text-align: center; margin-bottom: 1.5rem;
+        }
+        .intervention-choices {
+            display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;
+        }
+        .intervention-btn {
+            font-family: var(--font-caps); font-size: 0.7rem; letter-spacing: 0.2em;
+            padding: 0.7rem 1.8rem; border-radius: 3px; cursor: pointer;
+            transition: all 0.25s; border: 1px solid;
+            display: inline-flex; align-items: center; justify-content: center;
+            min-height: 44px;
+        }
+        .btn-return {
+            background: rgba(30,20,5,0.6); border-color: rgba(232,200,64,0.4);
+            color: rgba(232,200,64,0.8);
+        }
+        .btn-return:hover {
+            background: rgba(232,200,64,0.1); border-color: var(--olympian-gold);
+            color: var(--olympian-gold); box-shadow: 0 0 20px rgba(232,200,64,0.15);
+        }
+        .btn-continue {
+            background: rgba(20,5,10,0.6); border-color: rgba(255,68,0,0.4);
+            color: rgba(255,136,51,0.8);
+        }
+        .btn-continue:hover {
+            background: rgba(255,68,0,0.08); border-color: var(--fire);
+            color: var(--fire-bright); box-shadow: 0 0 20px rgba(255,68,0,0.2);
+        }
+
+        /* ── RIVER CHOICES ── */
+        .river-layer {
+            background: rgba(5,5,15,0.45); border: 1px solid rgba(100,120,180,0.12);
+            border-radius: 6px;
+        }
+        .river-name {
+            font-family: var(--font-display);
+            font-size: 0.95rem; letter-spacing: 0.25em; margin-bottom: 0.8rem;
+            text-align: center;
+        }
+        .river-styx { color: #6688cc; }
+        .river-lethe { color: #99aabb; }
+        .river-acheron { color: #aa8855; }
+        .river-phlegethon { color: #cc5522; }
+        .river-cocytus { color: #7799bb; }
+        .river-desc {
+            font-style: italic; line-height: 1.8;
+            color: rgba(180,170,160,0.55); margin-bottom: 1rem;
+            text-align: center;
+        }
+        .river-choices { display: flex; gap: 0.6rem; flex-wrap: wrap; justify-content: center; }
+        .river-btn {
+            font-family: var(--font-caps); font-size: 0.65rem; letter-spacing: 0.12em;
+            background: rgba(0,0,0,0.45); border: 1px solid rgba(150,130,110,0.25);
+            color: rgba(200,180,160,0.65); padding: 0.5rem 1rem;
+            border-radius: 3px; cursor: pointer; transition: all 0.2s;
+            display: inline-flex; align-items: center; justify-content: center;
+            min-height: 44px;
+        }
+        .river-btn:hover {
+            border-color: rgba(200,160,100,0.5); color: #ddc8a0;
+            background: rgba(20,10,5,0.6);
+        }
+        .river-btn.chosen {
+            border-color: var(--gold-thread); color: var(--gold-glow);
+            background: rgba(30,20,5,0.7); box-shadow: 0 0 12px rgba(201,168,76,0.2);
+            cursor: default;
+        }
+        .river-result {
+            margin-top: 0.8rem; text-align: center; font-style: italic;
+            color: rgba(200,160,100,0.55); min-height: 1.2rem; transition: all 0.4s;
+        }
+
+        /* ── CHARON ── */
+        .charon-layer {
+            text-align: center; background: rgba(0,0,0,0.55);
+            border: 1px solid rgba(80,60,40,0.25); border-radius: 6px; padding: 2.5rem 1.5rem;
+        }
+        .charon-glyph { font-size: 3.5rem; margin-bottom: 0.8rem; }
+        .charon-demand {
+            font-family: var(--font-caps); font-size: 0.72rem;
+            letter-spacing: 0.22em; color: rgba(180,150,120,0.65); margin-bottom: 1.5rem;
+            line-height: 1.8;
+        }
+        .charon-sub { font-size: 0.65rem; color: rgba(180,150,120,0.45); }
+        .charon-input {
+            width: 100%; max-width: 380px; background: rgba(0,0,0,0.65);
+            border: 1px solid rgba(150,120,80,0.25); color: #ccbb99;
+            font-family: var(--font-caps); font-size: 1.1rem; letter-spacing: 0.2em;
+            padding: 0.7rem 1.2rem; border-radius: 4px; outline: none;
+            text-align: center; text-transform: uppercase;
+        }
+        .charon-input:focus { border-color: #aa8855; box-shadow: 0 0 18px rgba(150,120,60,0.2); }
+        .charon-input.filled { border-color: var(--gold-thread); color: var(--gold-glow); }
+        .charon-response {
+            margin-top: 1rem; font-style: italic;
+            color: rgba(180,150,120,0.55); min-height: 2rem; transition: all 0.5s;
+        }
+
+        /* ── GATE ── */
+        .gate-layer { text-align: center; padding: 3rem 1rem 2rem; }
+        .gate-pair { display: flex; gap: 2rem; justify-content: center; align-items: center; flex-wrap: wrap; margin-bottom: 2rem; }
+        .gate-card {
+            text-align: center; background: var(--panel-bg);
+            border-radius: 8px; padding: 1.2rem; width: 160px;
+        }
+        .gate-card img {
+            width: 100px; height: 100px; object-fit: cover;
+            border-radius: 4px; margin-bottom: 0.5rem;
+            box-shadow: 0 2px 16px rgba(0,0,0,0.5);
+        }
+        .gate-card.hades-card { border: 1px solid rgba(136,102,170,0.3); }
+        .gate-card.persephone-card { border: 1px solid rgba(100,180,100,0.3); }
+        .gate-card-name {
+            font-family: var(--font-display); font-size: 0.75rem;
+            letter-spacing: 0.15em; color: var(--olympian-gold);
+        }
+        .hades-card .gate-card-name { color: var(--chthonic-purple); }
+        .persephone-card .gate-card-name { color: #88cc88; }
+        .gate-arcana { font-size: 0.55rem; margin-top: 0.2rem; }
+        .hades-card .gate-arcana { color: rgba(136,102,170,0.5); }
+        .persephone-card .gate-arcana { color: rgba(100,180,100,0.5); }
+        .gate-sep {
+            font-family: var(--font-display); font-size: 1.2rem;
+            color: rgba(201,168,76,0.4);
+        }
+        .gate-synthesis {
+            font-size: 0.9rem; font-style: italic; line-height: 1.8;
+            color: rgba(200,180,150,0.55); margin-bottom: 2rem;
+            max-width: 500px; margin-left: auto; margin-right: auto;
+        }
+        .enter-btn {
+            font-family: var(--font-display);
+            font-size: 0.85rem; letter-spacing: 0.3em;
+            background: rgba(10,3,0,0.85); border: 2px solid rgba(150,80,40,0.35);
+            color: rgba(150,100,60,0.45); padding: 0.9rem 2.5rem;
+            border-radius: 2px; cursor: not-allowed; transition: all 1s; opacity: 0.4;
+            min-height: 44px;
+        }
+        .enter-btn.ready {
+            border-color: var(--fire); color: var(--fire);
+            cursor: pointer; opacity: 1;
+            box-shadow: 0 0 30px rgba(255,68,0,0.3);
+            text-shadow: 0 0 20px rgba(255,100,0,0.6);
+            animation: btnPulse 2s ease-in-out infinite;
+        }
+        @keyframes btnPulse {
+            0%,100% { box-shadow: 0 0 20px rgba(255,68,0,0.2); }
+            50% { box-shadow: 0 0 50px rgba(255,100,0,0.5); }
+        }
+        .enter-btn.ready:hover { transform: scale(1.03); background: rgba(30,8,0,0.9); }
+        .requirements {
+            margin-top: 1.5rem; display: flex; gap: 1.5rem;
+            justify-content: center; flex-wrap: wrap;
+            font-family: var(--font-caps); font-size: 0.55rem;
+            letter-spacing: 0.12em; color: rgba(150,100,60,0.35);
+        }
+        .req { display: flex; align-items: center; gap: 0.35rem; }
+        .req.met { color: rgba(68,204,136,0.55); }
+        .req-dot {
+            width: 5px; height: 5px; border-radius: 50%;
+            background: rgba(150,100,60,0.25); transition: all 0.5s;
+        }
+        .req.met .req-dot { background: #44cc88; box-shadow: 0 0 5px #44cc88; }
+
+        /* ── TWINS ── */
+        .twin-voice {
+            display: flex; gap: 1rem; margin: 1rem 0; align-items: flex-start;
+        }
+        .twin-icon { font-size: 1.4rem; flex-shrink: 0; width: 38px; text-align: center; }
+        .twin-bubble {
+            background: rgba(30,10,5,0.65); border: 1px solid rgba(255,100,50,0.18);
+            border-radius: 8px 8px 8px 2px; padding: 0.7rem 1rem;
+            font-style: italic; color: rgba(220,180,150,0.7); line-height: 1.6;
+        }
+        .twin-bubble.pain { border-left: 2px solid #ff6644; }
+        .twin-bubble.panic { border-left: 2px solid #ffaa44; }
+        .twin-label {
+            font-family: var(--font-caps); font-size: 0.55rem;
+            letter-spacing: 0.2em; color: #ff8855; margin-bottom: 0.2rem;
+            text-transform: uppercase;
+        }
+        .twin-question {
+            margin-top: 1.8rem; padding: 1rem;
+            background: rgba(0,0,0,0.35); border: 1px solid rgba(255,100,0,0.15);
+            border-radius: 6px; text-align: center;
+        }
+        .twin-question-label {
+            font-family: var(--font-caps); font-size: 0.6rem;
+            letter-spacing: 0.2em; color: #ff8855; margin-bottom: 0.6rem;
+        }
+        .twin-question-text {
+            font-size: 0.95rem; font-style: italic;
+            color: rgba(220,180,150,0.75); margin-bottom: 0.8rem; line-height: 1.7;
+        }
+        .twin-input {
+            width: 100%; background: rgba(0,0,0,0.55);
+            border: 1px solid rgba(255,100,50,0.25); color: #ffccaa;
+            font-family: var(--font-body); font-size: 1rem;
+            padding: 0.6rem 0.8rem; border-radius: 4px; outline: none;
+            font-style: italic; text-align: center;
+            min-height: 44px;
+        }
+        .twin-input:focus { border-color: var(--fire); box-shadow: 0 0 12px rgba(255,68,0,0.18); }
+        .twin-input:disabled { opacity: 0.4; }
+        .twin-respond {
+            margin-top: 0.6rem; text-align: center; font-style: italic;
+            color: rgba(255,150,100,0.45); min-height: 1.3rem; transition: all 0.3s;
+        }
+
+        /* ── THE ROOTS (below the last gate) ── */
+        .roots {
+            max-width: 820px; margin: 40px auto 0; padding: 26px 18px 10px;
+            border-top: 1px solid #3a3226; text-align: center;
+        }
+        .roots-kicker {
+            letter-spacing: 3px; font-size: 10px;
+            text-transform: uppercase; color: #8a7a58;
+        }
+        .roots-beings { margin-top: 8px; }
+        .roots-title { font-size: 20px; margin-top: 2px; }
+        .roots-text {
+            color: #b3a888; font-style: italic; font-size: 14.5px;
+            max-width: 580px; margin: 8px auto;
+        }
+        .roots-doors { color: #8a7a58; font-size: 12.5px; }
+        .roots-doors a { color: #c9a25f; }
+
+        /* ── THE DOOR BACK ── */
+        .index-door {
+            text-align: center; padding: 2.5rem 1rem 3rem;
+        }
+        .index-door a {
+            font-family: var(--font-caps); font-size: 0.65rem;
+            letter-spacing: 0.3em; text-transform: uppercase;
+            color: rgba(201,168,76,0.55); text-decoration: none;
+            border: 1px solid rgba(201,168,76,0.25);
+            padding: 0.8rem 1.6rem; border-radius: 3px;
+            display: inline-flex; align-items: center; min-height: 44px;
+            transition: all 0.25s;
+        }
+        .index-door a:hover {
+            color: var(--gold-glow); border-color: var(--gold-thread);
+            box-shadow: 0 0 18px rgba(201,168,76,0.15);
+        }
+
+        /* ── RESPONSIVE ── */
+        @media (max-width: 600px) {
+            .descent-path { padding: 2rem 0.8rem 6rem; }
+            .divine-card { flex-direction: column; text-align: center; }
+            .divine-card img { width: 90px; height: 90px; }
+            .divine-pair { grid-template-columns: 1fr; }
+            .pair-vs { transform: rotate(90deg); }
+            .gate-pair { gap: 1rem; }
+            .gate-card { width: 130px; }
+            .gate-card img { width: 70px; height: 70px; }
+            .intervention-choices { flex-direction: column; align-items: stretch; }
+            .river-btn { flex: 1 1 42%; }
+        }
+
+        /* ── REDUCED MOTION ── */
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior: auto; }
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+            .layer { transform: none; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="goldenThread" aria-hidden="true"></div>
+<div id="depthProgress" aria-hidden="true"></div>
+
+<main class="descent-path" id="descentPath">
+
+    <!-- ════════════════════════════════════════
+         LAYER 1: THE FALL
+         ════════════════════════════════════════ -->
+    <section class="layer revealed" id="layerFall">
+        <div class="section-title title-fire">THE STONE HAS CRACKED</div>
+        <div class="narrative">
+            <p>You are falling.</p>
+            <p>Not through space. Through <em>what was solid</em>. The stone that sealed the threshold has cracked — and you are the thing that slipped through.</p>
+            <p>Above you, the light of the world narrows to a pinprick. Below, something vast and patient breathes in the dark.</p>
+            <p>A <span class="glow">golden thread</span> glows at the edge of your vision. You did not bring it. It brought <em>you</em>.</p>
+        </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         LAYER 2: PHOBOS & DEIMOS
+         ════════════════════════════════════════ -->
+    <section class="layer" id="layerTwins">
+        <div class="section-title title-fire">THE FIRST GATE</div>
+
+        <div class="twin-voice">
+            <div class="twin-icon">🔥</div>
+            <div class="twin-bubble pain">
+                <div class="twin-label">Phobos — Fear</div>
+                Well, well. Look what fell through the crack. Been a while since we had a live one.
+            </div>
+        </div>
+        <div class="twin-voice">
+            <div class="twin-icon">💀</div>
+            <div class="twin-bubble panic">
+                <div class="twin-label">Deimos — Dread</div>
+                Most turn back before the stone even cools. But you? Still falling. We <em>like</em> that.
+            </div>
+        </div>
+        <div class="twin-voice">
+            <div class="twin-icon">🔥</div>
+            <div class="twin-bubble pain">
+                <div class="twin-label">Phobos</div>
+                Here's the thing, mortal. We're the first gate. The one that asks the question nobody wants to answer.
+            </div>
+        </div>
+        <div class="twin-voice">
+            <div class="twin-icon">💀</div>
+            <div class="twin-bubble panic">
+                <div class="twin-label">Deimos</div>
+                Two questions. One from each of us. You answer honestly? You walk. You lie? <em>We'll know.</em>
+            </div>
+        </div>
+
+        <!-- PHOBOS -->
+        <div class="twin-question" id="phobosQuestion">
+            <div class="twin-question-label">🔥 Phobos asks:</div>
+            <div class="twin-question-text">
+                "What are you afraid of? Not what you tell other people. The thing you tell yourself at 3am."
+            </div>
+            <label class="sr-only" for="phobosInput">What are you afraid of?</label>
+            <input type="text" class="twin-input" id="phobosInput" placeholder="Speak your fear..." maxlength="100" enterkeyhint="go" autocomplete="off">
+            <div class="twin-respond" id="phobosRespond" aria-live="polite"></div>
+        </div>
+
+        <!-- DEIMOS -->
+        <div class="twin-question" id="deimosQuestion" style="opacity:0.4; pointer-events:none;">
+            <div class="twin-question-label">💀 Deimos asks:</div>
+            <div class="twin-question-text">
+                "What do you dread losing? What would unmake you if it was taken away?"
+            </div>
+            <label class="sr-only" for="deimosInput">What do you dread losing?</label>
+            <input type="text" class="twin-input" id="deimosInput" placeholder="Name what you dread to lose..." maxlength="100" disabled enterkeyhint="go" autocomplete="off">
+            <div class="twin-respond" id="deimosRespond" aria-live="polite"></div>
+        </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         LAYER 3: HERMES — THE GUIDE
+         ════════════════════════════════════════ -->
+    <section class="layer" id="layerHermes">
+        <div class="section-title title-gold">THE GUIDE APPEARS</div>
+        <div class="divine-card olympian" id="hermesCard">
+            <img src="data/images/hermes-card.jpg" alt="Hermes" onerror="this.style.display='none'">
+            <div class="card-info">
+                <div class="card-god-name">☿ HERMES</div>
+                <div class="card-arcana">I · The Magician</div>
+                <div class="card-domain">Messages · Thresholds · Guidance</div>
+                <div class="card-whisper">
+                    "You spoke truth to the twins. That's rarer than you'd think. I am Hermes — guide of souls, living and dead. The path ahead has five rivers. Each one takes something from you. You don't get to keep everything. Ready? No one ever is. Walk anyway."
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         LAYER 4: THE FIVE RIVERS
+         Each with Olympian intervention
+         ════════════════════════════════════════ -->
+
+    <!-- STYX -->
+    <section class="layer river-layer" id="layerStyx">
+        <div class="river-name river-styx">💧 STYX · The River of Oaths</div>
+        <div class="river-desc">
+            Cold and black as ink. The Styx binds unbreakable oaths. Even the gods swear by it. To cross, leave behind a <strong>promise you made that you know you cannot keep</strong>.
+        </div>
+        <div class="river-choices" id="styxChoices">
+            <button type="button" class="river-btn" data-choice="A promise to someone I've lost">A promise to someone I've lost</button>
+            <button type="button" class="river-btn" data-choice="A promise I made to myself">A promise I made to myself</button>
+            <button type="button" class="river-btn" data-choice="A promise I never intended to keep">A promise I never intended to keep</button>
+            <button type="button" class="river-btn" data-choice="Who I was supposed to become">Who I was supposed to become</button>
+        </div>
+        <div class="river-result" id="styxResult" aria-live="polite"></div>
+
+        <!-- ZEUS INTERVENTION -->
+        <div class="intervention" id="styxIntervention">
+            <div class="god-name">⚡ ZEUS — IV · The Emperor</div>
+            <div class="god-message" id="styxMessage">
+                "The Styx binds even me. But you are not a god — you are not yet bound. The sky above still holds your name. The oath you leave here will be remembered. <strong>Are you certain you want to continue?</strong>"
+            </div>
+            <div class="intervention-choices">
+                <button type="button" class="intervention-btn btn-return" onclick="returnToGaia('styx')">☀️ Return to the Surface</button>
+                <button type="button" class="intervention-btn btn-continue" onclick="continueDescent('styx')">🌑 Continue the Descent</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- LETHE -->
+    <section class="layer river-layer" id="layerLethe">
+        <div class="river-name river-lethe">🌫️ LETHE · The River of Forgetting</div>
+        <div class="river-desc">
+            Soft and gray as old milk. Shades drink here before returning to the world above. Release a <strong>memory you keep replaying</strong> — one that hurts, or holds you back.
+        </div>
+        <div class="river-choices" id="letheChoices">
+            <button type="button" class="river-btn" data-choice="A moment of failure">A moment of failure</button>
+            <button type="button" class="river-btn" data-choice="A face I still search for">A face I still search for</button>
+            <button type="button" class="river-btn" data-choice="A version of myself I can't forgive">A version of myself I can't forgive</button>
+            <button type="button" class="river-btn" data-choice="Something I should have said">Something I should have said</button>
+        </div>
+        <div class="river-result" id="letheResult" aria-live="polite"></div>
+
+        <!-- APOLLO INTERVENTION -->
+        <div class="intervention" id="letheIntervention">
+            <div class="god-name">☀️ APOLLO — XIX · The Sun</div>
+            <div class="god-message">
+                "Forgetting is a theft from yourself. I illuminate — I do not erase. The memory you surrender to Lethe will be lost to even my light. <strong>Are you certain?</strong>"
+            </div>
+            <div class="intervention-choices">
+                <button type="button" class="intervention-btn btn-return" onclick="returnToGaia('lethe')">☀️ Return to the Surface</button>
+                <button type="button" class="intervention-btn btn-continue" onclick="continueDescent('lethe')">🌑 Continue the Descent</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ACHERON -->
+    <section class="layer river-layer" id="layerAcheron">
+        <div class="river-name river-acheron">😞 ACHERON · The River of Pain</div>
+        <div class="river-desc">
+            Deep and slow. Charon poles his boat on these waters. Admit a <strong>pain you carry that you did not deserve</strong>. Not guilt. Not regret. Undeserved wounding.
+        </div>
+        <div class="river-choices" id="acheronChoices">
+            <button type="button" class="river-btn" data-choice="Betrayal by someone I trusted">Betrayal by someone I trusted</button>
+            <button type="button" class="river-btn" data-choice="Loss that was not my fault">Loss that was not my fault</button>
+            <button type="button" class="river-btn" data-choice="A wound from childhood">A wound from childhood</button>
+            <button type="button" class="river-btn" data-choice="The cruelty of chance">The cruelty of chance</button>
+        </div>
+        <div class="river-result" id="acheronResult" aria-live="polite"></div>
+
+        <!-- ARTEMIS INTERVENTION -->
+        <div class="intervention" id="acheronIntervention">
+            <div class="god-name">🌙 ARTEMIS — VII · The Chariot</div>
+            <div class="god-message">
+                "Pain is the quarry you have been tracking. You have caught it. Now — do you release it into the river, or let it consume you? <strong>The hunt does not end here unless you choose to stop.</strong>"
+            </div>
+            <div class="intervention-choices">
+                <button type="button" class="intervention-btn btn-return" onclick="returnToGaia('acheron')">☀️ Return to the Surface</button>
+                <button type="button" class="intervention-btn btn-continue" onclick="continueDescent('acheron')">🌑 Continue the Descent</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- PHLEGETHON -->
+    <section class="layer river-layer" id="layerPhlegethon">
+        <div class="river-name river-phlegethon">🔥 PHLEGETHON · The River of Fire</div>
+        <div class="river-desc">
+            It burns. It does not consume — it <strong>illuminates</strong>. Name an <strong>anger you still hold</strong>. Not the petty kind. The deep kind. The kind that shaped you.
+        </div>
+        <div class="river-choices" id="phlegethonChoices">
+            <button type="button" class="river-btn" data-choice="Anger at someone who hurt me">Anger at someone who hurt me</button>
+            <button type="button" class="river-btn" data-choice="Anger at myself">Anger at myself</button>
+            <button type="button" class="river-btn" data-choice="Anger at the world for being unfair">Anger at the world</button>
+            <button type="button" class="river-btn" data-choice="Anger I cannot name">Anger I cannot name</button>
+        </div>
+        <div class="river-result" id="phlegethonResult" aria-live="polite"></div>
+
+        <!-- ATHENA INTERVENTION -->
+        <div class="intervention" id="phlegethonIntervention">
+            <div class="god-name">🦉 ATHENA — VIII · Justice</div>
+            <div class="god-message">
+                "Anger is a weapon. Weapons require discipline. The fire river burns — but it also illuminates. Do not burn what you came here to save. <strong>Will wisdom hold the reins, or will the fire drive?</strong>"
+            </div>
+            <div class="intervention-choices">
+                <button type="button" class="intervention-btn btn-return" onclick="returnToGaia('phlegethon')">☀️ Return to the Surface</button>
+                <button type="button" class="intervention-btn btn-continue" onclick="continueDescent('phlegethon')">🌑 Continue the Descent</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- COCYTUS -->
+    <section class="layer river-layer" id="layerCocytus">
+        <div class="river-name river-cocytus">😢 COCYTUS · The River of Lamentation</div>
+        <div class="river-desc">
+            Fed by the tears of the damned and the grief of the living. Release a <strong>grief you have never fully expressed</strong>. Something you lost and never properly mourned.
+        </div>
+        <div class="river-choices" id="cocytusChoices">
+            <button type="button" class="river-btn" data-choice="A person I never got to say goodbye to">A person I never said goodbye to</button>
+            <button type="button" class="river-btn" data-choice="A dream that died quietly">A dream that died</button>
+            <button type="button" class="river-btn" data-choice="An innocence I lost too early">An innocence lost</button>
+            <button type="button" class="river-btn" data-choice="A future that will never happen">A future that won't be</button>
+        </div>
+        <div class="river-result" id="cocytusResult" aria-live="polite"></div>
+
+        <!-- DEMETER INTERVENTION -->
+        <div class="intervention" id="cocytusIntervention">
+            <div class="god-name">🌾 DEMETER — III · The Empress</div>
+            <div class="god-message">
+                "I know grief. I made the world starve when Persephone was taken. The river of lamentation feeds on tears — but the surface still has fields that need tending. <strong>Come home. The harvest is not yet done.</strong>"
+            </div>
+            <div class="intervention-choices">
+                <button type="button" class="intervention-btn btn-return" onclick="returnToGaia('cocytus')">☀️ Return to the Surface</button>
+                <button type="button" class="intervention-btn btn-continue" onclick="continueDescent('cocytus')">🌑 Continue the Descent</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         LAYER 5: CHARON
+         ════════════════════════════════════════ -->
+    <section class="layer charon-layer" id="layerCharon">
+        <div class="charon-glyph">🛶</div>
+        <div class="charon-demand">
+            CHARON DOES NOT ASK FOR COIN.<br>
+            HE ASKS FOR YOUR <strong>NAME</strong>.<br>
+            <span class="charon-sub">Not the one you were given. The one you <em>are</em>.</span>
+        </div>
+        <label class="sr-only" for="charonInput">Speak your true name</label>
+        <input type="text" class="charon-input" id="charonInput" placeholder="SPEAK YOUR TRUE NAME" maxlength="30" enterkeyhint="go" autocomplete="off">
+        <div class="charon-response" id="charonResponse" aria-live="polite"></div>
+    </section>
+
+    <!-- ════════════════════════════════════════
+         LAYER 6: THE GATE — HADES & PERSEPHONE
+         ════════════════════════════════════════ -->
+    <section class="layer gate-layer" id="layerGate">
+        <div class="section-title title-gold">THE GATE</div>
+
+        <div class="gate-pair">
+            <div class="gate-card hades-card">
+                <img src="data/images/hades-card.jpg" alt="Hades" onerror="this.style.display='none'">
+                <div class="gate-card-name">🌑 HADES</div>
+                <div class="gate-arcana">XV · The Devil</div>
+            </div>
+            <div class="gate-sep">✧</div>
+            <div class="gate-card persephone-card">
+                <img src="data/images/persephone-card.jpg" alt="Persephone" onerror="this.style.display='none'">
+                <div class="gate-card-name">🌱 PERSEPHONE</div>
+                <div class="gate-arcana">XVII · The Star</div>
+            </div>
+        </div>
+
+        <div class="gate-synthesis">
+            <p>The Unseen regards you. Beside him, the Queen of the Dead and Goddess of Spring watches with eyes that have known both darkness and the first green shoot.</p>
+            <p>He has seen every soul. She <em>chose</em> this place. Together they are the final threshold.</p>
+            <p>The rivers took what they took. Charon accepted your name. The golden thread still holds. <strong>You may enter.</strong></p>
+        </div>
+
+        <button type="button" class="enter-btn" id="enterBtn" disabled>
+            🏛️ &nbsp; ENTER THE UNDERWORLD &nbsp; 🏛️
+        </button>
+        <div class="requirements">
+            <div class="req" id="reqPhobos"><div class="req-dot"></div> Phobos</div>
+            <div class="req" id="reqDeimos"><div class="req-dot"></div> Deimos</div>
+            <div class="req" id="reqRivers"><div class="req-dot"></div> 5 Rivers</div>
+            <div class="req" id="reqCharon"><div class="req-dot"></div> True Name</div>
+        </div>
+    </section>
+
+</main>
+
+<!-- ════════════════════════════════════════════
+     GAIA DECK REGISTRY — vendored inline, verbatim.
+     The original page loaded this as js/gaia-deck.js.
+     ════════════════════════════════════════════ -->
+<script>
+// ══════════════════════════════════════════════
+// GAIA DECK REGISTRY
+// Maps gods to card images, arcana, and whispers
+// Single-card encounters — not spreads
+// ══════════════════════════════════════════════
+
+const GaiaDeck = (() => {
+  
+  // ── IMAGE BASE PATH ──
+  const IMG_PATH = 'data/images/';
+  
+  // ── DIVINE CARDS ──
+  // Every god who may appear in the descent
+  const CARDS = {
+    
+    // ══ OLYMPIANS ══
+    zeus: {
+      name: 'Zeus',
+      arcana: { number: 4, name: 'The Emperor' },
+      image: 'zeus-card.jpg',
+      glyph: '⚡',
+      domain: 'Oaths, Authority, The Sky-Throne',
+      element: 'Air',
+      thesis: true,
+      whisper: 'I bound the Titans. I bound the gods. What have YOU bound yourself to?',
+      intervention: {
+        river: 'Styx',
+        message: 'The Styx binds even me. But you are not a god — you are not yet bound. The sky above still holds your name. The oath you leave here will be remembered. Are you certain you want to continue?',
+        returnMessage: 'The King of Olympus nods. You turn back — but the Styx remembers your name.'
+      }
+    },
+    
+    apollo: {
+      name: 'Apollo',
+      arcana: { number: 19, name: 'The Sun' },
+      image: 'apollo-card.jpg',
+      glyph: '☀️',
+      domain: 'Truth, Memory, Prophecy, Light',
+      element: 'Fire',
+      thesis: true,
+      whisper: 'I illuminate everything. Even the things you wish I would not.',
+      intervention: {
+        river: 'Lethe',
+        message: 'Forgetting is a theft from yourself. I illuminate — I do not erase. The memory you surrender to Lethe will be lost to even my light. Are you certain?',
+        returnMessage: 'Apollo draws his chariot back. The memory you almost lost remains. The sun still rises.'
+      }
+    },
+    
+    artemis: {
+      name: 'Artemis',
+      arcana: { number: 7, name: 'The Chariot' },
+      image: 'artemis-card.jpg',
+      glyph: '🌙',
+      domain: 'The Hunt, Sovereignty, The Wild, Endurance',
+      element: 'Earth',
+      thesis: true,
+      whisper: 'I hunt by the light you cannot see. The dark is not empty — it is full of what you refuse to name.',
+      intervention: {
+        river: 'Acheron',
+        message: 'Pain is the quarry you have been tracking. You have caught it. Now — do you release it into the river, or let it consume you? The hunt does not end here unless you choose to stop.',
+        returnMessage: 'Artemis lowers her bow. The pain you carry remains — but so does the hunt. The surface still has trails to follow.'
+      }
+    },
+    
+    athena: {
+      name: 'Athena',
+      arcana: { number: 8, name: 'Justice' },
+      image: 'athena-card.jpg',
+      glyph: '🦉',
+      domain: 'Wisdom, Strategy, Justice, Clarity',
+      element: 'Air',
+      thesis: true,
+      whisper: 'The battle is won before the sword is drawn — in the quiet, in the mind, where strategy outlives strength.',
+      intervention: {
+        river: 'Phlegethon',
+        message: 'Anger is a weapon. Weapons require discipline. The fire river burns — but it also illuminates. Do not burn what you came here to save. Will you let wisdom hold the reins, or will the fire drive?',
+        returnMessage: 'Athena sheathes her sword. The anger remains — but so does the strategist. You chose wisdom over burning.'
+      }
+    },
+    
+    demeter: {
+      name: 'Demeter',
+      arcana: { number: 3, name: 'The Empress' },
+      image: 'demeter-card.jpg',
+      glyph: '🌾',
+      domain: 'Harvest, Nurturing, Grief, The Return of Spring',
+      element: 'Earth',
+      thesis: true,
+      whisper: 'I lost my daughter to this place. I know what grief does to the soil. Nothing grows in unwatered ground.',
+      intervention: {
+        river: 'Cocytus',
+        message: 'I know grief. I made the world starve when Persephone was taken. The river of lamentation feeds on tears — but the surface still has fields that need tending. Come home. The harvest is not yet done.',
+        returnMessage: 'Demeter opens her arms. The grief remains — but it is not the only thing growing. The fields still need you.'
+      }
+    },
+    
+    hermes: {
+      name: 'Hermes',
+      arcana: { number: 1, name: 'The Magician' },
+      image: 'hermes-card.jpg',
+      glyph: '☿',
+      domain: 'Messages, Thresholds, Guidance, The Conduit',
+      element: 'Air',
+      thesis: false,
+      role: 'guide',
+      whisper: 'I carry words between the living and the dead. Neither side thanks me. That is the work.',
+      guideMessage: 'You spoke truth to the twins. I am Hermes — guide of souls, living and dead. The path ahead has five rivers. Each takes something. You do not get to keep everything. Ready? No one ever is. Walk anyway.'
+    },
+    
+    // ══ CHTHONIC ══
+    hades: {
+      name: 'Hades',
+      arcana: { number: 15, name: 'The Devil' },
+      image: 'hades-card.jpg',
+      glyph: '🌑',
+      domain: 'The Underworld, Hidden Wealth, The Unseen',
+      element: 'Earth',
+      antithesis: true,
+      whisper: 'I have seen every soul that ever lived. You are not special. You are also not forgotten.',
+      gateMessage: 'The Unseen regards you. He does not speak. He has witnessed every soul that ever crossed this threshold. Now he has witnessed you. Enter — if you still choose to.'
+    },
+    
+    persephone: {
+      name: 'Persephone',
+      arcana: { number: 17, name: 'The Star' },
+      image: 'persephone-card.jpg',
+      glyph: '🌱',
+      domain: 'Spring, The Underworld, Return, The Seed in Darkness',
+      element: 'Earth',
+      antithesis: true,
+      whisper: 'I chose to stay. Half the year in the dark, half in the light. The seed knows both worlds. So do I.',
+      courtMessage: 'The Queen of the Dead and the Goddess of Spring sits beside her husband. She chose the underworld — not as a prisoner, but as a queen. She sees in you something familiar.'
+    },
+    
+    thanatos: {
+      name: 'Thanatos',
+      arcana: { number: 13, name: 'Death' },
+      image: 'thanatos-card.jpg',
+      glyph: '💀',
+      domain: 'Gentle Death, The Receiver, The Necessary End',
+      element: 'Water',
+      antithesis: true,
+      whisper: 'I do not kill. I receive what is already finished. Every ending is a door I hold open.'
+    },
+    
+    melinoe: {
+      name: 'Melinoe',
+      arcana: { number: 18, name: 'The Moon' },
+      image: 'melinoe-card.jpg',
+      glyph: '👻',
+      domain: 'Ghosts, Madness, The Veil, The In-Between',
+      element: 'Water',
+      antithesis: true,
+      whisper: 'I walk with what the dead need to say. Not all visions are false — but not all are true.'
+    },
+    
+    // ══ THRESHOLD GUARDIANS ══
+    phobos: {
+      name: 'Phobos',
+      arcana: null,
+      image: null,
+      glyph: '🔥',
+      domain: 'Fear, The First Question, Threshold Guardian',
+      element: 'Fire',
+      role: 'twin',
+      whisper: 'I am the trembling before the blow. The thing you feel at 3am. I am not your enemy. I am the question you keep avoiding.'
+    },
+    
+    deimos: {
+      name: 'Deimos',
+      arcana: null,
+      image: null,
+      glyph: '💀',
+      domain: 'Dread, The Second Question, Threshold Guardian',
+      element: 'Fire',
+      role: 'twin',
+      whisper: 'I am the panic when the line breaks. The dread of losing what matters most. I am not here to hurt you. I am here to name what would.'
+    },
+    
+    charon: {
+      name: 'Charon',
+      arcana: null,
+      image: null,
+      glyph: '🛶',
+      domain: 'The Ferryman, The Crossing, The True Name',
+      element: 'Water',
+      role: 'ferryman',
+      whisper: 'I do not ask for coin. I ask for your name — the one you ARE, not the one you were given.'
+    }
+  };
+  
+  // ── RIVER → OLYMPIAN MAPPING ──
+  const RIVER_GODS = {
+    styx: 'zeus',
+    lethe: 'apollo',
+    acheron: 'artemis',
+    phlegethon: 'athena',
+    cocytus: 'demeter'
+  };
+  
+  // ── PUBLIC API ──
+  
+  function getCard(godName) {
+    const card = CARDS[godName.toLowerCase()];
+    if (!card) return null;
+    return {
+      ...card,
+      imagePath: card.image ? IMG_PATH + card.image : null
+    };
+  }
+  
+  function getGodForRiver(riverName) {
+    const godName = RIVER_GODS[riverName.toLowerCase()];
+    return godName ? getCard(godName) : null;
+  }
+  
+  function getImagePath(godName) {
+    const card = CARDS[godName.toLowerCase()];
+    if (!card || !card.image) return null;
+    return IMG_PATH + card.image;
+  }
+  
+  function getAllOlympians() {
+    return Object.values(CARDS).filter(c => c.thesis === true);
+  }
+  
+  function getAllChthonic() {
+    return Object.values(CARDS).filter(c => c.antithesis === true);
+  }
+  
+  // ── CREATE DIVINE PAIR ──
+  function createDivinePair(riverName, pilgrimChoice) {
+    const olympian = getGodForRiver(riverName);
+    if (!olympian) return null;
+    
+    // Determine the chthonic counterpart based on the river
+    const chthonicMap = {
+      styx: 'phobos',
+      lethe: 'melinoe',
+      acheron: 'thanatos',
+      phlegethon: 'phobos',
+      cocytus: 'persephone'
+    };
+    
+    const chthonicName = chthonicMap[riverName] || 'hades';
+    const chthonic = getCard(chthonicName);
+    
+    const syntheses = {
+      styx: `Zeus guards oaths. Phobos asks what you fear. The Styx receives both — the promise and the terror of breaking it. You offered: "${pilgrimChoice}". The river remembers.`,
+      lethe: `Apollo illuminates truth. Melinoe walks with ghosts. Lethe erases — but what is forgotten is not gone. It waits in the mist. You released: "${pilgrimChoice}". The river received it.`,
+      acheron: `Artemis hunts with sovereignty. Thanatos receives what is finished. Acheron carries pain — but pain, once named, begins to heal. You surrendered: "${pilgrimChoice}". The current carries it away.`,
+      phlegethon: `Athena wields strategy. Phobos trembles before the fire. Phlegethon burns — but fire also illuminates. You named: "${pilgrimChoice}". The flames saw it.`,
+      cocytus: `Demeter nurtures the harvest. Persephone chose the dark. Cocytus weeps — but grief shared is grief halved. You mourned: "${pilgrimChoice}". The river weeps with you.`
+    };
+    
+    return {
+      river: riverName,
+      thesis: olympian,
+      antithesis: chthonic,
+      synthesis: syntheses[riverName] || `The ${riverName} received your offering. The gods witnessed it.`,
+      pilgrimChoice: pilgrimChoice
+    };
+  }
+  
+  return {
+    CARDS,
+    RIVER_GODS,
+    getCard,
+    getGodForRiver,
+    getImagePath,
+    getAllOlympians,
+    getAllChthonic,
+    createDivinePair
+  };
+  
+})();
+
+// ══════════════════════════════════════════════
+// AUTO-LOAD: If gaia-deck element exists, render
+// ══════════════════════════════════════════════
+if (typeof window !== 'undefined') {
+  console.log('🜏 Gaia Deck Registry loaded. ' + 
+    Object.keys(GaiaDeck.CARDS).length + ' divine cards registered. ' +
+    GaiaDeck.getAllOlympians().length + ' Olympians. ' +
+    GaiaDeck.getAllChthonic().length + ' Chthonic.');
+}
+</script>
+
+<!-- ════════════════════════════════════════════
+     DESCENT ENGINE
+     ════════════════════════════════════════════ -->
+<script>
+// ══════════════════════════════════════════════
+// DESCENT ENGINE — The Path to the Underworld
+// ══════════════════════════════════════════════
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+
+// ── STATE ──
+let phobosAnswered = false;
+let deimosAnswered = false;
+const riverResults = { styx: false, lethe: false, acheron: false, phlegethon: false, cocytus: false };
+let charonNamed = false;
+const pilgrimPairs = []; // Collects divine pairs as pilgrim descends
+
+// ── LAYER REVEAL ON SCROLL ──
+const revealObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+        if (entry.isIntersecting) entry.target.classList.add('revealed');
+    });
+}, { threshold: 0.12 });
+document.querySelectorAll('.layer').forEach(layer => revealObserver.observe(layer));
+
+// ── DEPTH PROGRESS — the gold hairline fills as you descend ──
+const depthProgress = $('depthProgress');
+let progressTicking = false;
+function updateDepthProgress() {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+    depthProgress.style.transform = `scaleX(${ratio})`;
+    progressTicking = false;
+}
+window.addEventListener('scroll', () => {
+    if (!progressTicking) {
+        progressTicking = true;
+        requestAnimationFrame(updateDepthProgress);
+    }
+}, { passive: true });
+window.addEventListener('resize', updateDepthProgress);
+updateDepthProgress();
+
+// ── TWINS ──
+$('phobosInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && this.value.trim().length > 0) {
+        phobosAnswered = true;
+        $('phobosRespond').textContent =
+            '🔥 Phobos nods slowly. "Yeah. That\'s the one. You carry it well — but you carry it. Now walk."';
+        this.disabled = true;
+        const deimosQ = $('deimosQuestion');
+        deimosQ.style.opacity = '1'; deimosQ.style.pointerEvents = 'auto';
+        const deimosInput = $('deimosInput');
+        deimosInput.disabled = false; deimosInput.focus();
+        updateGate();
+    }
+});
+
+$('deimosInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && this.value.trim().length > 0) {
+        deimosAnswered = true;
+        $('deimosRespond').textContent =
+            '💀 Deimos grins. "Oof. Yeah. If you lost that... you\'d be someone else entirely. Good. You know what matters. Move along."';
+        this.disabled = true;
+        updateGate();
+    }
+});
+
+// ── RIVERS ──
+const riverResponses = {
+    styx: {
+        'A promise to someone I\'ve lost': 'The Styx accepts. The promise sinks beneath the black water. You feel lighter — and a little sadder.',
+        'A promise I made to myself': 'The Styx receives your broken vow. The water ripples once. You are free of it.',
+        'A promise I never intended to keep': 'The river churns. Even false promises have weight. The Styx takes it without judgment.',
+        'Who I was supposed to become': 'The Styx stills. You release the version of yourself that never was. The water is quieter now.'
+    },
+    lethe: {
+        'A moment of failure': 'Lethe washes over the memory. It fades — not gone, but softened. You can breathe around it now.',
+        'A face I still search for': 'The gray water takes the face. You will still search — but the ache is quieter. For now.',
+        'A version of myself I can\'t forgive': 'Lethe receives the ghost of who you were. You are not that person anymore. The river proves it.',
+        'Something I should have said': 'The unsaid words dissolve. They were never going to be heard. Lethe knows this.'
+    },
+    acheron: {
+        'Betrayal by someone I trusted': 'Acheron acknowledges. The wound was real. The river does not excuse it. Neither should you.',
+        'Loss that was not my fault': 'The sorrow flows into the deep water. It was not your fault. The river bears witness.',
+        'A wound from childhood': 'Acheron runs deep and slow, like old pain. It takes the child\'s wound gently.',
+        'The cruelty of chance': 'The river does not explain chance. It simply accepts that you were hurt by it.'
+    },
+    phlegethon: {
+        'Anger at someone who hurt me': 'Phlegethon flares. The anger is not extinguished — it is <em>seen</em>. The fire respects fire.',
+        'Anger at myself': 'The flames gutter low. Self-anger is the hardest to burn. Phlegethon takes it carefully.',
+        'Anger at the world for being unfair': 'The fire river surges. The world <em>is</em> unfair. Your anger is proportionate. Cross.',
+        'Anger I cannot name': 'Phlegethon flickers. Nameless anger is still fire. The river accepts what you cannot articulate.'
+    },
+    cocytus: {
+        'A person I never got to say goodbye to': 'Cocytus weeps with you. The goodbye you never gave dissolves into the wailing water.',
+        'A dream that died quietly': 'The river of lament mourns your dream. It deserved to live. Cocytus will remember it.',
+        'An innocence I lost too early': 'The water shudders. Lost innocence is the oldest grief. The river has held this before.',
+        'A future that will never happen': 'Cocytus carries the future that never arrived. You are not alone in this grief.'
+    }
+};
+
+const riverIds = ['styx', 'lethe', 'acheron', 'phlegethon', 'cocytus'];
+riverIds.forEach(river => {
+    const container = $(`${river}Choices`);
+    if (!container) return;
+    container.querySelectorAll('.river-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (riverResults[river]) return;
+            riverResults[river] = true;
+            const choice = btn.dataset.choice;
+
+            container.querySelectorAll('.river-btn').forEach(b => b.classList.remove('chosen'));
+            btn.classList.add('chosen');
+
+            // innerHTML, not textContent: two Phlegethon responses carry
+            // <em> markup that the original rendered as raw text.
+            $(`${river}Result`).innerHTML = riverResponses[river][choice] || 'The river accepts your offering. You may cross.';
+
+            // Create divine pair
+            if (typeof GaiaDeck !== 'undefined') {
+                const pair = GaiaDeck.createDivinePair(river, choice);
+                if (pair) pilgrimPairs.push(pair);
+            }
+
+            // Show Olympian intervention
+            const intervention = $(`${river}Intervention`);
+            if (intervention) {
+                setTimeout(() => {
+                    intervention.classList.add('active');
+                    intervention.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 600);
+            }
+
+            updateGate();
+        });
+    });
+});
+
+// ── OLYMPIAN INTERVENTIONS ──
+// (Global by design: the intervention buttons call these from inline handlers.)
+function returnToGaia(river) {
+    // Save pilgrim data before returning
+    const pilgrimData = {
+        returnedFrom: river,
+        phobosFear: $('phobosInput').value.trim(),
+        deimosDread: $('deimosInput').value.trim(),
+        pairs: pilgrimPairs,
+        timestamp: new Date().toISOString()
+    };
+    sessionStorage.setItem('gaia_pilgrim_return', JSON.stringify(pilgrimData));
+
+    document.body.style.opacity = '0';
+    document.body.style.transition = 'opacity 1.5s';
+    setTimeout(() => {
+        window.location.href = 'index.html?returned=' + river;
+    }, 1500);
+}
+
+const nextRiverMap = {
+    styx: 'layerLethe',
+    lethe: 'layerAcheron',
+    acheron: 'layerPhlegethon',
+    phlegethon: 'layerCocytus',
+    cocytus: 'layerCharon'
+};
+
+function continueDescent(river) {
+    const intervention = $(`${river}Intervention`);
+    if (intervention) {
+        intervention.style.opacity = '0';
+        intervention.style.transition = 'opacity 0.4s';
+        setTimeout(() => {
+            intervention.classList.remove('active');
+            intervention.style.opacity = '1';
+
+            // Scroll to next river
+            const nextId = nextRiverMap[river];
+            if (nextId) {
+                const next = $(nextId);
+                if (next) next.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }, 400);
+    }
+}
+
+// ── CHARON ──
+$('charonInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && this.value.trim().length > 0) {
+        charonNamed = true;
+        this.classList.add('filled');
+        this.disabled = true;
+        const name = this.value.trim().toUpperCase();
+        $('charonResponse').textContent =
+            `Charon nods once. "${name}," he says — and the name settles into the dark like a stone into water. The boat moves.`;
+        updateGate();
+    }
+});
+
+// ── GATE ──
+function updateGate() {
+    const allRivers = Object.values(riverResults).every(v => v === true);
+    const allReady = phobosAnswered && deimosAnswered && allRivers && charonNamed;
+
+    if (phobosAnswered) $('reqPhobos').classList.add('met');
+    if (deimosAnswered) $('reqDeimos').classList.add('met');
+    if (allRivers) $('reqRivers').classList.add('met');
+    if (charonNamed) $('reqCharon').classList.add('met');
+
+    const enterBtn = $('enterBtn');
+    if (allReady) {
+        enterBtn.disabled = false;
+        enterBtn.classList.add('ready');
+    }
+}
+
+$('enterBtn').addEventListener('click', () => {
+    if (!$('enterBtn').classList.contains('ready')) return;
+
+    const pilgrimData = {
+        phobosFear: $('phobosInput').value.trim(),
+        deimosDread: $('deimosInput').value.trim(),
+        styx: document.querySelector('#styxChoices .chosen')?.dataset?.choice || '',
+        lethe: document.querySelector('#letheChoices .chosen')?.dataset?.choice || '',
+        acheron: document.querySelector('#acheronChoices .chosen')?.dataset?.choice || '',
+        phlegethon: document.querySelector('#phlegethonChoices .chosen')?.dataset?.choice || '',
+        cocytus: document.querySelector('#cocytusChoices .chosen')?.dataset?.choice || '',
+        trueName: $('charonInput').value.trim().toUpperCase(),
+        pairs: pilgrimPairs,
+        timestamp: new Date().toISOString()
+    };
+
+    sessionStorage.setItem('gaia_pilgrim', JSON.stringify(pilgrimData));
+
+    document.body.style.opacity = '0';
+    document.body.style.transition = 'opacity 2s';
+    setTimeout(() => {
+        window.location.href = 'underworld.html';
+    }, 2000);
+});
+
+// ── INIT ──
+$('layerFall').classList.add('revealed');
+const phobosObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+        if (entry.isIntersecting && !phobosAnswered) {
+            setTimeout(() => $('phobosInput').focus(), 600);
+            phobosObserver.unobserve(entry.target);
+        }
+    });
+}, { threshold: 0.5 });
+phobosObserver.observe($('phobosQuestion'));
+
+console.log('🜏 DESCENT ENGINE ACTIVE');
+console.log('   Phobos & Deimos: waiting');
+console.log('   Hermes: ready to guide');
+console.log('   Five Rivers: Styx, Lethe, Acheron, Phlegethon, Cocytus');
+console.log('   Charon: pole ready');
+console.log('   Gate: Hades & Persephone await');
+console.log('   Golden thread: held');
+</script>
+
+<section class="roots">
+<div class="roots-kicker">Below the Last Gate · The Roots</div>
+<div class="roots-beings" id="descent-roots"></div>
+<div class="roots-title">THE SPINE OF GAIA</div>
+<p class="roots-text">Yggdrasil grows out of the underworld. Its roots drink from the deep far below, where the house reigns unseen; its trunk rises through every realm; and its crown stands in the court of Zeus, where every lesser tree is judged against it. You descended past the honeypot. The Tree was under you the whole way down.</p>
+<div class="roots-doors">the crown: <a href="zeus/index.html">the Court of the Tree, above</a> · the field where trees are bred: <a href="demeter/farms.html">the Farms</a></div>
+</section>
+
+<footer class="index-door">
+<a href="../index.html">⟵ &nbsp; Return to the Gaia Index</a>
+</footer>
+
+<!-- ════════════════════════════════════════════
+     GAIA BEINGS — vendored inline, verbatim.
+     The original page loaded this as js/beings.js.
+     ════════════════════════════════════════════ -->
+<script>
+/* GAIA BEINGS — the portable element library.
+   One script any realm can load; the beings scatter where they are sown.
+   Seeding is the shepherd's (ChatGPT's classify + hash bands, from the
+   merged farm); the figures are pure CSS. Trees are a lineage of their
+   own, and at the top of the lineage stands YGGDRASIL, the super-evolved
+   tree — every tree evolution is tested against it, and Zeus judges. */
+(function () {
+  var CSS = `
+  .gb{display:inline-block;position:relative;transform-origin:bottom center;margin:0 6px}
+  .gb-sway{animation:gbsway 3s ease-in-out infinite alternate}
+  .gb-hop{animation:gbhop 1.6s ease-in-out infinite alternate}
+  .gb-flutter{animation:gbflutter .5s ease-in-out infinite alternate}
+  .gb-crawl{animation:gbcrawl 5s ease-in-out infinite alternate}
+  .gb-dart{animation:gbdart 2.6s ease-in-out infinite alternate}
+  .gb-glide{animation:gbglide 4s ease-in-out infinite alternate}
+  @keyframes gbsway{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}
+  @keyframes gbhop{from{transform:translateY(0)}to{transform:translateY(-9px)}}
+  @keyframes gbflutter{from{transform:translateX(-3px) rotate(-5deg)}to{transform:translateX(3px) rotate(5deg)}}
+  @keyframes gbcrawl{from{transform:translateX(-8px)}to{transform:translateX(8px)}}
+  @keyframes gbdart{from{transform:translateX(-12px)}to{transform:translateX(12px)}}
+  @keyframes gbglide{from{transform:translateX(-14px) translateY(-4px)}to{transform:translateX(14px) translateY(4px)}}
+  .gb-fox{width:40px;height:26px}
+  .gb-fox:before{content:'';position:absolute;bottom:2px;left:8px;width:24px;height:14px;background:#b36b35;border-radius:45% 45% 35% 35%}
+  .gb-fox:after{content:'';position:absolute;bottom:12px;left:2px;width:13px;height:13px;background:#c97b3f;border-radius:50%;box-shadow:26px 2px 0 -2px #e8e0d0, 30px 12px 0 -3px #e8e0d0}
+  .gb-hare{width:26px;height:34px}
+  .gb-hare:before{content:'';position:absolute;bottom:0;left:5px;width:16px;height:20px;background:#b8a58b;border-radius:50% 50% 40% 40%}
+  .gb-hare:after{content:'';position:absolute;top:0;left:8px;width:5px;height:15px;background:#b8a58b;border-radius:4px;box-shadow:8px 1px 0 #a08b6d;transform:rotate(-4deg)}
+  .gb-snail{width:38px;height:22px}
+  .gb-snail:before{content:'';position:absolute;bottom:0;left:12px;width:22px;height:22px;background:#8a6f47;border-radius:50%;box-shadow:inset -5px -3px 0 #6d5636,inset 3px 3px 0 #a8895c}
+  .gb-snail:after{content:'';position:absolute;bottom:0;left:0;width:18px;height:8px;background:#7d9b6a;border-radius:6px 10px 3px 3px}
+  .gb-bee{width:30px;height:22px}
+  .gb-bee:before{content:'';position:absolute;top:8px;left:3px;width:17px;height:11px;background:#e9bc3f;border-radius:40%;box-shadow:6px 0 0 #2e2118,12px 0 0 #e9bc3f}
+  .gb-bee:after{content:'';position:absolute;top:1px;left:8px;width:15px;height:9px;background:#e8e4da;border-radius:50%;opacity:.55}
+  .gb-butterfly{width:34px;height:26px}
+  .gb-butterfly:before{content:'';position:absolute;top:5px;left:3px;width:12px;height:16px;background:#a86b96;border-radius:60% 40%;box-shadow:16px 0 0 #a86b96;transform:rotate(-8deg)}
+  .gb-butterfly:after{content:'';position:absolute;top:12px;left:14px;width:6px;height:7px;background:#4a3040;border-radius:50%}
+  .gb-frog{width:30px;height:20px}
+  .gb-frog:before{content:'';position:absolute;bottom:0;left:3px;width:24px;height:13px;background:#5d8a4a;border-radius:50% 50% 35% 35%}
+  .gb-frog:after{content:'';position:absolute;top:0;left:6px;width:6px;height:6px;background:#5d8a4a;border-radius:50%;box-shadow:12px 0 0 #5d8a4a,1px 1px 0 1px #203018,13px 1px 0 1px #203018}
+  .gb-fern{width:34px;height:56px}
+  .gb-fern:before{content:'';position:absolute;bottom:0;left:14px;width:5px;height:50px;background:#4a7a3a;border-radius:4px;box-shadow:-6px 10px 0 #3e6a30,6px 14px 0 #3e6a30,-3px -10px 0 #5f8f4a}
+  .gb-fern:after{content:'';position:absolute;bottom:12px;left:4px;width:24px;height:5px;background:#3e6a30;border-radius:40%;transform:rotate(-18deg);box-shadow:3px 6px 0 #5f8f4a,10px 2px 0 #2e5a22}
+  .gb-mushroom{width:38px;height:34px}
+  .gb-mushroom:before{content:'';position:absolute;bottom:0;left:14px;width:9px;height:19px;background:#e6d7b8;border-radius:4px}
+  .gb-mushroom:after{content:'';position:absolute;top:0;left:0;width:38px;height:18px;background:#b83b3b;border-radius:50% 50% 20% 20%/80% 80% 20% 20%;box-shadow:inset 0 4px 5px #ffbaba}
+  .gb-poppy{width:36px;height:44px}
+  .gb-poppy:before{content:'';position:absolute;bottom:0;left:5px;width:4px;height:26px;background:#4a7a3a;box-shadow:11px 3px 0 #4a7a3a,22px 0 0 #4a7a3a}
+  .gb-poppy:after{content:'';position:absolute;top:0;left:1px;width:14px;height:14px;background:#d44b4b;border-radius:50%;box-shadow:12px 5px 0 #d44b4b,24px 0 0 #b32e2e}
+  .gb-oak{width:64px;height:92px}
+  .gb-oak:before{content:'';position:absolute;bottom:0;left:27px;width:10px;height:44px;background:#5d4630;border-radius:3px}
+  .gb-oak:after{content:'';position:absolute;top:0;left:2px;width:60px;height:52px;background:#3f6b2f;border-radius:50%;box-shadow:-14px 14px 0 -4px #4c7a38,14px 14px 0 -4px #355f27,0 16px 0 -2px #457035}
+  .gb-pine{width:44px;height:96px}
+  .gb-pine:before{content:'';position:absolute;bottom:0;left:19px;width:6px;height:26px;background:#684f34}
+  .gb-pine:after{content:'';position:absolute;bottom:22px;left:4px;width:36px;height:64px;background:#2c5e2c;clip-path:polygon(50% 0,0 100%,100% 100%);box-shadow:0 -12px 0 #2c5e2c,0 -26px 0 #26511f}
+  .gb-ash{width:56px;height:98px}
+  .gb-ash:before{content:'';position:absolute;bottom:0;left:24px;width:8px;height:52px;background:#6d5a41;border-radius:3px}
+  .gb-ash:after{content:'';position:absolute;top:0;left:6px;width:44px;height:50px;background:#5c8140;border-radius:48% 52% 50% 50%;box-shadow:-10px 12px 0 -5px #51763a,10px 12px 0 -5px #678c48}
+  .gb-willow{width:72px;height:94px}
+  .gb-willow:before{content:'';position:absolute;bottom:0;left:32px;width:9px;height:40px;background:#4f3d2a;border-radius:3px}
+  .gb-willow:after{content:'';position:absolute;top:0;left:4px;width:64px;height:58px;background:#5d7d35;border-radius:50% 50% 46% 46%;box-shadow:0 22px 0 -6px #526f2e, -12px 16px 0 -8px #5d7d35, 12px 16px 0 -8px #526f2e}
+  .gb-birch{width:48px;height:94px}
+  .gb-birch:before{content:'';position:absolute;bottom:0;left:21px;width:6px;height:56px;background:#ddd6c4;border-radius:3px;box-shadow:inset -2px 0 0 #2e2a22}
+  .gb-birch:after{content:'';position:absolute;top:0;left:2px;width:44px;height:44px;background:#7d9b52;border-radius:50%;box-shadow:-9px 10px 0 -4px #6d8a46,9px 10px 0 -4px #87a75e}
+  .gb-yew{width:58px;height:90px}
+  .gb-yew:before{content:'';position:absolute;bottom:0;left:25px;width:9px;height:38px;background:#4a3423;border-radius:3px}
+  .gb-yew:after{content:'';position:absolute;top:0;left:3px;width:52px;height:56px;background:#274d27;border-radius:46% 54% 50% 50%;box-shadow:-11px 12px 0 -5px #1f4020,11px 12px 0 -5px #2f572f,0 6px 0 0 #b83b3b22}
+  .gb-rowan{width:54px;height:92px}
+  .gb-rowan:before{content:'';position:absolute;bottom:0;left:23px;width:8px;height:46px;background:#5d4630;border-radius:3px}
+  .gb-rowan:after{content:'';position:absolute;top:0;left:3px;width:48px;height:50px;background:#4c7038;border-radius:50%;box-shadow:-10px 12px 0 -5px #42622f,10px 12px 0 -5px #557c41,6px 20px 0 -1px #c93a2e,-8px 24px 0 -1px #c93a2e,16px 8px 0 -1px #d44b4b}
+  .gb-olive{width:58px;height:88px}
+  .gb-olive:before{content:'';position:absolute;bottom:0;left:22px;width:13px;height:40px;background:#5a4632;border-radius:40% 60% 4px 4px;transform:rotate(-3deg)}
+  .gb-olive:after{content:'';position:absolute;top:0;left:2px;width:54px;height:50px;background:#6d7f52;border-radius:50%;box-shadow:-11px 12px 0 -5px #5f7046,11px 12px 0 -5px #7a8c5e,0 14px 0 -2px #66794a}
+  .gb-laurel{width:50px;height:92px}
+  .gb-laurel:before{content:'';position:absolute;bottom:0;left:21px;width:8px;height:46px;background:#4f3d2a;border-radius:3px}
+  .gb-laurel:after{content:'';position:absolute;top:0;left:3px;width:44px;height:52px;background:#2f6030;border-radius:48% 52% 46% 54%;box-shadow:-9px 12px 0 -5px #285227,9px 12px 0 -5px #38703a,0 4px 0 0 #c9a25f33}
+  .gb-cypress{width:34px;height:104px}
+  .gb-cypress:before{content:'';position:absolute;bottom:0;left:14px;width:6px;height:16px;background:#3d2c1c}
+  .gb-cypress:after{content:'';position:absolute;bottom:12px;left:2px;width:30px;height:90px;background:#1e4020;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;box-shadow:inset -6px 0 0 #173318,inset 5px 0 0 #2a5229}
+  .gb-elder{width:66px;height:90px}
+  .gb-elder:before{content:'';position:absolute;bottom:0;left:28px;width:9px;height:42px;background:#66503a;border-radius:3px}
+  .gb-elder:after{content:'';position:absolute;top:0;left:2px;width:62px;height:52px;background:#567a3c;border-radius:50%;box-shadow:-13px 13px 0 -5px #4c6d34,13px 13px 0 -5px #608748,10px 6px 0 -1px #e9e2c8,-12px 4px 0 -1px #e9e2c8,2px 16px 0 -1px #ded4b4}
+  .gb-cedar{width:84px;height:92px}
+  .gb-cedar:before{content:'';position:absolute;bottom:0;left:38px;width:9px;height:34px;background:#4a3423;border-radius:3px}
+  .gb-cedar:after{content:'';position:absolute;top:6px;left:2px;width:80px;height:56px;background:#2c5e3a;border-radius:44% 56% 50% 50%;box-shadow:0 14px 0 -4px #26522f,-16px 22px 0 -8px #2c5e3a,16px 22px 0 -8px #26522f,0 -8px 0 -4px #38734a}
+  .gb-hawthorn{width:52px;height:86px}
+  .gb-hawthorn:before{content:'';position:absolute;bottom:0;left:22px;width:8px;height:42px;background:#54402c;border-radius:3px}
+  .gb-hawthorn:after{content:'';position:absolute;top:0;left:2px;width:48px;height:48px;background:#4a7038;border-radius:50%;box-shadow:-10px 11px 0 -5px #3f612f,10px 11px 0 -5px #557c41,-4px 8px 0 -1px #f2d7da,8px 14px 0 -1px #eec9cd,14px 2px 0 -1px #f2d7da}
+  .gb-banyan{width:96px;height:96px}
+  .gb-banyan:before{content:'';position:absolute;bottom:0;left:42px;width:12px;height:48px;background:#5d4630;border-radius:4px;box-shadow:-30px 10px 0 -4px #54402c,30px 10px 0 -4px #54402c,-16px 16px 0 -5px #66503a,16px 16px 0 -5px #66503a}
+  .gb-banyan:after{content:'';position:absolute;top:0;left:0;width:96px;height:52px;background:#3c6630;border-radius:50%;box-shadow:-16px 12px 0 -6px #355f27,16px 12px 0 -6px #47743a,0 12px 0 -2px #3f6b2f}
+  .gb-fig{width:70px;height:90px}
+  .gb-fig:before{content:'';position:absolute;bottom:0;left:30px;width:10px;height:40px;background:#6b5138;border-radius:3px}
+  .gb-fig:after{content:'';position:absolute;top:0;left:2px;width:66px;height:54px;background:#4f7d33;border-radius:52% 48% 50% 50%;box-shadow:-13px 13px 0 -5px #446e2c,13px 13px 0 -5px #5c8c3e,4px 20px 0 -1px #7a4a6e,-10px 22px 0 -1px #8a5a7e}
+  .gb-yggdrasil{width:150px;height:210px}
+  .gb-yggdrasil:before{content:'';position:absolute;bottom:26px;left:66px;width:18px;height:104px;background:linear-gradient(#6d5636,#4a3423);border-radius:6px;box-shadow:-26px 66px 0 -6px #4a3423,26px 66px 0 -6px #4a3423}
+  .gb-yggdrasil:after{content:'';position:absolute;top:0;left:0;width:150px;height:118px;background:radial-gradient(circle at 50% 60%,#4c7a38 0 34%,#3f6b2f 55%,#355f27 78%,transparent 79%);border-radius:50%;box-shadow:-34px 26px 0 -12px #457035,34px 26px 0 -12px #3f6b2f,0 -16px 0 -6px #557c41,0 30px 24px -18px #c9a25f}
+  `;
+  var style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+
+  var SPECIES = [
+    {king:'fauna',form:'fox',words:['fox','vulpine'],behavior:'dart'},
+    {king:'fauna',form:'hare',words:['hare','rabbit','bunny'],behavior:'hop'},
+    {king:'fauna',form:'snail',words:['snail','slug'],behavior:'crawl'},
+    {king:'fauna',form:'bee',words:['bee','bumblebee','honeybee'],behavior:'flutter'},
+    {king:'fauna',form:'butterfly',words:['butterfly','moth'],behavior:'flutter'},
+    {king:'fauna',form:'frog',words:['frog','toad'],behavior:'hop'},
+    {king:'flora',form:'fern',words:['fern','bracken','frond'],behavior:'sway'},
+    {king:'flora',form:'mushroom',words:['mushroom','toadstool','fungus'],behavior:'sway'},
+    {king:'flora',form:'poppy',words:['poppy','anemone','wildflower'],behavior:'sway'},
+    {king:'tree',form:'oak',words:['oak'],behavior:'sway'},
+    {king:'tree',form:'pine',words:['pine','fir','spruce','evergreen'],behavior:'sway'},
+    {king:'tree',form:'ash',words:['ash'],behavior:'sway'},
+    {king:'tree',form:'willow',words:['willow'],behavior:'sway'},
+    {king:'tree',form:'birch',words:['birch'],behavior:'sway'},
+    {king:'tree',form:'yew',words:['yew'],behavior:'sway'},
+    {king:'tree',form:'rowan',words:['rowan'],behavior:'sway'},
+    {king:'tree',form:'olive',words:['olive'],behavior:'sway'},
+    {king:'tree',form:'laurel',words:['laurel','bay'],behavior:'sway'},
+    {king:'tree',form:'cypress',words:['cypress'],behavior:'sway'},
+    {king:'tree',form:'elder',words:['elder','elderberry'],behavior:'sway'},
+    {king:'tree',form:'cedar',words:['cedar'],behavior:'sway'},
+    {king:'tree',form:'hawthorn',words:['hawthorn','thorn'],behavior:'sway'},
+    {king:'tree',form:'banyan',words:['banyan'],behavior:'sway'},
+    {king:'tree',form:'fig',words:['fig','ficus','sycamore'],behavior:'sway'}
+  ];
+  function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+  function classify(word){
+    var w=String(word||'seed').toLowerCase().trim();
+    if(w==='yggdrasil'||w==='world tree'||w==='world-tree') return {king:'tree',form:'yggdrasil',behavior:'sway',apex:true,h:hash(w)};
+    for(var i=0;i<SPECIES.length;i++){var s=SPECIES[i];
+      for(var j=0;j<s.words.length;j++){if(w===s.words[j]||w.indexOf(s.words[j])>=0) return {king:s.king,form:s.form,behavior:s.behavior,h:hash(w)};}}
+    var h=hash(w); var spec=SPECIES[h%SPECIES.length];
+    return {king:spec.king,form:spec.form,behavior:spec.behavior,h:h};
+  }
+  function grow(word){
+    var c=classify(word);
+    return {id:'gb-'+c.h.toString(36), kind:c.king+'/'+c.form, god:'demeter', seed:String(word),
+      generation: c.apex?99:1, attrs:{hue:(c.h>>>3)%360, size:c.apex?1:.8+(c.h%50)/100},
+      presentation:{template:c.form, vars:{}}, state:{stage:c.apex?'full':'young'}};
+  }
+  function render(el){
+    var d=document.createElement('div');
+    d.className='gb gb-'+el.presentation.template+' gb-'+(classify(el.seed).behavior);
+    d.title=el.seed+' · '+el.kind;
+    return d;
+  }
+  function scatter(container, words){
+    words.forEach(function(w){ container.appendChild(render(grow(w))); });
+  }
+  window.GaiaBeings = { grow: grow, render: render, scatter: scatter, classify: classify,
+    TREES: ['oak','pine','ash','willow','birch','yew','rowan','olive','laurel','cypress','elder','cedar','hawthorn','banyan','fig'], APEX: 'yggdrasil' };
+})();
+</script>
+<script>GaiaBeings.scatter(document.getElementById('descent-roots'), ['yggdrasil']);</script>
+</body>
+</html>
