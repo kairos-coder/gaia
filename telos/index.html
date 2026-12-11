@@ -137,13 +137,41 @@
     .visage video,.visage img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
   .visage img{animation:none} .msg{animation:none} .log{scroll-behavior:auto}
   }
+
+  /* ── The figure that follows (APK Keeper, restored) ── */
+  .visage .room{position:absolute;inset:-6%;background:url('visage.webp') 50% 16%/cover;filter:blur(22px) brightness(.45);transform:scale(1.15)}
+  .figure{position:absolute;inset:0;display:flex;justify-content:center;perspective:700px}
+  .figure .body{position:relative;height:112%;aspect-ratio:4/5;will-change:transform;transform-origin:50% 62%}
+  .figure .body img{width:100%;height:100%;object-fit:cover;object-position:50% 12%;animation:none;transform:none;
+    -webkit-mask-image:linear-gradient(to right,transparent,#000 12%,#000 88%,transparent),linear-gradient(to bottom,#000 82%,transparent);
+    -webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 12%,#000 88%,transparent),linear-gradient(to bottom,#000 82%,transparent);mask-composite:intersect}
+  .figure .eye{position:absolute;top:29.6%;width:7%;height:3.2%;opacity:.55;border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle at 50% 50%,rgba(190,220,255,.95) 0 8%,rgba(90,140,255,.55) 22%,transparent 68%);
+    mix-blend-mode:screen;will-change:transform,opacity}
+  .figure .eye.l{left:40%}.figure .eye.r{left:52.3%}
+  .figure .lid{position:absolute;top:27.2%;width:11%;height:7%;border-radius:50%;pointer-events:none;background:#e9e4d8;
+    transform:scaleY(0);transform-origin:50% 0;opacity:.96}
+  .figure .lid.l{left:38%}.figure .lid.r{left:51%}
+  .figure.blink .lid{animation:blink .28s ease-in-out}
+  @keyframes blink{0%,100%{transform:scaleY(0)}45%,55%{transform:scaleY(1)}}
+  #maskToggle{position:absolute;top:10px;right:10px;z-index:3;cursor:pointer;border:1px solid rgba(212,175,55,.5);
+    background:rgba(21,8,41,.55);color:var(--gold-soft);font-family:'Cinzel',serif;font-size:10px;letter-spacing:.16em;
+    padding:7px 11px;border-radius:16px}
+  .visage video{display:none}
+  .visage.show-mask video{display:block}
+  .visage.show-mask .figure,.visage.show-mask .room{display:none}
 </style>
 </head>
 <body>
 
   <header class="visage" aria-label="Telos">
-    <video id="keeperVid" src="mask-loop.mp4?v=mask1" poster="mask-poster.jpg" muted loop playsinline autoplay preload="metadata" aria-label="Telos, the Keeper mask"></video><img src="visage.webp" style="display:none"
-         alt="Telos — bone-white mask traced with gold branch-lines, starfield eyes, robed in midnight and gold">
+    <div class="room" aria-hidden="true"></div>
+    <div class="figure" id="telosFigure" aria-hidden="true"><div class="body" id="telosBody">
+      <img src="visage.webp?v=figure1" alt="Telos — bone-white mask traced with gold branch-lines, starfield eyes, robed in midnight and gold">
+      <span class="eye l"></span><span class="eye r"></span><span class="lid l"></span><span class="lid r"></span>
+    </div></div>
+    <video id="keeperVid" src="mask-loop.mp4?v=mask1" poster="mask-poster.jpg" muted loop playsinline preload="none" aria-label="Telos, the Keeper mask"></video>
+    <button type="button" id="maskToggle" aria-pressed="false" title="Mask loop, or the figure">MASK</button>
     <div class="glow"></div>
     <div class="name">TELOS</div>
     <div class="line">The cards show the weather, not a verdict.</div>
@@ -752,6 +780,41 @@ loadBook().then(() => {
   }
 });
 </script>
-<script>if(matchMedia("(prefers-reduced-motion: reduce)").matches){var v=document.getElementById("keeperVid");if(v){v.removeAttribute("autoplay");v.pause();}}</script>
+
+<script>
+/* The figure follows you: cursor, touch, tilt. Breathing + blink.
+   Eased in rAF so he turns like a head, not a sticker. */
+(function(){
+  var fig=document.getElementById('telosFigure'),body=document.getElementById('telosBody');
+  if(!fig||!body)return;
+  var eyes=fig.querySelectorAll('.eye'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var tx=0,ty=0,x=0,y=0,lastMove=0,t0=performance.now();
+  function aim(cx,cy){tx=Math.max(-1,Math.min(1,(cx/innerWidth-.5)*2));
+    ty=Math.max(-1,Math.min(1,(cy/innerHeight-.5)*2));lastMove=performance.now();}
+  addEventListener('pointermove',function(e){aim(e.clientX,e.clientY)},{passive:true});
+  addEventListener('touchmove',function(e){if(e.touches[0])aim(e.touches[0].clientX,e.touches[0].clientY)},{passive:true});
+  addEventListener('deviceorientation',function(e){if(e.gamma==null)return;
+    tx=Math.max(-1,Math.min(1,e.gamma/28));ty=Math.max(-1,Math.min(1,((e.beta||45)-45)/28));lastMove=performance.now();},{passive:true});
+  function frame(now){
+    var t=(now-t0)/1000;
+    if(now-lastMove>3500){tx=Math.sin(t*.32)*.45;ty=Math.sin(t*.23+1.2)*.25;} /* idle gaze wanders */
+    x+=(tx-x)*.045;y+=(ty-y)*.045;
+    var breathe=reduced?0:Math.sin(t*2*Math.PI/4.6)*.006;
+    body.style.transform='translate('+(x*14)+'px,'+(y*8+breathe*220)+'px) rotateY('+(x*7)+'deg) rotateX('+(-y*4)+'deg) rotate('+(x*1.1)+'deg) scale('+(1.06+breathe)+')';
+    eyes.forEach(function(e){e.style.transform='translate('+(x*55)+'%,'+(y*38)+'%)';});
+    requestAnimationFrame(frame);
+  }
+  if(!reduced)requestAnimationFrame(frame);
+  (function blink(){setTimeout(function(){fig.classList.add('blink');
+    setTimeout(function(){fig.classList.remove('blink')},300);
+    blink();},2600+Math.random()*3400);})();
+  var btn=document.getElementById('maskToggle'),vid=document.getElementById('keeperVid'),head=fig.parentElement;
+  btn.addEventListener('click',function(){
+    var on=head.classList.toggle('show-mask');
+    btn.setAttribute('aria-pressed',String(on));btn.textContent=on?'FIGURE':'MASK';
+    if(on){vid.play().catch(function(){});}else{vid.pause();}
+  });
+})();
+</script>
 </body>
 </html>
