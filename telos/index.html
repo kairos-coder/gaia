@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Telos</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,300;1,400;1,600&display=swap" rel="stylesheet">
+<style>
+  /* ── TELOS, SIMPLIFIED (v2.3) ─────────────────────────────────────
+     One screen: the visage, the conversation, the input.
+     Subtraction first. Future rooms grow BESIDE this page —
+     the bones below (Visage / Transcript / Reader / Voice)
+     are the seams they will attach to. Nothing else competes. */
+  :root{
+    --deep:#150829; --card:#241047; --gold:#d4af37; --gold-soft:#e8c974;
+    --lilac:#c4b5e0; --ink:#efe9da;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%; margin:0}
+  body{
+    background:var(--deep); color:var(--ink);
+    font-family:'Cormorant Garamond', Georgia, serif;
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+
+  /* ── The visage ─────────────────────────────────────────────── */
+  .visage{position:relative; flex:0 0 34vh; min-height:210px; overflow:hidden}
+  .visage video,.visage img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
+  .visage img{
+    width:100%; height:100%; object-fit:cover; object-position:50% 16%;
+    display:block; transform:scale(1.02);
+    animation:breathe 9s ease-in-out infinite;
+  }
+  @keyframes breathe{0%,100%{transform:scale(1.02)}50%{transform:scale(1.055)}}
+  .visage::after{ /* fade the portrait into the room */
+    content:""; position:absolute; inset:0;
+    background:linear-gradient(to bottom,
+      rgba(21,8,41,.25) 0%, rgba(21,8,41,0) 30%,
+      rgba(21,8,41,0) 55%, var(--deep) 100%);
+  }
+  .visage .glow{ /* candlelight on the mask; brightens as he attends */
+    position:absolute; inset:0; pointer-events:none; opacity:.35;
+    background:radial-gradient(ellipse 46% 38% at 50% 34%,
+      rgba(232,201,116,.34), rgba(232,201,116,0) 70%);
+    transition:opacity 1.2s ease;
+  }
+  body.attending .visage .glow{opacity:.85}
+  .visage .name{
+    position:absolute; left:0; right:0; bottom:10px; z-index:2;
+    text-align:center; font-family:'Cinzel',serif; font-weight:700;
+    letter-spacing:.42em; text-indent:.42em; font-size:19px; color:var(--gold);
+    text-shadow:0 2px 14px rgba(0,0,0,.85);
+  }
+  .visage .line{
+    position:absolute; left:0; right:0; bottom:-2px; z-index:2;
+    text-align:center; font-style:italic; font-size:14.5px; color:var(--lilac);
+    text-shadow:0 1px 10px rgba(0,0,0,.9);
+  }
+
+  /* ── The conversation ───────────────────────────────────────── */
+  .log{
+    flex:1 1 auto; overflow-y:auto; padding:14px 16px 8px;
+    display:flex; flex-direction:column; gap:10px;
+    scroll-behavior:smooth;
+  }
+  .msg{max-width:86%; padding:10px 14px; border-radius:16px;
+       font-size:18px; line-height:1.42; overflow-wrap:anywhere;
+       animation:rise .35s ease both}
+  @keyframes rise{from{opacity:0; transform:translateY(6px)}to{opacity:1}}
+  .msg.telos{
+    align-self:flex-start; background:rgba(36,16,71,.82);
+    border:1px solid rgba(212,175,55,.28); border-bottom-left-radius:5px;
+  }
+  .msg.seeker{
+    align-self:flex-end; background:rgba(212,175,55,.16);
+    border:1px solid rgba(212,175,55,.45); border-bottom-right-radius:5px;
+    color:#f7efdb;
+  }
+  .msg .pos{font-family:'Cinzel',serif; font-size:11px; letter-spacing:.22em;
+            color:var(--gold-soft); display:block; margin-bottom:2px}
+  .msg .cards{display:flex; gap:8px; margin:4px 0 8px}
+  .msg .cards figure{margin:0; text-align:center; flex:1}
+  .msg .cards img{width:100%; border-radius:7px; display:block;
+                  border:1px solid rgba(212,175,55,.5)}
+  .msg .cards figcaption{font-family:'Cinzel',serif; font-size:9.5px;
+    letter-spacing:.18em; color:var(--lilac); margin-top:4px}
+  .msg a.door{color:var(--gold-soft)}
+  .thinking{font-style:italic; color:var(--lilac)}
+  /* One card at a time, dealt across the table (v2.4.1) */
+  .msg.deal{max-width:92%}
+  .msg .deal-card{text-align:center; margin:6px 0 10px}
+  .msg .deal-card img{width:min(190px,58vw); border-radius:9px;
+    border:1px solid rgba(212,175,55,.55);
+    box-shadow:0 10px 28px rgba(0,0,0,.5);
+    animation:dealIn .55s ease both}
+  @keyframes dealIn{from{opacity:0; transform:translateY(14px) rotate(-1.2deg)}
+                    to{opacity:1; transform:none}}
+  .msg .excerpt{font-style:italic; color:#f3ead2;
+    border-left:2px solid rgba(212,175,55,.65);
+    padding:2px 0 2px 12px; margin:8px 0 4px}
+  .msg .attrib{font-family:'Cinzel',serif; font-size:10px;
+    letter-spacing:.18em; color:var(--lilac); display:block; margin-top:6px}
+  .msg .meaning-line{margin-top:8px}
+  .msg .meaning-line .pos{margin-bottom:0}
+  /* The waiting: a quiet door onward, never a trap (v2.4.2) */
+  .continue-chip{align-self:flex-start; cursor:pointer;
+    border:1px solid rgba(212,175,55,.55); background:transparent;
+    color:var(--gold-soft); font-family:'Cinzel',serif; font-size:12px;
+    letter-spacing:.18em; padding:9px 18px; border-radius:20px;
+    animation:rise .35s ease both}
+  .continue-chip:active{background:rgba(212,175,55,.18)}
+
+  /* ── The input ──────────────────────────────────────────────── */
+  .bar{
+    flex:0 0 auto; display:flex; gap:8px; align-items:center;
+    padding:10px 12px calc(34px + env(safe-area-inset-bottom));
+    border-top:1px solid rgba(212,175,55,.22);
+    background:rgba(21,8,41,.92);
+  }
+  .bar input{
+    flex:1; min-height:48px; border-radius:24px; padding:0 18px;
+    border:1px solid rgba(212,175,55,.4); background:rgba(36,16,71,.7);
+    color:var(--ink); font-family:inherit; font-size:18px; outline:none;
+  }
+  .bar input::placeholder{color:rgba(196,181,224,.65); font-style:italic}
+  .bar input:focus{border-color:var(--gold)}
+  .bar button{
+    flex:0 0 auto; min-height:48px; border-radius:24px; cursor:pointer;
+    border:1px solid rgba(212,175,55,.55); background:transparent;
+    color:var(--gold-soft); font-family:'Cinzel',serif; font-size:13px;
+    letter-spacing:.14em; padding:0 18px;
+  }
+  .bar button:active{background:rgba(212,175,55,.18)}
+  #voiceBtn{padding:0 14px; font-size:16px; letter-spacing:0; opacity:.75}
+  #voiceBtn[aria-pressed="true"]{opacity:1; background:rgba(212,175,55,.18)}
+  @media (prefers-reduced-motion: reduce){
+    .visage video,.visage img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
+  .visage img{animation:none} .msg{animation:none} .log{scroll-behavior:auto}
+  }
+</style>
+</head>
+<body>
+
+  <header class="visage" aria-label="Telos">
+    <video id="keeperVid" src="keeper-door.mp4" poster="keeper-poster.jpg" muted loop playsinline autoplay preload="metadata" aria-label="The Keeper opens the lantern door"></video><img src="visage.webp" style="display:none"
+         alt="Telos — bone-white mask traced with gold branch-lines, starfield eyes, robed in midnight and gold">
+    <div class="glow"></div>
+    <div class="name">TELOS</div>
+    <div class="line">The cards show the weather, not a verdict.</div>
+    <div class="line" style="font-size:11px;opacity:.75">Your profile stays in this browser only — no account, no database, no backup. Say <em>forget me</em> to erase it wholly.</div>
+  </header>
+
+  <main class="log" id="log" aria-live="polite"></main>
+
+  <form class="bar" id="bar">
+    <button type="button" id="voiceBtn" aria-pressed="false"
+            title="His voice, on or off" aria-label="Toggle voice">🔇</button>
+    <input id="input" type="text" maxlength="500" autocomplete="off"
+           placeholder="Ask, or say: draw" aria-label="Your question">
+    <button type="submit" id="sendBtn">ASK</button>
+  </form>
+
+<script src="sky.js"></script>
+<script src="gazetteer.js"></script>
+<script src="profile.js"></script>
+<script>
+"use strict";
+/* ══ TELOS, SIMPLIFIED ═══════════════════════════════════════════
+   A chatbot reader. He knows the book, not you: no account, no
+   memory of seekers — when you leave, he keeps nothing. He works
+   only from the draw and Waite's manual, both bundled in the app.
+   Seams for later growth: Reader (his mind), Voice (his throat),
+   Transcript (the room). Expand beside, never by cluttering.     */
+
+const log = document.getElementById('log');
+const input = document.getElementById('input');
+
+/* ── Transcript ─────────────────────────────────────────────────── */
+function addMsg(who, html){
+  const d = document.createElement('div');
+  d.className = 'msg ' + who;
+  d.innerHTML = html;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+const esc = s => s.replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function attend(on){ document.body.classList.toggle('attending', !!on); }
+
+/* ── Reader: the deck and the manual, from inside the app ──────── */
+let DECK = [], MANUAL = {}, draw = null;   // draw: {past,present,future}
+const POSITIONS = ['past','present','future'];
+const POS_LABEL = {past:'THE PAST', present:'THE PRESENT', future:'THE FUTURE'};
+
+async function loadBook(){
+  try{
+    const [deck, manual] = await Promise.all([
+      fetch('data/deck/classic_deck.json').then(r => r.json()),
+      fetch('data/deck/companion-entries.json').then(r => r.json())
+    ]);
+    DECK = deck.major_arcana.concat(
+      ...Object.values(deck.minor_arcana));
+    MANUAL = manual;
+  }catch(e){ /* the greeting still stands; he will say the book is shut */ }
+}
+const meaningOf = card =>
+  (MANUAL[card.id] && MANUAL[card.id].meaning) || card.upright || '';
+const short = (t, n) => t.length > n ? t.slice(0, n).replace(/\s+\S*$/,'') + '…' : t;
+
+/* The dealing (v2.4.1): one card at a time, Past, then Present,
+   then Future — paced like a reader dealing across a table. Each
+   card stands upright, as in the Classic room, and Telos selects
+   the telling passage from Waite's companion entry for that card:
+   the sentence of the description that speaks to the position,
+   with Waite's divinatory meaning under it. True text only —
+   excerpts are verbatim sentences from the bundled companion. */
+const POS_CUES = {
+  past:    ['was','were','had','has been','before','former','once',
+            'memory','behind','left','gone','old'],
+  present: ['is','stands','now','present','holds','bears','seems',
+            'looks','waits','sits'],
+  future:  ['will','shall','coming','path','road','journey','toward',
+            'before him','before her','ahead','return','enter']
+};
+function excerptOf(card, pos){
+  const entry = MANUAL[card.id] || {};
+  const desc = (entry.description || '').trim();
+  /* The Tower and The World carry no description in the source;
+     for them the excerpt is Waite's meaning itself. */
+  if(!desc) return (entry.meaning || '').trim();
+  const sentences = desc.match(/[^.!?]+[.!?]+["']?/g) || [desc];
+  const cues = POS_CUES[pos] || [];
+  const keys = (card.keywords || []).map(k => k.toLowerCase());
+  let best = null, bestScore = -1;
+  sentences.forEach((s, i) => {
+    const t = s.trim(), low = t.toLowerCase();
+    if(t.length < 40) return;
+    let score = 0;
+    cues.forEach(c => { if(new RegExp('\\b' + c + '\\b').test(low)) score += 2; });
+    keys.forEach(k => { if(k.length > 3 && low.includes(k)) score += 3; });
+    if(pos === 'past' && i === 0) score += 1;
+    if(pos === 'future' && i === sentences.length - 1) score += 1;
+    if(t.length > 340) score -= 2;
+    if(score > bestScore){ bestScore = score; best = t; }
+  });
+  return best || sentences[0].trim();
+}
+/* The rite (v2.4.2): the card falls alone first and sits a moment.
+   Only then does Telos read from the companion, and then he asks —
+   and waits for the seeker's answer before the next card falls. */
+function cardFace(pos, card){
+  return `<span class="pos">${POS_LABEL[pos]}</span>` +
+    `<div class="deal-card"><img src="https://kairos-coder.github.io/divination/${card.image}" ` +
+    `alt="${esc(card.name)}"></div>` +
+    `<span class="pos">${esc(card.name).toUpperCase()}</span>`;
+}
+function cardReading(pos, card){
+  const excerpt = excerptOf(card, pos);
+  const hasDesc = !!((MANUAL[card.id] || {}).description || '').trim();
+  const meaning = hasDesc ? meaningOf(card) : '';
+  return (excerpt ? `<div class="excerpt">“${esc(excerpt)}”` +
+      `<span class="attrib">— WAITE, THE PICTORIAL KEY TO THE TAROT</span></div>` : '') +
+    (meaning ? `<div class="meaning-line"><span class="pos">WAITE'S MEANING</span>` +
+      `${esc(short(meaning, 240))}</div>` : '');
+}
+/* Telos's own question, shaped to the card in its place — never
+   Waite's words, and weather, not verdict. */
+function questionFor(pos, card){
+  const kw = (card.keywords && card.keywords[0]) || '';
+  const suitTheme = {cups:'the heart', wands:'fire and will',
+    swords:'the mind', pentacles:'earth and work'}[card.suit] || '';
+  const theme = kw || suitTheme;
+  const pool = {
+    past: [
+      `Does that road ring true, seeker — is ${card.name} the weather you came through?`,
+      theme ? `Where does “${theme}” sit in the road behind you?`
+            : `What of ${card.name} still walks with you?`,
+      `Look back a moment. What did ${card.name} leave in your hands?`
+    ],
+    present: [
+      `And now, seeker — where does ${card.name} stand in your day?`,
+      theme ? `Is “${theme}” the weather over you this hour, or only near it?`
+            : `Does ${card.name} name the ground under your feet?`,
+      `Sit with it a breath. What asks for your hand first?`
+    ],
+    future: [
+      `That is the road ahead, seeker. What in ${card.name} calls to you, and what warns you?`,
+      theme ? `If “${theme}” is coming weather, how will you meet it?`
+            : `How will you walk toward ${card.name}?`,
+      `Before the three stand together — what will you carry toward that card?`
+    ]
+  }[pos];
+  /* Same card, same question — the choice is the card's own. */
+  let h = 0; for(const c of card.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return pool[h % pool.length];
+}
+/* He honours the answer without pretending to know more than he
+   heard: a word or two reflected back, then onward. */
+function ackFor(reply, pos){
+  const q = reply.toLowerCase().trim();
+  const last = pos === 'future';
+  const onward = last ? 'Then let the three stand together.'
+    : 'The next card falls.';
+  if(/^(continue|next|go on|onward|deal|draw|yes please|please)\b/.test(q))
+    return `So be it. ${onward}`;
+  if(/^(yes|yeah|yep|it does|true|exactly|that'?s it)\b/.test(q))
+    return `Yes — the card knew its ground. ${onward}`;
+  if(/^(no|nope|not really|it doesn'?t)\b/.test(q))
+    return `No? Then the card shows weather you have refused to name. ` +
+      `We carry it anyway. ${onward}`;
+  const stop = new Set(('the and but for with that this from have has had ' +
+    'was were are is it its you your yours mine about when what where ' +
+    'there their them then than into over under very just really').split(' '));
+  const words = q.replace(/[^a-z' ]/g, ' ').split(/\s+/)
+    .filter(w => w.length >= 4 && !stop.has(w));
+  if(words.length){
+    const echo = words.slice(0, 2).join(' … ');
+    return `“${esc(echo)}” — heard, seeker. ${onward}`;
+  }
+  return `I hear you, seeker. ${onward}`;
+}
+function synthesis(){
+  const majors = POSITIONS.filter(p => draw[p].suit === 'major').length;
+  const suits = {};
+  POSITIONS.forEach(p => { const s = draw[p].suit;
+    if(s && s !== 'major') suits[s] = (suits[s] || 0) + 1; });
+  const suitLine = {cups:'the heart', wands:'fire and will',
+    swords:'the mind and its weather', pentacles:'earth and work'};
+  const dom = Object.keys(suits).sort((a,b) => suits[b] - suits[a])[0];
+  let line = `From ${draw.past.name} through ${draw.present.name} ` +
+    `to ${draw.future.name} — that is the road the cards lay down. `;
+  if(majors >= 2)
+    line += 'The greater arcana hold this spread; the matter is not small. ';
+  else if(dom && suits[dom] >= 2)
+    line += `The suit of ${dom} speaks twice — ${suitLine[dom]} ` +
+            'is where the weather gathers. ';
+  line += 'That is the weather around your question, seeker — not a verdict. ' +
+    'Ask me of any card by name, or of past, present, or future, and I ' +
+    'will open Waite\'s page whole. Or say <em>draw</em> and we deal again.' +
+    '<br><br><em>The <a class="door" href="https://kairos-coder.github.io/divination/draw-classic.html">' +
+    'Classic Draw</a> room keeps its own door, if you want the full rite.</em>';
+  return line;
+}
+/* The rite's state (v2.4.2). One card at a time: it falls, it sits
+   alone, Telos reads, Telos asks — and the next card does not fall
+   until the seeker answers. A side question is answered and the
+   waiting resumes; "draw again" sweeps the table for a fresh
+   spread; a quiet Continue chip means no one is ever trapped. */
+let rite = null;   // {gen, phase:'dealing'|'waiting', pos, resolve, chip}
+let riteGen = 0;
+const breath = ms => new Promise(r => setTimeout(r, ms));
+const riteAlive = gen => rite && rite.gen === gen;
+
+async function dealSequence(firstEl, prefix){
+  const gen = ++riteGen;
+  rite = {gen, phase:'dealing', pos:null, resolve:null, chip:null};
+  attend(true);
+  const pool = DECK.slice();
+  const picks = [];
+  for(let i = 0; i < 3; i++)
+    picks.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  draw = {past: picks[0], present: picks[1], future: picks[2]};
+  const scene = sceneLine();
+  firstEl.innerHTML = (prefix || '') +
+    (scene ? `<span class="pos">THE SCENE — YOUR NATAL SKY</span>${esc(scene)}.` +
+      '<br>The cards fall in that weather, one at a time.<br><br>' : '') +
+    '<span class="thinking">Telos shuffles…</span>';
+  log.scrollTop = log.scrollHeight;
+  await breath(1300);
+  for(const pos of POSITIONS){
+    if(!riteAlive(gen)) return;
+    rite.phase = 'dealing'; rite.pos = pos;
+    /* 1–2. The card falls, and sits alone a moment. */
+    const el = addMsg('telos', '<span class="thinking">Telos deals ' +
+      POS_LABEL[pos].toLowerCase() + '…</span>');
+    await breath(1400);
+    if(!riteAlive(gen)) return;
+    el.classList.add('deal');
+    el.innerHTML = cardFace(pos, draw[pos]);
+    log.scrollTop = log.scrollHeight;
+    speak(POS_LABEL[pos] + '. ' + draw[pos].name + '.');
+    await breath(2600);           /* the card sits alone */
+    if(!riteAlive(gen)) return;
+    /* 3. He reads a part of the companion. */
+    const reading = addMsg('telos', cardReading(pos, draw[pos]));
+    log.scrollTop = log.scrollHeight;
+    speak(excerptOf(draw[pos], pos));
+    await breath(1400);
+    if(!riteAlive(gen)) return;
+    /* 4–5. He asks, and waits for the reply. */
+    const question = questionFor(pos, draw[pos]);
+    addMsg('telos', esc(question));
+    log.scrollTop = log.scrollHeight;
+    speak(question);
+    const chip = document.createElement('button');
+    chip.className = 'continue-chip';
+    chip.textContent = pos === 'future' ? 'LET THE THREE STAND' : 'CONTINUE';
+    chip.addEventListener('click', () => {
+      if(riteAlive(gen) && rite.phase === 'waiting'){
+        addMsg('seeker', 'Continue');
+        advanceRite('continue');
+      }
+    });
+    log.appendChild(chip);
+    log.scrollTop = log.scrollHeight;
+    rite.chip = chip;
+    rite.phase = 'waiting';
+    input.placeholder = 'Answer, or tap Continue';
+    attend(false);
+    const reply = await new Promise(r => { rite.resolve = r; });
+    input.placeholder = 'Ask, or say: draw';
+    if(!riteAlive(gen)) return;
+    attend(true);
+    const ack = addMsg('telos', ackFor(reply, pos));
+    log.scrollTop = log.scrollHeight;
+    speak(ack.innerHTML);
+    await breath(1300);
+  }
+  if(!riteAlive(gen)) return;
+  const end = addMsg('telos', synthesis());
+  log.scrollTop = log.scrollHeight;
+  rite = null;
+  attend(false);
+  speak(end.innerHTML);
+}
+function advanceRite(reply){
+  if(!rite || rite.phase !== 'waiting' || !rite.resolve) return;
+  if(rite.chip){ rite.chip.remove(); rite.chip = null; }
+  rite.phase = 'dealing';
+  const resolve = rite.resolve; rite.resolve = null;
+  resolve(reply);
+}
+function sweepTable(){
+  /* "Draw again" mid-rite: the old spread is gathered up. */
+  riteGen++;
+  if(rite && rite.chip) rite.chip.remove();
+  rite = null;
+}
+/* A draw request is answered by dealing, in the chat — the return
+   value is a marker the sitting acts on, never a redirect. */
+function dealThree(prefix){ return {__deal:true, prefix:prefix || ''}; }
+
+function findCard(q){
+  // A named card first ("the tower", "ace of cups"), then a keyword.
+  let hit = DECK.find(c => q.includes(c.name.toLowerCase()));
+  if(hit) return hit;
+  const bare = DECK.find(c =>
+    q.includes(c.name.toLowerCase().replace(/^the /, '')));
+  if(bare && bare.name.length > 5) return bare;
+  return DECK.find(c => (c.keywords || []).some(k =>
+    k.length > 3 && q.includes(k.toLowerCase()))) || null;
+}
+
+
+/* ── The keeper asks first (v2.4) ─────────────────────────────────
+   On first meeting Telos asks the seeker's birth date, time, and
+   place before he deals — the natal chart sets the scene for every
+   draw. The chart is saved in the seeker's browser alone; Telos
+   himself keeps nothing. Declining costs nothing: the reading is
+   free either way, by sign alone.                              */
+let prof = null;
+try { prof = HouseProfile.get(); } catch(e) {}
+let onboard = null;   // {step:'date'|'time'|'place', draft:{...}} | null
+const MONTHS = {january:1,february:2,march:3,april:4,may:5,june:6,july:7,
+  august:8,september:9,october:10,november:11,december:12,
+  jan:1,feb:2,mar:3,apr:4,jun:6,jul:7,aug:8,sep:9,sept:9,oct:10,nov:11,dec:12};
+function sceneLine(){
+  try { return HouseProfile.sceneLine(prof); } catch(e){ return ''; }
+}
+function parseBirthDate(q){
+  let m = q.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m) return normDate(+m[1], +m[2], +m[3]);
+  m = q.match(/(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/);
+  if(m) return normDate(+m[3], +m[1], +m[2]);
+  m = q.match(/([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/);
+  if(m && MONTHS[m[1]]) return normDate(+m[3], MONTHS[m[1]], +m[2]);
+  m = q.match(/(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]+)\.?,?\s+(\d{4})/);
+  if(m && MONTHS[m[2]]) return normDate(+m[3], MONTHS[m[2]], +m[1]);
+  return null;
+}
+function normDate(y, mo, d){
+  if(y < 1900 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if(dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return y + '-' + String(mo).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+}
+function parseBirthTime(q){
+  const m = q.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/);
+  if(!m) return null;
+  let h = +m[1]; const mi = m[2] ? +m[2] : 0;
+  if(m[3] === 'pm' && h < 12) h += 12;
+  if(m[3] === 'am' && h === 12) h = 0;
+  if(h > 23 || mi > 59) return null;
+  return String(h).padStart(2,'0') + ':' + String(mi).padStart(2,'0');
+}
+const DECLINE = /\b(skip|no|nope|rather not|just draw|draw|deal|pass|decline|unknown|don'?t know|not sure)\b/;
+function finishOnboard(note){
+  prof = HouseProfile.save(onboard.draft);
+  onboard = null;
+  const scene = sceneLine();
+  return (note || '') +
+    'Kept — in this browser, and nowhere else. I myself keep nothing of you.' +
+    (scene ? `<br><br><span class="pos">YOUR NATAL SKY</span>${esc(scene)}.` +
+      '<br>That chart sets the scene now; every draw falls in its weather.' : '') +
+    '<br><br>Say <em>draw</em> and three cards will fall.';
+}
+function onboardAnswer(raw){
+  const q = raw.toLowerCase().trim();
+  // Part by part: what he has learned already saves to the one profile
+  // even if the seeker cuts the asking short to draw.
+  if(/\b(draw|deal)\b/.test(q) && onboard.draft.birthDate){
+    prof = HouseProfile.save(onboard.draft);
+    onboard = null;
+    return dealThree('Kept what you gave me — in this browser alone.<br><br>');
+  }
+  if(onboard.step === 'date'){
+    if(DECLINE.test(q) && !parseBirthDate(q)){
+      onboard = null;
+      return 'As you wish — the reading asks no toll. Say <em>draw</em> and ' +
+        'three cards will fall; if you ever want your natal sky kept here, ' +
+        'tell me your birthday and I will take your measure then.';
+    }
+    const d = parseBirthDate(q);
+    if(!d) return 'I could not read that date, seeker. Give it plainly — ' +
+      '<em>May 12, 1992</em>, or <em>1992-05-12</em> — or say <em>skip</em> ' +
+      'and we deal without it.';
+    onboard.draft.birthDate = d;
+    onboard.step = 'time';
+    return 'And the hour you were born, if you know it? It sharpens the ' +
+      'Moon and sets your Rising. <em>12:24 am</em>, say — or ' +
+      '<em>unknown</em>, and the chart keeps Sun and Moon.';
+  }
+  if(onboard.step === 'time'){
+    if(/\b(unknown|skip|don'?t know|not sure|no)\b/.test(q)){
+      onboard.draft.birthTime = '';
+    } else {
+      const t = parseBirthTime(q);
+      if(!t) return 'That hour escaped me. Plainly, seeker — <em>6:30 pm</em> — ' +
+        'or <em>unknown</em>.';
+      onboard.draft.birthTime = t;
+    }
+    onboard.step = 'place';
+    return 'Last, the place you were born — town and state, as ' +
+      '<em>Columbia, Maryland</em>. The chart is cast for that ground ' +
+      'and stays there. Or say <em>skip</em>.';
+  }
+  // place
+  if(/\b(skip|unknown|don'?t know|rather not|no)\b/.test(q) && !HouseGazetteer.find(raw)){
+    onboard.draft.placeName = '';
+    return finishOnboard('');
+  }
+  const hit = HouseGazetteer.find(raw);
+  if(!hit) return 'That ground is not in my house list, seeker. Name the ' +
+    'nearest town or city you know — or say <em>skip</em>, and the chart ' +
+    'keeps what it has. You can also set exact coordinates in the ' +
+    'Sky &amp; Profile room.';
+  onboard.draft.placeName = hit.name;
+  onboard.draft.lat = hit.lat; onboard.draft.lon = hit.lon; onboard.draft.tz = hit.tz;
+  return finishOnboard('');
+}
+
+function answer(raw){
+  const q = raw.toLowerCase();
+  if(rite && rite.phase === 'dealing')
+    return 'Hold, seeker — the card is still falling.';
+  if(/\b(forget me|delete my profile|erase my profile|clear my profile)\b/.test(q)){
+    try{ HouseProfile.clear(); }catch(e){}
+    prof=null; onboard=null;
+    return 'Forgotten, wholly. Nothing of you remains in this browser. Say <em>draw</em> whenever you wish to begin again.';
+  }
+  if(onboard) return onboardAnswer(raw);
+  if(/\b(change|update|redo|fix)\b.*\b(birth|birthday|chart|profile)\b/.test(q) ||
+     /\bmy birthday is\b/.test(q)){
+    onboard = {step:'date', draft:{name:(prof && prof.name) || ''}};
+    const d = parseBirthDate(q);
+    if(d){ onboard.draft.birthDate = d; onboard.step = 'time';
+      return 'Taken. And the hour you were born, if you know it — or <em>unknown</em>.'; }
+    return 'Then let us take your measure again. The day you were born, seeker?';
+  }
+  if(!DECK.length)
+    return 'The manual will not open just now. Sit a moment, and ask again.';
+  if(/(draw|deal|reading|spread)/.test(q) &&
+     !findCard(q) && !POSITIONS.some(p => q.includes(p)))
+    return dealThree();
+  if(draw){
+    const pos = POSITIONS.find(p => q.includes(p));
+    if(pos){
+      const c = draw[pos];
+      return `<span class="pos">${POS_LABEL[pos]} — ${esc(c.name).toUpperCase()}</span>` +
+        esc(meaningOf(c)) +
+        `<br><br>Waite's page, whole. The weather, as ever — not a verdict.`;
+    }
+  }
+  const card = findCard(q);
+  if(card){
+    const inDraw = draw && POSITIONS.find(p => draw[p].id === card.id);
+    return `<span class="pos">${esc(card.name).toUpperCase()}` +
+      (inDraw ? ` — ${POS_LABEL[inDraw]} IN YOUR DRAW` : '') + `</span>` +
+      esc(meaningOf(card)) +
+      (card.keywords ? `<br><br><em>${esc(card.keywords.join(' · '))}</em>` : '');
+  }
+  if(/\b(hello|hi|hey|greetings|good (morning|evening|night))\b/.test(q))
+    return 'Sit, seeker. Say <em>draw</em> and I will deal three cards — ' +
+           'or name any card and I will open Waite\'s page for it.';
+  if(/\b(who are you|your name|telos)\b/.test(q))
+    return 'I am Telos, the reader of this house. I know the book, not you — ' +
+           'no account, no memory. When you leave, I keep nothing.';
+  if(draw)
+    return 'The cards on the table are ' +
+      POSITIONS.map(p => draw[p].name).join(', ') +
+      '. Ask me of one by name, or of past, present, or future — ' +
+      'the manual is open at those pages.';
+  return 'I read from the draw and the manual alone. Say <em>draw</em> and ' +
+    'three cards will fall — Past, Present, Future — or name a card. ' +
+    'For the full rite, the <a class="door" href="https://kairos-coder.github.io/divination/draw-classic.html">' +
+    'Classic Draw</a> room keeps its own door.';
+}
+
+/* ── Voice: Bruno, quiet until asked ──────────────────────────────
+   Text first. The toggle wakes KittenTTS (bundled, on-device);
+   if it cannot load, the device voice takes the line. Nothing
+   is downloaded and nothing leaves this browser.                  */
+let voiceOn = false, kitten = null, kittenPromise = null, audioCtx = null;
+const voiceBtn = document.getElementById('voiceBtn');
+
+function ensureKitten(){ return Promise.reject(new Error('web: device voice')); }
+async function speak(html){
+  if(!voiceOn) return;
+  const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+                   .slice(0, 600);
+  if(!text) return;
+  attend(true);
+  try{
+    const tts = await ensureKitten();
+    if(tts){
+      const result = await tts.generate(text, {voice: 'Bruno', speed: 0.85});
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const buf = audioCtx.createBuffer(1, result.audio.length,
+                                        result.sampleRate || 24000);
+      buf.getChannelData(0).set(result.audio);
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf; src.connect(audioCtx.destination);
+      src.onended = () => attend(false);
+      src.start();
+      return;
+    }
+    throw new Error('no kitten');
+  }catch(e){
+    if('speechSynthesis' in window){
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 0.85; u.pitch = 0.7;
+      u.onend = () => attend(false);
+      speechSynthesis.speak(u);
+    } else attend(false);
+  }
+}
+voiceBtn.addEventListener('click', () => {
+  voiceOn = !voiceOn;
+  voiceBtn.setAttribute('aria-pressed', String(voiceOn));
+  voiceBtn.textContent = voiceOn ? '🔊' : '🔇';
+  if(voiceOn){ ensureKitten(); speak('I am Telos. Ask, and I will read.'); }
+  else if('speechSynthesis' in window) speechSynthesis.cancel();
+});
+
+/* ── The sitting ────────────────────────────────────────────────── */
+/* While Telos waits on his question, the seeker's words are the
+   answer that lets the next card fall — unless they ask a question
+   of their own, which he answers before returning to the waiting,
+   or call for a fresh spread, which sweeps the table. */
+function isSideQuestion(q){
+  const low = q.toLowerCase().trim();
+  if(low.includes('?')) return true;
+  if(/^(what|why|how|who|when|where|which|can you|could you|tell me|explain)\b/.test(low))
+    return true;
+  return false;
+}
+document.getElementById('bar').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const q = input.value.trim();
+  if(!q) return;
+  input.value = '';
+  addMsg('seeker', esc(q));
+  attend(true);
+  if(rite && rite.phase === 'waiting'){
+    if(/\b(draw|deal) again\b|\bnew (draw|spread|reading)\b|\breshuffle\b|\bstart over\b/i.test(q)){
+      sweepTable();
+      const pending = addMsg('telos',
+        '<span class="thinking">Telos gathers the cards…</span>');
+      setTimeout(() => dealSequence(pending,
+        'The table is swept. We begin again.<br><br>'), 650);
+      return;
+    }
+    if(isSideQuestion(q)){
+      const pending = addMsg('telos',
+        '<span class="thinking">Telos is reading…</span>');
+      const waitingPos = rite.pos;
+      setTimeout(() => {
+        let reply = answer(q);
+        if(reply && reply.__deal) reply =
+          'The cards are already on the table, seeker.';
+        pending.innerHTML = reply +
+          `<br><br><em>We return to ${POS_LABEL[waitingPos].toLowerCase()} — ` +
+          'answer me that, and the next card falls.</em>';
+        log.scrollTop = log.scrollHeight;
+        attend(false);
+        speak(reply);
+      }, 650);
+      return;
+    }
+    advanceRite(q);
+    return;
+  }
+  const pending = addMsg('telos', '<span class="thinking">Telos is reading…</span>');
+  setTimeout(() => {
+    const reply = answer(q);
+    if(reply && reply.__deal){ dealSequence(pending, reply.prefix); return; }
+    pending.innerHTML = reply;
+    log.scrollTop = log.scrollHeight;
+    attend(false);
+    speak(reply);
+  }, 650);
+});
+
+/* The fullscreen shell does not resize for the keyboard, so the
+   room measures the visible viewport itself and lifts the bar. */
+if(window.visualViewport){
+  const fit = () => { document.body.style.height =
+    window.visualViewport.height + 'px';
+    log.scrollTop = log.scrollHeight; };
+  window.visualViewport.addEventListener('resize', fit); fit();
+}
+
+loadBook().then(() => {
+  const scene = sceneLine();
+  if(prof && prof.birthDate){
+    addMsg('telos',
+      'Sit, seeker. I am Telos — I read the Classic deck from Waite\'s manual.' +
+      (scene ? `<br><br><span class="pos">YOUR NATAL SKY</span>${esc(scene)}.` +
+        '<br>That chart sets the scene; the cards fall in its weather.' : '') +
+      '<br><br>Say <em>draw</em> and I will deal them here — Past, ' +
+      'Present, Future, one at a time.');
+  } else {
+    onboard = {step:'date', draft:{}};
+    addMsg('telos',
+      'Sit, seeker. I am Telos — I read the Classic deck from Waite\'s ' +
+      'manual, and before I deal, the keeper takes your measure.<br><br>' +
+      'Tell me the day you were born, and I will cast your natal chart ' +
+      'here: it sets the scene every draw falls in. The chart is saved ' +
+      'in this browser alone — I myself keep nothing of you when you leave.' +
+      '<br><br>The day you were born, seeker? Or say <em>skip</em> — the ' +
+      'reading is free either way.');
+  }
+});
+</script>
+<script>if(matchMedia("(prefers-reduced-motion: reduce)").matches){var v=document.getElementById("keeperVid");if(v){v.removeAttribute("autoplay");v.pause();}}</script>
+</body>
+</html>
