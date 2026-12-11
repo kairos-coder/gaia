@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Test build v0.9 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
+    <p class="sub" id="foundNote">Test build v0.9.5 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TEST BUILD v0.9 — living country: people, fauna, weather. Browser-first test.</div>
+  <div class="sub">TEST BUILD v0.9.5 — living country: people, fauna, weather. Browser-first test.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -351,7 +351,7 @@
         <div id="house"></div>
         <div id="chronicleWrap"></div>
         <div id="debugpanel">
-          <div class="prow"><span class="plabel">DEBUG — v0.9-test</span>
+          <div class="prow"><span class="plabel">DEBUG — v0.9.5-test</span>
           <button id="btnExport" class="vbtn">Export snapshot (copy JSON)</button>
           <button id="btnClearLog" class="vbtn">Clear log</button></div>
           <pre id="debuglog"></pre>
@@ -5643,7 +5643,7 @@ btnAudio.addEventListener('click', function () {
 window.AMB = AMB; // the ear-check's handle: state, targets and graph, readable from outside
 </script>
 
-<script src="three.min.js?v=0.9.4"></script>
+<script src="three.min.js"></script>
 <script>
 // ================= SAVE STORE (v0.8) =================
 // Tribune: "much bigger world" — 576x432 packed save is ~2.7 MB and
@@ -11300,7 +11300,17 @@ var SELECTOR = (function () {
     '-webkit-backdrop-filter:blur(12px) saturate(1.3)}' +
     '#inspect{background:rgba(13,17,25,.72)!important;backdrop-filter:blur(12px) saturate(1.3);' +
     '-webkit-backdrop-filter:blur(12px) saturate(1.3);bottom:332px!important;left:154px;right:84px;max-height:32dvh}' +
-    '#sheet{background:rgba(3,5,9,.28)!important}' +
+    /* v0.9.5 close fix: sheet ABOVE topnav(48)/rail(47) — its ✕ was buried under the rail */
+    '#sheet{background:rgba(3,5,9,.28)!important;z-index:55!important}' +
+    '#sheetClose{min-width:96px;min-height:52px;font-size:17px!important;font-weight:700;position:relative;z-index:2;' +
+    'background:rgba(42,32,14,.92)!important;border:1px solid #e8c96a!important;color:#f2ead8!important;border-radius:14px}' +
+    '#seasonreport{z-index:56!important}' +
+    '#inspClose{min-width:48px;min-height:48px;font-size:22px!important;z-index:2}' +
+    '#tutX{min-width:52px;min-height:52px;font-size:20px!important}' +
+    '#paletteClose{position:absolute;top:6px;right:6px;width:44px;height:44px;padding:0!important;text-align:center!important;' +
+    'font-size:18px!important;border-radius:12px}' +
+    '#foundingBack{position:absolute;top:14px;left:14px;min-height:52px;padding:10px 16px;border-radius:14px;' +
+    'background:rgba(42,32,14,.92);border:1px solid #e8c96a;color:#f2ead8;font-family:inherit;font-size:16px;font-weight:700;z-index:2}' +
     '#sheetCard{inset:64px 8px 144px!important;border-radius:20px!important;border:1px solid rgba(232,201,106,.5);' +
     'background:rgba(12,16,24,.86)!important;backdrop-filter:blur(14px) saturate(1.3);' +
     '-webkit-backdrop-filter:blur(14px) saturate(1.3);overflow:hidden}' +
@@ -11365,7 +11375,8 @@ var SELECTOR = (function () {
   }
   var palette = document.createElement('div');
   palette.id = 'buildPalette';
-  palette.innerHTML = '<h3>BUILD HERE</h3><p id="buildWhere">Tap a cleared plot on the map.</p>' +
+  palette.innerHTML = '<button id="paletteClose" aria-label="Close build palette">✕</button>' +
+    '<h3>BUILD HERE</h3><p id="buildWhere">Tap a cleared plot on the map.</p>' +
     '<button id="palHouse">🏠 House<span>6 🪵 wood · room for more people</span></button>' +
     '<button id="palFarm">🌾 Farm<span>4 🪵 wood · soil + moisture decide yield</span></button>' +
     '<button id="palRoad">🛤 Road<span>dirt → corduroy → paved, in Orders</span></button>';
@@ -11555,6 +11566,70 @@ var SELECTOR = (function () {
   }
   setInterval(updateGlass, 700);
   updateGlass();
+
+  // ---- v0.9.5: every glass surface closable (✕ / tap outside / back) ----
+  var sheetEl = document.getElementById('sheet');
+  // .wrap is a z-2 stacking context: sheet/report z-index can never beat
+  // the body-level rail/topnav from inside it. Lift both to body level.
+  if (sheetEl && sheetEl.parentNode !== document.body) document.body.appendChild(sheetEl);
+  var reportEl = document.getElementById('seasonreport');
+  if (reportEl && reportEl.parentNode !== document.body) document.body.appendChild(reportEl);
+  var sheetCloseBtn = document.getElementById('sheetClose');
+  if (sheetCloseBtn) sheetCloseBtn.textContent = '✕ Close';
+  var palClose = document.getElementById('paletteClose');
+  if (palClose) palClose.addEventListener('click', function (e) {
+    e.stopPropagation(); palette.classList.remove('open');
+  });
+  function closeTopGlass() {
+    var tut = document.getElementById('tutorial');
+    if (tut && tut.style.display !== 'none') { tut.style.display = 'none'; return true; }
+    var rep = document.getElementById('seasonreport');
+    if (rep && rep.style.display !== 'none' && rep.innerHTML) { rep.style.display = 'none'; return true; }
+    if (sheetEl && sheetEl.classList.contains('open')) { if (window.closeSheet) closeSheet(); return true; }
+    if (palette.classList.contains('open')) { palette.classList.remove('open'); return true; }
+    var pet = document.getElementById('petitionCard');
+    if (pet && pet.classList.contains('open') && window.PETITIONS && PETITIONS.dismiss) { PETITIONS.dismiss(); return true; }
+    var insp = document.getElementById('inspect');
+    if (insp && insp.style.display !== 'none' && insp.offsetParent !== null) {
+      var ic = document.getElementById('inspClose'); if (ic) { ic.click(); return true; }
+    }
+    return false;
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeTopGlass();
+  });
+  if (sheetEl) { // tap outside the card (the glass margins) closes
+    var outside = function (e) { if (e.target === sheetEl && window.closeSheet) closeSheet(); };
+    sheetEl.addEventListener('click', outside);
+    sheetEl.addEventListener('touchend', outside, { passive: true });
+  }
+  // Android/browser Back closes the sheet instead of leaving the game:
+  // opening a sheet pushes one history entry; Back pops it and closes.
+  if (window.openSheet && window.closeSheet && window.history && history.pushState) {
+    var baseOpen = window.openSheet, baseClose = window.closeSheet, pushed = false;
+    window.openSheet = function (view) {
+      var wasOpen = sheetEl && sheetEl.classList.contains('open');
+      baseOpen(view);
+      if (!wasOpen && !pushed) {
+        try { history.pushState({ tribesSheet: view }, ''); pushed = true; } catch (e) {}
+      }
+    };
+    window.closeSheet = function () { baseClose(); };
+    window.addEventListener('popstate', function () {
+      if (pushed) { pushed = false; if (closeTopGlass()) return; }
+    });
+  }
+  // Founding overlay: a way back when a country already lives (new-country path)
+  var foundingEl = document.getElementById('founding');
+  if (foundingEl && !document.getElementById('foundingBack')) {
+    var fb = document.createElement('button');
+    fb.id = 'foundingBack'; fb.textContent = '‹ Back to map'; fb.style.display = 'none';
+    fb.addEventListener('click', function () { foundingEl.style.display = 'none'; });
+    foundingEl.appendChild(fb);
+    setInterval(function () {
+      fb.style.display = (typeof HOUSE !== 'undefined' && HOUSE) ? 'block' : 'none';
+    }, 900);
+  }
 
   return {
     mode: function () { return mode; },
@@ -11751,7 +11826,10 @@ var PETITIONS = (function () {
     '#petitionCard button{flex:1;margin:0;padding:12px 4px;border-radius:13px;font-family:inherit;font-size:14px;font-weight:700;' +
     'background:rgba(22,30,42,.75);color:#f2ead8;border:1px solid rgba(201,207,218,.4)}' +
     '#petitionCard button.grant{background:linear-gradient(180deg,#f0d488,#c8a45a);color:#14100a;border-color:#e8c96a}' +
-    '#petitionCard button.refuse{border-color:rgba(224,138,122,.7);color:#e8b0a2}';
+    '#petitionCard button.refuse{border-color:rgba(224,138,122,.7);color:#e8b0a2}' +
+    '#petitionCard #petitionClose{position:absolute;top:6px;right:6px;flex:none;width:48px;height:48px;' +
+    'padding:0;font-size:19px;border-radius:12px;background:rgba(42,32,14,.92);border:1px solid #e8c96a;color:#f2ead8}' +
+    '#petitionCard h3{padding-right:54px}';
   document.head.appendChild(css);
   var card = document.createElement('section');
   card.id = 'petitionCard';
@@ -11761,11 +11839,21 @@ var PETITIONS = (function () {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
     });
   }
+  var dismissedId = -1, dismissedSeason = -1;
+  function dismiss() { // ✕ = not now; petitioner waits, card returns next season
+    var P = ensure();
+    if (P && P.queue.length) { dismissedId = P.queue[0].id; dismissedSeason = seasonIdx(); }
+    card.classList.remove('open');
+  }
   function render() {
     var P = ensure(), t = tribe();
     if (!P || !t || !P.queue.length) { card.classList.remove('open'); card.innerHTML = ''; return; }
     var pet = P.queue[0], tier = tierFor(t.pop);
+    if (pet.id === dismissedId && seasonIdx() === dismissedSeason) {
+      card.classList.remove('open'); return;
+    }
     card.innerHTML =
+      '<button id="petitionClose" aria-label="Close petitioner card">✕</button>' +
       '<h3>🚪 PETITIONER AT THE KEEP · ' + P.queue.length + ' WAITING</h3>' +
       '<div class="pname">' + esc2(pet.name) + ' · ' + esc2(pet.kind) + '</div>' +
       '<p>“' + esc2(pet.name) + ' ' + esc2(pet.ask) + '.”</p>' +
@@ -11777,12 +11865,14 @@ var PETITIONS = (function () {
       '<button data-stance="0">0 Defer</button>' +
       '<button class="grant" data-stance="1">+1 Grant</button></div>';
     card.classList.add('open');
+    var pc = document.getElementById('petitionClose');
+    if (pc) pc.addEventListener('click', function (e) { e.stopPropagation(); dismiss(); });
     Array.prototype.forEach.call(card.querySelectorAll('[data-stance]'), function (b) {
       b.addEventListener('click', function () { resolve(+b.getAttribute('data-stance')); });
     });
   }
   setInterval(function () { generateForSeason(); render(); }, 1200);
-  return { ensure: ensure, tierFor: tierFor, resolve: resolve, render: render,
+  return { ensure: ensure, tierFor: tierFor, resolve: resolve, render: render, dismiss: dismiss,
     generateForSeason: generateForSeason,
     state: function () { var P = ensure(), t = tribe();
       return P && t ? { pop: Math.round(t.pop), tier: tierFor(t.pop).id, rate: tierFor(t.pop).rate,
