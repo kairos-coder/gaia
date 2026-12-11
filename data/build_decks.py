@@ -56,7 +56,7 @@ def add_image(title, path, source, toks, anchor_id=None, extra=None):
 nc = load("aphrodite/images.json")
 for im in nc["images"]:
     if os.path.exists(os.path.join(ROOT, im["path"])):
-        add_image(im["title"], im["path"], "nightcafe-pilot-60",
+        add_image(im["title"], im["path"], "nightcafe",
                   im.get("tags_expanded") or im.get("tags") or tokens(im["title"]),
                   extra={"nightcafe_id": im["id"],
                          "page": f"nightcafe/{im['id']}.html"})
