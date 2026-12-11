@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Test build v0.9.8 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
+    <p class="sub" id="foundNote">Test build v0.9.9 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TEST BUILD v0.9.8 — living country: people, fauna, weather. Browser-first test.</div>
+  <div class="sub">TEST BUILD v0.9.9 — living country: people, fauna, weather. Browser-first test.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -351,7 +351,7 @@
         <div id="house"></div>
         <div id="chronicleWrap"></div>
         <div id="debugpanel">
-          <div class="prow"><span class="plabel">DEBUG — v0.9.8-test</span>
+          <div class="prow"><span class="plabel">DEBUG — v0.9.9-test</span>
           <button id="btnExport" class="vbtn">Export snapshot (copy JSON)</button>
           <button id="btnClearLog" class="vbtn">Clear log</button></div>
           <pre id="debuglog"></pre>
@@ -10526,6 +10526,82 @@ function tickOnce() {
 
 // ---------- THE SEASON TURN ----------
 function nextSeasonName() { return SEASON_NAMES[(seasonOf(st) + 1) % 4]; }
+// v0.9.9 turn loading screen: the season turn is a door, not a freeze.
+// Full-screen incoming year/season, progress while the country resolves,
+// then a brief summary (events + petitioners) before the map returns.
+var _turnEl = null, _turnShownAt = 0;
+function turnScreen() {
+  if (_turnEl) return _turnEl;
+  var css = document.createElement('style');
+  css.textContent =
+    '#turnLoading{position:fixed;inset:0;z-index:80;display:none;flex-direction:column;align-items:center;' +
+    'justify-content:center;text-align:center;padding:28px;color:#f2ead8;cursor:pointer;' +
+    'background:radial-gradient(ellipse at 50% 32%,rgba(88,64,32,.96),rgba(10,12,18,.98) 72%);' +
+    'transition:opacity .45s ease}' +
+    '#turnLoading .tg{font-size:64px;line-height:1}' +
+    '#turnLoading .ty{color:#e8c96a;letter-spacing:.34em;font-size:14px;margin-top:14px}' +
+    '#turnLoading .ts{font-size:40px;font-weight:700;letter-spacing:.06em;margin:6px 0 4px}' +
+    '#turnLoading .tl{color:#c9cfda;font-size:14.5px;max-width:420px;line-height:1.5}' +
+    '#turnLoading .tbar{width:min(78vw,340px);height:8px;border-radius:5px;margin:22px 0 8px;' +
+    'background:rgba(232,201,106,.18);overflow:hidden}' +
+    '#turnLoading .tfill{height:100%;width:0%;border-radius:5px;' +
+    'background:linear-gradient(90deg,#8a6f34,#e8c96a);transition:width .2s ease}' +
+    '#turnLoading .tpct{color:#aab4c4;font-size:12.5px;letter-spacing:.12em}' +
+    '#turnLoading .tsum{margin-top:16px;max-width:440px;font-size:14px;line-height:1.55;color:#e8e0cc}' +
+    '#turnLoading .tsum div{margin:3px 0}';
+  document.head.appendChild(css);
+  _turnEl = document.createElement('div');
+  _turnEl.id = 'turnLoading';
+  _turnEl.innerHTML = '<div class="tg">🍂</div><div class="ty"></div><div class="ts"></div>' +
+    '<div class="tl">The country resolves — herds move, rivers run, petitioners set out for the Keep.</div>' +
+    '<div class="tbar"><div class="tfill"></div></div><div class="tpct">0%</div><div class="tsum"></div>';
+  _turnEl.addEventListener('click', function () { hideTurnScreen(); });
+  document.body.appendChild(_turnEl);
+  return _turnEl;
+}
+var SEASON_GLYPH = ['🌱', '☀️', '🍂', '❄️'];
+function showTurnScreen() {
+  var el = turnScreen();
+  var nextIdx = (seasonOf(st) + 1) % 4;
+  el.querySelector('.tg').textContent = SEASON_GLYPH[nextIdx];
+  el.querySelector('.ty').textContent = 'YEAR ' + (yearOf(st) + 1 + (nextIdx === 0 ? 1 : 0));
+  el.querySelector('.ts').textContent = nextSeasonName();
+  el.querySelector('.tfill').style.width = '0%';
+  el.querySelector('.tpct').textContent = 'the turn begins…';
+  el.querySelector('.tsum').innerHTML = '';
+  el.style.opacity = '1'; el.style.display = 'flex';
+  _turnShownAt = performance.now();
+}
+function turnProgress(pct) {
+  if (!_turnEl || _turnEl.style.display === 'none') return;
+  _turnEl.querySelector('.tfill').style.width = Math.round(pct) + '%';
+  _turnEl.querySelector('.tpct').textContent = Math.round(pct) + '% — resolving the country';
+}
+function finishTurnScreen(prevSeason, items) {
+  if (!_turnEl) return;
+  turnProgress(100);
+  var q = (typeof HOUSE !== 'undefined' && HOUSE && HOUSE.petitions) ? HOUSE.petitions.queue.length : 0;
+  var lines = ['<div><b>' + esc(prevSeason) + ' passes.</b> ' +
+    (items.length ? items.length + ' notable event' + (items.length > 1 ? 's' : '') + ' in the chronicle.' : 'A quiet season.') + '</div>'];
+  items.slice(0, 3).forEach(function (t) { lines.push('<div>' + esc(t) + '</div>'); });
+  lines.push('<div>' + (q ? '🚪 ' + q + ' petitioner' + (q > 1 ? 's' : '') + ' waiting at the Keep door.'
+                          : '🚪 The Keep door is quiet — for now.') + '</div>');
+  lines.push('<div style="color:#aab4c4;font-size:12px">tap to walk the ' + esc(seasonName(st.tick)) + '</div>');
+  _turnEl.querySelector('.tsum').innerHTML = lines.join('');
+  _turnEl.querySelector('.tpct').textContent = 'the new turn';
+  var wait = Math.max(900, 1600 - (performance.now() - _turnShownAt));
+  setTimeout(hideTurnScreen, wait + 1400);
+}
+function hideTurnScreen() {
+  if (!_turnEl || _turnEl.style.display === 'none') return;
+  _turnEl.style.opacity = '0';
+  setTimeout(function () { if (_turnEl) _turnEl.style.display = 'none'; }, 480);
+}
+window.__turnScreen = function () { return _turnEl && _turnEl.style.display !== 'none'
+  ? { shown: true, title: _turnEl.querySelector('.ts').textContent,
+      pct: _turnEl.querySelector('.tpct').textContent,
+      summary: _turnEl.querySelector('.tsum').textContent } : { shown: false }; };
+
 function progressSeason() {
   if (!st || progressing) return;
   if (typeof HOUSE === 'undefined' || !HOUSE) { verbMsg('Choose your people first, chieftain.'); return; }
@@ -10538,14 +10614,16 @@ function progressSeason() {
   var ledgerFrom = st.ledger.length;
   var prevSeasonIdx = Math.floor(st.tick / SEASON_TICKS);
   if (btn) { btn.disabled = true; btn.textContent = '🍂 The season turns…'; }
+  showTurnScreen();
   closeSheet();
   var guard = 0;
   (function chunk() {
     var t0 = performance.now();
     // time-budgeted: a 336-wide season is ~3s of sim; never block a frame long
     while (st.tick < target && guard < 900 && performance.now() - t0 < 24) { tickOnce(); guard++; }
-    if (btn && st.tick < target) btn.textContent = '🍂 The season turns… ' +
-      Math.round(100 * (1 - (target - st.tick) / SEASON_TICKS)) + '%';
+    var _pct = 100 * (1 - (target - st.tick) / SEASON_TICKS);
+    if (btn && st.tick < target) btn.textContent = '🍂 The season turns… ' + Math.round(_pct) + '%';
+    turnProgress(_pct);
     if (st.tick < target && guard < 900) { setTimeout(chunk, 16); return; }
     progressing = false;
     var countryItems = (window.COUNTRY6 && typeof HOUSE !== 'undefined' && HOUSE) ? COUNTRY6.resolveSeason(prevSeasonIdx) : [];
@@ -10573,6 +10651,7 @@ function progressSeason() {
     if (window.DYN && DYN.log) DYN.log('season', prevSeason + ' passes → ' + seasonName(st.tick) +
       ', year ' + (yearOf(st) + 1) + ' · ' + items.length + ' notable events · state ' + stateHash());
     refresh();
+    finishTurnScreen(prevSeason, items);
     showSeasonReport(prevSeason, items);
   })();
 }
@@ -10891,7 +10970,11 @@ loadWorldAsync().then(function (loaded) {
 
 </script>
 <script>
-// ================= OPEN-WORLD CONTROLS (v0.9.7 open map) ================
+// ================= OPEN-WORLD CONTROLS (v0.9.9 one button + rabbit) ================
+// Tribune: "No too many buttons lol rabbit should just show up and show
+// you around gray space" — ONE contextual action button + small tool
+// swap. Mategwas appears in-world unbidden and guides: forest, herds,
+// the gray unknown, coast, then teaches magecraft in context.
 // Tribune 2026-12-10: "We need to be more open map. Dont limit march.
 // Let me run around chop down trees and make houses for like a set
 // amount of time" — NO march limit. Free run for a set season time
@@ -10924,6 +11007,7 @@ var CONTROLS = (function () {
   wrap.id = 'joystickWrap';
   wrap.innerHTML =
     '<div id="marchChip">⏳ —</div>' +
+    '<div id="invChip">🎒 —</div>' +
     '<div id="joystick" aria-label="Walk the chieftain">' +
     '<span class="joydir joyN">▲</span><span class="joydir joyS">▼</span>' +
     '<span class="joydir joyW">◀</span><span class="joydir joyE">▶</span>' +
@@ -10935,6 +11019,8 @@ var CONTROLS = (function () {
     'align-items:center;gap:6px;pointer-events:none}' +
     '#marchChip{background:rgba(20,16,10,.88);color:#e8c96a;border:1.5px solid #c8a45a;border-radius:13px;' +
     'padding:5px 11px;font-size:13px;font-weight:700;white-space:nowrap}' +
+    '#invChip{background:rgba(20,16,10,.78);color:#d8d2c2;border:1px solid rgba(200,164,90,.55);border-radius:11px;' +
+    'padding:3px 9px;font-size:12px;font-weight:600;white-space:nowrap}' +
     '#joystick{position:relative;width:132px;height:132px;border-radius:50%;pointer-events:auto;touch-action:none;' +
     'background:radial-gradient(circle at 50% 42%,rgba(58,44,26,.88),rgba(16,20,29,.9) 68%);' +
     'border:2.5px solid #c8a45a;box-shadow:0 8px 26px rgba(0,0,0,.55),inset 0 0 0 7px rgba(200,164,90,.16),' +
@@ -10953,24 +11039,33 @@ var CONTROLS = (function () {
     '#joyTier{color:#c9cfda;font-size:11.5px;letter-spacing:.05em;background:rgba(11,14,20,.72);' +
     'border-radius:10px;padding:3px 9px;white-space:nowrap}';
   css.textContent +=
-    '#quickActions{position:fixed;right:14px;bottom:146px;z-index:2;display:flex;flex-direction:column;gap:10px}' +
-    '.quickbtn{width:62px;height:62px;margin:0;border-radius:50%;font-family:inherit;font-weight:700;' +
+    '#quickActions{position:fixed;right:14px;bottom:146px;z-index:2;display:flex;flex-direction:column;align-items:center;gap:10px}' +
+    '.quickbtn{width:80px;height:80px;margin:0;border-radius:50%;font-family:inherit;font-weight:700;' +
     'background:radial-gradient(circle at 50% 38%,rgba(58,44,26,.92),rgba(16,20,29,.92) 72%);' +
     'border:2.5px solid #c8a45a;color:#f2ead8;box-shadow:0 8px 26px rgba(0,0,0,.55);' +
     'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;touch-action:manipulation}' +
     '.quickbtn .qg{font-size:27px;line-height:1}.quickbtn .ql{font-size:11px;color:#e8c96a}' +
-    '.quickbtn:active{transform:scale(.94)}.quickbtn.dim{opacity:.55}';
+    '.quickbtn:active{transform:scale(.94)}.quickbtn.dim{opacity:.55}' +
+    '#quickTool,#quickHat{width:54px;height:54px;opacity:.92}#quickTool .qg,#quickHat .qg{font-size:21px}#quickTool .ql,#quickHat .ql{font-size:9.5px}' +
+    '#quickHat.dim{opacity:.45}' +
+    '#rabbitGuide{position:fixed;left:50%;transform:translateX(-50%);bottom:322px;z-index:3;width:min(92vw,430px);' +
+    'background:rgba(18,16,12,.92);border:1.5px solid #e8c96a;border-radius:18px;padding:11px 44px 11px 14px;' +
+    'color:#f2ead8;font-size:14.5px;line-height:1.45;box-shadow:0 10px 34px rgba(0,0,0,.6);display:none;cursor:pointer}' +
+    '#rabbitGuide b{color:#e8c96a}#rabbitGuide .rgskip{position:absolute;top:6px;right:6px;width:34px;height:34px;' +
+    'border-radius:50%;border:1px solid rgba(232,201,106,.6);background:transparent;color:#e8c96a;font-size:15px;margin:0}' +
+    '#rabbitGuide .rgnext{color:#aab4c4;font-size:11.5px;margin-top:4px}';
   document.head.appendChild(css);
   document.body.appendChild(wrap);
   var quick = document.createElement('div');
   quick.id = 'quickActions';
   quick.innerHTML =
-    '<button class="quickbtn" id="quickTool" aria-label="Swap tool axe spear"><span class="qg" id="toolGlyph">🪓</span><span class="ql" id="toolLabel">Axe · swap</span></button>' +
-    '<button class="quickbtn" id="quickChop" aria-label="Use tool"><span class="qg" id="actGlyph">🪓</span><span class="ql" id="actLabel">Chop</span></button>' +
-    '<button class="quickbtn" id="quickBuild" aria-label="Build a house from wood"><span class="qg">🏠</span><span class="ql" id="quickBuildLabel">6 🪵</span></button>' +
-    '<button class="quickbtn" id="quickMagic" aria-label="Meet Mategwas the magic rabbit"><span class="qg">🐇</span><span class="ql" id="magicLabel">Mategwas</span></button>' +
-    '<button class="quickbtn dim" id="quickShip" aria-label="Ships need Keel-Craft tech"><span class="qg">⛵</span><span class="ql" id="shipLabel">🔒 Keel-Craft</span></button>';
+    '<button class="quickbtn" id="quickTool" aria-label="Swap tool"><span class="qg" id="toolGlyph">🪓</span><span class="ql" id="toolLabel">Axe · swap</span></button>' +
+    '<button class="quickbtn" id="quickHat" aria-label="Wizard hat spell selector"><span class="qg" id="hatGlyph">🎩</span><span class="ql" id="hatLabel">Hat · spells</span></button>' +
+    '<button class="quickbtn" id="quickAction" aria-label="Do the thing in front of you"><span class="qg" id="actGlyph">🪓</span><span class="ql" id="actLabel">Chop</span></button>';
   document.body.appendChild(quick);
+  var guideEl = document.createElement('div');
+  guideEl.id = 'rabbitGuide';
+  document.body.appendChild(guideEl);
   var stick = wrap.querySelector('#joystick');
   var knob = wrap.querySelector('#joyKnob');
   var chip = wrap.querySelector('#marchChip');
@@ -11004,14 +11099,19 @@ var CONTROLS = (function () {
     var sName = (typeof st !== 'undefined' && st && typeof seasonName === 'function') ? seasonName(st.tick) : 'Season';
     chip.textContent = '⏳ ' + sName + ' ' + fmtTime(left) + ' · 🪵 ' + wood;
     chip.style.color = left <= 20 ? '#e08a7a' : '#e8c96a';
-    var bl = document.getElementById('quickBuildLabel');
-    if (bl) bl.textContent = wood + '/6 🪵';
-    var ml = document.getElementById('magicLabel'), _mg = mage();
-    if (ml) ml.textContent = _mg && _mg.met ? ('✨ Lv' + _mg.level + ' · ' + Math.floor(_mg.mana) + ' mana') : 'Mategwas';
-    var sl = document.getElementById('shipLabel'), sb = document.getElementById('quickShip');
-    if (sl && sb) { var un = shipUnlocked(); sl.textContent = un ? 'Sail · trade' : '🔒 Keel-Craft'; sb.classList.toggle('dim', !un); }
-    var bb = document.getElementById('quickBuild');
-    if (bb) bb.classList.toggle('dim', wood < 6);
+    var inv = document.getElementById('invChip');
+    if (inv) { var _t = myTribe(), _m2 = mage();
+      inv.textContent = '🎒 🪵 ' + wood + ' · 🍖 ' + (_t ? Math.round(_t.stock) : 0) +
+        (_m2 && _m2.met ? ' · ✨ ' + Math.floor(_m2.mana) + '/10' : '') +
+        ' · 🏠 ' + ((typeof HOUSE !== 'undefined' && HOUSE && HOUSE.housesBuilt) || 0); }
+    var hat = document.getElementById('quickHat'), hg = document.getElementById('hatGlyph'), hl = document.getElementById('hatLabel');
+    if (hat && hg && hl) { var _m3 = mage();
+      hat.classList.toggle('dim', !(_m3 && _m3.met));
+      hg.textContent = _m3 && _m3.met ? SPELLS[spellIdx].glyph : '🎩';
+      hl.textContent = _m3 && _m3.met ? SPELLS[spellIdx].name.split(' ')[0] + ' · hat' : 'Hat · spells'; }
+    var ctx = contextAction();
+    var ag = document.getElementById('actGlyph'), al = document.getElementById('actLabel');
+    if (ag && al) { ag.textContent = ctx.glyph; al.textContent = ctx.label; }
     if (typeof updateMoveBtn === 'function') updateMoveBtn();
   }
   function setKnob(dx, dy) {
@@ -11241,6 +11341,131 @@ var CONTROLS = (function () {
     return true;
   }
 
+  // ---------- ONE contextual action: the button is what's in front of you ----------
+  function nearWater(r) {
+    return nearestCell(r, function (c) { return st.geo[c] === 0 && !st.river[c]; }) >= 0;
+  }
+  function contextAction() {
+    if (!ready()) return { id: 'chop', glyph: '🪓', label: 'Chop' };
+    var tribe = myTribe();
+    if (nearWater(5) && (shipUnlocked() || (tribe && tribe.age >= 2 && tribe.knowledge >= 6)))
+      return { id: 'sail', glyph: '⛵', label: shipUnlocked() ? 'Sail · trade' : 'Learn Keel' };
+    if ((HOUSE.wood || 0) >= 6 && nearestCell(4, function (c) {
+      return HOUSE.cleared && HOUSE.cleared[c] !== undefined && st.work[c] === WORK_NONE;
+    }) >= 0) return { id: 'build', glyph: '🏠', label: 'Build · 6🪵' };
+    if (tool === 'spear') return { id: 'hunt', glyph: '🗡️', label: 'Hunt' };
+    if (tool === 'wand') return { id: 'cast', glyph: SPELLS[spellIdx].glyph, label: SPELLS[spellIdx].name.split(' ')[0] + ' · cast' };
+    return { id: 'chop', glyph: '🪓', label: 'Chop' };
+  }
+  function doAction() {
+    var ctx = contextAction();
+    if (ctx.id === 'sail') return sail();
+    if (ctx.id === 'build') return quickBuild();
+    return quickChop(); // dispatches chop/hunt/cast by tool
+  }
+
+  // ---------- Mategwas just shows up: guide tour of the country ----------
+  var guide = null, guideStartedAt = 0;
+  function nearestOf(radius, test) {
+    if (!pos) syncFromHouse(); if (!pos) return -1;
+    var cx = Math.floor(pos.x), cy = Math.floor(pos.y), best = -1, bd = 1e18;
+    for (var y = Math.max(0, cy - radius); y <= Math.min(TH - 1, cy + radius); y++)
+      for (var x = Math.max(0, cx - radius); x <= Math.min(TW - 1, cx + radius); x++) {
+        var c = y * TW + x, d = Math.hypot(x - pos.x, y - pos.y);
+        if (d < bd && test(c)) { bd = d; best = c; }
+      }
+    return best;
+  }
+  function guideSteps() {
+    var forest = nearestOf(90, function (c) { return window.COUNTRY6 && COUNTRY6.isForest(c); });
+    var herd = -1, hd = 1e18;
+    st.herds.forEach(function (h) { if (!h.alive) return;
+      var d = Math.hypot((h.cell % TW) - pos.x, ((h.cell / TW) | 0) - pos.y);
+      if (d < hd) { hd = d; herd = h.cell; } });
+    var gray = nearestOf(140, function (c) {
+      return st.geo[c] === 1 && window.COUNTRY6 && COUNTRY6.fogTier(c) === 0; });
+    var coast = nearestOf(140, function (c) {
+      if (st.geo[c] !== 1 || st.river[c]) return false;
+      var x = c % TW, y = (c / TW) | 0;
+      return x > 1 && y > 1 && x < TW - 2 && y < TH - 2 &&
+        (st.geo[c - 1] === 0 || st.geo[c + 1] === 0 || st.geo[c - TW] === 0 || st.geo[c + TW] === 0); });
+    return [
+      { cell: forest, text: '<b>🐇 Mategwas, the First Hare</b>, hops out of the green. “Chief. No buttons to learn — one hand, one deed. Follow me. Trees first: stand close and the big button says <b>Chop</b>. Wood becomes houses.”' },
+      { cell: herd, text: '<b>🐇</b> “Herds next. Swap the little tool to the <b>spear</b> and the button hunts. Deer feed you; wolves bite back. The refuge herd is barred — let them walk.”' },
+      { cell: gray, text: '<b>🐇</b> “See the <b>gray space</b>? That is country no one has walked. It is not empty — it is unknown. Walk it and it remembers you. That is the whole game, chief.”' },
+      { cell: coast, text: '<b>🐇</b> “The coast. No ships until your people learn <b>Keel-Craft</b> — then stand by water and the button itself offers to sail. Herds and land first.”' },
+      { cell: -1, text: '<b>🐇✨</b> “Last lesson. The country is a spell waiting.” Wand in hand: swap tools to cast — 🔥 burn, 🌊 lake, 🗼 tower, 🌧️ rain, as you grow. “Now run, mage-chief. The season clock is ticking.”' }
+    ].filter(function (st2) { return st2.cell >= 0 || st2.text.indexOf('Last lesson') >= 0; });
+  }
+  function showGuideStep() {
+    if (!guide) { guideEl.style.display = 'none'; return; }
+    var step = guide.steps[guide.i];
+    guideEl.innerHTML = step.text +
+      '<div class="rgnext">follow the rabbit · tap to go on (' + (guide.i + 1) + '/' + guide.steps.length + ')</div>' +
+      '<button class="rgskip" aria-label="Skip the rabbit">✕</button>';
+    guideEl.style.display = 'block';
+    guide.shownAt = performance.now(); guide.fxAt = 0;
+    hopRabbit();
+  }
+  function hopRabbit() {
+    if (!guide || !window.WORLD3D || !WORLD3D.magicFx) return;
+    var step = guide.steps[guide.i];
+    var cell = HOUSE.avatarCell;
+    if (step.cell >= 0 && pos) {
+      var tx = (step.cell % TW) + 0.5, ty = ((step.cell / TW) | 0) + 0.5;
+      var d = Math.hypot(tx - pos.x, ty - pos.y);
+      var f = d > 0 ? Math.min(1, 7 / d) : 0; // rabbit hops ahead, toward the lesson
+      cell = cellAt(pos.x + (tx - pos.x) * f, pos.y + (ty - pos.y) * f);
+    }
+    WORLD3D.magicFx('rabbit', cell);
+  }
+  function endGuide(taught) {
+    guide = null; guideEl.style.display = 'none';
+    if (typeof HOUSE !== 'undefined' && HOUSE) {
+      HOUSE.guideDone = true;
+      var m = mage(); if (m && !m.met) { m.met = true; }
+      if (taught) { tool = 'wand'; syncTool(); }
+      if (window.saveWorld) saveWorld('guide');
+    }
+    updateHud();
+  }
+  function nextGuide() {
+    if (!guide) return;
+    guide.i++;
+    if (guide.i >= guide.steps.length) { endGuide(true); return; }
+    showGuideStep();
+  }
+  function startGuide() {
+    if (guide || !ready()) return false;
+    if (!pos) syncFromHouse();
+    guide = { steps: guideSteps(), i: 0, shownAt: 0, fxAt: 0 };
+    verbMsg('🐇 Mategwas, the First Hare, has come to show you the country.');
+    showGuideStep();
+    return true;
+  }
+  guideEl.addEventListener('click', function (e) {
+    if (e.target.classList.contains('rgskip')) { e.stopPropagation(); endGuide(false); return; }
+    nextGuide();
+  });
+  function tickGuide(now) {
+    if (!guide) {
+      // the rabbit just shows up — once, shortly after you first stand in the country
+      if (ready() && typeof HOUSE !== 'undefined' && HOUSE && !HOUSE.guideDone) {
+        if (!guideStartedAt) guideStartedAt = now;
+        else if (now - guideStartedAt > 2500) startGuide();
+      }
+      return;
+    }
+    if (now - guide.fxAt > 2600) { guide.fxAt = now; hopRabbit(); }
+    var step = guide.steps[guide.i];
+    var arrived = false;
+    if (step.cell >= 0 && pos)
+      arrived = Math.hypot((step.cell % TW) + 0.5 - pos.x, ((step.cell / TW) | 0) + 0.5 - pos.y) <= 9;
+    if (guide.i === 0 && (HOUSE.wood || 0) >= 3) arrived = true; // learned by doing
+    if (arrived && now - guide.shownAt > 3500) nextGuide();
+    else if (now - guide.shownAt > 45000) nextGuide(); // never traps the player
+  }
+
   // ---------- quick verbs while running: chop trees, raise houses ----------
   function nearestCell(radius, test) {
     if (!pos) syncFromHouse();
@@ -11265,15 +11490,7 @@ var CONTROLS = (function () {
     if (!HOUSE.mage) HOUSE.mage = { met:false, level:1, mana:10, casts:0 };
     if (!HOUSE.magicCells) HOUSE.magicCells = {};
     return HOUSE.mage; }
-  function meetRabbit() { var m = mage(); if (!m) return false;
-    if (window.WORLD3D && WORLD3D.magicFx) WORLD3D.magicFx('rabbit', HOUSE.avatarCell);
-    if (!m.met) { m.met = true; tool = 'wand'; syncTool();
-      verbMsg('🐇✨ MATEGWAS, the First Hare, hops from the green: “Chief, the country is a spell waiting. I teach you magecraft — 🔥 Burn Trees first. Cast, grow, and I will teach lake, tower and rain.” Wand in hand; tap ✨ to cycle spells, Cast to work magic (mana ' + Math.floor(m.mana) + '/10).');
-    } else { spellIdx = (spellIdx + 1) % SPELLS.length; var sp = SPELLS[spellIdx];
-      verbMsg('🐇 Mategwas twitches an ear: spell readied — ' + sp.glyph + ' ' + sp.name +
-        (m.level >= sp.level ? ' (mana ' + sp.cost + ')' : ' — locked until mage level ' + sp.level + ', you are ' + m.level) +
-        '. Mana ' + Math.floor(m.mana) + '/10.'); }
-    updateHud(); if (window.saveWorld) saveWorld('mage'); return true; }
+  function meetRabbit() { return startGuide(); }
   function cast() { var m = mage(); if (!m || !ready()) return false;
     if (!m.met) return meetRabbit();
     var now = performance.now(); if (now - lastActionAt < 1200) return false;
@@ -11301,19 +11518,22 @@ var CONTROLS = (function () {
        sp.id==='tower' ? ' Stone rises in a breath — a MASSIVE TOWER over the country, +2 pop drawn to its shadow.' :
        ' Rain walks the fields — +5 stock.') +
       ' Mana ' + Math.floor(m.mana) + '/10.' +
-      (leveled ? ' 🐇 Mategwas: “Level ' + m.level + ', mage-chief. New spell unlocked — tap ✨ to cycle.”' : ''));
+      (leveled ? ' 🐇 Mategwas: “Level ' + m.level + ', mage-chief. New spell unlocked — tap the 🎩 hat.”' : ''));
     if (window.refresh) refresh(); if (window.saveWorld) saveWorld('cast'); updateHud(); return true; }
   function syncTool() {
     document.getElementById('toolGlyph').textContent = tool === 'axe' ? '🪓' : tool === 'spear' ? '🗡️' : '🪄';
     document.getElementById('toolLabel').textContent = (tool === 'axe' ? 'Axe' : tool === 'spear' ? 'Spear' : 'Wand') + ' · swap';
-    document.getElementById('actGlyph').textContent = tool === 'axe' ? '🪓' : tool === 'spear' ? '🗡️' : SPELLS[spellIdx].glyph;
-    document.getElementById('actLabel').textContent = tool === 'axe' ? 'Chop' : tool === 'spear' ? 'Hunt' : 'Cast'; }
+    updateHud(); }
   function swapTool() { var m = mage();
-    tool = tool === 'axe' ? 'spear' : tool === 'spear' ? (m && m.met ? 'wand' : 'axe') : 'axe';
+    if (tool === 'wand') {
+      tool = 'axe'; // spells live on the wizard hat selector, not the tool swap
+    } else {
+      tool = tool === 'axe' ? 'spear' : (m && m.met ? 'wand' : 'axe');
+    }
     syncTool();
-    verbMsg(tool === 'axe' ? '🪓 Axe in hand — chop trees to wood.' :
+    verbMsg(tool === 'axe' ? '🪓 Axe in hand — the button chops, and builds on a clearing when you hold 6 wood.' :
       tool === 'spear' ? '🗡️ Spear in hand — hunt herds and beasts for food. Wolves bite back.' :
-      '🪄 Wand in hand — ' + SPELLS[spellIdx].glyph + ' ' + SPELLS[spellIdx].name + ' readied. Tap 🐇 to cycle spells.');
+      '🪄 Wand in hand — ' + SPELLS[spellIdx].glyph + ' ' + SPELLS[spellIdx].name + ' readied (🎩 hat cycles spells).');
     return tool; }
   function hunt() {
     if (!ready()) return false;
@@ -11417,21 +11637,27 @@ var CONTROLS = (function () {
     if (cell < 0) { verbMsg('🏠 No open plot in reach — chop a clearing, then build on it.'); return false; }
     lastActionAt = now;
     var ok = COUNTRY6.buildHouse(cell);
+    if (ok) HOUSE.housesBuilt = (HOUSE.housesBuilt || 0) + 1;
     updateHud();
     return !!ok;
   }
-  document.getElementById('quickChop').addEventListener('click', function (e) { e.stopPropagation(); quickChop(); });
+  function hatSelect() { var m = mage();
+    if (!m || !m.met) { verbMsg('🎩 An empty wizard hat. Mategwas the rabbit will fill it — he shows up on his own.'); return false; }
+    if (tool !== 'wand') { tool = 'wand'; }
+    else spellIdx = (spellIdx + 1) % SPELLS.length;
+    syncTool();
+    var sp = SPELLS[spellIdx];
+    verbMsg('🎩✨ ' + sp.glyph + ' ' + sp.name + ' readied' +
+      (m.level >= sp.level ? ' (mana ' + sp.cost + ', you hold ' + Math.floor(m.mana) + ')' :
+       ' — locked until mage level ' + sp.level + ', you are ' + m.level) + '. Big button casts.');
+    return true; }
+  document.getElementById('quickHat').addEventListener('click', function (e) { e.stopPropagation(); hatSelect(); });
+  document.getElementById('quickAction').addEventListener('click', function (e) { e.stopPropagation(); doAction(); });
   document.getElementById('quickTool').addEventListener('click', function (e) { e.stopPropagation(); swapTool(); });
-  document.getElementById('quickShip').addEventListener('click', function (e) { e.stopPropagation(); sail(); });
-  document.getElementById('quickMagic').addEventListener('click', function (e) { e.stopPropagation(); meetRabbit(); syncTool(); });
-  document.getElementById('quickBuild').addEventListener('click', function (e) { e.stopPropagation(); quickBuild(); });
   window.addEventListener('keydown', function (e) {
     var k = e.key.toLowerCase();
-    if (k === 'c') quickChop();
+    if (k === 'c') doAction();
     if (k === 'x') swapTool();
-    if (k === 'v') sail();
-    if (k === 'm') { meetRabbit(); syncTool(); }
-    if (k === 'b') quickBuild();
   });
 
   // ---------- the season clock: set time of free run, then resolve ----------
@@ -11442,6 +11668,7 @@ var CONTROLS = (function () {
     if (sheet && sheet.classList.contains('open')) return false;
     var pet = document.getElementById('petitionCard');
     if (pet && pet.classList.contains('open')) return false;
+    if (guide) return false; // the rabbit's tour is not on the clock
     var founding = document.getElementById('founding');
     if (founding && getComputedStyle(founding).display !== 'none') return false;
     return true;
@@ -11475,6 +11702,7 @@ var CONTROLS = (function () {
     wrap.style.display = ready() ? 'flex' : 'none';
     quick.style.display = ready() ? 'flex' : 'none';
     tickClock(Math.min(1, rawDt));
+    tickGuide(now);
     if (!ready()) return;
     if (!pos) syncFromHouse();
     // keep fractional pos honest if something else moved the avatar
@@ -11521,6 +11749,8 @@ var CONTROLS = (function () {
 
   return {
     walkTo: walkTo, quickChop: quickChop, quickBuild: quickBuild, swapTool: swapTool, hunt: hunt, sail: sail, meetRabbit: meetRabbit, cast: cast, mage: mage, shipUnlocked: shipUnlocked, tool: function () { return tool; },
+    doAction: doAction, contextAction: contextAction, hatSelect: hatSelect, startGuide: startGuide, nextGuide: nextGuide,
+    guide: function () { return guide ? { i: guide.i, steps: guide.steps.length, cell: guide.steps[guide.i].cell } : null; },
     seasonLeft: seasonLeft, SEASON_SECONDS: SEASON_SECONDS,
     stopAll: stopAll,
     syncFromHouse: syncFromHouse,
