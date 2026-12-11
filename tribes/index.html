@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Test build v0.9.7 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
+    <p class="sub" id="foundNote">Test build v0.9.8 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TEST BUILD v0.9.7 — living country: people, fauna, weather. Browser-first test.</div>
+  <div class="sub">TEST BUILD v0.9.8 — living country: people, fauna, weather. Browser-first test.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -351,7 +351,7 @@
         <div id="house"></div>
         <div id="chronicleWrap"></div>
         <div id="debugpanel">
-          <div class="prow"><span class="plabel">DEBUG — v0.9.7-test</span>
+          <div class="prow"><span class="plabel">DEBUG — v0.9.8-test</span>
           <button id="btnExport" class="vbtn">Export snapshot (copy JSON)</button>
           <button id="btnClearLog" class="vbtn">Clear log</button></div>
           <pre id="debuglog"></pre>
@@ -1765,7 +1765,8 @@ function canBuildForge(st, tribe) {
   return forgeCellFor(st, tribe) >= 0;
 }
 function canBuildKeelyard(st, tribe) {
-  if (tribe.age < 3) return false;
+  if (tribe.unlocks.indexOf('keel-craft') < 0 && tribe.unlocks.indexOf('far-sailing') < 0) return false; // ships are tech, not scenery
+  if (tribe.age < 2) return false;
   if (tribeWorks(st, tribe, WORK_KEELYARD) >= 1) return false;
   return keelyardCellFor(st, tribe) >= 0;
 }
@@ -4945,8 +4946,13 @@ function syncBoatsF() {
   for (var i = 0; i < TN; i++) {
     if (st.work[i] !== WORK_KEELYARD) continue;
     var tr = st.workTribe && st.workTribe[i] ? tribeById(st.workTribe[i]) : null;
-    if (tr && tr.alive) yards[i] = true;
+    if (tr && tr.alive && (tr.unlocks.indexOf('keel-craft') >= 0 || tr.unlocks.indexOf('far-sailing') >= 0)) yards[i] = true;
   }
+  // Keel-Craft unlocked + coast in reach = one working ship for that tribe.
+  if (st.tribes) st.tribes.forEach(function (tr) {
+    if (tr.alive && tr.cells && tr.cells.length &&
+        (tr.unlocks.indexOf('keel-craft') >= 0 || tr.unlocks.indexOf('far-sailing') >= 0)) yards[tr.cells[0]] = true;
+  });
   for (var k in boatsF) if (!yards[k]) delete boatsF[k];
   for (var y in yards) if (!boatsF[y]) { var b = makeBoat(parseInt(y, 10)); if (b) boatsF[y] = b; }
 }
@@ -7252,6 +7258,7 @@ var COUNTRY6 = (function () {
     HOUSE.cleared[cell] = seasonIdx();
     var msg = '🪓 Felled ' + kind + ' forest at ' + regionAt(cell).name + ' — +' + gain +
       ' 🪵 wood inventory (now ' + HOUSE.wood + '). The tile stands cleared, stumps showing.';
+    if (window.WORLD3D && WORLD3D.chopFx) WORLD3D.chopFx(cell);
     dlog('wood', msg); cmsg(msg);
     if (window.saveWorld) saveWorld('chop');
     if (window.refresh) refresh();
@@ -8206,7 +8213,7 @@ var WORLD3D = (function () {
   var terrain = null, water = null, dyn = null, terrainKey = '';
   var smokePts = null, smokeBase = [], fireSprites = [], selRing = null;
   // v0.9 living country registries (castle detail parity on the exterior)
-  var lifeFigures = [], herdAnimals = [], faunaGroups = [], couriers = [],
+  var lifeFigures = [], herdAnimals = [], faunaGroups = [], couriers = [], fxList = [], swingT = 0, swingKind = 'axe',
       thoughtSprites = [], flagMeshes = [], birdFlocks = [], fishJumps = [],
       weatherPts = null, weatherBase = null, weatherKind = 'pollen', currentSeason = 'spring', labelSpritesAll = [];
   function disposeGroup(g) {
@@ -9465,10 +9472,10 @@ var WORLD3D = (function () {
       function open(i) { return st.geo[i] === 1 && !st.river[i] && st.elev[i] < 2 && effL(st, L_EARTH, i) <= 0; }
       function high(i) { return st.geo[i] === 1 && !st.river[i] && st.elev[i] >= 1; }
       var SPECS = [
-        { sp: 'deer', n: 8, size: 5, col: '#a8763e', pred: function (i) { return open(i) || forest(i); }, label: '🦌 deer herd' },
-        { sp: 'boar', n: 5, size: 4, col: '#4a3a30', pred: forest, label: '🐗 boar sounder' },
-        { sp: 'wolf', n: 4, size: 4, col: '#5d646e', pred: function (i) { return high(i) || forest(i); }, label: '🐺 wolf pack' },
-        { sp: 'horse', n: 4, size: 5, col: '#7a4a2e', pred: open, label: '🐎 wild horses' }
+        { sp: 'deer', n: 14, size: 6, col: '#a8763e', pred: function (i) { return open(i) || forest(i); }, label: '🦌 deer herd' },
+        { sp: 'boar', n: 9, size: 5, col: '#4a3a30', pred: forest, label: '🐗 boar sounder' },
+        { sp: 'wolf', n: 6, size: 4, col: '#5d646e', pred: function (i) { return high(i) || forest(i); }, label: '🐺 wolf pack' },
+        { sp: 'horse', n: 7, size: 6, col: '#7a4a2e', pred: open, label: '🐎 wild horses' }
       ];
       var gid = 0;
       SPECS.forEach(function (spec, si) {
@@ -9495,7 +9502,7 @@ var WORLD3D = (function () {
         }
       });
       // birds: flocks circling thermals and shores
-      for (var bf = 0; bf < 5; bf++) {
+      for (var bf = 0; bf < 8; bf++) {
         var bcell = findCell(function (i) { return st.geo[i] === 1 || st.river[i]; }, 2000 + bf * 37);
         if (bcell < 0) continue;
         var birds = [];
@@ -9520,8 +9527,8 @@ var WORLD3D = (function () {
       // fish jumping at rivers and fords, rings on the water
       var riverCells = [];
       for (var rci = 0; rci < TN; rci += 13) if (st.river[rci]) riverCells.push(rci);
-      for (var fi2 = 0; fi2 < Math.min(36, riverCells.length); fi2++) {
-        var fc = riverCells[Math.floor(fi2 / 36 * riverCells.length)];
+      for (var fi2 = 0; fi2 < Math.min(48, riverCells.length); fi2++) {
+        var fc = riverCells[Math.floor(fi2 / 48 * riverCells.length)];
         var fish = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.55, 7), matC('#b9c9c9'));
         var fring = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.34, 14),
           new THREE.MeshBasicMaterial({ color: 0xcfeaf2, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
@@ -10081,6 +10088,18 @@ var WORLD3D = (function () {
         } else arrow.style.display = 'none';
       } else arrow.style.display = 'none';
     }
+    // chop/hunt fx: falling tree, wood chips, spear flash; chief swing
+    if (swingT > 0) { swingT = Math.max(0, swingT - 0.045);
+      if (avatarGroup) { var sw = Math.sin((1 - swingT) * Math.PI);
+        avatarGroup.rotation.x = sw * (swingKind === 'spear' ? 0.38 : 0.55);
+        avatarGroup.position.y += sw * 0.12; } }
+    else if (avatarGroup) avatarGroup.rotation.x = 0;
+    for (var fxi = fxList.length - 1; fxi >= 0; fxi--) { var fx = fxList[fxi]; fx.t += 0.03;
+      if (fx.kind === 'tree') { fx.g.rotation.z = Math.min(1.45, fx.t * 2.2); fx.g.position.y -= fx.t * 0.012; }
+      if (fx.kind === 'rabbit') { fx.g.position.y = Math.abs(Math.sin(fx.t * 9)) * 0.55; fx.g.rotation.y = Math.sin(fx.t * 2.2) * 0.7; }
+      fx.chips.forEach(function (ch) { ch.position.x += ch.userData.vx; ch.position.z += ch.userData.vz;
+        ch.position.y += ch.userData.vy; ch.userData.vy -= 0.012; ch.rotation.x += 0.3; });
+      if ((fx.kind === 'rabbit' && fx.t > 6) || (fx.kind !== 'rabbit' && fx.kind !== 'tower' && fx.t > 1.6)) { scene.remove(fx.g); fxList.splice(fxi, 1); } }
     renderer.render(scene, camera);
   }
   requestAnimationFrame(animate);
@@ -10110,9 +10129,53 @@ var WORLD3D = (function () {
       fauna: faunaGroups.map(function (f) { return f.species; }),
       couriers: couriers.length, birds: birdFlocks.length, fish: fishJumps.length,
       weather: weatherKind, season: currentSeason }; },
-    faunaNear: function (cell) {
+    chopFx: function (cell) { swingT = 1; swingKind = 'axe';
+      var g = new THREE.Group(); var p = worldPos(cell % TW, (cell / TW) | 0, 0); g.position.copy(p);
+      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 1.6, 6), matC('#6b4a2c')); trunk.position.y = 0.8; g.add(trunk);
+      var crown = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.4, 7), matC('#2e5d33')); crown.position.y = 2.6; g.add(crown);
+      var chips = [];
+      for (var i = 0; i < 14; i++) { var ch = new THREE.Mesh(new THREE.BoxGeometry(0.16,0.07,0.07), matC(i%2?'#c8a45a':'#8a6a3a'));
+        ch.position.set(0, 0.7, 0); ch.userData = { vx:(Math.random()-0.5)*0.22, vz:(Math.random()-0.5)*0.22, vy:0.12+Math.random()*0.16 };
+        g.add(ch); chips.push(ch); }
+      scene.add(g); fxList.push({ kind:'tree', g:g, chips:chips, t:0 }); },
+    huntFx: function (x, y, ok) { swingT = 1; swingKind = 'spear';
+      var g = new THREE.Group(); g.position.copy(worldPos(x, y, 0.6));
+      var chips = [];
+      for (var i = 0; i < 10; i++) { var ch = new THREE.Mesh(new THREE.BoxGeometry(0.14,0.06,0.06), matC(ok?'#b03a2e':'#c9cfda'));
+        ch.userData = { vx:(Math.random()-0.5)*0.26, vz:(Math.random()-0.5)*0.26, vy:0.1+Math.random()*0.14 };
+        g.add(ch); chips.push(ch); }
+      scene.add(g); fxList.push({ kind:'hunt', g:g, chips:chips, t:0.4 }); },
+    scatterFauna: function (id) { faunaGroups.forEach(function (f) { if (f.id === id) {
+      var dx = f.x - avatarFx, dy = f.y - avatarFy, d = Math.hypot(dx,dy) || 1;
+      f.fleeX += dx/d*14; f.fleeY += dy/d*14; } }); },
+    magicFx: function (kind, cell) { swingT = 1; swingKind = 'spear';
+      var cols = { burn:'#ff7a2e', lake:'#4ab8d8', tower:'#e8c96a', rain:'#9fd4de', rabbit:'#ffffff' };
+      var g = new THREE.Group(); g.position.copy(worldPos(cell % TW, (cell / TW) | 0, 0));
+      if (kind === 'tower') { var tw = new THREE.Mesh(new THREE.CylinderGeometry(0.85,1.25,7.5,8), matC('#4a4238'));
+        tw.position.y = 3.75; g.add(tw);
+        var cap = new THREE.Mesh(new THREE.ConeGeometry(1.25,1.8,8), matC('#8a2e2e')); cap.position.y = 8.4; g.add(cap);
+        var orb = new THREE.Mesh(new THREE.SphereGeometry(0.42,10,8), new THREE.MeshBasicMaterial({color:0xe8c96a}));
+        orb.position.y = 9.6; g.add(orb); scene.add(g); fxList.push({kind:'tower',g:g,chips:[],t:-999}); return; }
+      if (kind === 'rabbit') { var body = new THREE.Mesh(new THREE.SphereGeometry(0.42,10,8), matC('#f2ead8'));
+        body.scale.set(1,0.85,1.25); body.position.y = 0.45; g.add(body);
+        [-0.16,0.16].forEach(function(eo){ var ear = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.1,0.85,6), matC('#f2ead8'));
+          ear.position.set(eo,1.25,-0.1); ear.rotation.x = -0.25; g.add(ear); });
+        var eye = new THREE.Mesh(new THREE.SphereGeometry(0.07,6,5), new THREE.MeshBasicMaterial({color:0xb03a2e}));
+        eye.position.set(0.22,0.62,0.42); g.add(eye);
+        var lab = labelSprite('🐇 MATEGWAS','the magic rabbit','#ffffff'); lab.userData.labelW=7; lab.userData.labelH=1.75;
+        lab.scale.set(7,1.75,1); lab.position.y = 2.5; g.add(lab);
+        scene.add(g); fxList.push({kind:'rabbit',g:g,chips:[],t:0}); return; }
+      var chips = [];
+      for (var i = 0; i < 26; i++) { var ch = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.18,0.18),
+          new THREE.MeshBasicMaterial({color:cols[kind]||'#e8c96a'}));
+        ch.position.set((Math.random()-0.5)*1.6, kind==='rain'?5+Math.random()*3:0.4, (Math.random()-0.5)*1.6);
+        ch.userData = { vx:(Math.random()-0.5)*0.14, vz:(Math.random()-0.5)*0.14,
+          vy: kind==='rain' ? -0.22 : 0.16+Math.random()*0.22 };
+        g.add(ch); chips.push(ch); }
+      scene.add(g); fxList.push({kind:kind,g:g,chips:chips,t:0}); },
+    faunaNear: function (cell, radius) {
       if (cell < 0) return null;
-      var cx = cell % TW, cy = (cell / TW) | 0, best = null, bd = 5.5;
+      var cx = cell % TW, cy = (cell / TW) | 0, best = null, bd = radius || 5.5;
       faunaGroups.forEach(function (f) {
         var d = Math.hypot(f.x - cx, f.y - cy);
         if (d < bd) { bd = d; best = { species: f.species, id: f.id, x: Math.round(f.x), y: Math.round(f.y),
@@ -10854,6 +10917,7 @@ var CONTROLS = (function () {
   var saveTimer = null, contactTimer = 0, hudTimer = 0;
   var SEASON_SECONDS = 180; // set amount of time per season: 3:00 of free run
   var lastActionAt = 0;
+  var tool = 'axe'; // swap axe <-> spear
 
   // ---------- DOM: carved joystick, bottom-left thumb ----------
   var wrap = document.createElement('div');
@@ -10890,7 +10954,7 @@ var CONTROLS = (function () {
     'border-radius:10px;padding:3px 9px;white-space:nowrap}';
   css.textContent +=
     '#quickActions{position:fixed;right:14px;bottom:146px;z-index:2;display:flex;flex-direction:column;gap:10px}' +
-    '.quickbtn{width:76px;height:76px;margin:0;border-radius:50%;font-family:inherit;font-weight:700;' +
+    '.quickbtn{width:62px;height:62px;margin:0;border-radius:50%;font-family:inherit;font-weight:700;' +
     'background:radial-gradient(circle at 50% 38%,rgba(58,44,26,.92),rgba(16,20,29,.92) 72%);' +
     'border:2.5px solid #c8a45a;color:#f2ead8;box-shadow:0 8px 26px rgba(0,0,0,.55);' +
     'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;touch-action:manipulation}' +
@@ -10901,8 +10965,11 @@ var CONTROLS = (function () {
   var quick = document.createElement('div');
   quick.id = 'quickActions';
   quick.innerHTML =
-    '<button class="quickbtn" id="quickChop" aria-label="Chop nearest trees"><span class="qg">🪓</span><span class="ql">Chop</span></button>' +
-    '<button class="quickbtn" id="quickBuild" aria-label="Build a house from wood"><span class="qg">🏠</span><span class="ql" id="quickBuildLabel">6 🪵</span></button>';
+    '<button class="quickbtn" id="quickTool" aria-label="Swap tool axe spear"><span class="qg" id="toolGlyph">🪓</span><span class="ql" id="toolLabel">Axe · swap</span></button>' +
+    '<button class="quickbtn" id="quickChop" aria-label="Use tool"><span class="qg" id="actGlyph">🪓</span><span class="ql" id="actLabel">Chop</span></button>' +
+    '<button class="quickbtn" id="quickBuild" aria-label="Build a house from wood"><span class="qg">🏠</span><span class="ql" id="quickBuildLabel">6 🪵</span></button>' +
+    '<button class="quickbtn" id="quickMagic" aria-label="Meet Mategwas the magic rabbit"><span class="qg">🐇</span><span class="ql" id="magicLabel">Mategwas</span></button>' +
+    '<button class="quickbtn dim" id="quickShip" aria-label="Ships need Keel-Craft tech"><span class="qg">⛵</span><span class="ql" id="shipLabel">🔒 Keel-Craft</span></button>';
   document.body.appendChild(quick);
   var stick = wrap.querySelector('#joystick');
   var knob = wrap.querySelector('#joyKnob');
@@ -10939,6 +11006,10 @@ var CONTROLS = (function () {
     chip.style.color = left <= 20 ? '#e08a7a' : '#e8c96a';
     var bl = document.getElementById('quickBuildLabel');
     if (bl) bl.textContent = wood + '/6 🪵';
+    var ml = document.getElementById('magicLabel'), _mg = mage();
+    if (ml) ml.textContent = _mg && _mg.met ? ('✨ Lv' + _mg.level + ' · ' + Math.floor(_mg.mana) + ' mana') : 'Mategwas';
+    var sl = document.getElementById('shipLabel'), sb = document.getElementById('quickShip');
+    if (sl && sb) { var un = shipUnlocked(); sl.textContent = un ? 'Sail · trade' : '🔒 Keel-Craft'; sb.classList.toggle('dim', !un); }
     var bb = document.getElementById('quickBuild');
     if (bb) bb.classList.toggle('dim', wood < 6);
     if (typeof updateMoveBtn === 'function') updateMoveBtn();
@@ -11182,7 +11253,139 @@ var CONTROLS = (function () {
       }
     return best;
   }
+  function myTribe() { return (typeof st !== 'undefined' && st && typeof HOUSE !== 'undefined' && HOUSE) ? st.tribes[HOUSE.tribeId - 1] : null; }
+  function shipUnlocked() { var t = myTribe(); return !!(t && (t.unlocks.indexOf('keel-craft') >= 0 || t.unlocks.indexOf('far-sailing') >= 0)); }
+  var SPELLS = [
+    { id:'burn', glyph:'🔥', name:'Burn Trees', cost:2, level:1 },
+    { id:'lake', glyph:'🌊', name:'Make Lake', cost:4, level:2 },
+    { id:'tower', glyph:'🗼', name:'Raise Tower', cost:6, level:3 },
+    { id:'rain', glyph:'🌧️', name:'Call Rain', cost:5, level:4 }];
+  var spellIdx = 0;
+  function mage() { if (typeof HOUSE === 'undefined' || !HOUSE) return null;
+    if (!HOUSE.mage) HOUSE.mage = { met:false, level:1, mana:10, casts:0 };
+    if (!HOUSE.magicCells) HOUSE.magicCells = {};
+    return HOUSE.mage; }
+  function meetRabbit() { var m = mage(); if (!m) return false;
+    if (window.WORLD3D && WORLD3D.magicFx) WORLD3D.magicFx('rabbit', HOUSE.avatarCell);
+    if (!m.met) { m.met = true; tool = 'wand'; syncTool();
+      verbMsg('🐇✨ MATEGWAS, the First Hare, hops from the green: “Chief, the country is a spell waiting. I teach you magecraft — 🔥 Burn Trees first. Cast, grow, and I will teach lake, tower and rain.” Wand in hand; tap ✨ to cycle spells, Cast to work magic (mana ' + Math.floor(m.mana) + '/10).');
+    } else { spellIdx = (spellIdx + 1) % SPELLS.length; var sp = SPELLS[spellIdx];
+      verbMsg('🐇 Mategwas twitches an ear: spell readied — ' + sp.glyph + ' ' + sp.name +
+        (m.level >= sp.level ? ' (mana ' + sp.cost + ')' : ' — locked until mage level ' + sp.level + ', you are ' + m.level) +
+        '. Mana ' + Math.floor(m.mana) + '/10.'); }
+    updateHud(); if (window.saveWorld) saveWorld('mage'); return true; }
+  function cast() { var m = mage(); if (!m || !ready()) return false;
+    if (!m.met) return meetRabbit();
+    var now = performance.now(); if (now - lastActionAt < 1200) return false;
+    var sp = SPELLS[spellIdx], tribe = myTribe();
+    if (m.level < sp.level) { verbMsg('🔒 ' + sp.glyph + ' ' + sp.name + ' needs mage level ' + sp.level + ' — cast what you know (' + m.casts + ' casts) and Mategwas teaches more.'); return false; }
+    if (m.mana < sp.cost) { verbMsg('✨ Not enough mana (' + Math.floor(m.mana) + '/' + sp.cost + ') — it gathers again as you run.'); return false; }
+    var cell = -1;
+    if (sp.id === 'burn') { cell = nearestCell(9, function(c){ return COUNTRY6.isForest(c); });
+      if (cell < 0) { verbMsg('🔥 No trees in spell reach — run to the green.'); return false; }
+      HOUSE.cleared[cell] = Math.floor(st.tick / SEASON_TICKS); tribe.stock += 1; }
+    else if (sp.id === 'lake') { cell = nearestCell(8, function(c){ return c !== HOUSE.avatarCell && st.geo[c] === 1 && !st.river[c] && st.work[c] === WORK_NONE; });
+      if (cell < 0) { verbMsg('🌊 No dry hollow in reach for a lake.'); return false; }
+      st.geo[cell] = 0; st.river[cell] = 1; HOUSE.magicCells[cell] = 'lake'; tribe.stock += 2; }
+    else if (sp.id === 'tower') { cell = nearestCell(8, function(c){ return c !== HOUSE.avatarCell && st.geo[c] === 1 && !st.river[c] && st.work[c] === WORK_NONE && !COUNTRY6.isForest(c); });
+      if (cell < 0) { verbMsg('🗼 No open ground in reach — clear trees first.'); return false; }
+      st.work[cell] = WORK_MON3; if (st.workTribe) st.workTribe[cell] = HOUSE.tribeId; HOUSE.magicCells[cell] = 'tower'; tribe.pop += 2; }
+    else { cell = HOUSE.avatarCell; tribe.stock += 5; }
+    lastActionAt = now; m.mana -= sp.cost; m.casts++;
+    var newLevel = m.casts >= 9 ? 4 : m.casts >= 5 ? 3 : m.casts >= 2 ? 2 : 1;
+    var leveled = newLevel > m.level; m.level = Math.max(m.level, newLevel);
+    if (window.WORLD3D && WORLD3D.magicFx) WORLD3D.magicFx(sp.id, cell);
+    verbMsg(sp.glyph + ' ' + sp.name + ' cast!' +
+      (sp.id==='burn' ? ' Trees blaze and fall to ash — cleared ground, +1 stock.' :
+       sp.id==='lake' ? ' Water wells up where none was — a new lake, fish and +2 stock.' :
+       sp.id==='tower' ? ' Stone rises in a breath — a MASSIVE TOWER over the country, +2 pop drawn to its shadow.' :
+       ' Rain walks the fields — +5 stock.') +
+      ' Mana ' + Math.floor(m.mana) + '/10.' +
+      (leveled ? ' 🐇 Mategwas: “Level ' + m.level + ', mage-chief. New spell unlocked — tap ✨ to cycle.”' : ''));
+    if (window.refresh) refresh(); if (window.saveWorld) saveWorld('cast'); updateHud(); return true; }
+  function syncTool() {
+    document.getElementById('toolGlyph').textContent = tool === 'axe' ? '🪓' : tool === 'spear' ? '🗡️' : '🪄';
+    document.getElementById('toolLabel').textContent = (tool === 'axe' ? 'Axe' : tool === 'spear' ? 'Spear' : 'Wand') + ' · swap';
+    document.getElementById('actGlyph').textContent = tool === 'axe' ? '🪓' : tool === 'spear' ? '🗡️' : SPELLS[spellIdx].glyph;
+    document.getElementById('actLabel').textContent = tool === 'axe' ? 'Chop' : tool === 'spear' ? 'Hunt' : 'Cast'; }
+  function swapTool() { var m = mage();
+    tool = tool === 'axe' ? 'spear' : tool === 'spear' ? (m && m.met ? 'wand' : 'axe') : 'axe';
+    syncTool();
+    verbMsg(tool === 'axe' ? '🪓 Axe in hand — chop trees to wood.' :
+      tool === 'spear' ? '🗡️ Spear in hand — hunt herds and beasts for food. Wolves bite back.' :
+      '🪄 Wand in hand — ' + SPELLS[spellIdx].glyph + ' ' + SPELLS[spellIdx].name + ' readied. Tap 🐇 to cycle spells.');
+    return tool; }
+  function hunt() {
+    if (!ready()) return false;
+    var now = performance.now(); if (now - lastActionAt < 800) return false;
+    var tribe = myTribe(); if (!tribe) return false;
+    // mammoth herd in spear reach?
+    var herd = null, hd = 11;
+    st.herds.forEach(function (h) { if (!h.alive) return;
+      var d = Math.hypot((h.cell % TW) - pos.x, ((h.cell / TW) | 0) - pos.y); if (d < hd) { hd = d; herd = h; } });
+    var fauna = (window.WORLD3D && WORLD3D.faunaNear) ? WORLD3D.faunaNear(HOUSE.avatarCell, 11) : null;
+    if (herd && (!fauna || hd <= fauna.dist)) {
+      lastActionAt = now;
+      if (herd.refuge) { if (WORLD3D.huntFx) WORLD3D.huntFx(herd.cell % TW, (herd.cell / TW) | 0, false);
+        verbMsg('🦣 The refuge herd — the spear is barred. Let them walk.'); return false; }
+      herd.size = Math.max(0, herd.size - 1); if (!herd.size) herd.alive = false;
+      tribe.stock += 6; if (WORLD3D.huntFx) WORLD3D.huntFx(herd.cell % TW, (herd.cell / TW) | 0, true);
+      verbMsg('🗡️🦣 Mammoth taken! +6 food stock (now ' + Math.round(tribe.stock) + '). The herd thunders away.');
+      if (window.refresh) refresh(); if (window.saveWorld) saveWorld('hunt'); return true;
+    }
+    if (!fauna) { verbMsg('🗡️ No beast in spear reach — run toward deer, boar or horses. Herds roam the open ground.'); return false; }
+    lastActionAt = now;
+    var yield_ = fauna.species === 'boar' ? 4 : fauna.species === 'deer' ? 3 : fauna.species === 'horse' ? 2 : 0;
+    if (fauna.species === 'wolf') {
+      var hurt = Math.random() < 0.55;
+      if (WORLD3D.huntFx) WORLD3D.huntFx(fauna.x, fauna.y, !hurt);
+      if (WORLD3D.scatterFauna) WORLD3D.scatterFauna(fauna.id);
+      if (hurt) { HOUSE.seasonLeft = Math.max(5, seasonLeft() - 12); tribe.stock = Math.max(0, tribe.stock - 2);
+        verbMsg('🐺 The wolves turn! Bitten and driven back — −12s of season, −2 stock. Hunt prey, not teeth.'); }
+      else { tribe.stock += 2; verbMsg('🗡️🐺 A wolf falls to the spear. +2 stock; the pack scatters.'); }
+    } else {
+      tribe.stock += yield_;
+      if (WORLD3D.huntFx) WORLD3D.huntFx(fauna.x, fauna.y, true);
+      if (WORLD3D.scatterFauna) WORLD3D.scatterFauna(fauna.id);
+      verbMsg('🗡️ Hunt succeeds: ' + fauna.species + ' taken. +' + yield_ + ' food stock (now ' + Math.round(tribe.stock) + '). The herd scatters.');
+    }
+    if (window.refresh) refresh(); if (window.saveWorld) saveWorld('hunt'); updateHud(); return true;
+  }
+  function sail() {
+    if (!ready()) return false;
+    var tribe = myTribe(); if (!tribe) return false;
+    if (!shipUnlocked()) {
+      if (tribe.age >= 2 && tribe.knowledge >= 6) {
+        tribe.knowledge -= 6; tribe.unlocks.push('keel-craft');
+        verbMsg('⛵ KEEL-CRAFT LEARNED! Your people lay keels — a ship now sails your coast. Tap Sail near water to voyage, fish and trade.');
+        if (window.refresh) refresh(); if (window.saveWorld) saveWorld('keel'); updateHud(); return true;
+      }
+      verbMsg('🔒⛵ No ships until Keel-Craft tech: reach Age II (pop/knowledge grow with seasons) and hold 6 knowledge — you are Age ' + tribe.age + ', knowledge ' + Math.floor(tribe.knowledge) + '/6. Herds and land first.');
+      return false;
+    }
+    var now = performance.now(); if (now - lastActionAt < 1500) return false;
+    // voyage: far shore land near water, 25-90 cells away; fish+trade on the way
+    var best = -1, bd = 1e9;
+    for (var y = 2; y < TH - 2; y += 2) for (var x = 2; x < TW - 2; x += 2) {
+      var c = y * TW + x;
+      if (st.geo[c] !== 1 || st.river[c] || st.work[c] !== WORK_NONE) continue;
+      var d = Math.hypot(x - pos.x, y - pos.y); if (d < 30 || d > 110) continue;
+      var shore = false;
+      for (var dy = -2; dy <= 2 && !shore; dy++) for (var dx = -2; dx <= 2; dx++)
+        if (st.geo[(y + dy) * TW + x + dx] === 0) shore = true;
+      if (shore && Math.abs(d - 60) < bd) { bd = Math.abs(d - 60); best = c; } }
+    if (best < 0) { verbMsg('⛵ No far shore in sailing reach from here — run to the coast.'); return false; }
+    lastActionAt = now;
+    var voyageDist = Math.round(Math.hypot((best % TW) - pos.x, ((best / TW) | 0) - pos.y));
+    HOUSE.avatarCell = best; syncFromHouse(); lastCell = best;
+    tribe.stock += 4;
+    if (window.WORLD3D && WORLD3D.focusCell) WORLD3D.focusCell(best);
+    verbMsg('⛵ The ship sails! Fish hauled and trade made on the voyage (+4 stock) — the chieftain lands on a far shore, ' + voyageDist + ' cells from where he boarded.');
+    if (window.refresh) refresh(); if (window.saveWorld) saveWorld('sail'); updateHud(); return true;
+  }
   function quickChop() {
+    if (tool === 'spear') return hunt();
+    if (tool === 'wand') return cast();
     if (!ready() || !window.COUNTRY6) return false;
     var now = performance.now();
     if (now - lastActionAt < 650) return false;
@@ -11218,10 +11421,16 @@ var CONTROLS = (function () {
     return !!ok;
   }
   document.getElementById('quickChop').addEventListener('click', function (e) { e.stopPropagation(); quickChop(); });
+  document.getElementById('quickTool').addEventListener('click', function (e) { e.stopPropagation(); swapTool(); });
+  document.getElementById('quickShip').addEventListener('click', function (e) { e.stopPropagation(); sail(); });
+  document.getElementById('quickMagic').addEventListener('click', function (e) { e.stopPropagation(); meetRabbit(); syncTool(); });
   document.getElementById('quickBuild').addEventListener('click', function (e) { e.stopPropagation(); quickBuild(); });
   window.addEventListener('keydown', function (e) {
     var k = e.key.toLowerCase();
     if (k === 'c') quickChop();
+    if (k === 'x') swapTool();
+    if (k === 'v') sail();
+    if (k === 'm') { meetRabbit(); syncTool(); }
     if (k === 'b') quickBuild();
   });
 
@@ -11304,13 +11513,14 @@ var CONTROLS = (function () {
         if (moved <= 0) { pathWalk = null; scheduleSave(); }
       }
     }
+    var _m = mage(); if (_m && _m.met) _m.mana = Math.min(10, _m.mana + dt * 0.25);
     if (now - hudTimer > 160) { hudTimer = now; updateHud(); }
   }
   requestAnimationFrame(loop);
   updateHud();
 
   return {
-    walkTo: walkTo, quickChop: quickChop, quickBuild: quickBuild,
+    walkTo: walkTo, quickChop: quickChop, quickBuild: quickBuild, swapTool: swapTool, hunt: hunt, sail: sail, meetRabbit: meetRabbit, cast: cast, mage: mage, shipUnlocked: shipUnlocked, tool: function () { return tool; },
     seasonLeft: seasonLeft, SEASON_SECONDS: SEASON_SECONDS,
     stopAll: stopAll,
     syncFromHouse: syncFromHouse,
