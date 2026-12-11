@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="gaia-anchor" content="maine winter sky lantern bangor advent">
+<title>Trending in Maine — Gaia</title>
+<meta name="description" content="A weekly trends-to-reel bridge: published Maine search analyses matched to Gaia reels and catalog cells.">
+<style>
+:root{color-scheme:dark;--bg:#071018;--panel:#101c26;--panel2:#162635;--ink:#f3ead8;--muted:#b9c4c9;--gold:#e5b95c;--line:#2b4356;--blue:#8fc7dd}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -10%,#1d3a4d 0,#071018 48%);color:var(--ink);font:16px/1.55 Georgia,serif}
+a{color:var(--gold)}main{width:min(1120px,calc(100% - 32px));margin:auto;padding:48px 0 72px}
+.eyebrow{letter-spacing:.16em;text-transform:uppercase;color:var(--blue);font:700 .78rem/1.2 system-ui,sans-serif}
+h1{font-size:clamp(2.4rem,7vw,5.4rem);line-height:.95;margin:.25rem 0 1rem;font-weight:500}
+.lede{font-size:clamp(1.05rem,2vw,1.35rem);max-width:760px;color:#e8dfca}.notice{border:1px solid var(--gold);background:#201a0d;padding:16px 18px;border-radius:14px;margin:28px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px}.card{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 18px 50px #0006}
+.card h2,.card h3{line-height:1.15;margin:.35rem 0 .7rem}.meta,.small{color:var(--muted);font:.9rem/1.45 system-ui,sans-serif}.rank{font-size:2.2rem;color:var(--gold)}
+section{margin-top:52px}.candidate{border-top:1px solid var(--line);padding:14px 0}.candidate:first-of-type{border-top:0}.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 9px;margin:2px 3px 2px 0;color:var(--muted);font:.78rem system-ui,sans-serif}
+.door{display:inline-block;margin-top:10px;padding:9px 14px;border:1px solid var(--gold);border-radius:999px;text-decoration:none}.door:hover{background:var(--gold);color:#171106}
+footer{margin-top:64px;color:var(--muted);font:.9rem system-ui,sans-serif}code{color:var(--blue)}
+</style>
+</head>
+<body>
+<main>
+<p class="eyebrow">Gaia · weekly digest · trends → reels</p>
+<h1>Trending in Maine</h1>
+<p class="lede">The trend is the input. The reel is the answer. The door is where it leads.</p>
+<div class="notice"><strong>Seed week, honestly labeled:</strong> these are published analyses of search data, not live Google Trends. No trends API account or key has been created.</div>
+<div id="signals" class="grid" aria-live="polite"><article class="card"><h2>Reading the weekly signal…</h2></article></div>
+<section>
+<p class="eyebrow">The house's answer</p>
+<h2>Matched reels and Maine cells</h2>
+<p class="small">Existing reels are ranked from the Gaia reel deck and experiment ledger. Maine cells are catalog prompts, not generated or posted reels.</p>
+<div id="matches" class="grid"></div>
+</section>
+<section>
+<p class="eyebrow">How the bridge runs</p>
+<div class="card">
+<p><code>trends/trends_fetch.py</code> is dry-run by default and makes no network call without both <code>--live</code> and <code>TRENDSMCP_API_KEY</code>.</p>
+<p><code>trends/trends_to_reels.py</code> ranks the existing catalog against each signal and names catalog gaps instead of forcing a match.</p>
+<p class="small">Weekly, not daily: daily trends are noise; weekly trends are a signal.</p>
+</div>
+</section>
+<footer><a href="./">Gaia</a> · <a href="decks/">Decks</a> · <a href="https://kairos-coder.github.io/divination/">Digital Divination</a></footer>
+</main>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function getJSON(path){const r=await fetch(path,{cache:'no-cache'});if(!r.ok)throw new Error(path+' '+r.status);return r.json()}
+function signalCard(s){
+ const rank=s.rank?`<div class="rank">#${esc(s.rank)}</div>`:'';
+ const pron=s.pronunciation?`<p><strong>Say it:</strong> ${esc(s.pronunciation)}</p>`:'';
+ return `<article class="card">${rank}<p class="eyebrow">${esc(s.term)}</p><h2>${esc(s.headline)}</h2>${pron}<p>${esc(s.method)}</p><p class="small"><strong>Caveat:</strong> ${esc(s.caveat)}</p><p class="meta">${esc(s.source_name)} · ${esc(s.source_date)}<br><a href="${esc(s.source_url)}" rel="noopener">Published analysis</a></p></article>`;
+}
+function candidate(c){
+ const links=Object.entries(c.links||{}).map(([k,v])=>`<a href="${esc(v)}" rel="noopener">${esc(k)}</a>`).join(' · ');
+ return `<div class="candidate"><span class="tag">${esc(c.kind.replaceAll('_',' '))}</span><span class="tag">score ${esc(c.score)}</span><h3>${esc(c.title)}</h3>${c.hook?`<p>${esc(c.hook)}</p>`:''}<p class="small">Matched: ${esc((c.matched_terms||[]).join(', '))}</p>${links?`<p>${links}</p>`:''}${c.door_url?`<a class="door" href="${esc(c.door_url)}">Open the door</a>`:''}</div>`;
+}
+Promise.all([getJSON('trends/latest.json'),getJSON('trends/reel-candidates-latest.json')]).then(([trends,candidates])=>{
+ document.querySelector('#signals').innerHTML=(trends.signals||[]).map(signalCard).join('')||'<article class="card"><h2>No seeded signals</h2></article>';
+ document.querySelector('#matches').innerHTML=(candidates.matches||[]).map(m=>`<article class="card"><p class="eyebrow">${esc(m.term)}</p>${m.catalog_gap?'<p><strong>Catalog gap.</strong> No existing answer scored.</p>':(m.candidates||[]).map(candidate).join('')}</article>`).join('');
+}).catch(err=>{
+ document.querySelector('#signals').innerHTML=`<article class="card"><h2>The weekly signal could not be read</h2><p>${esc(err.message)}</p><p>Seed data: <a href="trends/latest.json">trends/latest.json</a></p></article>`;
+});
+</script>
+</body>
+</html>
