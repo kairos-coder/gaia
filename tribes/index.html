@@ -5643,7 +5643,7 @@ btnAudio.addEventListener('click', function () {
 window.AMB = AMB; // the ear-check's handle: state, targets and graph, readable from outside
 </script>
 
-<script src="three.min.js?v=0.9.1"></script>
+<script src="three.min.js?v=0.9.2"></script>
 <script>
 // ================= SAVE STORE (v0.8) =================
 // Tribune: "much bigger world" — 576x432 packed save is ~2.7 MB and
@@ -8045,10 +8045,12 @@ var WORLD3D = (function () {
     if (scene.fog) { scene.fog.near = dist * 1.45; scene.fog.far = dist * 4.4; } // v0.9 horizon depth
   }
   function wholeCountry() {
-    target.set(0, 0, 0); az = 0; pol = 0.84;
+    target.set(0, 0, 0); az = 0; pol = 0.58; // atlas view: whole country fits the glass
     var aspect = Math.max(0.3, window.innerWidth / Math.max(1, window.innerHeight));
-    var tanH = Math.tan(THREE.MathUtils.degToRad(26)) * aspect;
-    dist = Math.min(2500, Math.max(90, (TW / 2 + 4) / Math.max(0.08, tanH)));
+    var tanV = Math.tan(THREE.MathUtils.degToRad(26));
+    var fitW = (TW / 2 + 6) / Math.max(0.08, tanV * aspect);
+    var fitH = (TH / 2 + 6) / Math.max(0.08, tanV) * 1.28; // top/bottom glass eats height
+    dist = Math.min(2600, Math.max(90, Math.max(fitW, fitH)));
     applyCam();
   }
   // ===== v0.7 ZOOM LOD CORE =====
@@ -11282,7 +11284,7 @@ var SELECTOR = (function () {
     '#bottomGlass{position:fixed;left:8px;right:8px;bottom:136px;z-index:33;border-radius:18px;padding:8px 11px 9px;' +
     'background:rgba(11,16,24,.58);backdrop-filter:blur(12px) saturate(1.3);-webkit-backdrop-filter:blur(12px) saturate(1.3);' +
     'border:1px solid rgba(232,201,106,.42);box-shadow:0 12px 36px rgba(0,0,0,.48);pointer-events:auto}' +
-    '#statRow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}' +
+    '#statRow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding-left:148px;min-height:112px;align-content:flex-start}' +
     '.statchip{background:rgba(22,30,42,.66);border:1px solid rgba(201,207,218,.28);border-radius:11px;' +
     'padding:4px 9px;color:#f2ead8;font-size:12.5px;font-weight:700;white-space:nowrap}' +
     '.statchip b{color:#e8c96a}' +
@@ -11306,9 +11308,9 @@ var SELECTOR = (function () {
     '#verbmsg{display:none!important}' + /* feed carries the words now */
     '#toast{top:64px!important;background:rgba(16,20,29,.78)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}' +
     '#lodchip{top:64px!important;background:rgba(10,14,22,.58)!important;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}' +
-    '#btnHelp{top:64px!important}#btnDepth{top:124px!important}' +
+    '#btnHelp{top:64px!important;left:8px!important;right:auto!important}#btnDepth{top:124px!important;left:8px!important;right:auto!important}' +
     '#joystickWrap{bottom:292px!important;left:10px!important;z-index:34!important}' +
-    '#playerbar{bottom:292px!important;left:154px!important;right:84px!important}' +
+    '#playerbar{display:none!important}' + '#btnProgress{width:100%;margin-top:9px;height:50px;border-radius:15px;font-size:16px;color:#14100a;background:linear-gradient(180deg,#f0d488,#c8a45a);border:1px solid #e8c96a;font-family:inherit;font-weight:700}' +
     '@media (max-width:430px){#selectorRail{top:104px}.selbtn{width:56px;min-height:52px}' +
     '#selHint{right:76px;top:104px}#buildPalette{right:76px;top:282px;width:178px}' +
     '#inspect{left:8px;right:76px;bottom:332px!important}}';
@@ -11321,6 +11323,7 @@ var SELECTOR = (function () {
     '<button id="topBack" aria-label="Back out of the game">‹ Gaia</button>' +
     '<div id="topTitle"><b>TRIBES OF EALDFORN</b><span>the living country</span></div>' +
     '<div id="topYear"><b>Year 1</b><span>Spring Thaw</span></div>' +
+    '<button id="topWhole" aria-label="Whole country">◎</button>' +
     '<button id="topKeep" aria-label="Enter the Keep">🏰 Keep</button>';
   document.body.appendChild(top);
   document.getElementById('topBack').addEventListener('click', function () {
@@ -11331,6 +11334,10 @@ var SELECTOR = (function () {
     if (window.verbMsg) verbMsg('The whole country. The map is the game.');
   });
 
+  document.getElementById('topWhole').addEventListener('click', function () {
+    if (window.WORLD3D) WORLD3D.wholeCountry();
+    if (window.verbMsg) verbMsg('◎ The whole country. Drag to pan, pinch to draw closer, selector rail to act.');
+  });
   document.getElementById('topKeep').addEventListener('click', function () {
     // Tribes map <-> Keep, both ways on Gaia (Tribune: link them).
     if (/^https?:$/.test(location.protocol)) { location.href = '../inheritance/?from=tribes'; return; }
@@ -11470,6 +11477,8 @@ var SELECTOR = (function () {
   bottom.id = 'bottomGlass';
   bottom.innerHTML = '<div id="statRow"></div><div id="notifyFeed"></div>';
   document.body.appendChild(bottom);
+  var prog = document.getElementById('btnProgress');
+  if (prog) bottom.appendChild(prog); // season seal lives in the bottom glass
   var feedMin = false;
   function esc2(x) {
     return String(x).replace(/[&<>"]/g, function (c) {
@@ -11531,7 +11540,7 @@ var SELECTOR = (function () {
     document.getElementById('statRow').innerHTML = stats.map(function (s) {
       return '<span class="statchip">' + s[0] + ' <b>' + esc2(s[1]) + '</b></span>';
     }).join('') + '<button id="feedToggle">' + (feedMin ? 'feed ▸' : 'feed ▾') + '</button>';
-    document.getElementById('notifyFeed').innerHTML = notes.slice(0, 3).map(function (n) {
+    document.getElementById('notifyFeed').innerHTML = notes.slice(0, 2).map(function (n) {
       return '<div class="note"><span class="ny">' + esc2(n.y) + '</span><span>' + esc2(n.text) + '</span></div>';
     }).join('') || '<div class="note"><span class="ny">◇</span><span>Quiet season. The herds move, the rivers run.</span></div>';
     bindFeedToggle();
@@ -11561,6 +11570,225 @@ var SELECTOR = (function () {
   };
 })();
 window.SELECTOR = SELECTOR;
+
+</script>
+<script>
+// ================= PETITIONERS TIED TO POP GROWTH (v0.9) =================
+// Tribune: "Petitioners tied to pop growth."
+// Small tribe: rare kin petitions. Growing pop: housing/food/land.
+// Large pop: factions and guilds. Granted petitions feed population
+// growth + happiness; refused petitions suppress both. Ternary law:
+// -1 refuse / 0 defer / +1 grant. State lives in HOUSE.petitions and
+// mirrors to localStorage bridge the Keep (inheritance/) reads, so
+// map and castle share one petitioner pressure.
+var PETITIONS = (function () {
+  var KINDS = {
+    kin: [
+      { ask: 'asks the seat to witness a betrothal and bless the new hearth', cost: { stock: 2, wood: 1 } },
+      { ask: 'asks a name-gift for a newborn of the bloodline', cost: { stock: 1, wood: 0 } },
+      { ask: 'asks leave to bring kin in from the cold country', cost: { stock: 3, wood: 0 } }
+    ],
+    housing: [
+      { ask: 'asks timber and leave to raise a house before winter', cost: { stock: 0, wood: 4 } },
+      { ask: 'asks a cleared plot for a growing household', cost: { stock: 1, wood: 3 } }
+    ],
+    food: [
+      { ask: 'asks grain for a hungry household after a lean season', cost: { stock: 4, wood: 0 } },
+      { ask: 'asks seed-stock to sow a new farm plot', cost: { stock: 3, wood: 1 } }
+    ],
+    land: [
+      { ask: 'asks grazing rights on the open ground beyond camp', cost: { stock: 2, wood: 0 } },
+      { ask: 'asks leave to clear forest for new fields', cost: { stock: 1, wood: 2 } }
+    ],
+    faction: [
+      { ask: 'speaks for a faction asking a seat and a hearing at the fire', cost: { stock: 4, wood: 2 } },
+      { ask: 'brings a grievance-roll from the outer households', cost: { stock: 3, wood: 0 } }
+    ],
+    guild: [
+      { ask: 'asks a guild charter: smiths and timber-wrights under one mark', cost: { stock: 5, wood: 5 } },
+      { ask: 'asks road-wardens paid from stores to guard the walker paths', cost: { stock: 5, wood: 2 } }
+    ]
+  };
+  function tierFor(pop) {
+    if (pop < 40) return { id: 'kin', label: 'small tribe', rate: 0.35, kinds: ['kin', 'kin', 'food'] };
+    if (pop < 90) return { id: 'growing', label: 'growing people', rate: 0.85, kinds: ['kin', 'housing', 'food', 'land'] };
+    if (pop < 180) return { id: 'town', label: 'town in the making', rate: 1.6, kinds: ['housing', 'food', 'land', 'housing', 'faction'] };
+    return { id: 'large', label: 'large people', rate: 2.6, kinds: ['faction', 'guild', 'housing', 'food', 'land', 'guild'] };
+  }
+  function ensure() {
+    if (typeof HOUSE === 'undefined' || !HOUSE) return null;
+    if (!HOUSE.petitions) HOUSE.petitions = { queue: [], heard: 0, granted: 0, refused: 0,
+      happiness: 0, growthDebt: 0, lastSeason: -1, seq: 0 };
+    return HOUSE.petitions;
+  }
+  function tribe() {
+    return (typeof st !== 'undefined' && st && typeof HOUSE !== 'undefined' && HOUSE)
+      ? st.tribes[HOUSE.tribeId - 1] : null;
+  }
+  function seasonIdx() {
+    return (typeof seasonIndex === 'function') ? seasonIndex()
+      : Math.floor(st.tick / SEASON_TICKS);
+  }
+  function bridge() {
+    var P = ensure(), t = tribe();
+    if (!P || !t) return;
+    try {
+      localStorage.setItem('ealdforn-petition-bridge', JSON.stringify({
+        pop: Math.round(t.pop), tier: tierFor(t.pop).label, rate: tierFor(t.pop).rate,
+        happiness: P.happiness, queued: P.queue.length,
+        granted: P.granted, refused: P.refused,
+        next: P.queue[0] ? { name: P.queue[0].name, kind: P.queue[0].kind, ask: P.queue[0].ask } : null,
+        year: (typeof yearOf === 'function' ? yearOf(st) + 1 : 1),
+        season: (typeof seasonName === 'function' ? seasonName(st.tick) : '')
+      }));
+    } catch (e) { /* bridge is best-effort */ }
+  }
+  function makeOne(salt) {
+    var P = ensure(), t = tribe();
+    var tier = tierFor(t.pop);
+    var si = seasonIdx();
+    var r1 = hash3(st.seed, si * 17 + salt, 1201), r2 = hash3(st.seed, si * 29 + salt, 1202);
+    var kind = tier.kinds[Math.floor(r1 * tier.kinds.length)];
+    var spec = KINDS[kind][Math.floor(r2 * KINDS[kind].length)];
+    var pool = HOUSE.persons.filter(function (p) {
+      return p.alive !== false && p.id !== HOUSE.chiefId &&
+        (typeof ageOf !== 'function' || ageOf(p) >= 16);
+    });
+    var person = pool.length ? pool[Math.floor(hash3(st.seed, si + salt, 1203) * pool.length)] : null;
+    P.queue.push({ id: ++P.seq, name: person ? person.name : 'A stranger of the ' + t.name,
+      personId: person ? person.id : 0, kind: kind, ask: spec.ask,
+      cost: { stock: spec.cost.stock, wood: spec.cost.wood },
+      arrivedSeason: si, deferrals: 0 });
+  }
+  function generateForSeason() {
+    var P = ensure(), t = tribe();
+    if (!P || !t) return;
+    var si = seasonIdx();
+    if (P.lastSeason === si) return;
+    var first = P.lastSeason < 0;
+    P.lastSeason = si;
+    // happiness / refusal debt breathe into population each season
+    if (!first) {
+      var drift = Math.round(P.happiness * 0.35) - P.growthDebt;
+      if (drift !== 0) {
+        t.pop = Math.max(4, t.pop + drift);
+        if (window.verbMsg) verbMsg(drift > 0
+          ? '🌱 Granted petitions feed growth: +' + drift + ' people this season (happiness ' + P.happiness + ').'
+          : '🥀 Refused petitions suppress growth: ' + drift + ' people this season. The hall is remembered.');
+      }
+      P.growthDebt = 0;
+      P.happiness = Math.round(P.happiness * 0.6); // feeling fades; memory stays in people
+    }
+    var tier = tierFor(t.pop);
+    var whole = Math.floor(tier.rate);
+    var frac = tier.rate - whole;
+    var n = whole + (hash3(st.seed, si, 1210) < frac ? 1 : 0);
+    if (first && n === 0) n = 1; // first petitioner teaches the loop
+    for (var i = 0; i < n && P.queue.length < 5; i++) makeOne(i);
+    if (n > 0 && window.verbMsg && !first)
+      verbMsg('🚪 ' + n + ' petitioner' + (n > 1 ? 's' : '') + ' at the keep door — ' +
+        tier.label + ' (' + Math.round(t.pop) + ' people) draws ' + tier.rate + '/season.');
+    bridge(); render();
+  }
+  function resolve(stance) {
+    var P = ensure(), t = tribe();
+    if (!P || !t || !P.queue.length) return;
+    var pet = P.queue[0];
+    var person = pet.personId ? HOUSE.persons.filter(function (p) { return p.id === pet.personId; })[0] : null;
+    if (stance > 0) {
+      if (t.stock < pet.cost.stock || (HOUSE.wood || 0) < pet.cost.wood) {
+        if (window.verbMsg) verbMsg('Cannot grant yet: needs ' + pet.cost.stock + ' stock, ' +
+          pet.cost.wood + ' wood (have ' + Math.round(t.stock) + ' / ' + (HOUSE.wood || 0) + '). Defer or refuse.');
+        return;
+      }
+      t.stock -= pet.cost.stock; HOUSE.wood = (HOUSE.wood || 0) - pet.cost.wood;
+      var gain = pet.kind === 'kin' ? 2 : pet.kind === 'guild' || pet.kind === 'faction' ? 4 : 3;
+      gain += Math.floor(t.pop / 90);
+      t.pop += gain;
+      P.happiness = Math.min(12, P.happiness + 2);
+      P.granted++; P.queue.shift();
+      if (person) { person.support = Math.min(25, (person.support || 0) + 5);
+        person.grievance = Math.max(0, (person.grievance || 0) - 3); }
+      if (window.verbMsg) verbMsg('✅ Granted ' + pet.name + ' (' + pet.kind + '): +' + gain +
+        ' people settle/grow, happiness ' + P.happiness + '. Granted petitions feed pop growth.');
+      if (typeof alert_ === 'function') alert_('Petition granted (' + pet.kind + '): ' + pet.name + ' — +' + gain + ' people.');
+    } else if (stance < 0) {
+      var loss = pet.kind === 'faction' || pet.kind === 'guild' ? 3 : 1;
+      P.growthDebt += loss;
+      P.happiness = Math.max(-12, P.happiness - 2);
+      P.refused++; P.queue.shift();
+      if (person) { person.support = Math.max(-10, (person.support || 0) - 5);
+        person.grievance = (person.grievance || 0) + 5; }
+      if (window.verbMsg) verbMsg('✕ Refused ' + pet.name + ' (' + pet.kind + '): happiness ' +
+        P.happiness + ', growth suppressed by ' + loss + ' next season. The court remembers.');
+      if (typeof alert_ === 'function') alert_('Petition refused (' + pet.kind + '): ' + pet.name + ' — grievance banked.');
+    } else {
+      pet.deferrals++;
+      P.happiness = Math.max(-12, P.happiness - (pet.deferrals > 1 ? 1 : 0));
+      P.queue.push(P.queue.shift()); // promise: back of the queue, returns
+      if (window.verbMsg) verbMsg('◐ Deferred ' + pet.name + ' with a promise (' + pet.deferrals +
+        '×). They return; repeated deferral sours happiness.');
+    }
+    P.heard++;
+    if (window.saveWorld) saveWorld('petition');
+    bridge(); render();
+    if (window.SELECTOR) SELECTOR.updateGlass();
+  }
+
+  // ---- glass petitioner card over the map, above the bottom feed ----
+  var css = document.createElement('style');
+  css.textContent =
+    '#petitionCard{position:fixed;left:8px;right:84px;bottom:398px;z-index:36;border-radius:18px;padding:11px 13px;' +
+    'background:rgba(20,16,24,.72);backdrop-filter:blur(12px) saturate(1.3);-webkit-backdrop-filter:blur(12px) saturate(1.3);' +
+    'border:1px solid rgba(232,201,106,.6);box-shadow:0 14px 40px rgba(0,0,0,.55);display:none}' +
+    '#petitionCard.open{display:block}' +
+    '#petitionCard h3{margin:0;color:#e8c96a;font-size:12px;letter-spacing:.16em}' +
+    '#petitionCard .pname{color:#f2ead8;font-size:16px;font-weight:700;margin:3px 0 2px}' +
+    '#petitionCard p{margin:0;color:#d8d2c2;font-size:13.5px;line-height:1.45}' +
+    '#petitionCard .pmeta{color:#aab4c4;font-size:12px;margin-top:5px}' +
+    '#petitionCard .prow2{display:flex;gap:7px;margin-top:10px}' +
+    '#petitionCard button{flex:1;margin:0;padding:12px 4px;border-radius:13px;font-family:inherit;font-size:14px;font-weight:700;' +
+    'background:rgba(22,30,42,.75);color:#f2ead8;border:1px solid rgba(201,207,218,.4)}' +
+    '#petitionCard button.grant{background:linear-gradient(180deg,#f0d488,#c8a45a);color:#14100a;border-color:#e8c96a}' +
+    '#petitionCard button.refuse{border-color:rgba(224,138,122,.7);color:#e8b0a2}';
+  document.head.appendChild(css);
+  var card = document.createElement('section');
+  card.id = 'petitionCard';
+  document.body.appendChild(card);
+  function esc2(x) {
+    return String(x).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function render() {
+    var P = ensure(), t = tribe();
+    if (!P || !t || !P.queue.length) { card.classList.remove('open'); card.innerHTML = ''; return; }
+    var pet = P.queue[0], tier = tierFor(t.pop);
+    card.innerHTML =
+      '<h3>🚪 PETITIONER AT THE KEEP · ' + P.queue.length + ' WAITING</h3>' +
+      '<div class="pname">' + esc2(pet.name) + ' · ' + esc2(pet.kind) + '</div>' +
+      '<p>“' + esc2(pet.name) + ' ' + esc2(pet.ask) + '.”</p>' +
+      '<div class="pmeta">' + Math.round(t.pop) + ' people · ' + tier.label + ' · ' + tier.rate +
+      ' petitioners/season · happiness ' + P.happiness +
+      ' · grant costs ' + pet.cost.stock + ' stock, ' + pet.cost.wood + ' wood' +
+      (pet.deferrals ? ' · deferred ' + pet.deferrals + '×' : '') + '</div>' +
+      '<div class="prow2"><button class="refuse" data-stance="-1">−1 Refuse</button>' +
+      '<button data-stance="0">0 Defer</button>' +
+      '<button class="grant" data-stance="1">+1 Grant</button></div>';
+    card.classList.add('open');
+    Array.prototype.forEach.call(card.querySelectorAll('[data-stance]'), function (b) {
+      b.addEventListener('click', function () { resolve(+b.getAttribute('data-stance')); });
+    });
+  }
+  setInterval(function () { generateForSeason(); render(); }, 1200);
+  return { ensure: ensure, tierFor: tierFor, resolve: resolve, render: render,
+    generateForSeason: generateForSeason,
+    state: function () { var P = ensure(), t = tribe();
+      return P && t ? { pop: Math.round(t.pop), tier: tierFor(t.pop).id, rate: tierFor(t.pop).rate,
+        queued: P.queue.length, happiness: P.happiness, granted: P.granted, refused: P.refused,
+        next: P.queue[0] ? P.queue[0].kind : null } : null; } };
+})();
+window.PETITIONS = PETITIONS;
 
 </script>
 </body>

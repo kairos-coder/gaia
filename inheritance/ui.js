@@ -618,7 +618,12 @@
     var h = house(), k = I.ensureKeep(state, h);
     if (!k.petitioner) I.makePetitioner(state, h);
     var pet = k.petitioner;
-    document.getElementById('petitioner').innerHTML = pet ?
+    var bridge = null;
+    try { bridge = JSON.parse(localStorage.getItem('ealdforn-petition-bridge') || 'null'); } catch (e) {}
+    var bridgeHtml = bridge ? '<p class="meta">🗺 From the Tribes map: <b>' + bridge.pop +
+      ' people</b> · ' + esc(bridge.tier) + ' · ' + bridge.rate + ' petitioners/season · happiness ' +
+      bridge.happiness + ' · ' + bridge.queued + ' waiting at the map keep. Granted petitions feed pop growth; refused suppress it.</p>' : '<p class="meta">🗺 Petitioners scale with population on the Tribes map: small tribe rare kin, growing pop housing/food/land, large pop factions and guilds.</p>';
+    document.getElementById('petitioner').innerHTML = bridgeHtml + (pet ?
       '<div class="petName">' + esc(pet.name) + '<span class="petKind">' + esc(pet.kind) + '</span></div>' +
       '<p>“' + esc(pet.name) + ' ' + esc(pet.demand) + '.”</p>' +
       '<p class="meta">Visible cost to grant: <b>' + pet.cost.food + ' food, ' + pet.cost.wood +
@@ -629,7 +634,7 @@
       '<button data-pet="-1">−1 Refuse</button></div>' +
       (k.returns.length ? '<p class="meta">⏳ ' + k.returns.length +
         ' consequence(s) travelling back toward the hall.</p>' : '')
-      : '<p class="meta">No petitioner at the gate.</p>';
+      : '<p class="meta">No petitioner at the gate.</p>');
     Array.prototype.forEach.call(document.querySelectorAll('[data-pet]'), function (b) {
       b.addEventListener('click', function () {
         var r = I.resolvePetitioner(state, h, +b.getAttribute('data-pet'));
