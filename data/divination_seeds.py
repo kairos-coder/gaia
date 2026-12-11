@@ -83,12 +83,15 @@ def main():
 
     registers = {"celestial": CELESTIAL, "chthonic": CHTHONIC}
     seeds = {"celestial": [], "chthonic": []}
-    excluded_noise, unscored = [], 0
+    excluded_noise, excluded_details, unscored = [], [], 0
 
     for im in aph["images"]:
         title = im.get("title", "")
-        if NOISE.search(title):
+        m = NOISE.search(title)
+        if m:
             excluded_noise.append(im["id"])
+            excluded_details.append({"nightcafe_id": im["id"], "title": title,
+                                     "reason": f"noise term '{m.group(0).lower()}'"})
             continue
         title_toks = tokens(title)
         tag_toks = set(im.get("tags", []))
@@ -138,6 +141,10 @@ def main():
             "unscored": unscored,
         },
         "excluded_noise_ids": excluded_noise,
+        "excluded_noise_details": excluded_details,
+        "warnings": ["PROMPT CORPUS MISSING: seeds scored from titles/tags, "
+                     "not full NightCafe prompts (no metadata.csv); "
+                     "treat phrases as second-best source"],
         "celestial": seeds["celestial"],
         "chthonic": seeds["chthonic"],
     }

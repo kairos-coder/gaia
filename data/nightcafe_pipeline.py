@@ -56,6 +56,14 @@ def main():
              "reason": "already inside nightcafe_palette.py (seam-scored tiles)"},
         ],
     }
+    warnings = []
+    # Loud, never silent: no prompt corpus = seeds/anchors run on title proxy.
+    if not any(im.get("prompt") for im in aph["images"]) and not any(
+            (ROOT / c).exists() for c in
+            ("metadata.csv", "data/metadata.csv", "nightcafe/metadata.csv")):
+        warnings.append("PROMPT CORPUS MISSING: no metadata.csv / prompt "
+                        "fields; divination seeds + anchors scored from "
+                        "titles (second-best source)")
     failed = False
     for name, script, rel, _ in STAGES:
         t0 = time.time()
@@ -70,6 +78,9 @@ def main():
             "output_count": stage_output_count(name, rel) if proc.returncode == 0 else None,
             "stdout_tail": proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else "",
         }
+        for line in (proc.stderr or "").splitlines():
+            if "WARNING" in line and line.strip() not in warnings:
+                warnings.append(line.strip())
         if proc.returncode != 0:
             entry["stderr_tail"] = proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else ""
             failed = True
@@ -78,9 +89,12 @@ def main():
         if failed:
             break  # later stages read earlier outputs; don't chain on failure
 
-    manifest["status"] = "failed" if failed else "ok"
+    manifest["warnings"] = warnings
+    manifest["status"] = "failed" if failed else ("partial" if warnings else "ok")
     MANIFEST.write_text(json.dumps(manifest, indent=1) + "\n")
     print(f"manifest -> {MANIFEST.relative_to(ROOT)} status={manifest['status']}")
+    for w in warnings:
+        print(f"WARNING: {w}")
     return 1 if failed else 0
 
 if __name__ == "__main__":
