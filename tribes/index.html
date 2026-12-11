@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Test build v0.9.5 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
+    <p class="sub" id="foundNote">Test build v0.9.6 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TEST BUILD v0.9.5 — living country: people, fauna, weather. Browser-first test.</div>
+  <div class="sub">TEST BUILD v0.9.6 — living country: people, fauna, weather. Browser-first test.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -351,7 +351,7 @@
         <div id="house"></div>
         <div id="chronicleWrap"></div>
         <div id="debugpanel">
-          <div class="prow"><span class="plabel">DEBUG — v0.9.5-test</span>
+          <div class="prow"><span class="plabel">DEBUG — v0.9.6-test</span>
           <button id="btnExport" class="vbtn">Export snapshot (copy JSON)</button>
           <button id="btnClearLog" class="vbtn">Clear log</button></div>
           <pre id="debuglog"></pre>
@@ -6053,7 +6053,9 @@ function chooseTribe(tribeId) {
   if (window.refresh) refresh();
   if (window.verbMsg) verbMsg(text);
   if (window.WORLD3D && HOUSE.avatarCell >= 0) WORLD3D.focusCell(HOUSE.avatarCell); // camera starts on YOUR tribe
-  if (window.openSheet) openSheet('wife'); // first act of the reign, over the map
+  // v0.9.6 Tribune: NO auto sheet blocking the map. Wife waits in Selector tab (badge).
+  if (window.wifeBadge) wifeBadge();
+  if (window.verbMsg) verbMsg(text + ' The map is open — claim a wife from the Selector tab when ready.');
 }
 
 
@@ -10331,7 +10333,7 @@ window.addEventListener('keydown', function (e) {
   // first-run offer (skippable, once)
   var seenTut = false;
   try { seenTut = localStorage.getItem('tribes-tutorial-seen') === '1'; } catch (e) {}
-  if (!seenTut) {
+  if (false && !seenTut) { // v0.9.6: no floating offer over the map; ? lives in Selector tab
     var offer = document.createElement('button');
     offer.id = 'tutOffer';
     offer.innerHTML = houseIcon('help', 20) + ' New to ruling? How to play';
@@ -10531,7 +10533,10 @@ function showSeasonReport(prevSeason, items) {
       : '<div class="ev">A quiet season. The herds moved, the rivers ran, nothing broke.</div>') +
     (items.length > shown.length ? '<div class="ev">…and ' + (items.length - shown.length) + ' more in the chronicle.</div>' : '') +
     '<button id="btnReportOk">Walk the ' + esc(seasonName(st.tick)) + '</button></div>';
-  box.style.display = 'flex';
+  // v0.9.6: no auto page over the map — report waits in the Selector tab
+  box.style.display = 'none';
+  window.__seasonReportReady = prevSeason;
+  verbMsg(prevSeason + ' passes. ' + (items[0] || 'A quiet season.') + ' Full report in the Selector tab.');
   document.getElementById('btnReportOk').addEventListener('click', function () {
     box.style.display = 'none';
   });
@@ -11018,14 +11023,15 @@ var CONTROLS = (function () {
       if (c >= 0 && Math.hypot((c % TW) - dx, ((c / TW) | 0) - dy) <= 5)
         discover('tribe' + t.id, '🏳️ The chieftain reaches the ' + t.name + '.');
     });
-    // contact auto-opens in range (once per season per tribe)
+    // v0.9.6: contact in range = banner, never an auto sheet over the map
     var now = performance.now();
     if (window.COURT && COURT.nearestContact && now - contactTimer > 900) {
       contactTimer = now;
       var nc = COURT.nearestContact();
       if (nc && !COURT.contactDone(nc.id)) {
-        stopAll();
-        setTimeout(function () { COURT.openContact(nc.id); }, 250);
+        window.__contactReady = { id: nc.id, name: nc.name };
+      } else if (window.__contactReady && (!nc || COURT.contactDone(window.__contactReady.id))) {
+        window.__contactReady = null;
       }
     }
     scheduleSave();
@@ -11215,7 +11221,12 @@ window.CONTROLS = CONTROLS;
 
 </script>
 <script>
-// ================= TRANSLUCENT SELECTOR NAV (v0.9) =================
+// ================= MAP FIRST, SELECTOR TAB (v0.9.6) =================
+// Tribune 2026-12-10: "remove the first page that comes up blocking
+// map and the sidebar running up right and just let map be open and
+// put info on selector page so its map then other tabs."
+// Map tab = open map. Selector tab = page with modes + all info.
+// Keep tab = the Keep. No auto sheets, no right rail.
 // Tribune: "the map should be more detailed and the entire game. The
 // interaction with the map should drive like a translucent state
 // management/selector nav we can keep one as a stub" +
@@ -11254,37 +11265,58 @@ var SELECTOR = (function () {
     '#topYear{pointer-events:none;text-align:center;background:rgba(42,32,14,.72);border:1px solid #c8a45a;' +
     'border-radius:13px;padding:5px 11px;color:#e8c96a;line-height:1.15;min-width:76px}' +
     '#topYear b{display:block;font-size:15px}#topYear span{display:block;font-size:11px;color:#f2ead8}' +
-    /* selector rail, right thumb */
-    '#selectorRail{position:fixed;right:8px;top:118px;z-index:47;display:flex;flex-direction:column;gap:7px;' +
-    'padding:8px 7px;border-radius:20px;background:rgba(11,16,24,.58);backdrop-filter:blur(11px) saturate(1.3);' +
-    '-webkit-backdrop-filter:blur(11px) saturate(1.3);border:1px solid rgba(232,201,106,.42);box-shadow:0 10px 34px rgba(0,0,0,.45)}' +
-    '.selbtn{width:62px;min-height:56px;margin:0;padding:5px 2px;border-radius:15px;font-family:inherit;' +
-    'background:rgba(22,30,42,.62);border:1px solid rgba(201,207,218,.30);color:#d8d2c2;' +
-    'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;font-weight:700;letter-spacing:.03em}' +
-    '.selbtn .sg{font-size:22px;line-height:1}' +
-    '.selbtn.on{background:linear-gradient(180deg,rgba(240,212,136,.92),rgba(200,164,90,.88));color:#14100a;border-color:#e8c96a;' +
-    'box-shadow:0 0 0 2px rgba(232,201,106,.35),0 6px 18px rgba(0,0,0,.45)}' +
-    '.selbtn.stub{border-style:dashed;color:#8a93a5;background:rgba(16,20,29,.42)}' +
-    '.selbtn.stub.on{background:rgba(42,50,66,.85);color:#c9cfda;border-color:#8a93a5;box-shadow:none}' +
-    '#selHint{position:fixed;right:84px;top:118px;z-index:46;max-width:56vw;padding:8px 12px;border-radius:14px;' +
-    'background:rgba(11,16,24,.66);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
-    'border:1px solid rgba(232,201,106,.40);color:#f2ead8;font-size:13px;line-height:1.4;pointer-events:none;' +
-    'transition:opacity .6s}' +
-    /* build palette, glass, beside the rail */
-    '#buildPalette{position:fixed;right:84px;top:300px;z-index:47;width:196px;padding:11px;border-radius:18px;' +
-    'background:rgba(11,16,24,.70);backdrop-filter:blur(12px) saturate(1.3);-webkit-backdrop-filter:blur(12px) saturate(1.3);' +
-    'border:1px solid rgba(232,201,106,.5);box-shadow:0 12px 36px rgba(0,0,0,.5);display:none}' +
+    /* bottom tabs: Map | Selector | Keep — map first */
+    '#tabbar{position:fixed;left:0;right:0;bottom:0;height:64px;z-index:60;display:flex;' +
+    'background:rgba(9,12,18,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);' +
+    'border-top:1px solid rgba(232,201,106,.45);padding-bottom:env(safe-area-inset-bottom)}' +
+    '.tabbtn{flex:1;margin:0;background:transparent;border:none;color:#aab4c4;font-family:inherit;' +
+    'font-size:13px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative}' +
+    '.tabbtn .tg{font-size:22px;line-height:1}.tabbtn.on{color:#e8c96a;background:rgba(232,201,106,.10)}' +
+    '.tabbadge{position:absolute;top:6px;right:calc(50% - 26px);background:#c8553d;color:#fff;border-radius:50%;' +
+    'min-width:18px;height:18px;font-size:11px;line-height:18px;text-align:center;padding:0 3px}' +
+    /* selector PAGE (a tab, not a sheet over the map) */
+    '#selectorPage{position:fixed;left:0;right:0;top:56px;bottom:64px;z-index:40;display:none;overflow-y:auto;' +
+    'background:linear-gradient(180deg,#111827,#0b0e14);padding:16px 14px 28px;box-sizing:border-box;-webkit-overflow-scrolling:touch}' +
+    '#selectorPage.open{display:block}' +
+    '#selectorPage h2{color:#e8c96a;font-size:13px;letter-spacing:.22em;margin:18px 2px 10px}' +
+    '#selectorPage h2:first-child{margin-top:2px}' +
+    '#modeGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}' +
+    '.selbtn{min-height:76px;margin:0;padding:8px 4px;border-radius:16px;font-family:inherit;' +
+    'background:rgba(22,30,42,.85);border:1px solid rgba(201,207,218,.30);color:#d8d2c2;' +
+    'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;font-weight:700}' +
+    '.selbtn .sg{font-size:26px;line-height:1}' +
+    '.selbtn.on{background:linear-gradient(180deg,rgba(240,212,136,.95),rgba(200,164,90,.92));color:#14100a;border-color:#e8c96a}' +
+    '.selbtn.stub{border-style:dashed;color:#8a93a5}' +
+    '#selHintText{color:#c9cfda;font-size:14px;line-height:1.5;margin:12px 2px 0}' +
+    '.selpagebtn{display:block;width:100%;margin:9px 0;padding:15px;border-radius:15px;font-family:inherit;font-size:15px;' +
+    'font-weight:700;text-align:left;background:rgba(22,30,42,.85);color:#f2ead8;border:1px solid rgba(232,201,106,.5)}' +
+    '.selpagebtn:disabled{opacity:.45}' +
+    '#houseSlot #iconrow{position:static!important;height:auto!important;padding:0!important;display:grid!important;' +
+    'grid-template-columns:repeat(3,1fr);gap:9px;background:transparent!important;border:none!important;backdrop-filter:none}' +
+    '#houseSlot .iconbtn{min-height:76px;border-radius:16px;background:rgba(22,30,42,.85)!important;' +
+    'border:1px solid rgba(201,207,218,.30)!important;font-size:12px!important}' +
+    '#toolsSlot{display:flex;gap:9px}#toolsSlot button{flex:1;min-height:56px;border-radius:15px;font-family:inherit;' +
+    'font-size:15px;font-weight:700;background:rgba(22,30,42,.85);color:#f2ead8;border:1px solid rgba(232,201,106,.5);position:static!important}' +
+    '#selHint{position:fixed;left:50%;transform:translateX(-50%);top:64px;z-index:46;max-width:88vw;padding:8px 14px;border-radius:14px;' +
+    'background:rgba(11,16,24,.78);border:1px solid rgba(232,201,106,.40);color:#f2ead8;font-size:13px;line-height:1.4;' +
+    'pointer-events:none;transition:opacity .6s;text-align:center}' +
+    '#contactBanner{position:fixed;left:12px;right:12px;bottom:76px;z-index:44;display:none;padding:15px;border-radius:16px;' +
+    'font-family:inherit;font-size:15px;font-weight:700;background:linear-gradient(180deg,rgba(240,212,136,.96),rgba(200,164,90,.94));' +
+    'color:#14100a;border:1px solid #e8c96a;box-shadow:0 10px 30px rgba(0,0,0,.5)}' +
+    '#contactBanner.open{display:block}' +
+    /* build palette: small card above tabs, only after tapping a plot in Build mode */
+    '#buildPalette{position:fixed;left:8px;right:8px;bottom:76px;z-index:47;padding:11px;border-radius:18px;' +
+    'background:rgba(11,16,24,.92);border:1px solid rgba(232,201,106,.5);box-shadow:0 12px 36px rgba(0,0,0,.5);display:none}' +
     '#buildPalette.open{display:block}' +
     '#buildPalette h3{margin:0 0 4px;color:#e8c96a;font-size:12px;letter-spacing:.18em}' +
     '#buildPalette p{margin:0 0 9px;color:#c9cfda;font-size:12.5px;line-height:1.45}' +
     '#buildPalette button{display:block;width:100%;margin:7px 0;padding:12px;border-radius:13px;font-family:inherit;' +
-    'font-size:15px;font-weight:700;text-align:left;background:rgba(22,30,42,.72);color:#f2ead8;border:1px solid rgba(232,201,106,.5)}' +
+    'font-size:15px;font-weight:700;text-align:left;background:rgba(22,30,42,.85);color:#f2ead8;border:1px solid rgba(232,201,106,.5)}' +
     '#buildPalette button span{display:block;font-size:12px;font-weight:400;color:#aab4c4;margin-top:2px}' +
     /* bottom translucent stats + notifications, like a feed over the map */
-    '#bottomGlass{position:fixed;left:8px;right:8px;bottom:136px;z-index:33;border-radius:18px;padding:8px 11px 9px;' +
-    'background:rgba(11,16,24,.58);backdrop-filter:blur(12px) saturate(1.3);-webkit-backdrop-filter:blur(12px) saturate(1.3);' +
-    'border:1px solid rgba(232,201,106,.42);box-shadow:0 12px 36px rgba(0,0,0,.48);pointer-events:auto}' +
-    '#statRow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding-left:148px;min-height:112px;align-content:flex-start}' +
+    '#bottomGlass{border-radius:18px;padding:11px;background:rgba(16,22,32,.85);' +
+    'border:1px solid rgba(232,201,106,.42)}' +
+    '#statRow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}' +
     '.statchip{background:rgba(22,30,42,.66);border:1px solid rgba(201,207,218,.28);border-radius:11px;' +
     'padding:4px 9px;color:#f2ead8;font-size:12.5px;font-weight:700;white-space:nowrap}' +
     '.statchip b{color:#e8c96a}' +
@@ -11296,10 +11328,7 @@ var SELECTOR = (function () {
     '.note .ny{flex:0 0 auto;color:#e8c96a;font-size:11px;font-weight:700;padding-top:1px}' +
     '#bottomGlass.min #notifyFeed{display:none}' +
     /* existing surfaces become glass; map stays visible beneath */
-    '#iconrow{background:rgba(9,12,18,.62)!important;backdrop-filter:blur(12px) saturate(1.3);' +
-    '-webkit-backdrop-filter:blur(12px) saturate(1.3)}' +
-    '#inspect{background:rgba(13,17,25,.72)!important;backdrop-filter:blur(12px) saturate(1.3);' +
-    '-webkit-backdrop-filter:blur(12px) saturate(1.3);bottom:332px!important;left:154px;right:84px;max-height:32dvh}' +
+    '#inspect{background:rgba(13,17,25,.92)!important;bottom:76px!important;left:8px!important;right:8px!important;max-height:34dvh;z-index:43!important}' +
     /* v0.9.5 close fix: sheet ABOVE topnav(48)/rail(47) — its ✕ was buried under the rail */
     '#sheet{background:rgba(3,5,9,.28)!important;z-index:55!important}' +
     '#sheetClose{min-width:96px;min-height:52px;font-size:17px!important;font-weight:700;position:relative;z-index:2;' +
@@ -11311,19 +11340,17 @@ var SELECTOR = (function () {
     'font-size:18px!important;border-radius:12px}' +
     '#foundingBack{position:absolute;top:14px;left:14px;min-height:52px;padding:10px 16px;border-radius:14px;' +
     'background:rgba(42,32,14,.92);border:1px solid #e8c96a;color:#f2ead8;font-family:inherit;font-size:16px;font-weight:700;z-index:2}' +
-    '#sheetCard{inset:64px 8px 144px!important;border-radius:20px!important;border:1px solid rgba(232,201,106,.5);' +
+    '#sheetCard{inset:56px 0 64px!important;border-radius:0!important;border-radius:20px!important;border:1px solid rgba(232,201,106,.5);' +
     'background:rgba(12,16,24,.86)!important;backdrop-filter:blur(14px) saturate(1.3);' +
     '-webkit-backdrop-filter:blur(14px) saturate(1.3);overflow:hidden}' +
     '.reportcard{background:rgba(12,16,24,.84)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}' +
     '#verbmsg{display:none!important}' + /* feed carries the words now */
     '#toast{top:64px!important;background:rgba(16,20,29,.78)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}' +
     '#lodchip{top:64px!important;background:rgba(10,14,22,.58)!important;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}' +
-    '#btnHelp{top:64px!important;left:8px!important;right:auto!important}#btnDepth{top:124px!important;left:8px!important;right:auto!important}' +
-    '#joystickWrap{bottom:292px!important;left:10px!important;z-index:34!important}' +
+    '#joystickWrap{bottom:84px!important;left:10px!important;z-index:34!important}' +
+    '#founding,#tribechoice{z-index:70!important}' +
     '#playerbar{display:none!important}' + '#btnProgress{width:100%;margin-top:9px;height:50px;border-radius:15px;font-size:16px;color:#14100a;background:linear-gradient(180deg,#f0d488,#c8a45a);border:1px solid #e8c96a;font-family:inherit;font-weight:700}' +
-    '@media (max-width:430px){#selectorRail{top:104px}.selbtn{width:56px;min-height:52px}' +
-    '#selHint{right:76px;top:104px}#buildPalette{right:76px;top:282px;width:178px}' +
-    '#inspect{left:8px;right:76px;bottom:332px!important}}';
+    '@media (max-width:430px){#topTitle span{display:none}}';
   document.head.appendChild(css);
 
   // ---- top standardized nav ----
@@ -11333,8 +11360,7 @@ var SELECTOR = (function () {
     '<button id="topBack" aria-label="Back out of the game">‹ Gaia</button>' +
     '<div id="topTitle"><b>TRIBES OF EALDFORN</b><span>the living country</span></div>' +
     '<div id="topYear"><b>Year 1</b><span>Spring Thaw</span></div>' +
-    '<button id="topWhole" aria-label="Whole country">◎</button>' +
-    '<button id="topKeep" aria-label="Enter the Keep">🏰 Keep</button>';
+    '<button id="topWhole" aria-label="Whole country">◎</button>';
   document.body.appendChild(top);
   document.getElementById('topBack').addEventListener('click', function () {
     var sheet = document.getElementById('sheet');
@@ -11346,32 +11372,88 @@ var SELECTOR = (function () {
 
   document.getElementById('topWhole').addEventListener('click', function () {
     if (window.WORLD3D) WORLD3D.wholeCountry();
-    if (window.verbMsg) verbMsg('◎ The whole country. Drag to pan, pinch to draw closer, selector rail to act.');
+    if (window.verbMsg) verbMsg('◎ The whole country. Drag to pan, pinch to draw closer, Selector tab to act.');
   });
-  document.getElementById('topKeep').addEventListener('click', function () {
-    // Tribes map <-> Keep, both ways on Gaia (Tribune: link them).
+  // ---- tabs: Map | Selector | Keep. Map open first, info on Selector page ----
+  var page = document.createElement('main');
+  page.id = 'selectorPage';
+  page.innerHTML =
+    '<h2>SELECTOR — HOW YOUR HAND MEETS THE MAP</h2>' +
+    '<div id="modeGrid">' + MODES.map(function (m) {
+      return '<button class="selbtn' + (m.stub ? ' stub' : '') + '" data-mode="' + m.id +
+        '" aria-pressed="false"><span class="sg">' + m.glyph + '</span>' + m.label + '</button>';
+    }).join('') + '</div>' +
+    '<p id="selHintText"></p>' +
+    '<h2>WAITING ON YOU</h2>' +
+    '<button class="selpagebtn" id="btnPetition">🚪 Petitioners — none waiting</button>' +
+    '<button class="selpagebtn" id="btnReport" disabled>📜 Season report — none yet</button>' +
+    '<h2>THE COUNTRY — STATS &amp; WORDS</h2><div id="infoSlot"></div>' +
+    '<h2>THE HOUSE</h2><div id="houseSlot"></div>' +
+    '<h2>TOOLS</h2><div id="toolsSlot"></div>';
+  document.body.appendChild(page);
+  var tabbar = document.createElement('nav');
+  tabbar.id = 'tabbar';
+  tabbar.innerHTML =
+    '<button class="tabbtn on" id="tabMap"><span class="tg">🗺️</span>Map</button>' +
+    '<button class="tabbtn" id="tabSelector"><span class="tg">◇</span><span id="tabSelectorLabel">Selector</span>' +
+    '<span class="tabbadge" id="tabBadge" style="display:none">!</span></button>' +
+    '<button class="tabbtn" id="tabKeep"><span class="tg">🏰</span>Keep</button>';
+  document.body.appendChild(tabbar);
+  var curTab = 'map';
+  function showTab(tab) {
+    curTab = tab;
+    page.classList.toggle('open', tab === 'selector');
+    document.getElementById('tabMap').classList.toggle('on', tab === 'map');
+    document.getElementById('tabSelector').classList.toggle('on', tab === 'selector');
+    if (tab === 'map') {
+      var sh = document.getElementById('sheet');
+      if (sh && sh.classList.contains('open') && window.closeSheet) closeSheet();
+      var pal = document.getElementById('buildPalette');
+      if (pal) pal.classList.remove('open');
+      var rep = document.getElementById('seasonreport');
+      if (rep) rep.style.display = 'none';
+    }
+    if (tab === 'selector') page.scrollTop = 0;
+  }
+  document.getElementById('tabMap').addEventListener('click', function () { showTab('map'); });
+  document.getElementById('tabSelector').addEventListener('click', function () { showTab('selector'); });
+  document.getElementById('tabKeep').addEventListener('click', function () {
     if (/^https?:$/.test(location.protocol)) { location.href = '../inheritance/?from=tribes'; return; }
     if (window.verbMsg) verbMsg('🏰 The Keep lives on Gaia: kairos-coder.github.io/gaia/inheritance/ — enter it in the browser build.');
   });
-
-  // ---- selector rail + hint + build palette ----
-  var rail = document.createElement('nav');
-  rail.id = 'selectorRail';
-  rail.setAttribute('aria-label', 'Map selector modes');
-  rail.innerHTML = MODES.map(function (m) {
-    return '<button class="selbtn' + (m.stub ? ' stub' : '') + '" data-mode="' + m.id +
-      '" aria-pressed="false"><span class="sg">' + m.glyph + '</span>' + m.label + '</button>';
-  }).join('');
-  document.body.appendChild(rail);
+  document.getElementById('btnPetition').addEventListener('click', function () {
+    window.__petitionOpen = true;
+    showTab('map');
+    if (window.PETITIONS) PETITIONS.render();
+  });
+  document.getElementById('btnReport').addEventListener('click', function () {
+    var rep = document.getElementById('seasonreport');
+    if (rep && window.__seasonReportReady) { showTab('map'); rep.style.display = 'flex'; }
+  });
+  var contactBanner = document.createElement('button');
+  contactBanner.id = 'contactBanner';
+  document.body.appendChild(contactBanner);
+  contactBanner.addEventListener('click', function () {
+    var c = window.__contactReady;
+    contactBanner.classList.remove('open');
+    if (c && window.COURT) { window.__contactReady = null; COURT.openContact(c.id); }
+  });
+  setInterval(function () {
+    var c = window.__contactReady;
+    if (c && curTab === 'map') {
+      contactBanner.textContent = '🤝 The ' + c.name + ' are in range — tap to parley';
+      contactBanner.classList.add('open');
+    } else contactBanner.classList.remove('open');
+  }, 700);
   var hint = document.createElement('div');
-  hint.id = 'selHint';
+  hint.id = 'selHint'; hint.style.opacity = '0';
   document.body.appendChild(hint);
   var hintTimer = null;
   function showHint(text) {
     hint.textContent = text;
     hint.style.opacity = '1';
     clearTimeout(hintTimer);
-    hintTimer = setTimeout(function () { hint.style.opacity = '0'; }, 4200);
+    hintTimer = setTimeout(function () { hint.style.opacity = '0'; }, 3000);
   }
   var palette = document.createElement('div');
   palette.id = 'buildPalette';
@@ -11405,22 +11487,26 @@ var SELECTOR = (function () {
   function setMode(id, quiet) {
     mode = id;
     document.body.dataset.selectorMode = id;
-    Array.prototype.forEach.call(rail.querySelectorAll('.selbtn'), function (b) {
+    Array.prototype.forEach.call(page.querySelectorAll('.selbtn'), function (b) {
       var on = b.getAttribute('data-mode') === id;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     if (id !== 'build') palette.classList.remove('open');
     var m = MODES.filter(function (x) { return x.id === id; })[0];
+    var ht = document.getElementById('selHintText');
+    if (ht && m) ht.textContent = m.glyph + ' ' + m.label + ' — ' + m.hint;
+    var tl = document.getElementById('tabSelectorLabel');
+    if (tl && m) tl.textContent = 'Selector · ' + m.label;
     if (!quiet && m) showHint(m.glyph + ' ' + m.label + ' — ' + m.hint);
     if (id === 'stub' && window.verbMsg) verbMsg(m.hint);
     return mode;
   }
-  Array.prototype.forEach.call(rail.querySelectorAll('.selbtn'), function (b) {
-    b.addEventListener('click', function () { setMode(b.getAttribute('data-mode')); });
+  Array.prototype.forEach.call(page.querySelectorAll('.selbtn'), function (b) {
+    b.addEventListener('click', function () { setMode(b.getAttribute('data-mode')); showTab('map'); });
   });
   setMode('move', true);
-  showHint('👑 Move — tap land to walk there. Selector rail drives the map; ◇ is the kept stub.');
+  showTab('map'); // map open first — nothing over it
 
   // ---- selector drives map taps (state management over the country) ----
   var baseTap = window.playerTap;
@@ -11487,7 +11573,13 @@ var SELECTOR = (function () {
   var bottom = document.createElement('section');
   bottom.id = 'bottomGlass';
   bottom.innerHTML = '<div id="statRow"></div><div id="notifyFeed"></div>';
-  document.body.appendChild(bottom);
+  document.getElementById('infoSlot').appendChild(bottom); // info lives on Selector page
+  var iconrow = document.getElementById('iconrow');
+  if (iconrow) document.getElementById('houseSlot').appendChild(iconrow);
+  ['btnHelp', 'btnDepth'].forEach(function (id) {
+    var b = document.getElementById(id);
+    if (b) { if (id === 'btnHelp') b.innerHTML = '? How to rule'; if (id === 'btnDepth' && !/strata|Surface/.test(b.textContent)) b.textContent = '⛏ Depth'; document.getElementById('toolsSlot').appendChild(b); }
+  });
   var prog = document.getElementById('btnProgress');
   if (prog) bottom.appendChild(prog); // season seal lives in the bottom glass
   var feedMin = false;
@@ -11498,6 +11590,15 @@ var SELECTOR = (function () {
   }
   var lastSig = '';
   function updateGlass() {
+    var petN = (window.PETITIONS && PETITIONS.state()) ? PETITIONS.state().queued : 0;
+    var wifeN = (typeof HOUSE !== 'undefined' && HOUSE && HOUSE.wifeCandidates) ? 1 : 0;
+    var repN = window.__seasonReportReady ? 1 : 0;
+    var badge = document.getElementById('tabBadge');
+    if (badge) { var tot = petN + wifeN + repN; badge.style.display = tot ? 'block' : 'none'; badge.textContent = tot; }
+    var bp = document.getElementById('btnPetition');
+    if (bp) { bp.disabled = !petN; bp.textContent = petN ? '🚪 Petitioners — ' + petN + ' waiting at the Keep' : '🚪 Petitioners — none waiting'; }
+    var br = document.getElementById('btnReport');
+    if (br) { br.disabled = !repN; br.textContent = repN ? '📜 Season report — ' + window.__seasonReportReady + ' passes' : '📜 Season report — none yet'; }
     var hasHouse = typeof HOUSE !== 'undefined' && HOUSE && typeof st !== 'undefined' && st;
     var chief = hasHouse && typeof chiefPerson === 'function' ? chiefPerson() : null;
     var tribe = hasHouse ? st.tribes[HOUSE.tribeId - 1] : null;
@@ -11520,7 +11621,7 @@ var SELECTOR = (function () {
           '<span class="statchip">⭐ Found your country</span>' +
           '<button id="feedToggle">feed ▾</button>';
         document.getElementById('notifyFeed').innerHTML =
-          '<div class="note"><span class="ny">◇</span><span>The map is the game. Choose a people, claim a wife, walk the country.</span></div>';
+          '<div class="note"><span class="ny">◇</span><span>The map is open. Info, modes and the house live on the Selector tab.</span></div>';
         bindFeedToggle();
       }
       return;
@@ -11608,6 +11709,9 @@ var SELECTOR = (function () {
   if (window.openSheet && window.closeSheet && window.history && history.pushState) {
     var baseOpen = window.openSheet, baseClose = window.closeSheet, pushed = false;
     window.openSheet = function (view) {
+      page.classList.remove('open'); curTab = 'map';
+      document.getElementById('tabMap').classList.add('on');
+      document.getElementById('tabSelector').classList.remove('on');
       var wasOpen = sheetEl && sheetEl.classList.contains('open');
       baseOpen(view);
       if (!wasOpen && !pushed) {
@@ -11635,9 +11739,9 @@ var SELECTOR = (function () {
     mode: function () { return mode; },
     setMode: setMode,
     modes: MODES.map(function (m) { return m.id; }),
-    updateGlass: updateGlass,
+    updateGlass: updateGlass, showTab: showTab, tab: function () { return curTab; },
     state: function () {
-      return { mode: mode, buildCell: buildCell,
+      return { mode: mode, tab: curTab, rail: !!document.getElementById('selectorRail'), buildCell: buildCell,
         topYear: top.querySelector('#topYear b').textContent,
         stats: document.querySelectorAll('.statchip').length,
         notes: document.querySelectorAll('#notifyFeed .note').length };
@@ -11764,7 +11868,7 @@ var PETITIONS = (function () {
     if (n > 0 && window.verbMsg && !first)
       verbMsg('🚪 ' + n + ' petitioner' + (n > 1 ? 's' : '') + ' at the keep door — ' +
         tier.label + ' (' + Math.round(t.pop) + ' people) draws ' + tier.rate + '/season.');
-    bridge(); render();
+    window.__petitionOpen = false; bridge(); render();
   }
   function resolve(stance) {
     var P = ensure(), t = tribe();
@@ -11807,14 +11911,14 @@ var PETITIONS = (function () {
     }
     P.heard++;
     if (window.saveWorld) saveWorld('petition');
-    bridge(); render();
+    window.__petitionOpen = false; bridge(); render();
     if (window.SELECTOR) SELECTOR.updateGlass();
   }
 
   // ---- glass petitioner card over the map, above the bottom feed ----
   var css = document.createElement('style');
   css.textContent =
-    '#petitionCard{position:fixed;left:8px;right:84px;top:108px;z-index:36;border-radius:18px;padding:11px 13px;' +
+    '#petitionCard{position:fixed;left:8px;right:8px;top:64px;z-index:36;border-radius:18px;padding:11px 13px;' +
     'background:rgba(20,16,24,.72);backdrop-filter:blur(12px) saturate(1.3);-webkit-backdrop-filter:blur(12px) saturate(1.3);' +
     'border:1px solid rgba(232,201,106,.6);box-shadow:0 14px 40px rgba(0,0,0,.55);display:none}' +
     '#petitionCard.open{display:block}' +
@@ -11840,12 +11944,15 @@ var PETITIONS = (function () {
     });
   }
   var dismissedId = -1, dismissedSeason = -1;
-  function dismiss() { // ✕ = not now; petitioner waits, card returns next season
+  function dismiss() { // ✕ = not now; petitioner waits in Selector tab
+    window.__petitionOpen = false;
     var P = ensure();
     if (P && P.queue.length) { dismissedId = P.queue[0].id; dismissedSeason = seasonIdx(); }
     card.classList.remove('open');
   }
   function render() {
+    // v0.9.6: never auto-open over the map; Selector tab badge + button opens it.
+    if (!window.__petitionOpen) { card.classList.remove('open'); return; }
     var P = ensure(), t = tribe();
     if (!P || !t || !P.queue.length) { card.classList.remove('open'); card.innerHTML = ''; return; }
     var pet = P.queue[0], tier = tierFor(t.pop);
