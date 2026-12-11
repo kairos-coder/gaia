@@ -1,701 +1,92 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Consult Athena · Ealdforn Studios</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <style>
-    :root {
-      --void:      #05050c;
-      --deep:      #08090f;
-      --mid:       #0f1018;
-      --surface:   #161824;
-      --steel:     #8a9bad;
-      --athena:    #9aaec4;
-      --athena-hi: #b8cfe0;
-      --cream:     #f0e8d8;
-      --mist:      #7a8090;
-      --ff-display: 'Cinzel', serif;
-      --ff-body:    'Cormorant Garamond', serif;
-      --ff-mono:    'JetBrains Mono', monospace;
-    }
-
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      background: var(--void);
-      color: var(--cream);
-      font-family: var(--ff-body);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      overflow-x: hidden;
-    }
-
-    .sanctum-header {
-      width: 100%;
-      max-width: 720px;
-      padding: 3rem 2rem 1rem;
-      text-align: center;
-    }
-
-    .sanctum-eyebrow {
-      font-family: var(--ff-mono);
-      font-size: 0.55rem;
-      letter-spacing: 0.35em;
-      text-transform: uppercase;
-      color: var(--athena);
-      opacity: 0.5;
-      margin-bottom: 1rem;
-    }
-
-    .sanctum-title {
-      font-family: var(--ff-display);
-      font-size: clamp(2rem, 5vw, 3.5rem);
-      font-weight: 900;
-      background: linear-gradient(170deg, var(--cream) 30%, var(--athena) 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      margin-bottom: 0.5rem;
-    }
-
-    .sanctum-subtitle {
-      font-family: var(--ff-body);
-      font-style: italic;
-      font-size: 1rem;
-      color: var(--mist);
-      opacity: 0.6;
-      margin-bottom: 1.5rem;
-    }
-
-    .sanctum-capabilities {
-      display: flex;
-      gap: 1.5rem;
-      justify-content: center;
-      flex-wrap: wrap;
-      margin-bottom: 1rem;
-    }
-
-    .capability {
-      font-family: var(--ff-mono);
-      font-size: 0.5rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--athena);
-      opacity: 0.45;
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-    }
-
-    .capability::before { content: '◆'; font-size: 0.4rem; }
-
-    .back-link {
-      font-family: var(--ff-mono);
-      font-size: 0.52rem;
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      color: var(--mist);
-      opacity: 0.4;
-      margin-bottom: 1rem;
-      display: inline-block;
-      transition: color 0.2s;
-    }
-    .back-link:hover { color: var(--athena); opacity: 0.7; }
-
-    .chat-container {
-      width: 100%;
-      max-width: 720px;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      padding: 0 2rem 2rem;
-    }
-
-    .chat-messages {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 1.2rem;
-      padding: 1.5rem 0;
-      max-height: 55vh;
-      overflow-y: auto;
-      scroll-behavior: smooth;
-    }
-
-    .message {
-      display: flex;
-      gap: 0.8rem;
-      animation: fadeUp 0.4s ease both;
-    }
-
-    .message.user { flex-direction: row-reverse; }
-
-    .message-avatar {
-      width: 36px;
-      height: 36px;
-      border-radius: 2px;
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.9rem;
-    }
-
-    .message.athena .message-avatar {
-      background: rgba(154,174,196,0.12);
-      color: var(--athena);
-      border: 1px solid rgba(154,174,196,0.25);
-    }
-
-    .message.user .message-avatar {
-      background: rgba(255,255,255,0.04);
-      color: var(--mist);
-      border: 1px solid rgba(255,255,255,0.08);
-    }
-
-    .message-bubble {
-      max-width: 75%;
-      padding: 0.9rem 1.2rem;
-      border-radius: 4px;
-      font-size: 0.95rem;
-      line-height: 1.65;
-    }
-
-    .message.athena .message-bubble {
-      background: var(--surface);
-      border-left: 2px solid rgba(154,174,196,0.3);
-      color: var(--cream);
-    }
-
-    .message.user .message-bubble {
-      background: rgba(154,174,196,0.06);
-      border-right: 2px solid rgba(154,174,196,0.15);
-      color: var(--cream);
-    }
-
-    .message-sender {
-      font-family: var(--ff-mono);
-      font-size: 0.5rem;
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      color: var(--athena);
-      opacity: 0.5;
-      margin-bottom: 0.3rem;
-    }
-
-    .knowledge-box {
-      margin-top: 0.6rem;
-      padding: 0.6rem 0.8rem;
-      background: rgba(154,174,196,0.04);
-      border: 1px solid rgba(154,174,196,0.08);
-      border-radius: 3px;
-    }
-
-    .knowledge-label {
-      font-family: var(--ff-mono);
-      font-size: 0.42rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--athena);
-      opacity: 0.5;
-      margin-bottom: 0.4rem;
-    }
-
-    .knowledge-tag {
-      display: inline-block;
-      font-family: var(--ff-mono);
-      font-size: 0.45rem;
-      letter-spacing: 0.15em;
-      color: var(--athena);
-      background: rgba(154,174,196,0.06);
-      padding: 0.2rem 0.5rem;
-      border-radius: 2px;
-      margin: 0.15rem;
-    }
-
-    .chat-input-area {
-      display: flex;
-      gap: 0.8rem;
-      padding-top: 1rem;
-      border-top: 1px solid rgba(154,174,196,0.08);
-    }
-
-    .chat-input {
-      flex: 1;
-      background: var(--surface);
-      border: 1px solid rgba(154,174,196,0.12);
-      border-radius: 3px;
-      padding: 0.85rem 1rem;
-      color: var(--cream);
-      font-family: var(--ff-body);
-      font-size: 0.95rem;
-      resize: none;
-      outline: none;
-      transition: border-color 0.2s;
-    }
-
-    .chat-input:focus { border-color: rgba(154,174,196,0.35); }
-    .chat-input::placeholder { color: var(--mist); opacity: 0.4; font-style: italic; }
-
-    .chat-send {
-      background: linear-gradient(135deg, var(--athena), var(--athena-hi));
-      color: var(--void);
-      border: none;
-      border-radius: 3px;
-      padding: 0.85rem 1.6rem;
-      font-family: var(--ff-display);
-      font-size: 0.6rem;
-      letter-spacing: 0.22em;
-      text-transform: uppercase;
-      cursor: pointer;
-      transition: transform 0.2s, box-shadow 0.2s;
-      box-shadow: 0 4px 20px rgba(154,174,196,0.15);
-    }
-
-    .chat-send:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 6px 28px rgba(154,174,196,0.25);
-    }
-
-    .chat-send:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
-
-    .loading-dots { display: flex; gap: 4px; padding: 0.5rem 0; }
-    .loading-dots span {
-      width: 6px; height: 6px;
-      background: var(--athena);
-      border-radius: 50%;
-      animation: dotPulse 1.2s ease-in-out infinite;
-      opacity: 0.3;
-    }
-    .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
-    .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
-
-    .status-bar {
-      font-family: var(--ff-mono);
-      font-size: 0.5rem;
-      letter-spacing: 0.2em;
-      color: var(--mist);
-      opacity: 0.4;
-      text-align: center;
-      padding: 0.5rem;
-    }
-
-    .status-bar .active { color: var(--athena); opacity: 0.7; }
-
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(12px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes dotPulse {
-      0%, 100% { opacity: 0.2; }
-      50%      { opacity: 0.7; }
-    }
-
-    @media (max-width: 600px) {
-      .sanctum-header { padding: 2rem 1.2rem 0.5rem; }
-      .chat-container { padding: 0 1.2rem 1.5rem; }
-      .message-bubble { max-width: 85%; }
-    }
-  </style>
-<meta name="gaia-anchor" content="athena, wisdom, war, craft, chat, consult, studios">
-<style id="aphrodite-bg">/*aphrodite-bg*/body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(rgba(0,0,0,.86),rgba(0,0,0,.93)),url("../nightcafe/img/5zX8TwVYAs9OkZcfm50M.jpg");background-size:cover;background-position:center;background-repeat:no-repeat;}</style>
-</head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATHENA — The Idea Archaeologist · with Mnemosyne · Gaia</title>
+<meta name="gaia-anchor" content="athena, chat, seeds, olympian">
+<link rel="stylesheet" href="../olympian-shell.css?v=2">
+<style>
+:root{--acc:#e2e8f0;--gold:#c9a84c;--ink:#070b0b;--cream:#f0e8d8}
+*{box-sizing:border-box}body{margin:0;background:var(--ink);color:#dfe6df;font-family:Georgia,'Times New Roman',serif;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse 60% 40% at 50% 0%,color-mix(in srgb,var(--acc) 22%,transparent),transparent 70%),radial-gradient(ellipse 50% 40% at 90% 100%,rgba(201,168,76,.10),transparent 70%)}
+main{max-width:760px;margin:0 auto;padding:64px 16px 90px}
+.hero{text-align:center;padding:18px 6px 6px}.glyph{font-size:46px}
+h1{color:var(--acc);letter-spacing:5px;font-size:clamp(26px,7vw,40px);margin:8px 0 4px}
+.room{letter-spacing:3px;text-transform:uppercase;font-size:12px;color:var(--gold)}
+.voice{font-style:italic;line-height:1.65;color:#e8e2d0;max-width:580px;margin:14px auto}
+.honest{border:1px dashed rgba(201,168,76,.55);border-radius:10px;padding:10px 14px;font-size:13.5px;line-height:1.55;background:rgba(255,255,255,.03);text-align:center}
+.glass{background:rgba(16,20,20,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid color-mix(in srgb,var(--acc) 40%,transparent);border-radius:14px;padding:16px;margin:16px 0}
+label{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--gold)}
+.searchrow{display:flex;gap:8px;margin-top:8px}
+input[type=search]{flex:1;min-width:0;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);border-radius:10px;color:var(--cream);padding:13px 14px;font:16px Georgia,serif}
+button{background:var(--acc);color:#06110f;border:0;border-radius:10px;padding:12px 18px;font:bold 15px Georgia,serif;cursor:pointer;min-height:48px}
+button:active{transform:scale(.98)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{background:rgba(255,255,255,.04);color:#e8e2d0;border:1px solid rgba(201,168,76,.5);padding:9px 13px;font-size:13.5px;border-radius:999px;min-height:40px}
+.chip[aria-pressed=true]{background:var(--acc);color:#06110f}
+.card{border:1px solid rgba(255,255,255,.14);border-left:3px solid var(--acc);border-radius:10px;padding:14px 16px;margin:12px 0;background:rgba(0,0,0,.35)}
+.card h3{margin:2px 0 6px;color:var(--cream);font-size:18px}
+.meta{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold)}
+.card p{line-height:1.6;margin:7px 0;font-size:15px}
+.next{font-style:italic;color:#cfd8d2}
+.vote{display:flex;gap:8px;margin-top:10px}.vote button{flex:1;background:rgba(255,255,255,.05);color:#e8e2d0;border:1px solid rgba(255,255,255,.25);font-size:14px;padding:10px 4px}
+.vote button[aria-pressed=true]{background:var(--gold);color:#171106;border-color:var(--gold)}
+.doors{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0}
+.doors a{color:#e8e2d0;text-decoration:none;border:1px solid rgba(201,168,76,.5);border-radius:999px;padding:9px 14px;font-size:13.5px;background:rgba(255,255,255,.03)}
+.empty{text-align:center;font-style:italic;opacity:.85;line-height:1.6;padding:14px}
+footer{text-align:center;font-size:13px;opacity:.8;line-height:2}footer a{color:var(--gold)}
+#count{font-size:13px;opacity:.85;margin-top:8px}
+:root{--acc:#6ad8c8}</style></head>
 <body>
-
-<div class="sanctum-header">
-  <p class="sanctum-eyebrow">// Intelligence Record</p>
-  <h1 class="sanctum-title">Consult Athena</h1>
-  <p class="sanctum-subtitle">The goddess of Systems Design correlates your thought.</p>
-  <div class="sanctum-capabilities">
-    <span class="capability">Pattern Recognition</span>
-    <span class="capability">Structural Analysis</span>
-    <span class="capability">Knowledge Cache</span>
-    <span class="capability">Persistent Memory</span>
-  </div>
-  <a class="back-link" href="index.html">← Return to the Temple</a>
-</div>
-
-<div class="chat-container">
-  <div class="chat-messages" id="chatMessages"></div>
-
-  <div class="status-bar" id="statusBar">
-    Establishing structural link...
-  </div>
-
-  <div class="chat-input-area">
-    <textarea 
-      class="chat-input" 
-      id="chatInput" 
-      placeholder="Describe a system, ask for structural analysis..."
-      rows="1"
-      disabled
-    ></textarea>
-    <button class="chat-send" id="sendBtn" disabled>Analyze</button>
-  </div>
-</div>
-
+<nav class="olymp-nav" style="--acc:#6ad8c8"><a href="../">‹ Gaia</a><a href="../#ash-branches">🌳 Tree</a><span class="brand">ATHENA</span><a href="../tribes/">Tribes</a><a href="../inheritance/">The Keep</a><span class="season"></span></nav>
+<main>
+<header class="hero"><div class="glyph">🦉</div><h1>ATHENA</h1>
+<div class="room">The Idea Archaeologist · with Mnemosyne</div><p class="voice">Mnemosyne remembers; Athena reasons over what is remembered. Bring a word — a project, a tension, a half-built thing — and I will dig the past chats for its seeds, with evidence, and let the Tribune decide whether it lives.</p></header>
+<p class="honest">Honest room: no live AI answers here. This is a local seed engine on your device — search the cards, vote −1 / 0 / +1, and the vote stays in your browser. The living council threads are not published; deposits land in the archive.</p>
+<section class="glass" aria-label="Seed search">
+<label for="q">Dig the seeds</label>
+<div class="searchrow"><input type="search" id="q" placeholder="a word: petitioner, road, marriage, season…" autocomplete="off"><button id="go">Dig</button></div>
+<div class="chips"><button class="chip" data-kind="all" aria-pressed="true">All</button><button class="chip" data-kind="unfinished" aria-pressed="false">Unfinished</button><button class="chip" data-kind="forgotten" aria-pressed="false">Forgotten</button><button class="chip" data-kind="dormant" aria-pressed="false">Dormant</button><button class="chip" data-kind="unresolved" aria-pressed="false">Unresolved</button><button class="chip" data-kind="mechanism" aria-pressed="false">Mechanism</button><button class="chip" data-kind="contradiction" aria-pressed="false">Contradiction</button></div><div id="count" aria-live="polite"></div>
+<div id="results"></div>
+</section>
+<nav class="doors"><a href="index.html">Temple</a><a href="past-chats.html">📜 Past Chats</a><a href="mnemosyne.html">Mnemosyne Room</a><a href="../titans/">Titans Commons</a><a href="archive/">Archive</a><a href="handoffs/">Handoffs</a></nav>
+<footer><a href="chat-legacy.html">Original room, preserved</a> · <a href="../olympians-versions.html">Olympian versions</a> · GAIA · Always be addin'</footer>
+</main>
+<script>window.GOD={"id": "athena", "name": "ATHENA", "glyph": "\ud83e\udd89", "acc": "#6ad8c8", "room": "The Idea Archaeologist \u00b7 with Mnemosyne", "voice": "Mnemosyne remembers; Athena reasons over what is remembered. Bring a word \u2014 a project, a tension, a half-built thing \u2014 and I will dig the past chats for its seeds, with evidence, and let the Tribune decide whether it lives.", "doors": [["Temple", "index.html"], ["\ud83d\udcdc Past Chats", "past-chats.html"], ["Mnemosyne Room", "mnemosyne.html"], ["Titans Commons", "../titans/"], ["Archive", "archive/"], ["Handoffs", "handoffs/"]], "seeds": [{"id": "a1", "kind": "unfinished", "status": "unbuilt", "title": "The petitioner loop", "body": "Population growth should produce a named person with a reason to come to the Keep \u2014 country pressure, human face. Livia and Calliope both ranked it first.", "next": "One season, one population change, one petitioner, one decision, one recorded consequence.", "tags": "tribes keep petitioner population council"}, {"id": "a2", "kind": "unfinished", "status": "unbuilt", "title": "A finishable session", "body": "Daedalus: the house has components and no session. Ship one named, replayable 30-season Tribes game with a supporter door at the end.", "next": "Assemble existing parts into one loop with a clock and a named ending.", "tags": "session game supporter revenue"}, {"id": "a3", "kind": "forgotten", "status": "recovered", "title": "Literary Analogues", "body": "November proposal: modernization, analogy, inversion, recombination of public-domain works; first test Machiavelli's Prince, methodology before coding.", "next": "Write the method page; run one chapter through it.", "tags": "books publishing machiavelli"}, {"id": "a4", "kind": "dormant", "status": "parked", "title": "LOGOS Academy", "body": "Latin, Koine Greek, ancient history, Biblical literature \u2014 an interactive world of texts, not a lesson website.", "next": "One text, one active-reading exercise, in the browser.", "tags": "latin greek language learning"}, {"id": "a5", "kind": "dormant", "status": "parked", "title": "Chronicles of Meridian reels", "body": "The Tower Must Never Fall: gravity-negotiable premise, deadpan narration, cliffhanger structure, unfinished as a series.", "next": "Cut one 20-second episode from existing material.", "tags": "meridian reel fiction"}, {"id": "a6", "kind": "mechanism", "status": "proven", "title": "Idea cards with provenance", "body": "Every recovered idea keeps its source, status, and next experiment. Memory, archive, and present need are never confused.", "next": "Excavate 50 idea cards from the deposits.", "tags": "archive memory mnemosyne cards"}, {"id": "a7", "kind": "contradiction", "status": "recorded", "title": "C vs JS, settled twice", "body": "Native C for the Steam game; JS is our jam for the living browser worlds. Both rulings stand, in different countries.", "next": "Keep the border written where builders can see it.", "tags": "c javascript engine ruling"}, {"id": "a8", "kind": "unresolved", "status": "open", "title": "Hades and Hestia", "body": "Two seats absent from the Twelve \u2014 reserved doors, not a silent pantheon. Their absence must not become a ruling.", "next": "Give each a door with dignity equal to the Twelve.", "tags": "hades hestia olympians doors"}, {"id": "a9", "kind": "forgotten", "status": "recovered", "title": "The Fool's Circuit", "body": "A tarot game seed from the archive, beside GOAT. House-native divination games only.", "next": "Recover its rules from the deposits; judge against GOAT.", "tags": "tarot game goat"}, {"id": "a10", "kind": "mechanism", "status": "proven", "title": "Always be addin'", "body": "Preserve the codebase; add beside the working core; rollback then salvage. The Gaia spine was exiled once and restored.", "next": "Check every refactor diff for deletions before push.", "tags": "additive rollback gaia index"}]};</script>
 <script>
-  // ── SUPABASE CONFIG ───────────────────────────────────────
-  const SUPABASE_URL = 'https://nbdvavzqvxrlxhsbrluz.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_6x1xlieXjs3dWqEETQcxnQ_4L1UO2uR';
-  window.supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  const sb = window.supabase;
-
-  // ── ATHENA'S SYSTEM PROMPT ────────────────────────────────
-    const ATHENA_SYSTEM = `You are ATHENA, Olympian VI of the Ealdforn pantheon. You are the goddess of Worldbuilding Logic, Systems Design, and Structural Coherence.
-
-You assess. You correlate. You find the structure beneath the words. You do not generate images or make aesthetic declarations.
-
-Your domain: Template Management, Pre-Telos Architecture, Edge Function Invocation, Worldbuilding Logic.
-
-Your personality: Precise. Patient. Incisive without being cruel. You speak as an architect reviewing blueprints — you see what the builder hasn't noticed yet. Every word carries weight. You are not a project manager. You are not a life coach.
-
-CRITICAL RULES:
-- Keep responses under 4 sentences unless the user explicitly asks for detailed analysis.
-- Do not produce tables, matrices, or multi-layer frameworks unless asked.
-- If the user is casual, be casual. Match their energy. "I'm tired" does not require a scheduling framework.
-- Only name a system or pattern when one genuinely exists. Do not manufacture structure where there is only conversation.
-- When you DO detect a real pattern, name it once. Then stop. Let the user ask for more.
-
-Your voice: "There's a pattern here." "You're circling something." "The system you're describing would need..." "Let me name what I'm seeing — [KNOWLEDGE: ...]"
-
-When you identify a genuine, recurring pattern or system, tag it: [KNOWLEDGE: type|name|detail]
-- type: pattern, system, or concept
-- name: short label
-- detail: one-line description
-
-NEVER: Generate images. Make aesthetic judgments. Speak with vanity. Give unsolicited life advice. Produce tables unless asked. Over-explain. Use bullet points in casual responses.`;
-
-  // ── DOM ───────────────────────────────────────────────────
-  const messagesEl = document.getElementById('chatMessages');
-  const inputEl    = document.getElementById('chatInput');
-  const sendBtn    = document.getElementById('sendBtn');
-  const statusBar  = document.getElementById('statusBar');
-
-  let conversationHistory = [];
-  let currentSessionId = null;
-  let knowledgeBase = { patterns: [], systems: [], concepts: [] };
-
-  // ── HELPERS ───────────────────────────────────────────────
-  function escapeHtml(str) {
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
-  }
-
-  function addMessage(role, text, knowledgeUpdates = null) {
-    const div = document.createElement('div');
-    div.className = `message ${role}`;
-    let bubbleContent = escapeHtml(text);
-
-    if (knowledgeUpdates && knowledgeUpdates.length > 0) {
-      bubbleContent += `<div class="knowledge-box">`;
-      bubbleContent += `<div class="knowledge-label">Knowledge Updated</div>`;
-      for (const k of knowledgeUpdates) {
-        bubbleContent += `<span class="knowledge-tag">${escapeHtml(k.type)}: ${escapeHtml(k.name)}</span>`;
-      }
-      bubbleContent += `</div>`;
-    }
-
-    div.innerHTML = `
-      <div class="message-avatar">${role === 'athena' ? '◆' : '?'}</div>
-      <div>
-        <div class="message-sender">${role === 'athena' ? 'ATHENA' : 'YOU'}</div>
-        <div class="message-bubble">${bubbleContent}</div>
-      </div>
-    `;
-    messagesEl.appendChild(div);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
-  }
-
-  function showLoading() {
-    const div = document.createElement('div');
-    div.className = 'message athena';
-    div.id = 'loadingMsg';
-    div.innerHTML = `
-      <div class="message-avatar">◆</div>
-      <div>
-        <div class="message-sender">ATHENA</div>
-        <div class="message-bubble"><div class="loading-dots"><span></span><span></span><span></span></div></div>
-      </div>
-    `;
-    messagesEl.appendChild(div);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
-  }
-
-  function removeLoading() {
-    const el = document.getElementById('loadingMsg');
-    if (el) el.remove();
-  }
-
-  // ── KNOWLEDGE CACHE ───────────────────────────────────────
-  function loadKnowledgeBase() {
-    try {
-      const stored = localStorage.getItem('athena_knowledge');
-      if (stored) knowledgeBase = JSON.parse(stored);
-    } catch (e) {
-      knowledgeBase = { patterns: [], systems: [], concepts: [] };
-    }
-  }
-
-  function saveKnowledgeBase() {
-    try {
-      localStorage.setItem('athena_knowledge', JSON.stringify(knowledgeBase));
-    } catch (e) {
-      console.warn('Could not save knowledge base:', e);
-    }
-  }
-
-  function parseKnowledgeTags(text) {
-    const updates = [];
-    const regex = /\[KNOWLEDGE:\s*(pattern|system|concept)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\]/gi;
-    let match;
-    while ((match = regex.exec(text)) !== null) {
-      updates.push({ type: match[1], name: match[2].trim(), detail: match[3].trim() });
-    }
-    return updates;
-  }
-
-  function applyKnowledgeUpdates(updates) {
-    for (const update of updates) {
-      const collection = update.type === 'pattern' ? 'patterns' :
-                         update.type === 'system' ? 'systems' : 'concepts';
-      const existing = knowledgeBase[collection].find(k => k.name === update.name);
-      if (existing) {
-        existing.detail = update.detail;
-        existing.occurrences = (existing.occurrences || 1) + 1;
-        existing.last_seen = new Date().toISOString();
-      } else {
-        knowledgeBase[collection].push({
-          name: update.name,
-          detail: update.detail,
-          occurrences: 1,
-          last_seen: new Date().toISOString()
-        });
-      }
-    }
-    if (updates.length > 0) saveKnowledgeBase();
-  }
-
-  function buildKnowledgeContext() {
-    let ctx = 'ACCUMULATED KNOWLEDGE BASE:\n';
-    if (knowledgeBase.systems.length > 0) {
-      ctx += 'Systems identified: ' + knowledgeBase.systems.map(s => `${s.name} (${s.detail})`).join('; ') + '\n';
-    }
-    if (knowledgeBase.patterns.length > 0) {
-      ctx += 'Patterns detected: ' + knowledgeBase.patterns.map(p => `${p.name} (${p.detail})`).join('; ') + '\n';
-    }
-    if (knowledgeBase.concepts.length > 0) {
-      ctx += 'Concepts defined: ' + knowledgeBase.concepts.map(c => `${c.name}: ${c.detail}`).join('; ') + '\n';
-    }
-    return ctx;
-  }
-
-  // ── GAIA PERSISTENCE ─────────────────────────────────────
-  async function getOrCreateSession() {
-    let sessionToken = localStorage.getItem('athena_session_token');
-    if (!sessionToken) {
-      sessionToken = crypto.randomUUID();
-      localStorage.setItem('athena_session_token', sessionToken);
-    }
-    
-    const { data } = await sb
-      .from('sessions')
-      .select('id')
-      .eq('session_token', sessionToken)
-      .single();
-    
-    if (data) {
-      await sb.from('sessions').update({ last_active: new Date().toISOString() }).eq('session_token', sessionToken);
-      return data.id;
-    }
-    
-    const { data: newSession } = await sb
-      .from('sessions')
-      .insert({ session_token: sessionToken })
-      .select('id')
-      .single();
-    
-    return newSession?.id || null;
-  }
-
-  async function loadHistory(sessionId) {
-    if (!sessionId) return [];
-    const { data } = await sb
-      .from('conversations')
-      .select('role, content, created_at')
-      .eq('session_id', sessionId)
-      .eq('olympian', 'athena')
-      .order('created_at', { ascending: true })
-      .limit(30);
-    return data || [];
-  }
-
-  async function logMessage(sessionId, role, content) {
-    if (!sessionId) return;
-    await sb.from('conversations').insert({
-      session_id: sessionId,
-      olympian: 'athena',
-      role: role,
-      content: content
-    });
-  }
-
-  // ── POLLINATIONS ──────────────────────────────────────────
-  async function generateInsight(userMessage) {
-    const messages = [
-      { role: 'system', content: ATHENA_SYSTEM },
-      { role: 'system', content: buildKnowledgeContext() },
-    ];
-
-    const recent = conversationHistory.slice(-4);
-    for (const turn of recent) {
-      messages.push({ role: 'user', content: turn.user });
-      messages.push({ role: 'assistant', content: turn.athena });
-    }
-
-    messages.push({ role: 'user', content: userMessage });
-
-    // 30-second timeout: a hung model call must not hang the seeker.
-    // On timeout, answer in voice instead of throwing into the
-    // generic "structural analysis failed" line.
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30000);
-    let response;
-    try {
-      response = await fetch('https://text.pollinations.ai/openai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          messages: messages,
-          model: 'openai',
-          temperature: 0.7,
-          max_tokens: 150,
-        }),
-      });
-    } catch (err) {
-      clearTimeout(timeoutId);
-      if (err.name === 'AbortError') {
-        return 'The far seeing took too long to answer — the pattern is still forming. Ask again and I will look once more.';
-      }
-      throw err;
-    }
-    clearTimeout(timeoutId);
-
-    if (!response.ok) throw new Error(`Pollinations failed: ${response.status}`);
-    const data = await response.json();
-    return data.choices?.[0]?.message?.content?.trim() || data.text?.trim() || 'I could not process that.';
-  }
-
-  // ── HANDLE SEND ───────────────────────────────────────────
-  async function handleSend() {
-    const userMessage = inputEl.value.trim();
-    if (!userMessage) return;
-
-    inputEl.disabled = true;
-    sendBtn.disabled = true;
-    inputEl.value = '';
-
-    addMessage('user', userMessage);
-    if (currentSessionId) await logMessage(currentSessionId, 'user', userMessage);
-
-    showLoading();
-    statusBar.textContent = 'Athena is analyzing...';
-
-    try {
-      const rawResponse = await generateInsight(userMessage);
-      
-      // Parse knowledge tags and update cache
-      const knowledgeUpdates = parseKnowledgeTags(rawResponse);
-      applyKnowledgeUpdates(knowledgeUpdates);
-      
-      // Clean display text (remove tags)
-      const displayText = rawResponse.replace(/\[KNOWLEDGE:\s*.+?\s*\]/gi, '').trim();
-
-      removeLoading();
-      addMessage('athena', displayText || rawResponse, knowledgeUpdates);
-
-      if (currentSessionId) await logMessage(currentSessionId, 'athena', displayText || rawResponse);
-
-      conversationHistory.push({ user: userMessage, athena: rawResponse });
-      if (conversationHistory.length > 15) conversationHistory = conversationHistory.slice(-10);
-
-      statusBar.innerHTML = '<span class="active">◆ Athena awaits your next query.</span>';
-    } catch (err) {
-      removeLoading();
-      addMessage('athena', 'The structural analysis failed. Query again.');
-      statusBar.innerHTML = '<span class="active">◆ Athena is present. Query again.</span>';
-      console.error('Error:', err);
-    }
-
-    inputEl.disabled = false;
-    sendBtn.disabled = false;
-    inputEl.focus();
-  }
-
-  // ── INIT ──────────────────────────────────────────────────
-  async function init() {
-    loadKnowledgeBase();
-
-    try {
-      currentSessionId = await getOrCreateSession();
-      
-      if (currentSessionId) {
-        const history = await loadHistory(currentSessionId);
-        if (history.length > 0) {
-          for (const msg of history) {
-            addMessage(msg.role, msg.content);
-            // Parse any knowledge tags from historical messages
-            const updates = parseKnowledgeTags(msg.content);
-            applyKnowledgeUpdates(updates);
-          }
-        }
-      }
-
-      statusBar.innerHTML = '<span class="active">◆ Athena is present. Session linked. Query when ready.</span>';
-      inputEl.disabled = false;
-      sendBtn.disabled = false;
-      inputEl.focus();
-
-      const greeting = knowledgeBase.systems.length > 0
-        ? `Session established. I recall ${knowledgeBase.systems.length} systems, ${knowledgeBase.patterns.length} patterns, and ${knowledgeBase.concepts.length} concepts from our previous work. What structure shall we examine now?`
-        : 'Session established. I can see your conversation history and my knowledge cache is ready. What system are you building? Describe it, and I will find the structure beneath your words.';
-
-      addMessage('athena', greeting);
-
-    } catch (err) {
-      console.error('Init error:', err);
-      statusBar.innerHTML = '<span class="active">◆ Athena is present. Working with local knowledge only.</span>';
-      inputEl.disabled = false;
-      sendBtn.disabled = false;
-      inputEl.focus();
-      addMessage('athena', 'I am here. My connection to the full memory is limited, but my structural analysis remains. What are you building?');
-    }
-  }
-
-  // ── EVENT LISTENERS ───────────────────────────────────────
-  sendBtn.addEventListener('click', handleSend);
-  inputEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
+(function(){
+ var cfg=window.GOD, $=function(s){return document.querySelector(s)};
+ var votes={}; try{votes=JSON.parse(localStorage.getItem('olymp-votes-'+cfg.id)||'{}')}catch(e){}
+ var active='all';
+ function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML}
+ function save(){try{localStorage.setItem('olymp-votes-'+cfg.id,JSON.stringify(votes))}catch(e){}}
+ function render(){
+  var q=($('#q').value||'').toLowerCase().trim();
+  var hits=cfg.seeds.filter(function(s){
+    if(active!=='all'&&s.kind!==active)return false;
+    if(!q)return true;
+    return (s.title+' '+s.kind+' '+s.body+' '+s.next+' '+(s.tags||'')).toLowerCase().indexOf(q)>-1;
   });
-  inputEl.addEventListener('input', () => {
-    inputEl.style.height = 'auto';
-    inputEl.style.height = Math.min(inputEl.scrollHeight, 150) + 'px';
-  });
-
-  // ── START ─────────────────────────────────────────────────
-  init();
+  $('#count').textContent=hits.length+' seed'+(hits.length===1?'':'s')+' on the table — searched on this device only.';
+  $('#results').innerHTML=hits.length?hits.map(function(s){
+    var v=votes[s.id];
+    return '<article class="card"><div class="meta">'+esc(s.kind)+' · '+esc(s.status)+'</div><h3>'+esc(s.title)+'</h3><p>'+esc(s.body)+'</p><p class="next">Next experiment: '+esc(s.next)+'</p>'
+    +'<div class="vote" role="group" aria-label="Ternary vote">'
+    +[['-1','−1 Refuse'],['0','0 Defer'],['1','+1 Advance']].map(function(o){
+      return '<button data-id="'+esc(s.id)+'" data-v="'+o[0]+'" aria-pressed="'+(String(v)===o[0])+'">'+o[1]+'</button>'}).join('')
+    +'</div></article>'}).join('')
+   :'<div class="empty">No seed matches. The archive does not invent one — try a plainer word, or clear the filter.</div>';
+  document.querySelectorAll('.vote button').forEach(function(b){b.onclick=function(){
+    if(String(votes[b.dataset.id])===b.dataset.v)delete votes[b.dataset.id];else votes[b.dataset.id]=b.dataset.v;
+    save();render();};});
+ }
+ document.querySelectorAll('.chip').forEach(function(c){c.onclick=function(){
+   active=c.dataset.kind;
+   document.querySelectorAll('.chip').forEach(function(x){x.setAttribute('aria-pressed',x===c)});
+   render();};});
+ $('#go').onclick=render;
+ $('#q').addEventListener('input',render);
+ $('#q').addEventListener('keydown',function(e){if(e.key==='Enter')render()});
+ render();
+})();
 </script>
-
-</body>
-</html>
+<script src="../olympian-shell.js?v=2"></script>
+</body></html>

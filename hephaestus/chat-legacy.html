@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+    <html lang="en">
+    <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>THE FORGE BENCH — Hephaestus</title>
+    <style>
+      /* DARK FORGE PALETTE — near-black, ember orange/gold, Georgia serif */
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html, body {
+        height: 100%;
+        background: #0a0604;
+        color: #e8d9c0;
+        font-family: Georgia, 'Times New Roman', serif;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 0 0.75rem 1.5rem 0.75rem;
+        position: relative;
+        min-height: 100vh;
+      }
+      /* Ember canvas — fixed, light, behind content */
+      #ember-canvas {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 0;
+        opacity: 0.55;
+      }
+      .chat-container {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        max-width: 640px;
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 100vh;
+        padding-top: 0.5rem;
+      }
+      /* HEADER */
+      .forge-header {
+        text-align: center;
+        padding: 0.75rem 0.5rem 0.25rem 0.5rem;
+        border-bottom: 1px solid #5a3a1a;
+        margin-bottom: 0.75rem;
+      }
+      .forge-header h1 {
+        font-size: 1.6rem;
+        letter-spacing: 0.08em;
+        color: #f5b342;
+        text-shadow: 0 0 8px #b35e00;
+        font-weight: normal;
+        text-transform: uppercase;
+      }
+      .forge-header .sub {
+        font-size: 0.75rem;
+        color: #a87b4a;
+        letter-spacing: 0.12em;
+        margin-top: 0.2rem;
+        font-style: italic;
+      }
+      /* MESSAGES */
+      .messages {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+        padding: 0.25rem 0.1rem 0.5rem 0.1rem;
+        scroll-behavior: smooth;
+      }
+      .msg {
+        padding: 0.65rem 0.9rem;
+        border-radius: 8px;
+        max-width: 92%;
+        line-height: 1.5;
+        font-size: 1rem;
+        word-wrap: break-word;
+        animation: fadeIn 0.25s ease;
+      }
+      .msg.heph {
+        align-self: flex-start;
+        background: #1e120a;
+        border-left: 3px solid #c96f1e;
+        color: #e8d9c0;
+        box-shadow: 0 2px 12px rgba(200, 80, 0, 0.08);
+      }
+      .msg.user {
+        align-self: flex-end;
+        background: #2b1d10;
+        border-right: 3px solid #b88a44;
+        color: #f0e2cc;
+      }
+      .msg.system {
+        align-self: center;
+        background: #140e08;
+        border: 1px solid #6a451c;
+        color: #d4b48c;
+        font-size: 0.9rem;
+        max-width: 98%;
+        padding: 0.55rem 0.8rem;
+      }
+      .msg .slot-label {
+        display: inline-block;
+        font-size: 0.65rem;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        color: #f5a623;
+        background: #2a1a0a;
+        padding: 0.1rem 0.5rem;
+        border-radius: 12px;
+        margin-bottom: 0.25rem;
+        font-family: Georgia, serif;
+      }
+      .msg .work-order {
+        background: #1a1008;
+        border: 1px dashed #c96f1e;
+        padding: 0.75rem;
+        border-radius: 6px;
+        margin-top: 0.4rem;
+        font-size: 0.95rem;
+      }
+      .msg .work-order h3 {
+        color: #f5b342;
+        font-size: 1.1rem;
+        margin-bottom: 0.3rem;
+        font-weight: normal;
+        letter-spacing: 0.04em;
+      }
+      .msg .work-order .section {
+        margin: 0.35rem 0;
+      }
+      .msg .work-order .section-title {
+        color: #d4913a;
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+      }
+      .msg .work-order ul {
+        padding-left: 1.1rem;
+        margin: 0.15rem 0;
+      }
+      .msg .work-order li {
+        margin: 0.1rem 0;
+        font-size: 0.92rem;
+      }
+      .msg .doors {
+        margin-top: 0.5rem;
+        font-size: 0.85rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1rem;
+      }
+      .msg .doors a {
+        color: #f5a623;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .msg .doors a:hover {
+        color: #ffd27a;
+      }
+      /* INPUT BAR */
+      .input-bar {
+        display: flex;
+        gap: 0.4rem;
+        padding: 0.65rem 0 0.15rem 0;
+        border-top: 1px solid #4a2e12;
+        margin-top: 0.25rem;
+        flex-shrink: 0;
+      }
+      .input-bar input {
+        flex: 1;
+        background: #1e120a;
+        border: 1px solid #6a451c;
+        border-radius: 6px;
+        padding: 0.7rem 0.8rem;
+        color: #f0e2cc;
+        font-family: Georgia, serif;
+        font-size: 1rem;
+        outline: none;
+        min-width: 0;
+      }
+      .input-bar input:focus {
+        border-color: #c96f1e;
+        box-shadow: 0 0 8px rgba(200, 100, 0, 0.3);
+      }
+      .input-bar input::placeholder {
+        color: #8a6a48;
+        font-style: italic;
+      }
+      .input-bar button {
+        background: #b35e00;
+        border: none;
+        border-radius: 6px;
+        color: #0a0604;
+        font-family: Georgia, serif;
+        font-size: 1rem;
+        font-weight: bold;
+        padding: 0 1rem;
+        cursor: pointer;
+        transition: background 0.2s;
+        white-space: nowrap;
+      }
+      .input-bar button:hover {
+        background: #d47a1a;
+      }
+      .input-bar button:active {
+        background: #8a4800;
+      }
+      .input-bar button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      /* SCROLLBAR */
+      .messages::-webkit-scrollbar {
+        width: 6px;
+      }
+      .messages::-webkit-scrollbar-track {
+        background: #0a0604;
+      }
+      .messages::-webkit-scrollbar-thumb {
+        background: #5a3a1a;
+        border-radius: 3px;
+      }
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(4px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      /* phone-first */
+      @media (max-width: 480px) {
+        .forge-header h1 { font-size: 1.3rem; }
+        .msg { font-size: 0.95rem; max-width: 95%; }
+        .msg .work-order { font-size: 0.9rem; }
+        .input-bar input { font-size: 0.95rem; padding: 0.6rem 0.7rem; }
+        .input-bar button { font-size: 0.95rem; padding: 0 0.8rem; }
+      }
+    </style>
+    <meta name="gaia-anchor" content="hephaestus, fire, forge, craft, chat, bench">
+<style id="aphrodite-bg">/*aphrodite-bg*/body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(rgba(0,0,0,.86),rgba(0,0,0,.93)),url("../nightcafe/img/7fohMh4q7xOEuNgJEx3q.jpg");background-size:cover;background-position:center;background-repeat:no-repeat;}</style>
+</head>
+    <body>
+    <canvas id="ember-canvas"></canvas>
+    <div class="chat-container">
+      <div class="forge-header">
+        <h1>THE FORGE BENCH</h1>
+        <div class="sub">Hephaestus · Engineer of the Gods</div>
+      </div>
+      <div class="messages" id="messages"></div>
+      <div class="input-bar">
+        <input type="text" id="user-input" placeholder="State your commission…" autocomplete="off" />
+        <button id="send-btn">Stoke</button>
+      </div>
+    </div>
+    
+    <!-- GoatCounter -->
+    <script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+    
+    <script>
+    (function() {
+      "use strict";
+    
+      // ---------- EMBER EFFECT (light, canvas) ----------
+      const canvas = document.getElementById('ember-canvas');
+      const ctx = canvas.getContext('2d');
+      let embers = [];
+      const EMBER_COUNT = 35;
+      let w, h;
+    
+      function resizeCanvas() {
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = w;
+        canvas.height = h;
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+    
+      function createEmber() {
+        return {
+          x: Math.random() * w,
+          y: h + Math.random() * 40,
+          vx: (Math.random() - 0.5) * 0.25,
+          vy: -(0.25 + Math.random() * 0.55),
+          size: 1.2 + Math.random() * 2.4,
+          life: 0.4 + Math.random() * 0.6,
+          maxLife: 0.8 + Math.random() * 0.7,
+          color: Math.random() < 0.5 ? '#f5a623' : '#e86b1a'
+        };
+      }
+    
+      function initEmbers() {
+        embers = [];
+        for (let i = 0; i < EMBER_COUNT; i++) {
+          const e = createEmber();
+          e.y = Math.random() * h;
+          e.life = Math.random() * e.maxLife;
+          embers.push(e);
+        }
+      }
+      initEmbers();
+    
+      function animateEmbers() {
+        ctx.clearRect(0, 0, w, h);
+        for (let i = 0; i < embers.length; i++) {
+          const e = embers[i];
+          e.x += e.vx;
+          e.y += e.vy;
+          e.life += 0.005;
+          if (e.life > e.maxLife || e.y < -20 || e.x < -20 || e.x > w + 20) {
+            embers[i] = createEmber();
+            continue;
+          }
+          const alpha = Math.max(0, 1 - (e.life / e.maxLife)) * 0.8;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
+          ctx.fillStyle = e.color;
+          ctx.globalAlpha = alpha;
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        requestAnimationFrame(animateEmbers);
+      }
+      requestAnimationFrame(animateEmbers);
+    
+      // ---------- GOATCOUNTER EVENT HELPER ----------
+      function gcEvent(name) {
+        if (window.goatcounter && typeof window.goatcounter.count === 'function') {
+          try {
+            window.goatcounter.count({
+              path: name,
+              title: name,
+              event: true
+            });
+          } catch (e) { /* silent */ }
+        }
+      }
+    
+      // ---------- SLOT DEFINITIONS ----------
+      const SLOTS = [
+        { key: 'material', label: 'MATERIAL', prompt: 'What is it made of? Name the stuff on the bench — wood, wire, words, hours, muscle, or a stubborn silence.' },
+        { key: 'purpose',  label: 'PURPOSE',  prompt: 'What is it FOR? State the job it must do. One sentence. No poetry.' },
+        { key: 'constraint', label: 'CONSTRAINT', prompt: 'What holds you back? Time, tools, a person, a rule. Name the wall.' },
+        { key: 'witness',  label: 'WITNESS',   prompt: 'Who will see it done? Name a witness — a person, a date, a mirror. The forge is not for ghosts.' }
+      ];
+    
+      const SLOT_KEYS = SLOTS.map(s => s.key);
+      const SLOT_MAP = {};
+      SLOTS.forEach(s => { SLOT_MAP[s.key] = s; });
+    
+      // ---------- TEMPLATE LIBRARY ----------
+      const TEMPLATES = [
+        {
+          id: 'plan',
+          keywords: ['plan', 'build', 'make', 'create', 'construct', 'project', 'design', 'scheme', 'blueprint', 'assemble'],
+          title: 'WORK ORDER: THE PLAN',
+          build(order) {
+            return {
+              title: 'WORK ORDER: THE PLAN',
+              materials: order.material,
+              purpose: order.purpose,
+              steps: [
+                'Clear the bench. Put away every tool not named in MATERIAL.',
+                'Draw the shape on paper. One page. If it does not fit, cut it.',
+                'Gather MATERIAL in one pile. If something is missing, stop and note it.',
+                'Build the smallest working version first. No polish.',
+                'Test it against PURPOSE. Does it do the one job?',
+                'If it fails, note where. Fix only that. Repeat until it passes.',
+                'Add the CONSTRAINT as a boundary — do not cross it.',
+                'Present to WITNESS. Record their verdict.'
+              ],
+              failureModes: [
+                'Scope creep: adding features not in PURPOSE.',
+                'Missing material: building with substitutes that fail under load.',
+                'Skipping the small test: polishing before proving the core.'
+              ],
+              test: 'Show the working version to WITNESS. They must say: "It does the job." If they hesitate, the job is not done.'
+            };
+          }
+        },
+        {
+          id: 'checklist',
+          keywords: ['checklist', 'check', 'verify', 'audit', 'inspect', 'review', 'ensure', 'confirm', 'validate'],
+          title: 'WORK ORDER: THE CHECKLIST',
+          build(order) {
+            return {
+              title: 'WORK ORDER: THE CHECKLIST',
+              materials: order.material,
+              purpose: order.purpose,
+              steps: [
+                'List every item in MATERIAL as a separate line. Number them.',
+                'Against each item, write the single check that proves it is ready.',
+                'Order the checks by risk: hardest or most likely to fail first.',
+                'Run the checks. Mark each PASS or FAIL in ink, not pencil.',
+                'For every FAIL, write one corrective action and a new check.',
+                'Re-run only the failed checks.',
+                'Show the final marked list to WITNESS. They sign the bottom.',
+                'File the list. It is now a record, not a plan.'
+              ],
+              failureModes: [
+                'Vague checks: "looks good" is not a check.',
+                'Skipping hard items: the checklist is only as good as its worst line.',
+                'Pencil marks: a checklist that can be erased is a wish, not a test.'
+              ],
+              test: 'WITNESS reviews the marked list. If any line says PASS without evidence, the checklist fails.'
+            };
+          }
+        },
+        {
+          id: 'ritual',
+          keywords: ['ritual', 'habit', 'routine', 'practice', 'daily', 'weekly', 'ceremony', 'discipline', 'repeat'],
+          title: 'WORK ORDER: THE RITUAL',
+          build(order) {
+            return {
+              title: 'WORK ORDER: THE RITUAL',
+              materials: order.material,
+              purpose: order.purpose,
+              steps: [
+                'Name the exact trigger: a time, a place, a preceding action. Write it down.',
+                'Define the smallest complete unit of the ritual — under 5 minutes.',
+                'Gather MATERIAL. Nothing extra on the bench.',
+                'Perform the unit once, slowly, narrating each motion aloud.',
+                'Set the CONSTRAINT as a hard stop: when it appears, the ritual pauses.',
+                'Perform the unit three days in a row. Mark each day.',
+                'On day four, perform it in front of WITNESS.',
+                'WITNESS asks: "Did you do it?" Answer yes or no. No excuses.'
+              ],
+              failureModes: [
+                'No trigger: the ritual dissolves into intention.',
+                'Too large: the unit grows until it cannot be done daily.',
+                'No witness: private rituals rot quietly.'
+              ],
+              test: 'Three consecutive days marked, then one witnessed performance. WITNESS confirms the mark is real.'
+            };
+          }
+        },
+        {
+          id: 'repair',
+          keywords: ['repair', 'fix', 'broken', 'mend', 'restore', 'patch', 'heal', 'resolve', 'debug', 'troubleshoot'],
+          title: 'WORK ORDER: THE REPAIR SEQUENCE',
+          build(order) {
+            return {
+              title: 'WORK ORDER: THE REPAIR SEQUENCE',
+              materials: order.material,
+              purpose: order.purpose,
+              steps: [
+                'Isolate the broken part. Remove it from the whole if possible.',
+                'Describe the failure in one sentence: "It does X when it should do Y."',
+                'Check MATERIAL for the replacement piece. If missing, stop and list what is needed.',
+                'Clean the mating surfaces. Dirt hides cracks.',
+                'Fit the replacement. Do not force it. If it resists, the diagnosis is wrong — return to step 2.',
+                'Run the smallest test that exercises the failure.',
+                'Apply the CONSTRAINT as a limit: do not over-repair. Fix the break, not the world.',
+                'Present the repaired whole to WITNESS. They must confirm the failure is gone.'
+              ],
+              failureModes: [
+                'Wrong diagnosis: fixing a symptom, not the cause.',
+                'Forcing the fit: a repair that resists is a new break waiting.',
+                'Over-repair: rebuilding the whole when only one part failed.'
+              ],
+              test: 'WITNESS reproduces the original failure scenario. If it fails again, the repair is not done.'
+            };
+          }
+        }
+      ];
+    
+      // ---------- STATE ----------
+      let order = {
+        material: '',
+        purpose: '',
+        constraint: '',
+        witness: ''
+      };
+      let currentSlotIndex = 0; // which slot we are asking for
+      let orderComplete = false;
+      let awaitingPollinations = false;
+      let lastWorkOrder = null; // store the generated work order object for re-display
+      let conversationHistory = [];
+    
+      const STORAGE_KEY = 'hephaestus_forge_order_v1';
+    
+      // ---------- LOAD / SAVE ----------
+      function saveOrder() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            order: order,
+            currentSlotIndex: currentSlotIndex,
+            orderComplete: orderComplete,
+            lastWorkOrder: lastWorkOrder
+          }));
+        } catch (e) { /* silent */ }
+      }
+    
+      function loadOrder() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return false;
+          const data = JSON.parse(raw);
+          if (data && data.order) {
+            order = data.order;
+            currentSlotIndex = data.currentSlotIndex !== undefined ? data.currentSlotIndex : 0;
+            orderComplete = !!data.orderComplete;
+            lastWorkOrder = data.lastWorkOrder || null;
+            return true;
+          }
+        } catch (e) { /* silent */ }
+        return false;
+      }
+    
+      function clearStoredOrder() {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      }
+    
+      // ---------- UI HELPERS ----------
+      const messagesEl = document.getElementById('messages');
+      const inputEl = document.getElementById('user-input');
+      const sendBtn = document.getElementById('send-btn');
+    
+      function addMessage(text, sender, extraClass) {
+        const div = document.createElement('div');
+        div.className = 'msg ' + (sender || 'heph') + (extraClass ? ' ' + extraClass : '');
+        div.innerHTML = text;
+        messagesEl.appendChild(div);
+        scrollToBottom();
+        return div;
+      }
+    
+      function scrollToBottom() {
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+    
+      function disableInput(disabled) {
+        inputEl.disabled = disabled;
+        sendBtn.disabled = disabled;
+      }
+    
+      function slotPromptFor(index) {
+        if (index >= SLOTS.length) return null;
+        const s = SLOTS[index];
+        return `<span class="slot-label">${s.label}</span><br>${s.prompt}`;
+      }
+    
+      function getMissingSlot() {
+        for (const s of SLOTS) {
+          if (!order[s.key] || order[s.key].trim() === '') {
+            return s;
+          }
+        }
+        return null;
+      }
+    
+      function getMissingSlotLabel() {
+        const s = getMissingSlot();
+        return s ? s.label : 'MATERIAL';
+      }
+    
+      // ---------- DOORS HTML ----------
+      function doorsHtml() {
+        return `<div class="doors">
+          <a href="https://kairos-coder.github.io/divination/store/fire.html" target="_blank" rel="noopener" class="door-link" data-door="gallery">🔥 Fire Gallery</a>
+          <a href="https://kairos-coder.github.io/divination/cards/Fire11.html" target="_blank" rel="noopener" class="door-link" data-door="card">⚒️ Strength — Hephaestus</a>
+        </div>`;
+      }
+    
+      function attachDoorListeners(container) {
+        if (!container) return;
+        container.querySelectorAll('.door-link').forEach(a => {
+          a.addEventListener('click', function() {
+            gcEvent('forge-door');
+          });
+        });
+      }
+    
+      // ---------- RENDER WORK ORDER ----------
+      function renderWorkOrder(wo) {
+        if (!wo) return '';
+        let html = `<div class="work-order">
+          <h3>${escapeHtml(wo.title)}</h3>
+          <div class="section">
+            <span class="section-title">MATERIAL</span>
+            <div>${escapeHtml(wo.materials)}</div>
+          </div>
+          <div class="section">
+            <span class="section-title">PURPOSE</span>
+            <div>${escapeHtml(wo.purpose)}</div>
+          </div>
+          <div class="section">
+            <span class="section-title">STEPS</span>
+            <ul>${wo.steps.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ul>
+          </div>
+          <div class="section">
+            <span class="section-title">FAILURE MODES</span>
+            <ul>${wo.failureModes.map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ul>
+          </div>
+          <div class="section">
+            <span class="section-title">TEST</span>
+            <div>${escapeHtml(wo.test)}</div>
+          </div>
+        </div>`;
+        return html;
+      }
+    
+      function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+    
+      // ---------- TEMPLATE MATCHING ----------
+      function matchTemplate(order) {
+        const combined = (order.purpose + ' ' + order.material + ' ' + order.constraint + ' ' + order.witness).toLowerCase();
+        let bestTemplate = null;
+        let bestScore = 0;
+        for (const t of TEMPLATES) {
+          let score = 0;
+          for (const kw of t.keywords) {
+            if (combined.includes(kw)) score++;
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestTemplate = t;
+          }
+        }
+        // Require at least one keyword hit to match a template
+        if (bestScore >= 1) return bestTemplate;
+        return null;
+      }
+    
+      // ---------- POLLINATIONS FALLBACK ----------
+      async function callPollinations(userText) {
+        const systemPrompt = "You are Hephaestus, engineer of the gods: practical, exact, unimpressed by theory. Convert what you can into materials, steps, and a test; where you cannot, say what is missing from the bench. No mysticism. Max 90 words.";
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+        try {
+          const response = await fetch('https://text.pollinations.ai/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userText }
+              ]
+            }),
+            signal: controller.signal
+          });
+          clearTimeout(timeoutId);
+          if (!response.ok) throw new Error('Pollinations HTTP ' + response.status);
+          const text = await response.text();
+          return text.trim();
+        } catch (err) {
+          clearTimeout(timeoutId);
+          throw err;
+        }
+      }
+    
+      // ---------- COMPLETE ORDER FLOW ----------
+      async function completeOrderAndRespond() {
+        orderComplete = true;
+        saveOrder();
+    
+        const template = matchTemplate(order);
+    
+        if (template) {
+          // MATCHED TEMPLATE
+          gcEvent('forge-order-complete');
+          const wo = template.build(order);
+          lastWorkOrder = wo;
+          saveOrder();
+    
+          const woHtml = renderWorkOrder(wo);
+          const msgHtml = `<span class="slot-label">WORK ORDER</span><br>
+            The bench is satisfied. Your commission is built.<br>
+            ${woHtml}
+            <div style="margin-top:0.6rem; font-size:0.9rem; color:#d4b48c;">
+              The order persists. Say <em>"my order"</em> to reopen it, or <em>"amend"</em> to change a slot.
+            </div>
+            ${doorsHtml()}`;
+          const msgEl = addMessage(msgHtml, 'heph');
+          attachDoorListeners(msgEl);
+    
+          // Re-enable input for amendments
+          disableInput(false);
+          inputEl.value = '';
+          inputEl.focus();
+        } else {
+          // NO TEMPLATE — consult Living Voice
+          disableInput(true);
+          addMessage('The bench has no template for this. Consulting the Living Voice…', 'system');
+    
+          const userText = `MATERIAL: ${order.material}\nPURPOSE: ${order.purpose}\nCONSTRAINT: ${order.constraint}\nWITNESS: ${order.witness}`;
+    
+          try {
+            const voiceResponse = await callPollinations(userText);
+            gcEvent('forge-fallback');
+            const msgHtml = `<span class="slot-label">THE LIVING VOICE</span><br>${escapeHtml(voiceResponse).replace(/\n/g, '<br>')}
+              ${doorsHtml()}`;
+            const msgEl = addMessage(msgHtml, 'heph');
+            attachDoorListeners(msgEl);
+            disableInput(false);
+            inputEl.value = '';
+            inputEl.focus();
+          } catch (err) {
+            // REJECTED COMMISSION SLIP
+            gcEvent('forge-fallback');
+            const missing = getMissingSlotLabel();
+            const msgHtml = `<span class="slot-label">REJECTED COMMISSION</span><br>
+              <strong>The bench cannot take this order yet.</strong><br><br>
+              Unfilled slot: <strong>${missing}</strong><br><br>
+              Return with the missing material, or walk through the doors below.
+              ${doorsHtml()}`;
+            const msgEl = addMessage(msgHtml, 'heph');
+            attachDoorListeners(msgEl);
+            disableInput(false);
+            inputEl.value = '';
+            inputEl.focus();
+          }
+        }
+      }
+    
+      // ---------- PROCESS USER INPUT ----------
+      async function processInput(text) {
+        const trimmed = text.trim();
+        if (!trimmed) return;
+    
+        addMessage(escapeHtml(trimmed), 'user');
+    
+        // Check for special commands
+        const lower = trimmed.toLowerCase();
+    
+        // "my order" / "report" — re-display the stored work order
+        if (lower === 'my order' || lower === 'report' || lower === 'show order' || lower === 'open order') {
+          if (lastWorkOrder) {
+            gcEvent('forge-order-complete');
+            const woHtml = renderWorkOrder(lastWorkOrder);
+            const msgHtml = `<span class="slot-label">REOPENED ORDER</span><br>${woHtml}${doorsHtml()}`;
+            const msgEl = addMessage(msgHtml, 'heph');
+            attachDoorListeners(msgEl);
+          } else if (orderComplete) {
+            addMessage('The order is complete but the slip is missing. State a new commission.', 'heph');
+          } else {
+            const missing = getMissingSlot();
+            if (missing) {
+              addMessage(`No order on the bench yet. ${slotPromptFor(currentSlotIndex)}`, 'heph');
+            } else {
+              addMessage('No order on the bench yet. State a commission.', 'heph');
+            }
+          }
+          inputEl.value = '';
+          inputEl.focus();
+          return;
+        }
+    
+        // "amend" — reset a slot and ask for it
+        if (lower === 'amend' || lower === 'change' || lower === 'edit') {
+          if (!orderComplete && !lastWorkOrder) {
+            addMessage('Nothing to amend. State a commission first.', 'heph');
+            inputEl.value = '';
+            inputEl.focus();
+            return;
+          }
+          const missing = getMissingSlot();
+          if (missing) {
+            currentSlotIndex = SLOT_KEYS.indexOf(missing.key);
+            orderComplete = false;
+            saveOrder();
+            addMessage(`Amending. ${slotPromptFor(currentSlotIndex)}`, 'heph');
+          } else {
+            // All full — ask which slot to clear
+            addMessage('All slots are full. Which slot do you want to amend? Say MATERIAL, PURPOSE, CONSTRAINT, or WITNESS.', 'heph');
+          }
+          inputEl.value = '';
+          inputEl.focus();
+          return;
+        }
+    
+        // Check if user names a slot directly to amend it
+        for (const s of SLOTS) {
+          if (lower === s.key || lower === s.label.toLowerCase()) {
+            if (order[s.key]) {
+              order[s.key] = '';
+              orderComplete = false;
+              lastWorkOrder = null;
+              currentSlotIndex = SLOT_KEYS.indexOf(s.key);
+              saveOrder();
+              addMessage(`Slot cleared. ${slotPromptFor(currentSlotIndex)}`, 'heph');
+              inputEl.value = '';
+              inputEl.focus();
+              return;
+            }
+          }
+        }
+    
+        // "reset" / "start over" — clear everything
+        if (lower === 'reset' || lower === 'start over' || lower === 'clear') {
+          order = { material: '', purpose: '', constraint: '', witness: '' };
+          currentSlotIndex = 0;
+          orderComplete = false;
+          lastWorkOrder = null;
+          clearStoredOrder();
+          addMessage('Bench cleared. State your commission. ' + slotPromptFor(0), 'heph');
+          inputEl.value = '';
+          inputEl.focus();
+          return;
+        }
+    
+        // ---------- SLOT FILLING ----------
+        if (!orderComplete) {
+          // If we're currently asking for a slot, fill it
+          const slot = SLOTS[currentSlotIndex];
+          if (slot && (!order[slot.key] || order[slot.key].trim() === '')) {
+            order[slot.key] = trimmed;
+            currentSlotIndex++;
+            saveOrder();
+    
+            if (currentSlotIndex < SLOTS.length) {
+              // Ask next slot
+              addMessage(slotPromptFor(currentSlotIndex), 'heph');
+            } else {
+              // All slots filled — complete
+              await completeOrderAndRespond();
+            }
+            inputEl.value = '';
+            inputEl.focus();
+            return;
+          }
+        }
+    
+        // ---------- IF ORDER COMPLETE AND USER SENDS SOMETHING ELSE ----------
+        if (orderComplete) {
+          // They might be giving a new commission — reset and start over
+          // Or they might be amending. Detect if they're answering a slot prompt.
+          const missing = getMissingSlot();
+          if (missing) {
+            order[missing.key] = trimmed;
+            currentSlotIndex = SLOT_KEYS.indexOf(missing.key) + 1;
+            saveOrder();
+            if (currentSlotIndex < SLOTS.length && getMissingSlot()) {
+              addMessage(slotPromptFor(SLOT_KEYS.indexOf(getMissingSlot().key)), 'heph');
+            } else {
+              await completeOrderAndRespond();
+            }
+            inputEl.value = '';
+            inputEl.focus();
+            return;
+          } else {
+            // All full, order complete — treat as new commission? No, ask
+            addMessage('The order is complete. Say "amend" to change a slot, "my order" to reopen, or "reset" to start fresh.', 'heph');
+            inputEl.value = '';
+            inputEl.focus();
+            return;
+          }
+        }
+    
+        // Fallback — should not reach
+        addMessage('The bench is listening. State your commission.', 'heph');
+        inputEl.value = '';
+        inputEl.focus();
+      }
+    
+      // ---------- SEND HANDLER ----------
+      function handleSend() {
+        const text = inputEl.value;
+        if (!text.trim()) return;
+        inputEl.value = '';
+        processInput(text);
+      }
+    
+      sendBtn.addEventListener('click', handleSend);
+      inputEl.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleSend();
+        }
+      });
+    
+      // ---------- OPENING ----------
+      function opening() {
+        const loaded = loadOrder();
+    
+        if (loaded) {
+          // Reconstruct conversation
+          const missing = getMissingSlot();
+          if (orderComplete && lastWorkOrder) {
+            addMessage(`<span class="slot-label">THE BENCH REMEMBERS</span><br>Your order is still on the bench. Say <em>"my order"</em> to reopen it, <em>"amend"</em> to change a slot, or <em>"reset"</em> to start fresh.`, 'heph');
+          } else if (missing) {
+            addMessage(`<span class="slot-label">THE BENCH REMEMBERS</span><br>Your order is still on the bench. ${slotPromptFor(currentSlotIndex)}`, 'heph');
+          } else {
+            addMessage(`<span class="slot-label">THE BENCH REMEMBERS</span><br>All slots are filled. Say <em>"my order"</em> to build, or <em>"amend"</em> to change a slot.`, 'heph');
+          }
+        } else {
+          // Fresh start
+          addMessage(`Talk is ore. I am not interested in your ore.<br><br>
+            The bench rules: every request is a commission. I fill four slots — MATERIAL, PURPOSE, CONSTRAINT, WITNESS — one at a time. When the order is complete, I build you a work order: a buildable thing, not advice.<br><br>
+            State your commission. ${slotPromptFor(0)}`, 'heph');
+        }
+        inputEl.focus();
+      }
+    
+      opening();
+    })();
+    </script>
+    </body>
+    </html>

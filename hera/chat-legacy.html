@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+      <title>THE REGISTER OF BONDS — Hera</title>
+      <script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+      <style>
+        :root {
+          --bg-indigo: #060711;
+          --bg-sanctuary: #0c0e1d;
+          --bg-court: #12162b;
+          --border-indigo: #232a4d;
+          --border-gold: rgba(218, 178, 92, 0.36);
+          --peacock-teal: #1d7874;
+          --peacock-bright: #4ecdc4;
+          --gold-royal: #dab25c;
+          --gold-light: #f3d999;
+          --text-parchment: #eef0f7;
+          --text-muted: #9da4bd;
+          --font-serif: Georgia, "Times New Roman", serif;
+        }
+    
+        * {
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+        }
+    
+        html, body {
+          height: 100%;
+          background-color: var(--bg-indigo);
+          color: var(--text-parchment);
+          font-family: var(--font-serif);
+          line-height: 1.6;
+          -webkit-font-smoothing: antialiased;
+          overflow: hidden;
+        }
+    
+        /* Royal indigo & peacock-gold court ambience */
+        .court-ambience {
+          position: fixed;
+          inset: 0;
+          pointer-events: none;
+          z-index: 0;
+          background:
+            radial-gradient(ellipse at 50% 0%, rgba(29, 120, 116, 0.2) 0%, transparent 62%),
+            radial-gradient(ellipse at 85% 88%, rgba(218, 178, 92, 0.08) 0%, transparent 55%),
+            radial-gradient(ellipse at 15% 80%, rgba(35, 42, 77, 0.35) 0%, transparent 60%);
+        }
+    
+        .peacock-rule {
+          position: fixed;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 2px;
+          pointer-events: none;
+          z-index: 2;
+          background: linear-gradient(90deg, transparent, var(--peacock-bright), var(--gold-royal), var(--peacock-bright), transparent);
+          opacity: 0.55;
+        }
+    
+        .app-shell {
+          position: relative;
+          z-index: 1;
+          display: flex;
+          flex-direction: column;
+          height: 100dvh;
+          max-width: 680px;
+          margin: 0 auto;
+          border-left: 1px solid rgba(35, 42, 77, 0.7);
+          border-right: 1px solid rgba(35, 42, 77, 0.7);
+          background: rgba(6, 7, 17, 0.89);
+        }
+    
+        header {
+          padding: 14px 16px 12px;
+          background: linear-gradient(180deg, #0e1124 0%, var(--bg-sanctuary) 100%);
+          border-bottom: 1px solid var(--border-indigo);
+          flex-shrink: 0;
+        }
+    
+        .header-top {
+          display: flex;
+          justify-content: space-between;
+          align-items: baseline;
+          gap: 8px;
+        }
+    
+        .title-group h1 {
+          font-size: 1.06rem;
+          letter-spacing: 0.13em;
+          font-weight: normal;
+          color: var(--gold-royal);
+          text-transform: uppercase;
+        }
+    
+        .title-group .subtitle {
+          font-size: 0.78rem;
+          color: var(--peacock-bright);
+          font-style: italic;
+        }
+    
+        .sovereign-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          border: 1px solid var(--border-gold);
+          background: rgba(29, 120, 116, 0.2);
+          font-size: 0.72rem;
+          letter-spacing: 0.08em;
+          color: var(--gold-light);
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+    
+        .sovereign-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: var(--peacock-bright);
+          box-shadow: 0 0 8px var(--peacock-bright);
+        }
+    
+        .register-strip {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-top: 8px;
+          padding-top: 6px;
+          border-top: 1px dashed rgba(35, 42, 77, 0.9);
+          font-size: 0.75rem;
+          color: var(--text-muted);
+        }
+    
+        .register-btn {
+          background: transparent;
+          border: 1px solid var(--border-gold);
+          color: var(--gold-royal);
+          font-family: var(--font-serif);
+          font-size: 0.72rem;
+          padding: 2px 9px;
+          border-radius: 4px;
+          cursor: pointer;
+        }
+    
+        .register-btn:hover, .register-btn:active {
+          background: rgba(218, 178, 92, 0.14);
+          color: var(--gold-light);
+        }
+    
+        main#chatStream {
+          flex: 1;
+          overflow-y: auto;
+          padding: 18px 16px 24px;
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+          scroll-behavior: smooth;
+        }
+    
+        .msg {
+          max-width: 91%;
+          padding: 13px 15px;
+          border-radius: 8px;
+          font-size: 0.96rem;
+          line-height: 1.62;
+          animation: settleIn 0.35s ease;
+        }
+    
+        @keyframes settleIn {
+          from { opacity: 0; transform: translateY(6px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+    
+        .msg.hera {
+          align-self: flex-start;
+          background: var(--bg-court);
+          border: 1px solid var(--border-indigo);
+          border-left: 3px solid var(--gold-royal);
+          color: var(--text-parchment);
+        }
+    
+        .msg.seeker {
+          align-self: flex-end;
+          background: rgba(29, 120, 116, 0.24);
+          border: 1px solid rgba(78, 205, 196, 0.42);
+          color: var(--text-parchment);
+        }
+    
+        .msg-meta {
+          font-size: 0.7rem;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: var(--gold-royal);
+          margin-bottom: 6px;
+        }
+    
+        .msg.seeker .msg-meta {
+          color: var(--peacock-bright);
+          text-align: right;
+        }
+    
+        .msg p + p {
+          margin-top: 10px;
+        }
+    
+        .precedence-card {
+          margin-top: 10px;
+          padding: 11px 13px;
+          border-radius: 6px;
+          background: rgba(6, 7, 17, 0.78);
+          border: 1px solid var(--border-gold);
+          font-size: 0.87rem;
+        }
+    
+        .precedence-card .clause-row {
+          margin: 5px 0;
+          color: var(--text-parchment);
+        }
+    
+        .clause-tag {
+          display: inline-block;
+          font-size: 0.72rem;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          color: var(--peacock-bright);
+          margin-right: 4px;
+        }
+    
+        .conflict-banner {
+          margin-top: 8px;
+          padding: 8px 10px;
+          border-radius: 4px;
+          background: rgba(218, 178, 92, 0.12);
+          border-left: 2px solid var(--gold-light);
+          color: var(--gold-light);
+          font-size: 0.86rem;
+        }
+    
+        .register-scroll {
+          margin-top: 10px;
+          padding: 11px 13px;
+          border-radius: 6px;
+          background: rgba(6, 7, 17, 0.82);
+          border: 1px solid var(--border-indigo);
+          font-size: 0.86rem;
+        }
+    
+        .register-scroll ul {
+          list-style: none;
+          margin-top: 6px;
+        }
+    
+        .register-scroll li {
+          padding: 5px 0;
+          border-bottom: 1px solid rgba(35, 42, 77, 0.7);
+          color: var(--text-muted);
+        }
+    
+        .register-scroll li:last-child {
+          border-bottom: none;
+        }
+    
+        .register-scroll strong {
+          color: var(--gold-light);
+          font-weight: normal;
+        }
+    
+        /* Terminal Doors */
+        .doors-panel {
+          margin-top: 12px;
+          padding-top: 10px;
+          border-top: 1px solid var(--border-indigo);
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+        }
+    
+        .doors-label {
+          font-size: 0.7rem;
+          text-transform: uppercase;
+          letter-spacing: 0.1em;
+          color: var(--peacock-bright);
+        }
+    
+        .door-link {
+          display: block;
+          text-decoration: none;
+          padding: 8px 11px;
+          border-radius: 5px;
+          background: rgba(29, 120, 116, 0.18);
+          border: 1px solid var(--border-gold);
+          color: var(--gold-light);
+          font-size: 0.84rem;
+          transition: background 0.2s ease;
+        }
+    
+        .door-link:hover, .door-link:active {
+          background: rgba(29, 120, 116, 0.34);
+        }
+    
+        .door-link span {
+          display: block;
+          font-size: 0.74rem;
+          color: var(--text-muted);
+          font-style: italic;
+        }
+    
+        .typing-indicator {
+          font-style: italic;
+          color: var(--peacock-bright);
+          font-size: 0.88rem;
+          padding: 8px 14px;
+          align-self: flex-start;
+        }
+    
+        footer {
+          padding: 10px 14px 14px;
+          background: var(--bg-sanctuary);
+          border-top: 1px solid var(--border-indigo);
+          flex-shrink: 0;
+        }
+    
+        .petition-chips {
+          display: flex;
+          gap: 6px;
+          overflow-x: auto;
+          padding-bottom: 8px;
+          scrollbar-width: none;
+        }
+    
+        .petition-chips::-webkit-scrollbar {
+          display: none;
+        }
+    
+        .p-chip {
+          flex-shrink: 0;
+          background: var(--bg-court);
+          border: 1px solid var(--border-indigo);
+          color: var(--peacock-bright);
+          font-family: var(--font-serif);
+          font-size: 0.76rem;
+          padding: 4px 10px;
+          border-radius: 999px;
+          cursor: pointer;
+        }
+    
+        .p-chip:hover {
+          border-color: var(--gold-royal);
+          color: var(--gold-light);
+        }
+    
+        form#petitionForm {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+        }
+    
+        input#petitionInput {
+          flex: 1;
+          background: var(--bg-indigo);
+          border: 1px solid var(--border-indigo);
+          border-radius: 6px;
+          padding: 11px 13px;
+          color: var(--text-parchment);
+          font-family: var(--font-serif);
+          font-size: 0.96rem;
+          outline: none;
+        }
+    
+        input#petitionInput:focus {
+          border-color: var(--gold-royal);
+        }
+    
+        input#petitionInput::placeholder {
+          color: #6f7794;
+          font-style: italic;
+        }
+    
+        button#submitBtn {
+          background: rgba(29, 120, 116, 0.32);
+          border: 1px solid var(--gold-royal);
+          color: var(--gold-light);
+          font-family: var(--font-serif);
+          font-size: 0.9rem;
+          letter-spacing: 0.06em;
+          padding: 11px 15px;
+          border-radius: 6px;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+    
+        button#submitBtn:hover, button#submitBtn:active {
+          background: rgba(29, 120, 116, 0.52);
+        }
+    
+        button#submitBtn:disabled {
+          opacity: 0.5;
+          cursor: default;
+        }
+      </style>
+    <meta name="gaia-anchor" content="hera, queen, kingship, olympus, chat, register, bonds">
+</head>
+    <body>
+      <div class="court-ambience" aria-hidden="true"></div>
+      <div class="peacock-rule" aria-hidden="true"></div>
+    
+      <div class="app-shell">
+        <header>
+          <div class="header-top">
+            <div class="title-group">
+              <h1>The Register of Bonds</h1>
+              <div class="subtitle">Hera &middot; Sovereign &amp; Keeper of Oaths</div>
+            </div>
+            <div class="sovereign-pill">
+              <span class="sovereign-dot"></span>
+              <span>OATH COURT</span>
+            </div>
+          </div>
+          <div class="register-strip">
+            <span id="bondCountLabel">0 recorded bonds in register</span>
+            <button type="button" class="register-btn" id="readRegisterBtn">Inspect Register (register)</button>
+          </div>
+        </header>
+    
+        <main id="chatStream" aria-live="polite"></main>
+    
+        <footer>
+          <div class="petition-chips" aria-label="Petitions">
+            <button type="button" class="p-chip" data-petition="register">register</button>
+            <button type="button" class="p-chip" data-petition="I vowed to protect my boundary, yet I want to say yes to them.">vow &amp; boundary</button>
+            <button type="button" class="p-chip" data-petition="I promised to stay faithful to my word when it costs me.">promise &amp; obligation</button>
+            <button type="button" class="p-chip" data-petition="I am bound to my family's duty, though I only desire my own freedom.">duty vs desire</button>
+          </div>
+          <form id="petitionForm" autocomplete="off">
+            <input
+              type="text"
+              id="petitionInput"
+              placeholder="State your petition, vow, or boundary—or type 'register'..."
+              aria-label="Submit a petition to Hera"
+            />
+            <button type="submit" id="submitBtn">Petition</button>
+          </form>
+        </footer>
+      </div>
+    
+      <script>
+        (function () {
+          const STORAGE_KEY = "gaia_hera_register_of_bonds_v1";
+    
+          const DOORS = [
+            {
+              title: "The Watchers' Almanac",
+              desc: "Consult the celestial order and seasonal turns.",
+              url: "https://kairos-coder.github.io/divination/zodiac.html",
+              tag: "watchers-almanac"
+            },
+            {
+              title: "Card Earth 02: The High Priestess — Hera",
+              desc: "Read the sovereign witness of the Earth court.",
+              url: "https://kairos-coder.github.io/divination/cards/Earth02.html",
+              tag: "card-earth02"
+            }
+          ];
+    
+          // Pattern rules for parsing bonds: promises, vows, obligations, boundaries
+          const BOND_RULES = [
+            {
+              type: "VOW",
+              label: "Sacred Vow",
+              regex: /\b(vow|vowed|oath|sworn|swear|sacred|marriage|wed|fidelity|faithful)\b/i,
+              stance: "A vow binds character across changing weather; it is not broken merely because the day turns cold.",
+              owed: "Honor the core truth of the vow or formally release it before taking a contrary step.",
+              permitted: "Examine whether your current burden comes from the vow itself or from unexamined habit.",
+              desired: "Relief from the weight of keeping word when convenience calls."
+            },
+            {
+              type: "BOUNDARY",
+              label: "Sovereign Boundary",
+              regex: /\b(boundary|boundaries|limit|limits|no more|enough|line|refuse|protect|space|sacred no|keep out)\b/i,
+              stance: "A boundary is not cruelty; it is the wall that keeps a house standing.",
+              owed: "Keep your own line without needing another person's applause to hold it.",
+              permitted: "Say no plainly and stand behind your own threshold.",
+              desired: "Approval from someone who benefits when your gate stands open."
+            },
+            {
+              type: "PROMISE",
+              label: "Sworn Promise",
+              regex: /\b(promise|promised|pledge|pledged|word|gave my word|commit|committed|assure)\b/i,
+              stance: "A promise given in clear sight is a debt of honor until fulfilled or renegotiated in the open.",
+              owed: "Deliver what you pledged—or speak directly before silence turns your word into deceit.",
+              permitted: "Ask for clear terms if circumstances have shifted beyond what was agreed.",
+              desired: "Ease from the cost of keeping your word."
+            },
+            {
+              type: "OBLIGATION",
+              label: "Binding Obligation",
+              regex: /\b(obligation|obligated|duty|duties|owe|owed|responsible|responsibility|must|bound|burden|care for)\b/i,
+              stance: "Obligation belongs to the order you have already accepted; weigh what is truly owed against what others merely expect.",
+              owed: "Fulfill genuine duties that belong to your station and word.",
+              permitted: "Set down obligations that were never yours to sign.",
+              desired: "Freedom without accounting for what you carry."
+            }
+          ];
+    
+          // Spoken-line pool: tone layer over the register
+          const SPOKEN_TONE_POOL = [
+            "Speak plainly before the court; I hear both what you swore and what you wish you had not.",
+            "A crown is not a toy—it is the weight of knowing what stands and what falls.",
+            "I do not judge you for wanting comfort; I judge whether your hand keeps faith with its own mark.",
+            "Every bond leaves an ink-mark on the person who makes it. Read yours carefully."
+          ];
+    
+          function fireGoatEvent(eventName, label) {
+            try {
+              if (window.goatcounter && typeof window.goatcounter.count === "function") {
+                window.goatcounter.count({
+                  path: "hera-" + eventName,
+                  title: label || eventName,
+                  event: true
+                });
+              }
+            } catch (e) {}
+          }
+    
+          function loadRegister() {
+            const initial = {
+              bonds: [] // { id, type, label, text, timestamp, amendedCount }
+            };
+            try {
+              const raw = localStorage.getItem(STORAGE_KEY);
+              if (!raw) {
+                saveRegister(initial);
+                return initial;
+              }
+              return Object.assign({}, initial, JSON.parse(raw));
+            } catch (e) {
+              return initial;
+            }
+          }
+    
+          function saveRegister(reg) {
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(reg));
+            } catch (e) {}
+          }
+    
+          function isRegisterCommand(text) {
+            const clean = text.trim().toLowerCase().replace(/[.!?]+$/, "");
+            return clean === "register" || /\b(read register|show register|my bonds|list bonds)\b/.test(clean);
+          }
+    
+          function parseBondRule(text) {
+            for (const rule of BOND_RULES) {
+              if (rule.regex.test(text)) {
+                return rule;
+              }
+            }
+            return null;
+          }
+    
+          // Check new petition against previously recorded bonds for contradiction
+          function checkContradiction(reg, newText, newRule) {
+            const lower = newText.toLowerCase();
+            const wantsBreak = /\b(break|breaking|broke|ignore|ignoring|drop|dropping|abandon|say yes|give in|back out|walk away)\b/i.test(lower);
+            const wantsKeep = /\b(keep|keeping|kept|hold|holding|honor|honoring|protect|protecting|stand by)\b/i.test(lower);
+    
+            for (const existing of reg.bonds) {
+              if (existing.type === "BOUNDARY" && /\b(say yes|let them|give in|open the door|drop the boundary|cross it)\b/i.test(lower)) {
+                return `This contradicts the vow you entered earlier: you previously recorded a boundary ("${existing.text}").`;
+              }
+              if ((existing.type === "VOW" || existing.type === "PROMISE") && wantsBreak && !wantsKeep) {
+                return `This contradicts the vow you entered earlier: you previously swore "${existing.text}".`;
+              }
+              if (newRule && existing.type === newRule.type && wantsBreak && /\b(keep|vow|promise|boundary)\b/i.test(existing.text)) {
+                return `This contradicts the vow you entered earlier regarding your ${existing.label.toLowerCase()} ("${existing.text}").`;
+              }
+            }
+            return null;
+          }
+    
+          function extractDesiredClause(text, rule) {
+            const wantMatch = text.match(/\b(?:yet i want to|though i desire|i only desire|i wish i could|i want to|i wish to)\s+([^.,;?!]+)/i);
+            if (wantMatch) {
+              return wantMatch[1].trim() + ".";
+            }
+            return rule.desired;
+          }
+    
+          // FALLBACK — Living Voice (Pollinations POST, 6s timeout)
+          async function consultLivingVoice(petitionText, existingBonds) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 6000);
+    
+            const systemPrompt =
+              "You are Hera, queen and keeper of oaths, stern but not unkind. Identify the promise or boundary at issue; if none is named, ask for it before judging. Dignified, plain speech, max 80 words.";
+    
+            const bondContext =
+              existingBonds.length > 0
+                ? `[Recorded bonds: ${existingBonds.map((b) => `${b.type}: ${b.text}`).join(" | ")}] `
+                : "[No bonds recorded yet] ";
+    
+            try {
+              const res = await fetch("https://text.pollinations.ai/", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                signal: controller.signal,
+                body: JSON.stringify({
+                  messages: [
+                    { role: "system", content: systemPrompt },
+                    { role: "user", content: bondContext + petitionText }
+                  ],
+                  model: "openai",
+                  seed: Math.floor(Math.random() * 10000)
+                })
+              });
+    
+              clearTimeout(timer);
+              if (!res.ok) throw new Error("Bad status");
+              const reply = (await res.text()).trim();
+              if (!reply || reply.startsWith("<!DOCTYPE") || reply.startsWith("<html")) {
+                throw new Error("Invalid output");
+              }
+              return { ok: true, text: reply };
+            } catch (err) {
+              clearTimeout(timer);
+              return { ok: false };
+            }
+          }
+    
+          // DOM & RENDERING
+          const reg = loadRegister();
+          const chatStream = document.getElementById("chatStream");
+          const bondCountLabel = document.getElementById("bondCountLabel");
+          const readRegisterBtn = document.getElementById("readRegisterBtn");
+          const petitionForm = document.getElementById("petitionForm");
+          const petitionInput = document.getElementById("petitionInput");
+          const submitBtn = document.getElementById("submitBtn");
+    
+          function updateHeaderUI() {
+            const c = reg.bonds.length;
+            bondCountLabel.textContent = `${c} recorded ${c === 1 ? "bond" : "bonds"} in register`;
+          }
+    
+          function escapeHTML(str) {
+            return String(str)
+              .replace(/&/g, "&amp;")
+              .replace(/</g, "&lt;")
+              .replace(/>/g, "&gt;")
+              .replace(/"/g, "&quot;");
+          }
+    
+          function createDoorsHTML() {
+            const links = DOORS.map(
+              (d) => `
+              <a class="door-link" href="${d.url}" target="_blank" rel="noopener noreferrer" data-door="${d.tag}">
+                ${d.title}
+                <span>${d.desc}</span>
+              </a>`
+            ).join("");
+            return `
+              <div class="doors-panel">
+                <div class="doors-label">Doors from the Court</div>
+                ${links}
+              </div>
+            `;
+          }
+    
+          function appendMessage({ sender, meta, paragraphs, precedence, contradiction, bondsList, includeDoors }) {
+            const el = document.createElement("article");
+            el.className = `msg ${sender}`;
+    
+            let html = `<div class="msg-meta">${escapeHTML(meta)}</div>`;
+    
+            if (paragraphs && paragraphs.length) {
+              html += paragraphs.map((p) => `<p>${escapeHTML(p)}</p>`).join("");
+            }
+    
+            if (contradiction) {
+              html += `<div class="conflict-banner">${escapeHTML(contradiction)}</div>`;
+            }
+    
+            if (precedence) {
+              html += `
+                <div class="precedence-card">
+                  <div class="clause-row"><span class="clause-tag">1. What Is Owed:</span> ${escapeHTML(precedence.owed)}</div>
+                  <div class="clause-row"><span class="clause-tag">2. What Is Permitted:</span> ${escapeHTML(precedence.permitted)}</div>
+                  <div class="clause-row"><span class="clause-tag">3. What Is Merely Desired:</span> ${escapeHTML(precedence.desired)}</div>
+                </div>
+              `;
+            }
+    
+            if (bondsList) {
+              if (bondsList.length === 0) {
+                html += `
+                  <div class="register-scroll">
+                    <p>The Register currently holds no recorded vows, promises, obligations, or boundaries.</p>
+                  </div>
+                `;
+              } else {
+                const lis = bondsList
+                  .map(
+                    (b, idx) =>
+                      `<li><strong>#${idx + 1} [${escapeHTML(b.type)}]</strong> "${escapeHTML(b.text)}"</li>`
+                  )
+                  .join("");
+                html += `
+                  <div class="register-scroll">
+                    <div><strong>Recorded Bonds in the Register:</strong></div>
+                    <ul>${lis}</ul>
+                  </div>
+                `;
+              }
+            }
+    
+            if (includeDoors) {
+              html += createDoorsHTML();
+            }
+    
+            el.innerHTML = html;
+    
+            el.querySelectorAll(".door-link").forEach((a) => {
+              a.addEventListener("click", () => {
+                fireGoatEvent("register-door", a.dataset.door);
+              });
+            });
+    
+            chatStream.appendChild(el);
+            chatStream.scrollTop = chatStream.scrollHeight;
+          }
+    
+          function showTyping() {
+            const div = document.createElement("div");
+            div.className = "typing-indicator";
+            div.id = "typingIndicator";
+            div.textContent = "Hera weighs your words against the Register...";
+            chatStream.appendChild(div);
+            chatStream.scrollTop = chatStream.scrollHeight;
+          }
+    
+          function hideTyping() {
+            const div = document.getElementById("typingIndicator");
+            if (div) div.remove();
+          }
+    
+          async function handlePetition(rawText) {
+            const text = rawText.trim();
+            if (!text) return;
+    
+            petitionInput.value = "";
+            petitionInput.disabled = true;
+            submitBtn.disabled = true;
+    
+            appendMessage({
+              sender: "seeker",
+              meta: "Petitioner",
+              paragraphs: [text],
+              includeDoors: false
+            });
+    
+            // 1. "register" command -> read back recorded bonds
+            if (isRegisterCommand(text)) {
+              fireGoatEvent("register-read", "read-register");
+              const tone = SPOKEN_TONE_POOL[reg.bonds.length % SPOKEN_TONE_POOL.length];
+              appendMessage({
+                sender: "hera",
+                meta: "Hera · The Register",
+                paragraphs: [
+                  tone,
+                  reg.bonds.length > 0
+                    ? "Here stand the bonds entered under your name:"
+                    : "No bond has yet been entered into the Register."
+                ],
+                bondsList: reg.bonds,
+                includeDoors: true
+              });
+    
+              petitionInput.disabled = false;
+              submitBtn.disabled = false;
+              petitionInput.focus();
+              return;
+            }
+    
+            // 2. Parse petition for bond pattern rules
+            const matchedRule = parseBondRule(text);
+            if (matchedRule) {
+              const contradiction = checkContradiction(reg, text, matchedRule);
+    
+              // Amend / record into the Register
+              const trimmedText = text.length > 130 ? text.slice(0, 127) + "..." : text;
+              reg.bonds.push({
+                id: Date.now(),
+                type: matchedRule.type,
+                label: matchedRule.label,
+                text: trimmedText,
+                timestamp: new Date().toISOString()
+              });
+              saveRegister(reg);
+              updateHeaderUI();
+    
+              const tone = SPOKEN_TONE_POOL[reg.bonds.length % SPOKEN_TONE_POOL.length];
+              const precedence = {
+                owed: matchedRule.owed,
+                permitted: matchedRule.permitted,
+                desired: extractDesiredClause(text, matchedRule)
+              };
+    
+              fireGoatEvent("register-answer", matchedRule.type.toLowerCase());
+    
+              appendMessage({
+                sender: "hera",
+                meta: `Hera · ${matchedRule.label} Recorded`,
+                paragraphs: [
+                  tone,
+                  matchedRule.stance,
+                  `I have entered this ${matchedRule.label.toLowerCase()} into the Register.`
+                ],
+                contradiction,
+                precedence,
+                includeDoors: true
+              });
+    
+              petitionInput.disabled = false;
+              submitBtn.disabled = false;
+              petitionInput.focus();
+              return;
+            }
+    
+            // 3. No bond pattern matched -> Consult Living Voice (Pollinations POST, 6s timeout)
+            showTyping();
+            const living = await consultLivingVoice(text, reg.bonds);
+            hideTyping();
+    
+            if (living.ok) {
+              fireGoatEvent("register-answer", "living-voice");
+              appendMessage({
+                sender: "hera",
+                meta: "Hera · Sovereign Counsel",
+                paragraphs: [living.text],
+                includeDoors: true
+              });
+            } else {
+              // 4. Sealed Register failure response
+              fireGoatEvent("register-fallback", "sealed-register");
+              appendMessage({
+                sender: "hera",
+                meta: "Hera · Sealed Register",
+                paragraphs: [
+                  "No entry may be made without a witness."
+                ],
+                bondsList: reg.bonds,
+                includeDoors: true
+              });
+            }
+    
+            petitionInput.disabled = false;
+            submitBtn.disabled = false;
+            petitionInput.focus();
+          }
+    
+          // OPENING GREETING
+          updateHeaderUI();
+          appendMessage({
+            sender: "hera",
+            meta: "Hera · The Register of Bonds",
+            paragraphs: [
+              SPOKEN_TONE_POOL[0],
+              "State your petition: what promise, vow, obligation, or boundary is at issue before this court?"
+            ],
+            includeDoors: false
+          });
+    
+          petitionForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            handlePetition(petitionInput.value);
+          });
+    
+          readRegisterBtn.addEventListener("click", () => {
+            handlePetition("register");
+          });
+    
+          document.querySelectorAll(".p-chip").forEach((chip) => {
+            chip.addEventListener("click", () => {
+              handlePetition(chip.dataset.petition);
+            });
+          });
+        })();
+      </script>
+    </body>
+    </html>

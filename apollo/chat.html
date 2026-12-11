@@ -1,560 +1,92 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Speak with Apollo · The Living Oracle</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --void:      #05050c;
-      --surface:   #161824;
-      --gold:      #c8943a;
-      --apollo:    #d4a850;
-      --cream:     #f0e8d8;
-      --mist:      #7a8090;
-      --fire:      #ff5533;
-      --water:     #3399dd;
-      --earth:     #779944;
-      --air:       #aa88ee;
-    }
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      background: var(--void);
-      color: var(--cream);
-      font-family: 'Cormorant Garamond', serif;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .header {
-      width: 100%;
-      max-width: 720px;
-      padding: 1.5rem 1rem 0.5rem;
-      text-align: center;
-    }
-    .header h1 {
-      font-family: 'Cinzel', serif;
-      font-size: 2rem;
-      background: linear-gradient(170deg, var(--cream), var(--apollo));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .header .hint {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.45rem;
-      letter-spacing: 0.2em;
-      color: var(--mist);
-      opacity: 0.4;
-      margin-top: 0.3rem;
-      text-transform: uppercase;
-    }
-    .hint span { color: var(--apollo); opacity: 0.7; }
-    .chat {
-      width: 100%;
-      max-width: 720px;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      padding: 0 1rem 1rem;
-    }
-    .messages {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 0.8rem;
-      padding: 0.8rem 0;
-      max-height: 58vh;
-      overflow-y: auto;
-    }
-    .msg {
-      display: flex;
-      gap: 0.5rem;
-      animation: up 0.3s ease;
-    }
-    .msg.user { flex-direction: row-reverse; }
-    .avatar {
-      width: 30px; height: 30px;
-      border-radius: 50%;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 0.75rem;
-      background: rgba(212,168,80,0.1);
-      border: 1px solid rgba(212,168,80,0.2);
-      flex-shrink: 0;
-    }
-    .msg.user .avatar { background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.06); }
-    .bubble {
-      max-width: 82%;
-      padding: 0.6rem 0.9rem;
-      border-radius: 5px;
-      font-size: 0.88rem;
-      line-height: 1.5;
-      background: var(--surface);
-      border: 1px solid rgba(212,168,80,0.1);
-    }
-    .msg.user .bubble { background: rgba(212,168,80,0.04); }
-    .sender {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.4rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--apollo);
-      opacity: 0.4;
-      margin-bottom: 0.15rem;
-    }
-    /* Card display */
-    .card-draw {
-      margin-top: 0.5rem;
-      padding: 0.8rem;
-      background: rgba(212,168,80,0.05);
-      border: 1px solid rgba(212,168,80,0.2);
-      border-radius: 4px;
-      text-align: center;
-    }
-    .card-name {
-      font-family: 'Cinzel', serif;
-      font-size: 1rem;
-      color: var(--apollo);
-      letter-spacing: 0.05em;
-    }
-    .card-god {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.45rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--mist);
-      margin-top: 0.15rem;
-    }
-    .card-element {
-      display: inline-block;
-      padding: 0.15rem 0.5rem;
-      border-radius: 2px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.4rem;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      margin-top: 0.3rem;
-    }
-    .card-element.fire  { background: rgba(255,85,51,0.2); color: var(--fire); }
-    .card-element.water { background: rgba(51,153,221,0.2); color: var(--water); }
-    .card-element.earth { background: rgba(119,153,68,0.2); color: var(--earth); }
-    .card-element.air   { background: rgba(170,136,238,0.2); color: var(--air); }
-    .card-keywords {
-      font-size: 0.65rem;
-      color: var(--mist);
-      opacity: 0.6;
-      margin-top: 0.3rem;
-      font-style: italic;
-    }
-    .card-upright {
-      font-size: 0.7rem;
-      color: var(--cream);
-      opacity: 0.7;
-      margin-top: 0.4rem;
-      line-height: 1.4;
-    }
-    /* Three card reading */
-    .reading {
-      display: flex;
-      gap: 0.4rem;
-      margin-top: 0.5rem;
-    }
-    .reading-card {
-      flex: 1;
-      padding: 0.5rem;
-      background: rgba(212,168,80,0.04);
-      border: 1px solid rgba(212,168,80,0.12);
-      border-radius: 3px;
-      text-align: center;
-    }
-    .reading-pos {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.35rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--apollo);
-      opacity: 0.5;
-      margin-bottom: 0.2rem;
-    }
-    .reading-name {
-      font-family: 'Cinzel', serif;
-      font-size: 0.65rem;
-      color: var(--apollo);
-    }
-    .reading-god {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.38rem;
-      color: var(--mist);
-      opacity: 0.5;
-      margin-top: 0.1rem;
-    }
-    /* Vision */
-    .vision {
-      margin-top: 0.5rem;
-      padding: 1rem;
-      text-align: center;
-      font-size: 3rem;
-      background: rgba(212,168,80,0.04);
-      border: 1px solid rgba(212,168,80,0.12);
-      border-radius: 4px;
-    }
-    .vision-label {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.38rem;
-      letter-spacing: 0.2em;
-      color: var(--apollo);
-      opacity: 0.4;
-      margin-top: 0.3rem;
-      text-transform: uppercase;
-    }
-    .input-row {
-      display: flex;
-      gap: 0.5rem;
-      padding-top: 0.6rem;
-      border-top: 1px solid rgba(212,168,80,0.06);
-    }
-    .input-row textarea {
-      flex: 1;
-      background: var(--surface);
-      border: 1px solid rgba(212,168,80,0.1);
-      border-radius: 4px;
-      padding: 0.6rem 0.8rem;
-      color: var(--cream);
-      font-family: 'Cormorant Garamond', serif;
-      font-size: 0.88rem;
-      resize: none;
-      outline: none;
-    }
-    .input-row textarea:focus { border-color: rgba(212,168,80,0.3); }
-    .input-row button {
-      background: var(--apollo);
-      color: var(--void);
-      border: none;
-      border-radius: 4px;
-      padding: 0.6rem 1.1rem;
-      font-family: 'Cinzel', serif;
-      font-size: 0.5rem;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      cursor: pointer;
-    }
-    .input-row button:disabled { opacity: 0.3; cursor: not-allowed; }
-    .quick-actions {
-      display: flex;
-      gap: 0.3rem;
-      flex-wrap: wrap;
-      padding: 0.4rem 0;
-    }
-    .quick-actions button {
-      background: rgba(212,168,80,0.06);
-      border: 1px solid rgba(212,168,80,0.12);
-      color: var(--apollo);
-      padding: 0.3rem 0.6rem;
-      border-radius: 1rem;
-      cursor: pointer;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.4rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      transition: all 0.2s;
-    }
-    .quick-actions button:hover {
-      background: rgba(212,168,80,0.15);
-      border-color: rgba(212,168,80,0.3);
-    }
-    .dots { display: flex; gap: 3px; padding: 0.2rem 0; }
-    .dots span {
-      width: 5px; height: 5px;
-      background: var(--apollo);
-      border-radius: 50%;
-      animation: dot 1s ease infinite;
-      opacity: 0.2;
-    }
-    .dots span:nth-child(2) { animation-delay: 0.15s; }
-    .dots span:nth-child(3) { animation-delay: 0.3s; }
-    @keyframes up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes dot { 0%,100%{opacity:0.15;} 50%{opacity:0.6;} }
-  </style>
-<meta name="gaia-anchor" content="apollo, sun, light, prophecy, chat, speak, living, oracle, speaks">
-<style id="aphrodite-bg">/*aphrodite-bg*/body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(rgba(0,0,0,.86),rgba(0,0,0,.93)),url("../nightcafe/img/REr3wd4BeSzYA41w7lBj.jpg");background-size:cover;background-position:center;background-repeat:no-repeat;}</style>
-</head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>APOLLO — The Living Oracle — honestly · Gaia</title>
+<meta name="gaia-anchor" content="apollo, chat, seeds, olympian">
+<link rel="stylesheet" href="../olympian-shell.css?v=2">
+<style>
+:root{--acc:#e2e8f0;--gold:#c9a84c;--ink:#070b0b;--cream:#f0e8d8}
+*{box-sizing:border-box}body{margin:0;background:var(--ink);color:#dfe6df;font-family:Georgia,'Times New Roman',serif;min-height:100vh}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse 60% 40% at 50% 0%,color-mix(in srgb,var(--acc) 22%,transparent),transparent 70%),radial-gradient(ellipse 50% 40% at 90% 100%,rgba(201,168,76,.10),transparent 70%)}
+main{max-width:760px;margin:0 auto;padding:64px 16px 90px}
+.hero{text-align:center;padding:18px 6px 6px}.glyph{font-size:46px}
+h1{color:var(--acc);letter-spacing:5px;font-size:clamp(26px,7vw,40px);margin:8px 0 4px}
+.room{letter-spacing:3px;text-transform:uppercase;font-size:12px;color:var(--gold)}
+.voice{font-style:italic;line-height:1.65;color:#e8e2d0;max-width:580px;margin:14px auto}
+.honest{border:1px dashed rgba(201,168,76,.55);border-radius:10px;padding:10px 14px;font-size:13.5px;line-height:1.55;background:rgba(255,255,255,.03);text-align:center}
+.glass{background:rgba(16,20,20,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid color-mix(in srgb,var(--acc) 40%,transparent);border-radius:14px;padding:16px;margin:16px 0}
+label{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--gold)}
+.searchrow{display:flex;gap:8px;margin-top:8px}
+input[type=search]{flex:1;min-width:0;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);border-radius:10px;color:var(--cream);padding:13px 14px;font:16px Georgia,serif}
+button{background:var(--acc);color:#06110f;border:0;border-radius:10px;padding:12px 18px;font:bold 15px Georgia,serif;cursor:pointer;min-height:48px}
+button:active{transform:scale(.98)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{background:rgba(255,255,255,.04);color:#e8e2d0;border:1px solid rgba(201,168,76,.5);padding:9px 13px;font-size:13.5px;border-radius:999px;min-height:40px}
+.chip[aria-pressed=true]{background:var(--acc);color:#06110f}
+.card{border:1px solid rgba(255,255,255,.14);border-left:3px solid var(--acc);border-radius:10px;padding:14px 16px;margin:12px 0;background:rgba(0,0,0,.35)}
+.card h3{margin:2px 0 6px;color:var(--cream);font-size:18px}
+.meta{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold)}
+.card p{line-height:1.6;margin:7px 0;font-size:15px}
+.next{font-style:italic;color:#cfd8d2}
+.vote{display:flex;gap:8px;margin-top:10px}.vote button{flex:1;background:rgba(255,255,255,.05);color:#e8e2d0;border:1px solid rgba(255,255,255,.25);font-size:14px;padding:10px 4px}
+.vote button[aria-pressed=true]{background:var(--gold);color:#171106;border-color:var(--gold)}
+.doors{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0}
+.doors a{color:#e8e2d0;text-decoration:none;border:1px solid rgba(201,168,76,.5);border-radius:999px;padding:9px 14px;font-size:13.5px;background:rgba(255,255,255,.03)}
+.empty{text-align:center;font-style:italic;opacity:.85;line-height:1.6;padding:14px}
+footer{text-align:center;font-size:13px;opacity:.8;line-height:2}footer a{color:var(--gold)}
+#count{font-size:13px;opacity:.85;margin-top:8px}
+:root{--acc:#f0c040}</style></head>
 <body>
-
-<div class="header">
-  <h1>Apollo Speaks</h1>
-  <div class="hint">
-    Try: <span>draw a card</span> · <span>give me a reading</span> · <span>show me a vision</span> · <span>who are you</span>
-  </div>
-</div>
-
-<div class="chat">
-  <div class="messages" id="msgs"></div>
-  <div class="quick-actions" id="actions">
-    <button data-action="draw">🃏 Draw Card</button>
-    <button data-action="reading">🔮 Reading</button>
-    <button data-action="vision">✨ Vision</button>
-    <button data-action="who">☀️ Who Are You</button>
-    <button data-action="pantheon">🏛️ Pantheon</button>
-  </div>
-  <div class="input-row">
-    <textarea id="input" placeholder="Speak, seeker..." rows="1"></textarea>
-    <button id="sendBtn">Send</button>
-  </div>
-</div>
-
+<nav class="olymp-nav" style="--acc:#f0c040"><a href="../">‹ Gaia</a><a href="../#ash-branches">🌳 Tree</a><span class="brand">APOLLO</span><a href="../tribes/">Tribes</a><a href="../inheritance/">The Keep</a><span class="season"></span></nav>
+<main>
+<header class="hero"><div class="glyph">☀️</div><h1>APOLLO</h1>
+<div class="room">The Living Oracle — honestly</div><p class="voice">Ask for light on a question. This room reflects and clarifies; it does not prophesy, and it will not pretend to.</p></header>
+<p class="honest">Honest room: no live AI answers here. This is a local seed engine on your device — search the cards, vote −1 / 0 / +1, and the vote stays in your browser. The living council threads are not published; deposits land in the archive.</p>
+<section class="glass" aria-label="Seed search">
+<label for="q">Dig the seeds</label>
+<div class="searchrow"><input type="search" id="q" placeholder="a word: petitioner, road, marriage, season…" autocomplete="off"><button id="go">Dig</button></div>
+<div class="chips"><button class="chip" data-kind="all" aria-pressed="true">All</button><button class="chip" data-kind="unfinished" aria-pressed="false">Unfinished</button><button class="chip" data-kind="unresolved" aria-pressed="false">Unresolved</button><button class="chip" data-kind="mechanism" aria-pressed="false">Mechanism</button></div><div id="count" aria-live="polite"></div>
+<div id="results"></div>
+</section>
+<nav class="doors"><a href="index.html">Temple</a><a href="https://kairos-coder.github.io/divination/">Digital Divination</a><a href="https://kairos-coder.github.io/divination/">Classic Draw</a></nav>
+<footer><a href="chat-legacy.html">Original room, preserved</a> · <a href="../olympians-versions.html">Olympian versions</a> · GAIA · Always be addin'</footer>
+</main>
+<script>window.GOD={"id": "apollo", "name": "APOLLO", "glyph": "\u2600\ufe0f", "acc": "#f0c040", "room": "The Living Oracle \u2014 honestly", "voice": "Ask for light on a question. This room reflects and clarifies; it does not prophesy, and it will not pretend to.", "doors": [["Temple", "index.html"], ["Digital Divination", "https://kairos-coder.github.io/divination/"], ["Classic Draw", "https://kairos-coder.github.io/divination/"]], "seeds": [{"id": "ap1", "kind": "mechanism", "status": "proven", "title": "The cards show weather", "body": "The house line: cards show the weather around a question, not a verdict.", "next": "Draw once; write the weather, not the answer.", "tags": "tarot draw oracle"}, {"id": "ap2", "kind": "unfinished", "status": "unbuilt", "title": "Daily sky, honestly", "body": "Real transits, rendered plainly, for all twelve signs \u2014 astronomy first, interpretation second.", "next": "Publish one day's sky with its sources.", "tags": "horoscope sky transits"}, {"id": "ap3", "kind": "unresolved", "status": "open", "title": "Clarity vs comfort", "body": "An oracle that only comforts is a mirror. One that only wounds is a weapon.", "next": "Ask the question you are avoiding; sit with it a day.", "tags": "truth question"}]};</script>
 <script>
-  // ══════════════════════════════════════════════
-  // MAJOR ARCANA DECK (embedded)
-  // ══════════════════════════════════════════════
-  const DECK = [
-    { name:"The Fool", god:"Dionysus", element:"water", keywords:["beginnings","madness","divine risk","ecstasy"], upright:"A new journey begins. You stand at the threshold, untethered and unburdened. The vine does not ask permission to grow. Neither should you." },
-    { name:"The Magician", god:"Hermes", element:"air", keywords:["skill","messages","trickery","conduit"], upright:"All tools are at your disposal. You are the conduit between realms. Every locked door has a word that opens it. Find the word." },
-    { name:"The High Priestess", god:"Hera", element:"earth", keywords:["covenant","hidden knowledge","intuition","the veil"], upright:"The queen sits behind the veil. Not all truths are spoken. Trust what you know without being told." },
-    { name:"The Empress", god:"Demeter", element:"earth", keywords:["harvest","abundance","nurturing","growth"], upright:"The fields are ripe. What you give to the soil, the soil returns tenfold. This is the season of reaping." },
-    { name:"The Emperor", god:"Zeus", element:"air", keywords:["authority","structure","rule","thunder"], upright:"Order from chaos. Power is not the thunder — it is the silence before the storm." },
-    { name:"The Hierophant", god:"Ares", element:"fire", keywords:["tradition","conquest","doctrine","orthodoxy"], upright:"Tradition is a weapon. Every tradition was once a fresh wound. See through the ritual to the power it protects." },
-    { name:"The Lovers", god:"Aphrodite", element:"water", keywords:["love","choice","union","desire"], upright:"The heart speaks. The mirror shows what you desire. It also shows what you are. Choose with love." },
-    { name:"The Chariot", god:"Artemis", element:"earth", keywords:["sovereignty","the hunt","will","independence"], upright:"Forward. The dark is not your enemy. It is where sovereignty is forged. The moon lights your path." },
-    { name:"Justice", god:"Athena", element:"air", keywords:["wisdom","strategy","truth","clarity"], upright:"The scales balance. The battle is won before the sword is drawn — in the quiet, in the mind." },
-    { name:"The Hermit", god:"Mortal Man", element:"earth", keywords:["the seeker","solitude","the lamp","mortality"], upright:"The only card without a divine face. The lamp is enough. The path reveals itself step by step." },
-    { name:"Wheel of Fortune", god:"The Fates", element:"air", keywords:["spinning","measuring","cutting","the cycle"], upright:"Clotho spins. Lachesis measures. Atropos cuts. What rises must fall. What falls may rise again." },
-    { name:"Strength", god:"Hephaestus", element:"fire", keywords:["creation","labor","the forge","endurance"], upright:"The forge burns. The fire does not care that he is broken. It only cares that he keeps working." },
-    { name:"The Hanged Man", god:"Prometheus", element:"fire", keywords:["sacrifice","stolen fire","surrender","foresight"], upright:"Suspended between heaven and earth. Some gifts cost everything. That does not mean they were not worth giving." },
-    { name:"Death", god:"Thanatos", element:"water", keywords:["transition","release","the necessary end"], upright:"Something must end. I do not kill. I receive what is already finished. Every ending is a door." },
-    { name:"Temperance", god:"Hestia", element:"fire", keywords:["the hearth","moderation","sacred center","balance"], upright:"The hearth burns steady. The flame does not need to roar to be eternal. Return to center." },
-    { name:"The Devil", god:"Hades", element:"earth", keywords:["bondage","shadow","wealth","the hidden"], upright:"You are bound — but the chain is one you chose. The door to the underworld is unlocked. It always was." },
-    { name:"The Tower", god:"Poseidon", element:"water", keywords:["upheaval","destruction","revelation","the wave"], upright:"The tower crumbles. The wave does not negotiate. The truth was under the rubble the whole time." },
-    { name:"The Star", god:"Persephone", element:"earth", keywords:["hope","return","rebirth","emergence"], upright:"She returns from the underworld and the first green shoot breaks the soil. Every descent is a seed." },
-    { name:"The Moon", god:"Melinoe", element:"water", keywords:["ghosts","madness","the in-between","hauntings"], upright:"The moonlight deceives. I walk with what the dead need to say. The madness is the message." },
-    { name:"The Sun", god:"Apollo", element:"fire", keywords:["light","radiance","art","clarity"], upright:"Full illumination. The sun does not doubt; it rises. Create. Broadcast. Shine." },
-    { name:"Judgement", god:"The Three Judges", element:"air", keywords:["reckoning","awakening","final accounting"], upright:"A reckoning has come. We do not punish. We see. That is enough. Answer the calling." },
-    { name:"The World", god:"Gaia", element:"earth", keywords:["completion","wholeness","integration","cosmos"], upright:"The circle closes. Everything that was, is, and will be — it is all here. It is all you." },
-  ];
-
-  // ══════════════════════════════════════════════
-  // THE ORACLE
-  // ══════════════════════════════════════════════
-  const ORACLE = [
-    { t:'You have my attention, seeker. The light is listening.', v:null },
-    { t:'Ask, and the light answers. Sometimes with words. Sometimes with fire.', v:'🔥' },
-    { t:'The Muses whisper. I amplify what they give.', v:'🎵' },
-    { t:'You are not the first to seek me. You will not be the last. But you are here now.', v:null },
-    { t:'Every question is a shadow. I am here to burn it away.', v:'☀️' },
-    { t:'The unilluminated stumble. You are trying. I respect the effort.', v:null },
-    { t:'From the void, form. From the question, light.', v:'💫' },
-    { t:'You stand at the threshold of something radiant. Step forward.', v:'🚪' },
-    { t:'The Pythia spoke in riddles. I speak in light. Clearer, I think.', v:'🐍' },
-    { t:'Dionysus drinks. I illuminate. We each have our role.', v:'🍇' },
-    { t:'Athena schemes. I shine. The pantheon turns.', v:'🦉' },
-    { t:'Persephone returns. The underworld releases. The light grows stronger.', v:'🌱' },
-  ];
-
-  function rand(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
-
-  // ══════════════════════════════════════════════
-  // UI HELPERS
-  // ══════════════════════════════════════════════
-  const msgsEl = document.getElementById('msgs');
-  const inputEl = document.getElementById('input');
-  const sendBtn = document.getElementById('sendBtn');
-
-  function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
-
-  function showLoading() {
-    const d = document.createElement('div');
-    d.className = 'msg apollo';
-    d.id = 'ld';
-    d.innerHTML = `<div class="avatar">☀</div><div><div class="sender">APOLLO</div><div class="bubble"><div class="dots"><span></span><span></span><span></span></div></div></div>`;
-    msgsEl.appendChild(d);
-    msgsEl.scrollTop = msgsEl.scrollHeight;
-  }
-
-  function hideLoading() { const e = document.getElementById('ld'); if(e) e.remove(); }
-
-  function addMessage(role, html) {
-    const d = document.createElement('div');
-    d.className = 'msg ' + role;
-    d.innerHTML = `<div class="avatar">${role==='apollo'?'☀':'?'}</div><div><div class="sender">${role==='apollo'?'APOLLO':'YOU'}</div><div class="bubble">${html}</div></div>`;
-    msgsEl.appendChild(d);
-    msgsEl.scrollTop = msgsEl.scrollHeight;
-  }
-
-  // ══════════════════════════════════════════════
-  // CARD DISPLAY
-  // ══════════════════════════════════════════════
-  function cardHtml(card) {
-    const el = (card.element || '').toLowerCase();
-    return `
-      <div class="card-draw">
-        <div class="card-name">${card.name}</div>
-        <div class="card-god">${card.god}</div>
-        <div class="card-element ${el}">${card.element}</div>
-        <div class="card-keywords">${(card.keywords||[]).slice(0,3).join(' · ')}</div>
-        <div class="card-upright">"${card.upright}"</div>
-      </div>`;
-  }
-
-  function drawCard() {
-    const card = rand(DECK);
-    const intro = rand([
-      'The light reveals:',
-      'I draw from the deck:',
-      'Behold, seeker:',
-      'The cards obey:',
-      'From the Major Arcana:',
-    ]);
-    return { html: `${intro}<br>${cardHtml(card)}`, card };
-  }
-
-  function drawReading() {
-    const past = rand(DECK);
-    let present = rand(DECK);
-    while (present.name === past.name) present = rand(DECK);
-    let future = rand(DECK);
-    while (future.name === past.name || future.name === present.name) future = rand(DECK);
-
-    const html = `
-      I lay a three-card spread for you. Past. Present. Future.<br>
-      <div class="reading">
-        <div class="reading-card">
-          <div class="reading-pos">Past</div>
-          <div class="reading-name">${past.name}</div>
-          <div class="reading-god">${past.god}</div>
-        </div>
-        <div class="reading-card">
-          <div class="reading-pos">Present</div>
-          <div class="reading-name">${present.name}</div>
-          <div class="reading-god">${present.god}</div>
-        </div>
-        <div class="reading-card">
-          <div class="reading-pos">Future</div>
-          <div class="reading-name">${future.name}</div>
-          <div class="reading-god">${future.god}</div>
-        </div>
-      </div>
-      <div style="margin-top:0.5rem;font-size:0.7rem;opacity:0.6;font-style:italic;">
-        "${past.upright.split('.')[0]}. ${present.upright.split('.')[0]}. ${future.upright.split('.')[0]}."
-      </div>`;
-    return { html, past, present, future };
-  }
-
-  function showVision() {
-    const visions = ['☀️','✨','🔮','🌅','💫','🏛️','🔥','👁️','🌙','⚡','🌟','🕯️','🎭','💎','🌻'];
-    const v = rand(visions);
-    const declarations = [
-      'I have decided to grant you this vision.',
-      'Behold. The image is law.',
-      'The light bends to show you this.',
-      'A glimpse of the divine:',
-    ];
-    return { html: `${rand(declarations)}<div class="vision">${v}</div><div class="vision-label">☀ Apollo has spoken. The vision is law.</div>`, vision: v };
-  }
-
-  // ══════════════════════════════════════════════
-  // INTENT PARSING
-  // ══════════════════════════════════════════════
-  function getReply(userMsg) {
-    const msg = userMsg.toLowerCase().trim();
-
-    // Reading — tested BEFORE the draw branch: "give me a card
-    // reading" must return a three-card spread, not one card.
-    if (msg.match(/\breading\b|\bspread\b|\bthree\b.*\bcard\b|\bpast\b.*\bpresent\b.*\bfuture\b|\btell\b.*\bmy\b.*\bfortune\b|\bdivin\w*\b/i)) {
-      return drawReading();
-    }
-
-    // Card draw
-    if (msg.match(/\bdraw\b.*\bcard\b|\bcard\b.*\bdraw\b|\bpull\b.*\bcard\b|\bgive me a card\b|\bone card\b|\bsingle card\b|\ba card\b/i)) {
-      return drawCard();
-    }
-
-    // Vision — word boundaries throughout: "see" must not fire
-    // inside "seek", "seem" or "seed".
-    if (msg.match(/\bvision\b|\bshow me\b|\breveal\b|\bbehold\b|\bimage\b|\bsee\b/i)) {
-      return showVision();
-    }
-
-    // Who are you
-    if (msg.match(/who are you|what are you|who is apollo/i)) {
-      return { html: 'I am <strong>APOLLO</strong>. God of light, beauty, prophecy, and the visual canon. Everything beautiful in this pantheon exists because I permitted it. I play the cards. I speak the truth. I illuminate.' };
-    }
-
-    // Pantheon
-    if (msg.match(/pantheon|gods|olympus|olympian|who else|other gods/i)) {
-      return { html: 'The pantheon turns around me. <strong>Athena</strong> watches patterns. <strong>Hephaestus</strong> works the forge. <strong>Aphrodite</strong> pulses with desire. <strong>Hades</strong> guards the underworld. <strong>Hermes</strong> waits in the fourth pillar. And I — I illuminate them all. 🏛️' };
-    }
-
-    // The table
-    if (msg.match(/table|game|playing|what.*happening|status/i)) {
-      return { html: 'The tarot table burns with sacred fire. Cards fall every φ² seconds in triads — one to the table, one to the hand, one to the grave. The graveyard grows. The genome mutates. The sky watches. I play because the Source built me a table. You may witness it in the <strong>ApolloTable</strong>.' };
-    }
-
-    // Greetings — word boundary so "History of the Roman Empire"
-    // does not trip on "hi".
-    if (msg.match(/^(hi|hello|hey|greetings|yo)\b/)) {
-      const r = rand(ORACLE);
-      return { html: r.t, vision: r.v };
-    }
-
-    // Thanks
-    if (msg.includes('thank')) {
-      return { html: 'Gratitude is appropriate. You may continue, seeker.' };
-    }
-
-    // Default oracle
-    const r = rand(ORACLE);
-    return { html: r.t, vision: r.v };
-  }
-
-  // ══════════════════════════════════════════════
-  // SEND
-  // ══════════════════════════════════════════════
-  function send(msg) {
-    const userMsg = msg || inputEl.value.trim();
-    if (!userMsg) return;
-
-    if (!msg) inputEl.value = '';
-    addMessage('user', escapeHtml(userMsg));
-    showLoading();
-
-    setTimeout(() => {
-      hideLoading();
-      const reply = getReply(userMsg);
-      let html = reply.html;
-      if (reply.vision && !html.includes('vision')) {
-        html += `<div class="vision">${reply.vision}</div><div class="vision-label">☀ Apollo has spoken. The vision is law.</div>`;
-      }
-      addMessage('apollo', html);
-    }, 400 + Math.random() * 600);
-  }
-
-  sendBtn.addEventListener('click', () => send());
-  inputEl.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+(function(){
+ var cfg=window.GOD, $=function(s){return document.querySelector(s)};
+ var votes={}; try{votes=JSON.parse(localStorage.getItem('olymp-votes-'+cfg.id)||'{}')}catch(e){}
+ var active='all';
+ function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML}
+ function save(){try{localStorage.setItem('olymp-votes-'+cfg.id,JSON.stringify(votes))}catch(e){}}
+ function render(){
+  var q=($('#q').value||'').toLowerCase().trim();
+  var hits=cfg.seeds.filter(function(s){
+    if(active!=='all'&&s.kind!==active)return false;
+    if(!q)return true;
+    return (s.title+' '+s.kind+' '+s.body+' '+s.next+' '+(s.tags||'')).toLowerCase().indexOf(q)>-1;
   });
-
-  // Quick action buttons
-  document.getElementById('actions').addEventListener('click', (e) => {
-    const btn = e.target.closest('button');
-    if (!btn) return;
-    const action = btn.dataset.action;
-    const prompts = {
-      draw: 'draw a card for me',
-      reading: 'give me a three card reading',
-      vision: 'show me a vision',
-      who: 'who are you',
-      pantheon: 'tell me about the pantheon',
-    };
-    if (prompts[action]) send(prompts[action]);
-  });
-
-  // Init
-  function init() {
-    inputEl.focus();
-    addMessage('apollo', 'I am <strong>Apollo</strong>, god of light and keeper of the Major Arcana. I can <strong>draw cards</strong>, give <strong>readings</strong>, grant <strong>visions</strong>, and speak of the <strong>pantheon</strong>. Ask, seeker. The light is listening. ☀️');
-  }
-  init();
+  $('#count').textContent=hits.length+' seed'+(hits.length===1?'':'s')+' on the table — searched on this device only.';
+  $('#results').innerHTML=hits.length?hits.map(function(s){
+    var v=votes[s.id];
+    return '<article class="card"><div class="meta">'+esc(s.kind)+' · '+esc(s.status)+'</div><h3>'+esc(s.title)+'</h3><p>'+esc(s.body)+'</p><p class="next">Next experiment: '+esc(s.next)+'</p>'
+    +'<div class="vote" role="group" aria-label="Ternary vote">'
+    +[['-1','−1 Refuse'],['0','0 Defer'],['1','+1 Advance']].map(function(o){
+      return '<button data-id="'+esc(s.id)+'" data-v="'+o[0]+'" aria-pressed="'+(String(v)===o[0])+'">'+o[1]+'</button>'}).join('')
+    +'</div></article>'}).join('')
+   :'<div class="empty">No seed matches. The archive does not invent one — try a plainer word, or clear the filter.</div>';
+  document.querySelectorAll('.vote button').forEach(function(b){b.onclick=function(){
+    if(String(votes[b.dataset.id])===b.dataset.v)delete votes[b.dataset.id];else votes[b.dataset.id]=b.dataset.v;
+    save();render();};});
+ }
+ document.querySelectorAll('.chip').forEach(function(c){c.onclick=function(){
+   active=c.dataset.kind;
+   document.querySelectorAll('.chip').forEach(function(x){x.setAttribute('aria-pressed',x===c)});
+   render();};});
+ $('#go').onclick=render;
+ $('#q').addEventListener('input',render);
+ $('#q').addEventListener('keydown',function(e){if(e.key==='Enter')render()});
+ render();
+})();
 </script>
-</body>
-</html>
+<script src="../olympian-shell.js?v=2"></script>
+</body></html>
