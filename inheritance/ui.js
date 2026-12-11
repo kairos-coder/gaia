@@ -1,4 +1,4 @@
-/* Inheritance UI v0.3 — THE KEEP v3 council build.
+/* Inheritance UI v0.3 — THE KEEP v4 castle+portraits build.
    Fallout-Shelter-style castle cutaway over inheritance.js (engine untouched).
    Tribes map = exterior world; this = interior. Enter keep -> here.
    People are little totem figures living in rooms; tap anyone. */
@@ -328,10 +328,11 @@
       : moving ? Math.abs(Math.sin(t * 9 + f.phase)) * 5
       : Math.sin(t * 2.4 + f.phase) * 2.2;
     var x = f.x, baseY = f.y - bob;
-    var skin = SKIN[p.id % SKIN.length];
+    var pseed=portraitSeed(p);
+    var skin = SKIN[pseed % SKIN.length];
     var tunic = isChief ? (ROAD_COLOR[h.titleRoot] || '#a63a2e')
       : isRival ? '#2a2a33'
-      : (p.sex === 'f' ? TUNIC_F : TUNIC_M)[p.id % 5];
+      : (p.sex === 'f' ? TUNIC_F : TUNIC_M)[pseed % 5];
     ctx.save();
     // shadow
     ctx.fillStyle = 'rgba(0,0,0,.35)';
@@ -379,12 +380,18 @@
       ctx.lineTo(x + 36 * scale, headY - 24 * scale); ctx.lineTo(x + 30 * scale, headY - 44 * scale);
       ctx.closePath(); ctx.fill();
     }
+    // room prop: people are doing something where they live
+    if(!f.seated && age>=8){
+      var prop={hall:'🍞',chapel:'🕯',stores:'🧺',solar:'📖',nursery:'🧸',gate:'🔑',armoury:'🛡'}[f.room];
+      if(prop){ctx.font=(17*scale+4)+'px Georgia';ctx.textAlign='center';
+        ctx.fillText(prop,x-30*scale,hipY+swing+8);}
+    }
     // head
     ctx.fillStyle = skin;
     ctx.beginPath(); ctx.arc(x, headY, headR, 0, 6.29); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 2; ctx.stroke();
     // hair / veil / grey
-    var hair = age >= 55 ? '#cfcfcf' : ['#3a2a1c', '#6b4a2f', '#8a6a3a', '#222'][p.id % 4];
+    var hair = age >= 55 ? '#cfcfcf' : ['#3a2a1c', '#6b4a2f', '#8a6a3a', '#1e1a24', '#7a3a24'][pseed % 5];
     ctx.fillStyle = hair;
     ctx.beginPath(); ctx.arc(x, headY - headR * 0.28, headR, Math.PI * 1.02, Math.PI * 1.98);
     ctx.closePath(); ctx.fill();
@@ -421,7 +428,7 @@
       ctx.fillText('regent', x, headY - headR - 16);
     }
     // name label
-    var label = p.name + (isChief ? ' ♛' : isHeir ? ' ★' : '');
+    var label = p.name + (isChief ? ' ♛' : isHeir ? ' ★' : isRival ? ' ⚔' : '') + (age<16 ? ' · '+age : '');
     ctx.font = 'bold ' + (age < 12 ? 18 : 22) + 'px Georgia';
     var tw = ctx.measureText(label).width;
     var ly = headY - headR - (isChief ? 30 : 14);
@@ -489,8 +496,36 @@
       rr(r.x + 8, r.y + 7, tw2 + 16, 25, 7); ctx.fill();
       ctx.fillStyle = room.id === 'throne' ? '#f4d98a' : '#cdbf9e';
       ctx.fillText(room.name.toUpperCase(), r.x + 16, r.y + 25);
+      // occupant count + what the room is for (readable castle map)
+      var occ=living().filter(function(p){return roomFor(p)===room.id;}).length;
+      var acts={solar:'rest',chapel:'prayer',armoury:'arms',
+        nursery:'children',throne:'seat',hall:'feast',
+        gate:'watch',crypt:'dead',stores:'stores'};
+      ctx.font='bold 18px Georgia'; var at=acts[room.id]+(occ?' · '+occ:'');
+      var aw=ctx.measureText(at).width;
+      ctx.fillStyle='rgba(10,14,22,.62)'; rr(r.x+r.w-aw-22,r.y+7,aw+14,23,7); ctx.fill();
+      ctx.fillStyle=occ?'#f0e6cc':'#8a94a4'; ctx.textAlign='right';
+      ctx.fillText(at,r.x+r.w-15,r.y+24); ctx.textAlign='left';
       ctx.strokeStyle = '#26242e'; ctx.lineWidth = 5; ctx.strokeRect(r.x, r.y, r.w, r.h);
     });
+    // doorways cut between neighbouring rooms + stair marks: one house, not 9 boxes
+    ctx.save();
+    ROOMS.forEach(function(room){
+      var r=roomRect(room);
+      if(room.col<2){ // door to right neighbour
+        var dx=r.x+r.w+1, dy=r.y+r.h-86;
+        ctx.fillStyle='#171310'; ctx.fillRect(dx,dy,8,60);
+        ctx.fillStyle='#6b4a2f'; ctx.fillRect(dx-2,dy-6,12,7);
+        ctx.fillStyle='rgba(255,196,100,.30)'; ctx.fillRect(dx,dy,8,60);
+      }
+      if(room.row<2){ // stair / trap to room below
+        var sx=r.x+r.w-58, sy=r.y+r.h+1;
+        ctx.fillStyle='#171310'; ctx.fillRect(sx,sy,42,8);
+        ctx.strokeStyle='#8a6a45'; ctx.lineWidth=3;
+        for(var si=0;si<4;si++){ctx.beginPath();ctx.moveTo(sx+4+si*10,sy+8);ctx.lineTo(sx+4+si*10,sy);ctx.stroke();}
+      }
+    });
+    ctx.restore();
     // people, back to front
     var people = living().slice().sort(function (a, b) {
       return (figs[a.id] ? figs[a.id].y : 0) - (figs[b.id] ? figs[b.id].y : 0);
@@ -500,7 +535,7 @@
     // build watermark (Daedalus): Tribune can confirm the build he runs
     ctx.fillStyle = 'rgba(10,16,26,.82)'; rr(W - 196, H - 78, 182, 30, 8); ctx.fill();
     ctx.fillStyle = '#f4d98a'; ctx.font = 'bold 17px Georgia'; ctx.textAlign = 'center';
-    ctx.fillText('KEEP v3 · build v4', W - 105, H - 57);
+    ctx.fillText('KEEP v4 · build v6', W - 105, H - 57);
     // foundation / ground
     ctx.fillStyle = state.season === 3 ? '#dfe6ee' : '#44543a';
     ctx.fillRect(0, H - 40, W, 40);
@@ -564,7 +599,7 @@
       // 2D fallback always draws something (Daedalus)
       ctx.fillStyle = '#16263a'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#f4d98a'; ctx.font = 'bold 34px Georgia'; ctx.textAlign = 'center';
-      ctx.fillText('THE KEEP v3', W / 2, 120);
+      ctx.fillText('THE KEEP v4', W / 2, 120);
       ctx.fillStyle = '#e8dcc0'; ctx.font = '24px Georgia';
       ROOMS.forEach(function (r, i) { ctx.fillText(r.name, W / 2, 190 + i * 52); });
       ctx.fillText('Fallback view — tap Season to continue.', W / 2, H - 60);
@@ -584,6 +619,76 @@
     });
     if (best) { selectedId = best.id; renderDetail(); openSheet(); }
   });
+
+
+  /* ---------------- procedural portraits ----------------
+     Deterministic per person: same face in castle, tapestry, detail
+     sheet and petitioner card. No images, no network, seed = person. */
+  function hashStr(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+  function portraitSeed(p){return hashStr(p.id+':'+p.name+':'+(p.father||0)+':'+(p.mother||0));}
+  function portraitSVG(p, cls){
+    var h=house(), seed=portraitSeed(p), age=(p.age!=null?p.age:I.ageOf(state,p));
+    var aliveP=(p.alive!=null?p.alive:I.alive(p));
+    var isChief=p.isChief||p.id===h.chiefId;
+    var heir=I.heir(state,h), isHeir=p.isHeir||(heir&&heir.p.id===p.id);
+    var claim=(p.claim!=null?p.claim:null), band=(p.claimBand!=null?p.claimBand:null);
+    var rival=aliveP&&!isChief&&!isHeir&&((band!=null&&band>0)||(p.grievance>=2&&claim!=null));
+    var skin=SKIN[seed%SKIN.length];
+    var hairC=age>=55?'#cfcfcf':['#3a2a1c','#6b4a2f','#8a6a3a','#1e1a24','#7a3a24'][seed%5];
+    var tunic=isChief?(ROAD_COLOR[h.titleRoot]||'#a63a2e'):rival?'#2a2a33':
+      (p.sex==='f'?TUNIC_F:TUNIC_M)[seed%5];
+    var bg=['#2c3550','#3a2f42','#2e4034','#46302a','#26384a'][seed%5];
+    var ring=isChief?'#c8a45a':isHeir?'#62b6c0':rival?'#b04a3a':p.exiled?'#8a84a0':'#4a5a74';
+    var ringW=isChief?5:(isHeir||rival)?4:2.5;
+    var child=age<12, faceRx=child?17:15.5, faceRy=child?16:19;
+    var style=seed%4; // hair variant
+    var hair='';
+    if(p.sex==='f'&&age>=12){
+      if(style===0) hair='<circle cx="50" cy="18" r="8" fill="'+hairC+'"/><path d="M33 44 Q32 18 50 17 Q68 18 67 44 L61 44 Q62 27 50 26 Q38 27 39 44Z" fill="'+hairC+'"/>';
+      else if(style===1) hair='<path d="M32 78 L34 34 Q50 14 66 34 L68 78 L59 78 L60 40 Q50 28 40 40 L41 78Z" fill="'+hairC+'"/>';
+      else if(style===2) hair='<path d="M34 46 Q33 18 50 17 Q67 18 66 46 L60 46 Q61 28 50 27 Q39 28 40 46Z" fill="'+hairC+'"/><path d="M64 40 q7 18 2 34" stroke="'+hairC+'" stroke-width="6" fill="none" stroke-linecap="round"/>';
+      else hair='<path d="M33 52 Q31 16 50 16 Q69 16 67 52 L60 52 Q62 28 50 27 Q38 28 40 52Z" fill="'+hairC+'"/>';
+    } else {
+      hair='<path d="M35 42 Q36 20 50 20 Q64 20 65 42 L59 40 Q58 29 50 29 Q42 29 41 40Z" fill="'+hairC+'"/>';
+      if(style===2&&age>=16) hair+='<path d="M35 40 L35 58 L41 52 L41 38Z M65 40 L65 58 L59 52 L59 38Z" fill="'+hairC+'"/>';
+    }
+    var beard=(p.sex==='m'&&age>=30&&(seed%3!==0))||(p.sex==='m'&&age>=55);
+    var mouth=rival||p.grievance>=4?'M43 61 Q50 57 57 61':child?'M43 58 Q50 64 57 58':'M44 59 Q50 62 56 59';
+    var crown=isChief?'<path d="M34 22 L34 10 L42 17 L50 7 L58 17 L66 10 L66 22Z" fill="#c8a45a" stroke="#8a6f34" stroke-width="1.6"/><circle cx="50" cy="15" r="2.4" fill="#a63a2e"/>':
+      isHeir?'<path d="M36 24 Q50 16 64 24" stroke="#62b6c0" stroke-width="3.4" fill="none"/><circle cx="50" cy="19" r="2.6" fill="#62b6c0"/>':'';
+    var badge=claim!=null?'<g><circle cx="82" cy="82" r="13" fill="'+(rival?'#7a241c':'#24344a')+'" stroke="'+ring+'" stroke-width="2.4"/><text x="82" y="87" text-anchor="middle" font-size="11" font-weight="bold" fill="#f4e3b2" font-family="Georgia">'+claim+'</text></g>':'';
+    var deadMark=!aliveP?'<text x="50" y="52" text-anchor="middle" font-size="30" fill="rgba(230,225,240,.75)" font-family="Georgia">†</text>':'';
+    var cut=p.exiled?'<path d="M14 88 L86 12" stroke="#e08a7a" stroke-width="3" stroke-dasharray="6 5"/>':'';
+    return '<svg class="portrait '+(cls||'')+'" viewBox="0 0 100 100" role="img" aria-label="Portrait of '+esc(p.name)+'">'+
+      '<defs><clipPath id="pc'+p.id+'-'+(cls||'t')+'"><path d="M12 96 L12 42 Q12 10 50 8 Q88 10 88 42 L88 96Z"/></clipPath></defs>'+
+      '<g clip-path="url(#pc'+p.id+'-'+(cls||'t')+')">'+
+      '<rect x="8" y="4" width="84" height="96" fill="'+bg+'"/>'+
+      '<path d="M12 96 L12 42 Q12 10 50 8 Q88 10 88 42 L88 96Z" fill="none"/>'+
+      // tapestry rays
+      '<path d="M50 96 L14 14 M50 96 L50 8 M50 96 L86 14" stroke="rgba(200,164,90,.20)" stroke-width="7"/>'+
+      // shoulders / tunic
+      '<path d="M18 100 Q22 74 50 72 Q78 74 82 100Z" fill="'+tunic+'"/>'+
+      '<path d="M40 73 L50 88 L60 73 L55 71 L50 79 L45 71Z" fill="#c8a45a"/>'+
+      '<rect x="47" y="62" width="6" height="13" fill="'+skin+'"/>'+
+      '<ellipse cx="50" cy="46" rx="'+faceRx+'" ry="'+faceRy+'" fill="'+skin+'"/>'+
+      hair+
+      (beard?'<path d="M37 50 Q38 72 50 74 Q62 72 63 50 Q58 62 50 62 Q42 62 37 50Z" fill="'+hairC+'"/>':'')+
+      '<circle cx="44" cy="46" r="1.9" fill="#241a12"/><circle cx="56" cy="46" r="1.9" fill="#241a12"/>'+
+      '<path d="M40 41 Q44 39 48 41 M52 41 Q56 39 60 41" stroke="'+hairC+'" stroke-width="2" fill="none" stroke-linecap="round"/>'+
+      '<path d="M50 48 L48.6 54 Q50 55.4 51.4 54" stroke="rgba(90,50,30,.65)" stroke-width="1.5" fill="none"/>'+
+      (beard?'':'<path d="'+mouth+'" stroke="#8a4a3a" stroke-width="2" fill="none" stroke-linecap="round"/>')+
+      (age>=55?'<path d="M39 52 Q42 54 45 52 M55 52 Q58 54 61 52" stroke="rgba(90,60,40,.5)" stroke-width="1.3" fill="none"/>':'')+
+      crown+deadMark+cut+'</g>'+
+      '<path d="M12 96 L12 42 Q12 10 50 8 Q88 10 88 42 L88 96Z" fill="none" stroke="'+ring+'" stroke-width="'+ringW+'"/>'+
+      badge+'</svg>';
+  }
+  function claimBadge(p){
+    if(p.claim==null) return p.isChief?'<span class="badge gold">♛ ruler</span>':
+      p.isHeir?'<span class="badge blue">★ heir</span>':'';
+    var cls=p.claimBand>0?' red':p.isHeir?' blue':'';
+    var label=p.isHeir?'★ heir · claim ':p.claimBand>0?'⚔ claimant · claim ':'claim ';
+    return '<span class="badge'+cls+'">'+label+p.claim+'</span>';
+  }
 
   /* ---------------- panels ---------------- */
   function traitHtml(p) {
@@ -607,12 +712,11 @@
             : (p.claimBand > 0 ? 'rival' : '');
     if (p.id === selectedId) cls += ' sel';
     return '<div class="person ' + cls + '" data-person="' + p.id + '">' +
-      '<div class="face">' + faceGlyph(p) + '</div>' +
+      portraitSVG(p,'treePortrait') +
       '<div class="nm">' + esc(p.name) + (p.exiled ? ' <span class="cutThread">✂</span>' : '') + '</div>' +
       '<div class="mt">' + (p.alive ? 'age ' + p.age : '† aged ' + p.deathAge) +
       '<br>' + esc(p.role) + (p.exiled ? ' · exiled' : '') + (p.isRegent ? ' · regent' : '') + '</div>' +
-      (p.claim != null ? '<span class="badge' + (p.claimBand > 0 ? ' red' : '') +
-        '">claim ' + p.claim + '</span>' : '') + '</div>';
+      claimBadge(p) + '</div>';
   }
   function renderCouncil() {
     var h = house(), k = I.ensureKeep(state, h);
@@ -623,9 +727,12 @@
     var bridgeHtml = bridge ? '<p class="meta">🗺 From the Tribes map: <b>' + bridge.pop +
       ' people</b> · ' + esc(bridge.tier) + ' · ' + bridge.rate + ' petitioners/season · happiness ' +
       bridge.happiness + ' · ' + bridge.queued + ' waiting at the map keep. Granted petitions feed pop growth; refused suppress it.</p>' : '<p class="meta">🗺 Petitioners scale with population on the Tribes map: small tribe rare kin, growing pop housing/food/land, large pop factions and guilds.</p>';
+    var petPerson=pet&&pet.personId?I.personById(state,pet.personId):null;
+    var petTree=petPerson?I.familyTree(state,h).filter(function(q){return q.id===petPerson.id;})[0]:null;
     document.getElementById('petitioner').innerHTML = bridgeHtml + (pet ?
+      '<div class="petHead">'+(petTree?portraitSVG(petTree,'petPortrait'):'<div class="petDoor">🚪</div>')+'<div>' +
       '<div class="petName">' + esc(pet.name) + '<span class="petKind">' + esc(pet.kind) + '</span></div>' +
-      '<p>“' + esc(pet.name) + ' ' + esc(pet.demand) + '.”</p>' +
+      '<p>“' + esc(pet.name) + ' ' + esc(pet.demand) + '.”</p></div></div>' +
       '<p class="meta">Visible cost to grant: <b>' + pet.cost.food + ' food, ' + pet.cost.wood +
       ' wood</b> from keep stores (have ' + k.stores.keep.food + ' / ' + k.stores.keep.wood +
       '). Deferral is a promise with a date. Refusal banks grievance. Memory returns.</p>' +
@@ -751,7 +858,9 @@
       ? I.claimantScore(state, h, p) : null;
     var isChief = p.id === h.chiefId;
     var room = I.alive(p) ? roomById(roomFor(p)).name : 'the Crypt';
+    var treeP=I.familyTree(state,h).filter(function(q){return q.id===p.id;})[0]||p;
     document.getElementById('detail').innerHTML =
+      '<div class="detailHead">'+portraitSVG(treeP,'detailPortrait')+'<div>' +
       '<div class="chiefname">' + (isChief ? '♛ ' : '') + esc(p.name) +
         (p.epithet ? ' <i>' + esc(p.epithet) + '</i>' : '') + '</div>' +
       '<div class="meta">📍 ' + room + ' · ' +
@@ -760,7 +869,7 @@
         (father ? ' · child of ' + esc(father.name) : '') +
         (mother ? ' and ' + esc(mother.name) : '') +
         (I.alive(spouse) ? ' · married to ' + esc(spouse.name) : '') +
-        (kids.length ? ' · ' + kids.length + ' living children' : '') + '</div>' +
+        (kids.length ? ' · ' + kids.length + ' living children' : '') + '</div></div></div>' +
       traitHtml(p) +
       '<div class="meta">prestige ' + p.prestige + ' · support ' + p.support +
         ' · grievance ' + p.grievance +
