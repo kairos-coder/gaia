@@ -31,7 +31,7 @@ footer{max-width:1280px;margin:auto;padding:10px 20px 40px;color:var(--dim);font
 <select id="family"><option value="">All families</option></select>
 <select id="hook"><option value="">All hooks</option></select>
 <select id="status"><option value="">All statuses</option></select>
-<select id="sort"><option value="id">Sort: ID</option><option value="views72">Views 72h</option><option value="views24">Views 24h</option><option value="shares72">Shares 72h</option></select>
+<select id="sort"><option value="id">Sort: ID</option><option value="views_current">Views (current)</option><option value="views72">Views 72h</option><option value="views24">Views 24h</option><option value="shares72">Shares 72h</option></select>
 </div></div>
 <main id="deck">Loading the deck…</main>
 <footer>Ledger: <a href="ledger.json">ledger.json</a> · Prompt to publish to numbers. Reach is not engagement is not Charon conversion.</footer>
@@ -39,20 +39,22 @@ footer{max-width:1280px;margin:auto;padding:10px 20px 40px;color:var(--dim);font
 const $=id=>document.getElementById(id);let V=[],P={};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const title=s=>s.replace(/^\d+-/,'').replace(/-/g,' ');
-const anchors=v=>v.semantic_anchor?[].concat(v.semantic_anchor):[v.creative_family,v.subject,v.visual_style,v.hook_type].filter(Boolean);
+const anchors=v=>v.semantic_anchor?[v.semantic_anchor.label||v.semantic_anchor.anchor_id]:[v.creative_family,v.subject].filter(Boolean);
 const num=(p,k)=>{const n=parseFloat(p&&p[k]);return isNaN(n)?null:n};
 const best=(v,k)=>Math.max(0,...(P[v.video_id]||[]).map(p=>num(p,k)||0));
 function metricRows(v){const ps=P[v.video_id]||[];if(!ps.length)return '<div class="due">Not published yet.</div>';
  return ps.map(p=>'<div class="due">'+esc(p.platform)+' · '+esc(p.published_date)+' · 24h due '+esc(p.check_24h_due)+' · 72h due '+esc(p.check_72h_due)+'</div>'
- +'<table><tr><th></th><th>Views</th><th>Shares</th><th>Ret%</th><th>Follows</th></tr>'
+ +'<table><tr><th></th><th>Views</th><th>Likes/Shares</th><th>Comments/Ret%</th><th>As of/Follows</th></tr>'
+ +'<tr><td>now</td><td>'+esc(p.views_current??'—')+'</td><td>'+esc(p.likes_current??'—')+'</td><td>'+esc(p.comments_current??'—')+'</td><td>'+esc(p.metrics_as_of||'')+'</td></tr>'
  +['24h','72h'].map(a=>'<tr><td>'+a+'</td>'+['views','shares','retention_pct','follows_gained'].map(m=>'<td>'+esc(p[m+'_'+a]||'—')+'</td>').join('')+'</tr>').join('')+'</table>').join('')}
 function card(v){const ps=P[v.video_id]||[];
  const links=ps.filter(p=>p.url&&p.url.startsWith('http')).map(p=>'<a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.platform)+' ↗</a>').join('');
  const door=v.door_url&&v.door_url.startsWith('http')?'<a class="door" href="'+esc(v.door_url)+'" target="_blank" rel="noopener">door ↗</a>':'';
- const vars=v.prompt_variations?'<div class="due">Variations: '+esc([].concat(v.prompt_variations).join(' · '))+'</div>':'';
- return '<article class="card"><img loading="lazy" src="thumbs/'+esc(v.slug)+'.jpg" alt="'+esc(title(v.slug))+'">'
+ const vars=v.prompt_variations?'<div class="due">Variations: '+esc(v.prompt_variations.map(x=>x.axis+'='+(x.value||'planned')).join(' · '))+'</div>':'';
+ const thumb=v.thumbnail_url||('thumbs/'+v.slug+'.jpg');
+ return '<article class="card"><img loading="lazy" src="'+esc(thumb)+'" alt="'+esc(v.title||title(v.slug))+'">'
  +'<div class="body"><div class="id">'+esc(v.video_id)+' · '+esc(v.prompt_id)+' · '+esc(v.status)+'</div>'
- +'<div class="title">'+esc(title(v.slug))+'</div><div class="hook">'+esc(v.hook_text)+'</div>'
+ +'<div class="title">'+esc(v.title||title(v.slug))+'</div><div class="hook">'+esc(v.hook_text)+'</div>'
  +'<div class="tags">'+anchors(v).map(a=>'<span class="tag anchor">⚓ '+esc(a)+'</span>').join('')
  +'<span class="tag">'+esc(v.hook_type)+' hook</span>'+(v.cohort_id?'<span class="tag">'+esc(v.cohort_id)+'</span>':'')
  +(v.experiment_id?'<span class="tag">'+esc(v.experiment_id)+'</span>':'')+'</div>'
@@ -61,9 +63,9 @@ function card(v){const ps=P[v.video_id]||[];
 function render(){const q=$('q').value.toLowerCase(),f=$('family').value,h=$('hook').value,s=$('status').value,sort=$('sort').value;
  let rows=V.filter(v=>(!f||v.creative_family===f)&&(!h||v.hook_type===h)&&(!s||v.status===s)
   &&(!q||JSON.stringify([v.slug,v.subject,v.hook_text,anchors(v)]).toLowerCase().includes(q)));
- if(sort!=='id'){const k={views72:'views_72h',views24:'views_24h',shares72:'shares_72h'}[sort];rows.sort((a,b)=>best(b,k)-best(a,k))}
+ if(sort!=='id'){const k={views_current:'views_current',views72:'views_72h',views24:'views_24h',shares72:'shares_72h'}[sort];rows.sort((a,b)=>best(b,k)-best(a,k))}
  $('deck').innerHTML=rows.length?rows.map(card).join(''):'<p>No cards match.</p>'}
-fetch('ledger.json?v=deck1').then(r=>r.json()).then(d=>{V=d.videos;
+fetch('ledger.json?v=deck2').then(r=>r.json()).then(d=>{V=d.videos;
  d.publications.forEach(p=>{(P[p.video_id]=P[p.video_id]||[]).push(p)});
  const fill=(id,vals)=>{[...new Set(vals)].sort().forEach(x=>{if(x)$(id).insertAdjacentHTML('beforeend','<option>'+esc(x)+'</option>')})};
  fill('family',V.map(v=>v.creative_family));fill('hook',V.map(v=>v.hook_type));fill('status',V.map(v=>v.status));
