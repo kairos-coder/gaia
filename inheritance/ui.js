@@ -5,6 +5,7 @@
 (function () {
   'use strict';
   var I = window.Inheritance;
+  if (!I) { if (window.__keepError) window.__keepError('engine did not load (stale cache)'); return; }
   var SAVE_KEY = 'inheritance-sim-v1';
   var state = null, selectedId = 0;
   var canvas = document.getElementById('castle');
@@ -31,7 +32,11 @@
   function load() {
     try {
       var raw = localStorage.getItem(SAVE_KEY);
-      if (raw) { var s = JSON.parse(raw); if (s && s.houses && s.persons) return s; }
+      if (raw) { var s = JSON.parse(raw);
+        if (s && s.houses && s.persons && s.playerHouseId &&
+            I.houseById(s, s.playerHouseId) &&
+            I.houseById(s, s.playerHouseId).chiefId) return s;
+        localStorage.removeItem(SAVE_KEY); }
     } catch (e) {}
     return null;
   }
@@ -779,8 +784,17 @@
     toast('Exported — includes the Tribes HOUSE shape for the merge.');
   });
 
-  state = load() || I.createState({ seed: 2026, titleRoot: 'chief', law: 'primogeniture' });
-  selectedId = house().chiefId;
-  render(); syncFigs(true);
-  requestAnimationFrame(tick);
+  try {
+    state = load() || I.createState({ seed: 2026, titleRoot: 'chief', law: 'primogeniture' });
+    selectedId = house().chiefId;
+    render(); syncFigs(true); draw(0);
+    var fb = document.getElementById('castleFallback');
+    if (fb) fb.style.display = 'none';
+    window.__keepReady = true;
+    requestAnimationFrame(tick);
+  } catch (e) {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e2) {}
+    if (window.__keepError) window.__keepError(e.message);
+    throw e;
+  }
 })();
