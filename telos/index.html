@@ -142,7 +142,6 @@
   }
 
   /* ── The figure that follows (APK Keeper, restored) ── */
-  .visage .room{position:absolute;inset:-6%;background:url('visage.webp') 50% 16%/cover;filter:blur(22px) brightness(.45);transform:scale(1.15)}
   .figure{position:absolute;inset:0;display:flex;justify-content:center;perspective:700px}
   .figure .body{position:relative;height:112%;aspect-ratio:4/5;will-change:transform;transform-origin:50% 62%}
   .figure .body img{width:100%;height:100%;object-fit:cover;object-position:50% 12%;animation:none;transform:none;
@@ -175,19 +174,20 @@
     image-rendering:pixelated;image-rendering:crisp-edges}
   #maskMatrix{z-index:1}
   .visage .glow{z-index:2}.visage .name,.visage .line{z-index:3}
+
+  /* ALL PIXEL (pixel1): procedural mask, smaller, tapestry behind */
+  .visage{background:#0a1a10}
+  #pixelMask{position:absolute;z-index:1;left:50%;top:47%;width:min(58vw,270px);height:auto;aspect-ratio:4/5;
+    transform:translate(-50%,-50%);image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+  .log{margin-top:52dvh}
+  .visage .room,.visage .figure,#maskToggle,#maskMatrix{display:none!important}
 </style>
 </head>
 <body>
 
   <header class="visage" aria-label="Telos">
     <canvas id="leafTapestry" aria-hidden="true"></canvas>
-    <canvas id="maskMatrix" aria-label="Telos, the Keeper mask, turning to follow you"></canvas>
-    <div class="room" aria-hidden="true"></div>
-    <div class="figure" id="telosFigure" aria-hidden="true"><div class="body" id="telosBody">
-      <img src="visage.webp?v=figure1" alt="Telos — bone-white mask traced with gold branch-lines, starfield eyes, robed in midnight and gold">
-      <span class="eye l"></span><span class="eye r"></span><span class="lid l"></span><span class="lid r"></span>
-    </div></div>
-    <button type="button" id="maskToggle" aria-pressed="false" title="Mask loop, or the figure">FIGURE</button>
+    <canvas id="pixelMask" width="96" height="120" aria-label="Telos, pixel Keeper mask, turning to follow you"></canvas>
     <div class="glow"></div>
     <div class="name">TELOS</div>
     <div class="line">The cards show the weather, not a verdict.</div>
@@ -797,100 +797,99 @@ loadBook().then(() => {
 });
 </script>
 
-<script>
-/* The figure follows you: cursor, touch, tilt. Breathing + blink.
-   Eased in rAF so he turns like a head, not a sticker. */
-(function(){
-  var fig=document.getElementById('telosFigure'),body=document.getElementById('telosBody');
-  if(!fig||!body)return;
-  var eyes=fig.querySelectorAll('.eye'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var tx=0,ty=0,x=0,y=0,lastMove=0,t0=performance.now();
-  function aim(cx,cy){tx=Math.max(-1,Math.min(1,(cx/innerWidth-.5)*2));
-    ty=Math.max(-1,Math.min(1,(cy/innerHeight-.5)*2));lastMove=performance.now();}
-  addEventListener('pointermove',function(e){aim(e.clientX,e.clientY)},{passive:true});
-  addEventListener('touchmove',function(e){if(e.touches[0])aim(e.touches[0].clientX,e.touches[0].clientY)},{passive:true});
-  addEventListener('deviceorientation',function(e){if(e.gamma==null)return;
-    tx=Math.max(-1,Math.min(1,e.gamma/28));ty=Math.max(-1,Math.min(1,((e.beta||45)-45)/28));lastMove=performance.now();},{passive:true});
-  function frame(now){
-    var t=(now-t0)/1000;
-    if(now-lastMove>3500){tx=Math.sin(t*.32)*.45;ty=Math.sin(t*.23+1.2)*.25;} /* idle gaze wanders */
-    x+=(tx-x)*.045;y+=(ty-y)*.045;
-    var breathe=reduced?0:Math.sin(t*2*Math.PI/4.6)*.006;
-    body.style.transform='translate('+(x*14)+'px,'+(y*8+breathe*220)+'px) rotateY('+(x*7)+'deg) rotateX('+(-y*4)+'deg) rotate('+(x*1.1)+'deg) scale('+(1.06+breathe)+')';
-    eyes.forEach(function(e){e.style.transform='translate('+(x*55)+'%,'+(y*38)+'%)';});
-    requestAnimationFrame(frame);
-  }
-  if(!reduced)requestAnimationFrame(frame);
-  (function blink(){setTimeout(function(){fig.classList.add('blink');
-    setTimeout(function(){fig.classList.remove('blink')},300);
-    blink();},2600+Math.random()*3400);})();
-  var btn=document.getElementById('maskToggle'),head=fig.parentElement;
-  btn.addEventListener('click',function(){
-    var on=head.classList.toggle('show-figure');
-    btn.setAttribute('aria-pressed',String(on));btn.textContent=on?'MASK':'FIGURE';
-  });
-})();
-</script>
+
+
 
 <script>
-/* MASK MATRIX — pose/expression grid cut from the mask reel:
-   11 yaw cells (profile, mirrored, to profile) x 3 pitch rows.
-   Bilinear interpolation between the 4 nearest cells follows
-   cursor / touch / tilt; tilt-roll, breathing and blink are
-   live layers over the grid. He turns, he does not loop. */
+/* ALL-PIXEL TELOS — procedural pixel Keeper mask matrix.
+   No video, no premade images: every pixel drawn in code.
+   Pose matrix in math: yaw x pitch shift/squash/shade features,
+   blink shutter, breathing, roll. Follows cursor/touch/tilt. */
 (function(){
-  var cv=document.getElementById('maskMatrix'); if(!cv)return;
-  var ctx=cv.getContext('2d'), img=new Image(), ready=false;
-  img.onload=function(){ready=true}; img.src='mask-matrix.webp?v=matrix3';
-  var COLS=11,ROWS=3,CW=580,CH=880;
-  var tx=0,ty=0,x=0,y=0,last=0,t0=performance.now(),blinkAt=2800,blink=0;
-  var reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function aim(cx,cy){tx=Math.max(-1,Math.min(1,(cx/innerWidth-.5)*2.4));
-    ty=Math.max(-1,Math.min(1,(cy/innerHeight-.42)*2.2));last=performance.now();}
+  var cv=document.getElementById('pixelMask'); if(!cv)return;
+  var ctx=cv.getContext('2d'); ctx.imageSmoothingEnabled=false;
+  var W=96,H=120, reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var tx=0,ty=0,x=0,y=0,last=0,t0=performance.now(),blinkAt=2600,blink=0;
+  function aim(cx,cy){tx=Math.max(-1,Math.min(1,(cx/innerWidth-.5)*2.2));
+    ty=Math.max(-1,Math.min(1,(cy/innerHeight-.4)*2.2));last=performance.now();}
   addEventListener('pointermove',function(e){aim(e.clientX,e.clientY)},{passive:true});
   addEventListener('touchmove',function(e){if(e.touches[0])aim(e.touches[0].clientX,e.touches[0].clientY)},{passive:true});
   addEventListener('deviceorientation',function(e){if(e.gamma==null)return;
     tx=Math.max(-1,Math.min(1,e.gamma/24));ty=Math.max(-1,Math.min(1,((e.beta||45)-45)/24));last=performance.now();},{passive:true});
-  function size(){var r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
-    cv.width=r.width*d;cv.height=r.height*d;}
-  addEventListener('resize',size);size();
-  function cell(c,r,alpha,dw,dh,dx,dy){
-    ctx.globalAlpha=alpha;
-    ctx.drawImage(img,c*CW,r*CH,CW,CH,dx,dy,dw,dh);
-  }
-  function frame(now){
-    requestAnimationFrame(frame);
-    if(!ready)return;
+  function px(a,b,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(a),Math.round(b),Math.round(w),Math.round(h));}
+  // deterministic speckle
+  function hash(a,b){var n=(a*374761393+b*668265263)^0x5bf03635;n=(n^(n>>13))*1274126177;return ((n^(n>>16))>>>0)/4294967295;}
+  function draw(now){
+    requestAnimationFrame(draw);
     var t=(now-t0)/1000;
     if(now-last>3500&&!reduced){tx=Math.sin(t*.3)*.55;ty=Math.sin(t*.21+1.1)*.35;}
-    x+=(tx-x)*.06;y+=(ty-y)*.06;
-    /* blink envelope */
-    if(now>blinkAt){blink=Math.min(1,blink+.34);if(blink>=1)blinkAt=now+2400+Math.random()*3400;}
-    else blink=Math.max(0,blink-.22);
-    var W=cv.width,H=cv.height;
-    ctx.globalAlpha=1;ctx.clearRect(0,0,W,H);
-    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-    var dh=Math.max(H*1.18,W*1.55*(CH/CW)),dw=dh*(CW/CH),dx=(W-dw)/2,dy=-H*.06;
-    var breathe=reduced?0:Math.sin(t*2*Math.PI/4.6)*.005;
-    ctx.save();
-    ctx.translate(W/2,H*.55);ctx.rotate(x*.035);ctx.scale(1+breathe,1+breathe);ctx.translate(-W/2,-H*.55);
-    var gx=(x*.5+.5)*(COLS-1), gy=(y*.5+.5)*(ROWS-1);
-    var c0=Math.max(0,Math.min(COLS-2,Math.floor(gx))), fx=gx-c0;
-    var r0=Math.max(0,Math.min(ROWS-2,Math.floor(gy))), fy=gy-r0;
-    cell(c0,r0,1,dw,dh,dx,dy);
-    if(fx>0.01)cell(c0+1,r0,fx,dw,dh,dx,dy);
-    if(fy>0.01)cell(c0,r0+1,fy,dw,dh,dx,dy);
-    if(fx>0.01&&fy>0.01)cell(c0+1,r0+1,fx*fy,dw,dh,dx,dy);
-    /* blink: bone lids over the eye slits, tracking yaw */
-    if(blink>0){
-      ctx.globalAlpha=blink*.92;ctx.fillStyle='#ddd5c4';
-      var ey=dy+dh*.31, ex=dx+dw*(.5+x*.16), spread=dw*.105*(1-Math.abs(x)*.45);
-      [-spread,spread].forEach(function(o){
-        ctx.beginPath();ctx.ellipse(ex+o,ey,dw*.052,dh*.021*blink,0,0,7);ctx.fill();});
+    x+=(tx-x)*.07; y+=(ty-y)*.07;
+    if(now>blinkAt){blink=Math.min(1,blink+.38);if(blink>=1)blinkAt=now+2400+Math.random()*3400;}
+    else blink=Math.max(0,blink-.25);
+    ctx.clearRect(0,0,W,H);
+    var breathe=reduced?0:Math.sin(t*2*Math.PI/4.6)*1.2;
+    var cx=48+x*5, cy=52+y*4+breathe*.4, roll=x*.06;
+    ctx.save(); ctx.translate(48,62); ctx.rotate(roll); ctx.translate(-48,-62);
+    // cloak / shoulders (pixel blocks, midnight + gold trim)
+    for(var r=0;r<34;r++){
+      var wdt=18+r*1.55, yy=82+r+breathe*.3;
+      px(cx-wdt/2,yy,wdt,1, r%5?'#1b1038':'#241447');
+      if(r>24) px(cx-wdt/2,yy,2,1,'#3a2a12'),px(cx+wdt/2-2,yy,2,1,'#3a2a12');
     }
-    ctx.restore();ctx.globalAlpha=1;
+    px(cx-2,84,4,30,'#d4af37'); px(cx-1,84,2,30,'#8a6d2f'); // clasp line
+    // hood shadow behind mask
+    for(var hy=-34;hy<38;hy++){
+      var hw=30*Math.sqrt(Math.max(0,1-(hy/38)*(hy/38)))+4;
+      px(cx-hw,cy+hy,hw*2,1, hy<-20?'#120a26':'#180d33');
+    }
+    // MASK: bone/iron oval, width squashes with |yaw|, features shift with yaw/pitch
+    var mw=23*(1-Math.abs(x)*.22), mh=34;
+    var fx=cx+x*7, fy=cy+y*3; // feature center leads
+    for(var my=-mh;my<mh;my++){
+      var t2=my/mh, half=mw*Math.sqrt(Math.max(0,1-t2*t2))*(1-.18*Math.max(0,t2)); // tapered jaw
+      if(half<1)continue;
+      for(var mx=-half;mx<half;mx++){
+        var u=mx/mw; // -1..1 across face
+        var light=.72 - (u-x*.7)*.38 - t2*.12 + hash(Math.round(mx+cx),Math.round(my+cy))*.08;
+        var base=[232,224,205];
+        if(Math.abs(u)>.82) base=[150,140,124];       // iron-dark rim
+        else if(Math.abs(u)>.68) base=[198,188,166];
+        var c='rgb('+Math.min(255,base[0]*light|0)+','+Math.min(255,base[1]*light|0)+','+Math.min(255,base[2]*light|0)+')';
+        px(cx+mx,cy+my,1.05,1.05,c);
+      }
+    }
+    // brow ridge + cheek planes (shading bands following yaw)
+    px(fx-mw*.72,fy-13,mw*1.44,3,'rgba(120,108,88,.55)');
+    px(fx-mw*.72,fy-14,mw*1.44,1,'rgba(255,250,235,.7)');
+    px(cx-mw*.95,cy-2,3,18,'rgba(90,80,66,.5)'); px(cx+mw*.95-3,cy-2,3,18,'rgba(70,62,52,.55)');
+    // gold branch-lines / cracks
+    ctx.fillStyle='#b08d3e';
+    [[-14,-28],[-11,-22],[-13,-16],[-8,-11],[12,-27],[10,-20],[13,-14],[8,-9],[-16,8],[-12,13],[15,7],[11,12]].forEach(function(p){
+      px(cx+p[0]*(1-Math.abs(x)*.2)+x*3,cy+p[1],2,2,'#b08d3e');});
+    px(cx-1,cy-32,2,10,'#8a6d2f'); // forehead seam
+    // nose ridge
+    px(fx-1,fy-8,2,17,'rgba(255,252,240,.75)');
+    px(fx+1,fy-8,2,17,'rgba(110,98,80,.65)');
+    px(fx-3,fy+9,6,2,'rgba(110,98,80,.7)');
+    // EYE SLITS + star glow; blink = iron shutter closes over them
+    var eyeY=fy-6, spread=mw*.42*(1-Math.abs(x)*.35), ew=Math.max(4,mw*.34*(1-Math.abs(x)*.3));
+    [-spread,spread].forEach(function(o){
+      px(fx+o-ew/2,eyeY-2,ew,5,'#14100c');
+      if(blink<1){
+        var glow=1-blink;
+        px(fx+o-1,eyeY,2,2,'rgba(255,220,140,'+(.95*glow)+')');
+        px(fx+o-3,eyeY+1,6,1,'rgba(212,175,55,'+(.55*glow)+')');
+        px(fx+o,eyeY-2,1,5,'rgba(255,240,190,'+(.5*glow)+')');
+      }
+      if(blink>0) px(fx+o-ew/2,eyeY-2,ew,Math.ceil(5*blink),'#6e6350'); // shutter
+    });
+    // mouth slit
+    px(fx-6,fy+19,12,2,'#2a2118'); px(fx-6,fy+18,12,1,'rgba(255,250,235,.5)');
+    // chin / jaw iron edge
+    px(cx-8,cy+30,16,2,'#7d7260');
+    ctx.restore();
   }
-  requestAnimationFrame(frame);
+  requestAnimationFrame(draw);
 })();
 </script>
 
