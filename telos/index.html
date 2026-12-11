@@ -169,18 +169,24 @@
   .visage.show-figure #maskMatrix{display:none}
   .visage:not(.show-figure) .figure,.visage:not(.show-figure) .room{display:none}
   .visage.show-mask video{display:none!important}
+
+  /* ── Pixel tapestry of Gaia leaves, behind the mask matrix ── */
+  #leafTapestry{position:absolute;inset:0;width:100%;height:100%;display:block;
+    image-rendering:pixelated;image-rendering:crisp-edges}
+  #maskMatrix{z-index:1}
+  .visage .glow{z-index:2}.visage .name,.visage .line{z-index:3}
 </style>
 </head>
 <body>
 
   <header class="visage" aria-label="Telos">
+    <canvas id="leafTapestry" aria-hidden="true"></canvas>
     <canvas id="maskMatrix" aria-label="Telos, the Keeper mask, turning to follow you"></canvas>
     <div class="room" aria-hidden="true"></div>
     <div class="figure" id="telosFigure" aria-hidden="true"><div class="body" id="telosBody">
       <img src="visage.webp?v=figure1" alt="Telos — bone-white mask traced with gold branch-lines, starfield eyes, robed in midnight and gold">
       <span class="eye l"></span><span class="eye r"></span><span class="lid l"></span><span class="lid r"></span>
     </div></div>
-    <video id="keeperVid" src="mask-loop.mp4?v=mask1" poster="mask-poster.jpg" muted loop playsinline preload="none" aria-label="Telos, the Keeper mask"></video>
     <button type="button" id="maskToggle" aria-pressed="false" title="Mask loop, or the figure">FIGURE</button>
     <div class="glow"></div>
     <div class="name">TELOS</div>
@@ -818,7 +824,7 @@ loadBook().then(() => {
   (function blink(){setTimeout(function(){fig.classList.add('blink');
     setTimeout(function(){fig.classList.remove('blink')},300);
     blink();},2600+Math.random()*3400);})();
-  var btn=document.getElementById('maskToggle'),vid=document.getElementById('keeperVid'),head=fig.parentElement;
+  var btn=document.getElementById('maskToggle'),head=fig.parentElement;
   btn.addEventListener('click',function(){
     var on=head.classList.toggle('show-figure');
     btn.setAttribute('aria-pressed',String(on));btn.textContent=on?'MASK':'FIGURE';
@@ -835,7 +841,7 @@ loadBook().then(() => {
 (function(){
   var cv=document.getElementById('maskMatrix'); if(!cv)return;
   var ctx=cv.getContext('2d'), img=new Image(), ready=false;
-  img.onload=function(){ready=true}; img.src='mask-matrix.webp?v=matrix2';
+  img.onload=function(){ready=true}; img.src='mask-matrix.webp?v=matrix3';
   var COLS=11,ROWS=3,CW=580,CH=880;
   var tx=0,ty=0,x=0,y=0,last=0,t0=performance.now(),blinkAt=2800,blink=0;
   var reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -862,7 +868,7 @@ loadBook().then(() => {
     if(now>blinkAt){blink=Math.min(1,blink+.34);if(blink>=1)blinkAt=now+2400+Math.random()*3400;}
     else blink=Math.max(0,blink-.22);
     var W=cv.width,H=cv.height;
-    ctx.globalAlpha=1;ctx.fillStyle='#07090c';ctx.fillRect(0,0,W,H);
+    ctx.globalAlpha=1;ctx.clearRect(0,0,W,H);
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     var dh=Math.max(H*1.18,W*1.55*(CH/CW)),dw=dh*(CW/CH),dx=(W-dw)/2,dy=-H*.06;
     var breathe=reduced?0:Math.sin(t*2*Math.PI/4.6)*.005;
@@ -885,6 +891,45 @@ loadBook().then(() => {
     ctx.restore();ctx.globalAlpha=1;
   }
   requestAnimationFrame(frame);
+})();
+</script>
+
+<script>
+/* PIXEL TAPESTRY — woven leaves of Gaia behind Telos.
+   Low-res pixel canvas scaled up crisp; leaves sway, gold thread
+   glints. Game-style backdrop, no video anywhere on this page. */
+(function(){
+  var cv=document.getElementById('leafTapestry');if(!cv)return;
+  var ctx=cv.getContext('2d'),PW=96,PH=170;cv.width=PW;cv.height=PH;
+  var reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var greens=['#122b1a','#173a20','#1d4a27','#265c2e','#2f6e35','#3d8040','#57a047'];
+  var golds=['#8a6d2f','#b08d3e','#d4af37'];
+  var leaves=[],seed=7;
+  function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
+  for(var i=0;i<340;i++)leaves.push({x:rnd()*PW,y:rnd()*PH,s:2+rnd()*5,a:rnd()*6.28,
+    c:greens[(rnd()*greens.length)|0],g:rnd()<.06,ph:rnd()*6.28});
+  function draw(t){
+    ctx.fillStyle='#0a1a10';ctx.fillRect(0,0,PW,PH);
+    /* woven rows */
+    for(var y=0;y<PH;y+=2){ctx.fillStyle=y%4?'rgba(255,255,255,.025)':'rgba(0,0,0,.16)';ctx.fillRect(0,y,PW,1);}
+    leaves.forEach(function(L){
+      var sway=reduced?0:Math.sin(t*.0006+L.ph)*1.4;
+      var x=Math.round(L.x+sway),y=Math.round(L.y+Math.cos(t*.0005+L.ph)*.8);
+      ctx.save();ctx.translate(x,y);ctx.rotate(L.a+(reduced?0:Math.sin(t*.0007+L.ph)*.12));
+      ctx.fillStyle=L.g?golds[(L.ph*10|0)%3]:L.c;
+      var s=L.s; /* pixel leaf: diamond of blocks + stem */
+      ctx.fillRect(-1,-s,2,s);ctx.fillRect(-s*.6,-s*.6,s*1.2,s*.8);
+      ctx.fillRect(-s*.35,0,s*.7,s*.6);ctx.fillRect(0,s*.5,1,s*.7);
+      ctx.fillStyle='rgba(255,240,190,.28)';ctx.fillRect(0,-s,1,s*1.4);
+      ctx.restore();
+    });
+    /* vignette so the mask owns the center */
+    var g=ctx.createRadialGradient(PW/2,PH*.36,8,PW/2,PH*.42,PW*.85);
+    g.addColorStop(0,'rgba(5,10,8,.18)');g.addColorStop(1,'rgba(3,6,5,.82)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,PW,PH);
+    if(!reduced)requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
 })();
 </script>
 </body>
