@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Reel Deck — Ealdforn Experiment Engine</title>
+<meta name="description" content="Every reel an experiment: prompt, semantic anchor, publication, numbers. YouTube is the test bench; winners get reposted.">
+<style>
+:root{--bg:#0b0e14;--card:#141a26;--ink:#e8e2d0;--dim:#9aa3b2;--gold:#d4af37;--line:#2a3348}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Georgia,serif}
+header{padding:28px 20px 8px;max-width:1280px;margin:auto}h1{margin:0;font-size:2.2rem}h1 span{color:var(--gold)}
+.sub{color:var(--dim);max-width:760px}.stats{display:flex;gap:14px;flex-wrap:wrap;margin:16px 0}
+.stat{border:1px solid var(--line);border-radius:10px;padding:8px 14px;background:var(--card)}.stat b{color:var(--gold);font-size:1.25rem}
+.controls{position:sticky;top:0;background:rgba(11,14,20,.94);padding:12px 20px;z-index:5;border-bottom:1px solid var(--line)}
+.controls .row{max-width:1280px;margin:auto;display:flex;gap:8px;flex-wrap:wrap}
+select,input{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:.95rem}
+main{max-width:1280px;margin:auto;padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.card img{width:100%;aspect-ratio:9/12;object-fit:cover;display:block;background:#000}
+.body{padding:12px 14px;display:flex;flex-direction:column;gap:7px;flex:1}
+.id{color:var(--gold);font-size:.8rem;letter-spacing:.12em}.title{font-size:1.12rem;line-height:1.25;text-transform:capitalize}
+.hook{color:var(--dim);font-style:italic;font-size:.92rem}
+.tags{display:flex;gap:5px;flex-wrap:wrap}.tag{font-size:.72rem;border:1px solid var(--line);border-radius:99px;padding:2px 8px;color:var(--dim)}
+.tag.anchor{border-color:#5a4a1a;color:var(--gold)}
+table{width:100%;border-collapse:collapse;font-size:.8rem;color:var(--dim)}th,td{border-top:1px solid var(--line);padding:3px 4px;text-align:right}th:first-child,td:first-child{text-align:left}
+.links{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}.links a{color:var(--ink);text-decoration:none;border:1px solid var(--gold);border-radius:8px;padding:4px 10px;font-size:.85rem}
+.links a.door{border-color:var(--line);color:var(--dim)}.qc{font-size:.75rem;color:#c98}.due{font-size:.75rem;color:var(--dim)}
+footer{max-width:1280px;margin:auto;padding:10px 20px 40px;color:var(--dim);font-size:.9rem}a{color:var(--gold)}
+</style></head><body>
+<header><h1>The <span>Reel Deck</span></h1>
+<p class="sub">Every reel an experiment with a traceable origin — prompt, publication, numbers, next prompt. YouTube is the test bench; anything with traction gets reposted everywhere. Metrics compared at the same age: 24h and 72h.</p>
+<div class="stats" id="stats"></div></header>
+<div class="controls"><div class="row">
+<input id="q" type="search" placeholder="Search slug, subject, anchor" size="26">
+<select id="family"><option value="">All families</option></select>
+<select id="hook"><option value="">All hooks</option></select>
+<select id="status"><option value="">All statuses</option></select>
+<select id="sort"><option value="id">Sort: ID</option><option value="views72">Views 72h</option><option value="views24">Views 24h</option><option value="shares72">Shares 72h</option></select>
+</div></div>
+<main id="deck">Loading the deck…</main>
+<footer>Ledger: <a href="ledger.json">ledger.json</a> · Prompt to publish to numbers. Reach is not engagement is not Charon conversion.</footer>
+<script>
+const $=id=>document.getElementById(id);let V=[],P={};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const title=s=>s.replace(/^\d+-/,'').replace(/-/g,' ');
+const anchors=v=>v.semantic_anchor?[].concat(v.semantic_anchor):[v.creative_family,v.subject,v.visual_style,v.hook_type].filter(Boolean);
+const num=(p,k)=>{const n=parseFloat(p&&p[k]);return isNaN(n)?null:n};
+const best=(v,k)=>Math.max(0,...(P[v.video_id]||[]).map(p=>num(p,k)||0));
+function metricRows(v){const ps=P[v.video_id]||[];if(!ps.length)return '<div class="due">Not published yet.</div>';
+ return ps.map(p=>'<div class="due">'+esc(p.platform)+' · '+esc(p.published_date)+' · 24h due '+esc(p.check_24h_due)+' · 72h due '+esc(p.check_72h_due)+'</div>'
+ +'<table><tr><th></th><th>Views</th><th>Shares</th><th>Ret%</th><th>Follows</th></tr>'
+ +['24h','72h'].map(a=>'<tr><td>'+a+'</td>'+['views','shares','retention_pct','follows_gained'].map(m=>'<td>'+esc(p[m+'_'+a]||'—')+'</td>').join('')+'</tr>').join('')+'</table>').join('')}
+function card(v){const ps=P[v.video_id]||[];
+ const links=ps.filter(p=>p.url&&p.url.startsWith('http')).map(p=>'<a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.platform)+' ↗</a>').join('');
+ const door=v.door_url&&v.door_url.startsWith('http')?'<a class="door" href="'+esc(v.door_url)+'" target="_blank" rel="noopener">door ↗</a>':'';
+ const vars=v.prompt_variations?'<div class="due">Variations: '+esc([].concat(v.prompt_variations).join(' · '))+'</div>':'';
+ return '<article class="card"><img loading="lazy" src="thumbs/'+esc(v.slug)+'.jpg" alt="'+esc(title(v.slug))+'">'
+ +'<div class="body"><div class="id">'+esc(v.video_id)+' · '+esc(v.prompt_id)+' · '+esc(v.status)+'</div>'
+ +'<div class="title">'+esc(title(v.slug))+'</div><div class="hook">'+esc(v.hook_text)+'</div>'
+ +'<div class="tags">'+anchors(v).map(a=>'<span class="tag anchor">⚓ '+esc(a)+'</span>').join('')
+ +'<span class="tag">'+esc(v.hook_type)+' hook</span>'+(v.cohort_id?'<span class="tag">'+esc(v.cohort_id)+'</span>':'')
+ +(v.experiment_id?'<span class="tag">'+esc(v.experiment_id)+'</span>':'')+'</div>'
+ +vars+metricRows(v)+(v.qc_flags&&v.qc_flags!=='clean'?'<div class="qc">QC: '+esc(v.qc_flags)+'</div>':'')
+ +'<div class="links">'+links+door+'</div></div></article>'}
+function render(){const q=$('q').value.toLowerCase(),f=$('family').value,h=$('hook').value,s=$('status').value,sort=$('sort').value;
+ let rows=V.filter(v=>(!f||v.creative_family===f)&&(!h||v.hook_type===h)&&(!s||v.status===s)
+  &&(!q||JSON.stringify([v.slug,v.subject,v.hook_text,anchors(v)]).toLowerCase().includes(q)));
+ if(sort!=='id'){const k={views72:'views_72h',views24:'views_24h',shares72:'shares_72h'}[sort];rows.sort((a,b)=>best(b,k)-best(a,k))}
+ $('deck').innerHTML=rows.length?rows.map(card).join(''):'<p>No cards match.</p>'}
+fetch('ledger.json?v=deck1').then(r=>r.json()).then(d=>{V=d.videos;
+ d.publications.forEach(p=>{(P[p.video_id]=P[p.video_id]||[]).push(p)});
+ const fill=(id,vals)=>{[...new Set(vals)].sort().forEach(x=>{if(x)$(id).insertAdjacentHTML('beforeend','<option>'+esc(x)+'</option>')})};
+ fill('family',V.map(v=>v.creative_family));fill('hook',V.map(v=>v.hook_type));fill('status',V.map(v=>v.status));
+ $('stats').innerHTML=[[V.length,'reels'],[d.publications.length,'publications'],[V.filter(v=>v.status==='published').length,'published'],[(d.experiments||[]).length,'experiments']]
+  .map(x=>'<div class="stat"><b>'+x[0]+'</b> '+x[1]+'</div>').join('');
+ ['q','family','hook','status','sort'].forEach(id=>$(id).addEventListener('input',render));render();
+}).catch(e=>{$('deck').textContent='Ledger failed to load: '+e});
+</script></body></html>
