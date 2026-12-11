@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Test build v0.9.6 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
+    <p class="sub" id="foundNote">Test build v0.9.7 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TEST BUILD v0.9.6 — living country: people, fauna, weather. Browser-first test.</div>
+  <div class="sub">TEST BUILD v0.9.7 — living country: people, fauna, weather. Browser-first test.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -351,7 +351,7 @@
         <div id="house"></div>
         <div id="chronicleWrap"></div>
         <div id="debugpanel">
-          <div class="prow"><span class="plabel">DEBUG — v0.9.6-test</span>
+          <div class="prow"><span class="plabel">DEBUG — v0.9.7-test</span>
           <button id="btnExport" class="vbtn">Export snapshot (copy JSON)</button>
           <button id="btnClearLog" class="vbtn">Clear log</button></div>
           <pre id="debuglog"></pre>
@@ -6488,7 +6488,7 @@ function renderHouse(force) {
     '<button class="vbtn order" data-order="raise">🔨 Raise<span>Build upon your heartland</span></button>' +
     '<button class="vbtn order" data-order="parley">🕊 Parley<span>Speak with a neighbouring tribe</span></button>' +
     '<button class="vbtn order" data-order="settle">🏛 Settle<span>Put down roots — settlement has a price</span></button></div>' +
-    '<div class="housecard">🪵 <b>Wood inventory: ' + (HOUSE.wood || 0) + '</b> — tap forest on the map and Chop (2 marches) to fell trees into wood. ' +
+    '<div class="housecard">🪵 <b>Wood inventory: ' + (HOUSE.wood || 0) + '</b> — run to forest and tap 🪓 (or Chop mode) to fell trees into wood — no march limit, beat the season clock. ' +
     'Spend wood on houses (6 🪵, tap a cleared tile) and roads below. Trees never become houses directly: forest → wood → building.</div>' +
     '<h3>🛤 BUILD ROADS — WHY CAN\'T I? NOW YOU CAN</h3>' +
     (window.COUNTRY6 ? (function () { var ts = COUNTRY6.techState(tribe); return '<div class="housecard">⚙ <b>Tech:</b> Age ' + ts.age +
@@ -7237,18 +7237,15 @@ var COUNTRY6 = (function () {
     var x = i % TW, y = (i / TW) | 0;
     return (st.elev[i] >= 1 && hash2(x, y, 65) < 0.6) ? 'pine' : 'broadleaf';
   }
+  function nearChief(cell, range) {
+    return HOUSE && HOUSE.avatarCell >= 0 && distCells(cell, HOUSE.avatarCell) <= range;
+  }
   function chop(cell) {
-    if (!HOUSE) return;
+    if (!HOUSE) return false;
     ensure();
-    if (!isForest(cell)) { cmsg('No standing forest there to chop.'); return; }
-    if (fogTier(cell) === 0) { cmsg('Unknown ground — walk there before you fell its trees.'); return; }
-    var cost = 2; // marches of labour
-    if ((HOUSE.moveLeft || 0) < cost) {
-      cmsg('Chopping takes ' + cost + ' marches of labour; ' + Math.floor(HOUSE.moveLeft || 0) +
-        ' left this season. Progress the season for fresh arms.');
-      return;
-    }
-    HOUSE.moveLeft -= cost;
+    if (!isForest(cell)) { cmsg('No standing forest there to chop.'); return false; }
+    if (fogTier(cell) === 0) { cmsg('Unknown ground — run there before you fell its trees.'); return false; }
+    if (!nearChief(cell, 24)) { cmsg('🪓 Too far to fell — run closer to those trees (no march limit; the season clock bounds you).'); return false; }
     var kind = forestKind(cell);
     var gain = kind === 'pine' ? 4 : 3;
     HOUSE.wood = (HOUSE.wood || 0) + gain;
@@ -7258,27 +7255,27 @@ var COUNTRY6 = (function () {
     dlog('wood', msg); cmsg(msg);
     if (window.saveWorld) saveWorld('chop');
     if (window.refresh) refresh();
-    if (window.playerTap) { /* keep inspect open on the cleared tile */ }
     updateInspectActions(cell);
+    return true;
   }
   function buildHouse(cell) {
-    if (!HOUSE) return;
+    if (!HOUSE) return false;
     ensure();
     var tribe = myTribe();
-    if (st.geo[cell] !== 1 || st.river[cell]) { cmsg('A house needs dry land.'); return; }
-    if (isForest(cell)) { cmsg('Forest stands there — chop it to wood first, then build on the cleared tile.'); return; }
-    if (st.work[cell] !== WORK_NONE) { cmsg('Something already stands there.'); return; }
-    if (HOUSE.roadCells && HOUSE.roadCells[cell]) { cmsg('A road runs there. Houses beside roads, not on them.'); return; }
+    if (st.geo[cell] !== 1 || st.river[cell]) { cmsg('A house needs dry land.'); return false; }
+    if (isForest(cell)) { cmsg('Forest stands there — chop it to wood first, then build on the cleared tile.'); return false; }
+    if (st.work[cell] !== WORK_NONE) { cmsg('Something already stands there.'); return false; }
+    if (HOUSE.roadCells && HOUSE.roadCells[cell]) { cmsg('A road runs there. Houses beside roads, not on them.'); return false; }
     var home = homeCell();
-    if (home >= 0 && distCells(cell, home) > 18 && st.owner[cell] !== HOUSE.tribeId) {
-      cmsg('Too far from camp to raise a house — build within reach of your people (or March first).');
-      return;
+    if (!nearChief(cell, 24) && !(home >= 0 && distCells(cell, home) <= 18) && st.owner[cell] !== HOUSE.tribeId) {
+      cmsg('🏠 Too far to raise a house — run to the plot and build where you stand.');
+      return false;
     }
     var cost = 6;
     if ((HOUSE.wood || 0) < cost) {
       cmsg('A house costs ' + cost + ' 🪵 wood inventory; you hold ' + (HOUSE.wood || 0) +
         '. Chop forest first — trees become wood, wood becomes houses.');
-      return;
+      return false;
     }
     HOUSE.wood -= cost;
     st.work[cell] = WORK_HUT; st.workTribe[cell] = HOUSE.tribeId;
@@ -7293,6 +7290,7 @@ var COUNTRY6 = (function () {
     if (window.saveWorld) saveWorld('house');
     if (window.refresh) refresh();
     updateInspectActions(cell);
+    return true;
   }
 
   function farmYield(cell) {
@@ -7310,8 +7308,8 @@ var COUNTRY6 = (function () {
     if (st.work[cell] !== WORK_NONE || HOUSE.farmCells.indexOf(cell) >= 0) { cmsg('That plot is already worked.'); return; }
     if (HOUSE.roadCells && HOUSE.roadCells[cell] !== undefined) { cmsg('A road runs there. Farms beside roads, not on them.'); return; }
     var home = homeCell();
-    if (home >= 0 && distCells(cell, home) > 18 && st.owner[cell] !== HOUSE.tribeId) {
-      cmsg('Too far from camp to farm — clear plots within reach of your people.'); return;
+    if (!nearChief(cell, 24) && !(home >= 0 && distCells(cell, home) <= 18) && st.owner[cell] !== HOUSE.tribeId) {
+      cmsg('Too far to farm — run to the plot and lay it out where you stand.'); return;
     }
     var cost = 4;
     if ((HOUSE.wood || 0) < cost) {
@@ -7928,12 +7926,12 @@ var COUNTRY6 = (function () {
     var legs = (HOUSE.walkers || []).filter(function (w) { return w.path && w.path.indexOf(cell) >= 0; });
     if (legs.length) rows.push('<div class="row">🚶 Walker leg' + (legs.length > 1 ? 's' : '') + ' pass here: ' +
       legs.map(function (w) { return WALKER_KINDS[w.kind].glyph + ' ' + w.kind + ' → ' + esc(w.destName); }).join(' · ') + '</div>');
-    rows.push('<div class="row">🪵 Wood inventory: <b>' + (HOUSE.wood || 0) + '</b> · marches left: <b>' +
-      Math.floor(HOUSE.moveLeft || 0) + '</b></div>');
+    rows.push('<div class="row">🪵 Wood inventory: <b>' + (HOUSE.wood || 0) + '</b> · ⏳ season time: <b>' +
+      (window.CONTROLS ? Math.ceil(CONTROLS.seasonLeft()) + 's' : '—') + '</b> · no march limit</div>');
     var btns = '';
     if (isForest(cell))
       btns += '<button class="vbtn" id="btnChop">🪓 Chop forest → +' + (forestKind(cell) === 'pine' ? 4 : 3) +
-        ' 🪵 wood (2 marches)</button> ';
+        ' 🪵 wood</button> ';
     if (HOUSE.farmCells && HOUSE.farmCells.indexOf(cell) >= 0)
       rows.push('<div class="row">🌾 <b>Farm plot</b> — about ' + farmYield(cell) + ' food/season (soil ' +
         (effL(st, L_EARTH, cell) > 0 ? '+1' : effL(st, L_EARTH, cell)) + ', moisture ' +
@@ -9205,7 +9203,7 @@ var WORLD3D = (function () {
       avatarGroup.add(aring);
       var chiefP = (typeof chiefPerson === 'function') ? chiefPerson() : null;
       if (chiefP) {
-        var alab = labelSprite('👑 YOU — ' + chiefP.name, (HOUSE.moveLeft !== undefined ? HOUSE.moveLeft + ' marches' : ''), '#e8c96a');
+        var alab = labelSprite('👑 YOU — ' + chiefP.name, 'no march limit', '#e8c96a');
         alab.position.set(0, 5.0, 0);
         avatarGroup.add(lod(alab, 0, 185)); // character label: near/mid
       }
@@ -10281,10 +10279,10 @@ window.addEventListener('keydown', function (e) {
 
   // ---------- tutorial page ----------
   var PAGES = [
-    ['season', 'The season is the turn', 'Explore freely — time is frozen. Give one order, march your chieftain, hold court, then tap <b>▶ To [season]</b>. The world advances one season: walkers walk, farms yield, children are born, rivals remember. Four seasons make a year.'],
+    ['season', 'The season clock', 'Each season gives you <b>3:00 of free run</b> on the open map — the ⏳ chip counts down (it pauses while you read the Selector tab). When time runs out the season resolves: walkers walk, farms yield, children are born, petitioners come to the Keep. Or tap <b>▶ To [season]</b> early. Four seasons make a year.'],
     ['crown', 'Founding & your tribe', 'Choose a title — <b>Chief</b>, <b>Thane</b>, or <b>Ealdorman</b> — then your people. Your tribe flies the gold ring and beam; the camera opens on your chieftain. Claim a wife early: heirs are succession insurance.'],
-    ['banner', 'Marches & contact', 'Open world: <b>thumb on the gold stick</b> (bottom-left) walks your chieftain — push a little to creep (-1), half to walk (0), full to sprint (+1, drains marches fast). <b>Tap land</b> to walk there; tap a tribe or herd to meet it. Roads are fast, forest and slopes slow, rivers ford, the sea blocks. Walk within the gold ring of a neighbour camp and <b>contact opens by itself</b> — parley, trade, challenge, or enter their keep. Drag pans free; two fingers tilt; pinch zooms.'],
-    ['axe', 'Chop, then build', 'Tap forest and <b>Chop</b>: trees become <b>wood inventory</b> — never houses directly. On cleared plots spend wood: <b>house</b> (room to grow), <b>farm</b> (food by soil and season), or leave the clearing for a road.'],
+    ['banner', 'Open map & contact', 'Open world, <b>no march limit</b>: <b>thumb on the gold stick</b> (bottom-left) runs your chieftain — push a little to creep (-1), half to walk (0), full to sprint (+1). <b>Tap land</b> to walk there; tap a tribe or herd to meet it. Roads are fast, forest and slopes slow, rivers ford, the sea blocks. Walk within the gold ring of a neighbour camp and <b>contact opens by itself</b> — parley, trade, challenge, or enter their keep. Drag pans free; two fingers tilt; pinch zooms.'],
+    ['axe', 'Chop, then build', 'Run to the trees and tap <b>🪓</b> (bottom-right): trees become <b>wood inventory</b> — never houses directly. Then tap <b>🏠</b> to raise a house (6 🪵) on the clearing where you stand. Chop mode + Build mode on the Selector tab do the same by tap.'],
     ['road', 'Roads & walkers', 'In <b>Orders</b>, lay roads from camp: dirt track → wood corduroy → stone paved as tech unlocks; paving grows outward from your seat. Walker totems shuttle water, food, tribute and timber along paths — broken legs breed grievance, trampled feet make Memory Roads.'],
     ['keep', 'Throne, tree, succession', 'The <b>throne room</b> holds feast, parley and judgment once a season. The <b>family tree</b> shows generations, claim badges and the rival branch — tap anyone to listen, gift, challenge, marry kin, designate or exile. When the ruler falls, the strongest claim takes the seat. Command the chaos before it commands you.'],
     ['tree', 'Zoom is detail', 'Pinch to draw closer: far country reads as regions and banners, mid as canopy and settlements, near as individual trees, doors and totem faces, close as ground stones and water sparkle. One finger pans; two fingers tilt.']
@@ -10488,7 +10486,11 @@ function progressSeason() {
     if (st.tick < target && guard < 900) { setTimeout(chunk, 16); return; }
     progressing = false;
     var countryItems = (window.COUNTRY6 && typeof HOUSE !== 'undefined' && HOUSE) ? COUNTRY6.resolveSeason(prevSeasonIdx) : [];
-    if (typeof HOUSE !== 'undefined' && HOUSE) HOUSE.moveLeft = marchAllowance();
+    if (typeof HOUSE !== 'undefined' && HOUSE) {
+      HOUSE.moveLeft = marchAllowance(); // legacy field, no longer a limit
+      HOUSE.seasonLeft = window.CONTROLS ? CONTROLS.SEASON_SECONDS : 180;
+      HOUSE.seasonClockIdx = Math.floor(st.tick / SEASON_TICKS);
+    }
     if (window.CONTROLS) { CONTROLS.syncFromHouse(); CONTROLS.updateHud(); }
     saveWorld('season');
     // gather what the season did: house alerts first, then chronicle bells
@@ -10655,8 +10657,8 @@ window.moveChieftain = moveChieftain;
 function updateMoveBtn() {
   var b = document.getElementById('btnMove');
   if (!b) return;
-  var left = (typeof HOUSE !== 'undefined' && HOUSE && HOUSE.moveLeft !== undefined) ? HOUSE.moveLeft : marchAllowance();
-  b.textContent = '👑 Walk · ' + (Math.round(left * 10) / 10);
+  var left = window.CONTROLS ? CONTROLS.seasonLeft() : 180;
+  b.textContent = '👑 Run · ⏳' + Math.floor(left / 60) + ':' + ('0' + Math.ceil(left % 60)).slice(-2);
   b.classList.toggle('on', moveMode);
 }
 window.updateMoveBtn = updateMoveBtn;
@@ -10775,8 +10777,7 @@ document.getElementById('btnMove').addEventListener('click', function () {
   moveMode = !moveMode;
   updateMoveBtn();
   if (window.WORLD3D && HOUSE) { WORLD3D.focusCell(HOUSE.avatarCell); if (WORLD3D.setFollow) WORLD3D.setFollow(true); }
-  verbMsg('Open world: thumb on the gold stick (bottom-left) walks your chieftain; tap land to walk there; tap a tribe or herd to meet it. ' +
-    (HOUSE ? (Math.round(HOUSE.moveLeft * 10) / 10) : marchAllowance()) + ' marches left this season.');
+  verbMsg('Open map: thumb on the gold stick runs your chieftain — no march limit. 🪓 chop trees, 🏠 build houses, before the ⏳ season clock runs out.');
 });
 document.getElementById('btnNew').addEventListener('click', function () {
   if (confirm('Found a new country? ' + COUNTRY.name + ' and its whole chronicle will end.')) {
@@ -10817,7 +10818,7 @@ loadWorldAsync().then(function (loaded) {
       DYN.found(window.__chiefName || 'Edran', window.__titleRoot || 'chief');
       verbMsg('Choose your people, chieftain.');
     } else {
-      verbMsg(seasonName(st.tick) + ', year ' + (yearOf(st) + 1) + '. Walk with the gold stick, tap land to go there \u2014 time moves only when you Progress Season.');
+      verbMsg(seasonName(st.tick) + ', year ' + (yearOf(st) + 1) + '. Run free — no march limit. Chop 🪓, build 🏠, beat the ⏳ season clock.');
     }
     if (window.CONTROLS) { CONTROLS.syncFromHouse(); CONTROLS.updateHud(); }
   } else {
@@ -10827,17 +10828,22 @@ loadWorldAsync().then(function (loaded) {
 
 </script>
 <script>
-// ================= OPEN-WORLD CONTROLS (v0.8) =================
+// ================= OPEN-WORLD CONTROLS (v0.9.7 open map) ================
+// Tribune 2026-12-10: "We need to be more open map. Dont limit march.
+// Let me run around chop down trees and make houses for like a set
+// amount of time" — NO march limit. Free run for a set season time
+// (3:00 visible countdown, map tab only); when it runs out the season
+// resolves and petitioners come. Quick 🪓/🏠 buttons chop the nearest
+// trees and raise houses from wood while you run.
 // Tribune: "We need open world joystick and tap" + "much bigger world".
 // Bottom-left thumb joystick walks the chieftain continuously through
 // the country; tap ground walks there along a real path; tap a tribe /
 // herd / character still interacts; contact auto-opens in range.
 // Camera follows while walking; one-finger drag elsewhere pans,
 // two-finger tilt/pinch unchanged (world3d gestures).
-// Speed is ternary by push: -1 creep / 0 walk / +1 sprint (sprint
-// drains marches faster). Terrain prices every step: paved road fast,
-// dirt slower, forest slow, slope slow, river ford slow, sea blocked.
-// Marches drain by distance x terrain cost within the season allowance.
+// Speed is ternary by push: -1 creep / 0 walk / +1 sprint. Terrain
+// prices speed only (road fast, forest/slope/ford slow, sea blocked) —
+// never a march budget. The season clock is the only limit.
 var CONTROLS = (function () {
   var pos = null;            // fractional cell coords {x,y}
   var joy = { active: false, id: null, dx: 0, dy: 0, mag: 0 };
@@ -10846,13 +10852,14 @@ var CONTROLS = (function () {
   var heading = 0;
   var lastCell = -1;
   var saveTimer = null, contactTimer = 0, hudTimer = 0;
-  var warnedEmpty = false;
+  var SEASON_SECONDS = 180; // set amount of time per season: 3:00 of free run
+  var lastActionAt = 0;
 
   // ---------- DOM: carved joystick, bottom-left thumb ----------
   var wrap = document.createElement('div');
   wrap.id = 'joystickWrap';
   wrap.innerHTML =
-    '<div id="marchChip">👑 — marches</div>' +
+    '<div id="marchChip">⏳ —</div>' +
     '<div id="joystick" aria-label="Walk the chieftain">' +
     '<span class="joydir joyN">▲</span><span class="joydir joyS">▼</span>' +
     '<span class="joydir joyW">◀</span><span class="joydir joyE">▶</span>' +
@@ -10881,8 +10888,22 @@ var CONTROLS = (function () {
     'justify-content:center;font-size:25px;pointer-events:none;will-change:transform}' +
     '#joyTier{color:#c9cfda;font-size:11.5px;letter-spacing:.05em;background:rgba(11,14,20,.72);' +
     'border-radius:10px;padding:3px 9px;white-space:nowrap}';
+  css.textContent +=
+    '#quickActions{position:fixed;right:14px;bottom:146px;z-index:2;display:flex;flex-direction:column;gap:10px}' +
+    '.quickbtn{width:76px;height:76px;margin:0;border-radius:50%;font-family:inherit;font-weight:700;' +
+    'background:radial-gradient(circle at 50% 38%,rgba(58,44,26,.92),rgba(16,20,29,.92) 72%);' +
+    'border:2.5px solid #c8a45a;color:#f2ead8;box-shadow:0 8px 26px rgba(0,0,0,.55);' +
+    'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;touch-action:manipulation}' +
+    '.quickbtn .qg{font-size:27px;line-height:1}.quickbtn .ql{font-size:11px;color:#e8c96a}' +
+    '.quickbtn:active{transform:scale(.94)}.quickbtn.dim{opacity:.55}';
   document.head.appendChild(css);
   document.body.appendChild(wrap);
+  var quick = document.createElement('div');
+  quick.id = 'quickActions';
+  quick.innerHTML =
+    '<button class="quickbtn" id="quickChop" aria-label="Chop nearest trees"><span class="qg">🪓</span><span class="ql">Chop</span></button>' +
+    '<button class="quickbtn" id="quickBuild" aria-label="Build a house from wood"><span class="qg">🏠</span><span class="ql" id="quickBuildLabel">6 🪵</span></button>';
+  document.body.appendChild(quick);
   var stick = wrap.querySelector('#joystick');
   var knob = wrap.querySelector('#joyKnob');
   var chip = wrap.querySelector('#marchChip');
@@ -10901,11 +10922,25 @@ var CONTROLS = (function () {
   function tierName(t) {
     return t === -1 ? '-1 creep' : t === 0 ? '0 walk' : t === 1 ? '+1 sprint · drains fast' : 'push to walk';
   }
+  function seasonLeft() {
+    if (typeof HOUSE === 'undefined' || !HOUSE) return SEASON_SECONDS;
+    if (HOUSE.seasonLeft === undefined || HOUSE.seasonLeft === null) HOUSE.seasonLeft = SEASON_SECONDS;
+    return Math.max(0, HOUSE.seasonLeft);
+  }
+  function fmtTime(sec) {
+    sec = Math.ceil(sec);
+    return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+  }
   function updateHud() {
-    var left = (typeof HOUSE !== 'undefined' && HOUSE && HOUSE.moveLeft !== undefined)
-      ? HOUSE.moveLeft : (typeof marchAllowance === 'function' ? marchAllowance() : 0);
-    chip.textContent = '👑 ' + (Math.round(left * 10) / 10) + ' marches left';
-    chip.style.color = left <= 0 ? '#e08a7a' : '#e8c96a';
+    var left = seasonLeft();
+    var wood = (typeof HOUSE !== 'undefined' && HOUSE) ? (HOUSE.wood || 0) : 0;
+    var sName = (typeof st !== 'undefined' && st && typeof seasonName === 'function') ? seasonName(st.tick) : 'Season';
+    chip.textContent = '⏳ ' + sName + ' ' + fmtTime(left) + ' · 🪵 ' + wood;
+    chip.style.color = left <= 20 ? '#e08a7a' : '#e8c96a';
+    var bl = document.getElementById('quickBuildLabel');
+    if (bl) bl.textContent = wood + '/6 🪵';
+    var bb = document.getElementById('quickBuild');
+    if (bb) bb.classList.toggle('dim', wood < 6);
     if (typeof updateMoveBtn === 'function') updateMoveBtn();
   }
   function setKnob(dx, dy) {
@@ -11049,24 +11084,12 @@ var CONTROLS = (function () {
     if (!pos) return 0;
     var tier = tierOf(mag);
     if (tier === null) return 0;
-    if ((HOUSE.moveLeft || 0) <= 0) {
-      if (!warnedEmpty) {
-        warnedEmpty = true;
-        verbMsg('No marches left this season — the chieftain rests. Progress the season for fresh legs.');
-      }
-      return 0;
-    }
-    warnedEmpty = false;
     var cell = cellAt(pos.x, pos.y);
     var cost = terrainCost(cell);
     var speedMul = tier === -1 ? 0.5 : tier === 0 ? 1 : 1.75;
-    var drainMul = tier === 1 ? 1.4 : 1;
     var baseSpeed = 8.5; // cells per second at walk on open ground
     var terrainSpeed = Math.max(0.28, Math.min(2.3, 1 / cost));
-    var want = baseSpeed * speedMul * terrainSpeed * dt;
-    // never walk further than the season pays for
-    var afford = (HOUSE.moveLeft || 0) / (cost * drainMul);
-    var dist = Math.min(want, afford);
+    var dist = baseSpeed * speedMul * terrainSpeed * dt; // open map: no march limit
     if (dist <= 0) return 0;
     var nx = pos.x + dirX * dist, ny = pos.y + dirY * dist;
     // collision with slide: try full, then x-only, then y-only
@@ -11085,7 +11108,6 @@ var CONTROLS = (function () {
     pos.x = Math.max(0.5, Math.min(TW - 0.5, nx));
     pos.y = Math.max(0.5, Math.min(TH - 0.5, ny));
     heading = Math.atan2(dirX, dirY);
-    HOUSE.moveLeft = Math.max(0, Math.round(((HOUSE.moveLeft || 0) - moved * cost * drainMul) * 100) / 100);
     var nc = cellAt(pos.x, pos.y);
     if (nc !== lastCell) { lastCell = nc; onCell(nc); }
     else HOUSE.avatarCell = nc;
@@ -11121,7 +11143,7 @@ var CONTROLS = (function () {
         var ni = ny * TW + nx;
         if (!passable(ni)) continue;
         var ng = gScore[cur] + terrainCost(ni) * dirs[d][2];
-        if (ng > budget && ni !== dest) continue; // season pays only so far
+        if (ng > budget && ni !== dest) continue; // budget is Infinity on the open map
         if (gScore[ni] === undefined || ng < gScore[ni] - 1e-9) {
           gScore[ni] = ng; prev[ni] = cur;
           open.push({ c: ni, f: ng + heur(ni) });
@@ -11134,30 +11156,116 @@ var CONTROLS = (function () {
     if (!ready()) return false;
     if (!pos) syncFromHouse();
     if (!passable(dest)) { verbMsg('The chieftain does not walk on water. Choose land.'); return false; }
-    var found = findWalkPath(HOUSE.avatarCell, dest, (HOUSE.moveLeft || 0) + 0.001);
+    var found = findWalkPath(HOUSE.avatarCell, dest, Infinity);
     if (!found || found.path.length < 2) {
-      if ((HOUSE.moveLeft || 0) <= 0) verbMsg('No marches left this season. Progress the season for fresh legs.');
-      else verbMsg('Too far this season, or no land road reaches there — ' +
-        (Math.round((HOUSE.moveLeft || 0) * 10) / 10) + ' marches left. Roads make feet faster.');
+      verbMsg('No land road reaches there — the sea or the deep river bars the way.');
       return false;
     }
     pathWalk = { cells: found.path, i: 1 };
     if (window.WORLD3D && WORLD3D.setFollow) WORLD3D.setFollow(true);
     var chief = (typeof chiefPerson === 'function') ? chiefPerson() : null;
-    verbMsg('👑 ' + (chief ? chief.name : 'The chieftain') + ' walks — ' +
-      found.cost.toFixed(1) + ' marches to ' +
+    verbMsg('👑 ' + (chief ? chief.name : 'The chieftain') + ' runs to ' +
       (typeof regionName === 'function' ? regionName(st, dest) : 'there') +
-      '. Thumb on the stick takes over; drag pans free.');
+      ' — no march limit, the season clock is the only bound. Thumb takes over.');
     return true;
+  }
+
+  // ---------- quick verbs while running: chop trees, raise houses ----------
+  function nearestCell(radius, test) {
+    if (!pos) syncFromHouse();
+    if (!pos) return -1;
+    var cx = Math.floor(pos.x), cy = Math.floor(pos.y), best = -1, bd = 1e9;
+    for (var y = Math.max(0, cy - radius); y <= Math.min(TH - 1, cy + radius); y++)
+      for (var x = Math.max(0, cx - radius); x <= Math.min(TW - 1, cx + radius); x++) {
+        var c = y * TW + x, d = Math.hypot(x + 0.5 - pos.x, y + 0.5 - pos.y);
+        if (d <= radius && d < bd && test(c)) { bd = d; best = c; }
+      }
+    return best;
+  }
+  function quickChop() {
+    if (!ready() || !window.COUNTRY6) return false;
+    var now = performance.now();
+    if (now - lastActionAt < 650) return false;
+    var cell = nearestCell(7, function (c) { return COUNTRY6.isForest(c); });
+    if (cell < 0) { verbMsg('🪓 No trees in reach — run to the green and chop.'); return false; }
+    lastActionAt = now;
+    var ok = COUNTRY6.chop(cell);
+    updateHud();
+    return !!ok;
+  }
+  function quickBuild() {
+    if (!ready() || !window.COUNTRY6) return false;
+    var now = performance.now();
+    if (now - lastActionAt < 650) return false;
+    if ((HOUSE.wood || 0) < 6) {
+      verbMsg('🏠 A house needs 6 🪵 — you hold ' + (HOUSE.wood || 0) + '. Chop trees first. 🪓');
+      return false;
+    }
+    // cleared plots first (the chop->build loop), then any dry open plot
+    var cell = nearestCell(7, function (c) {
+      return HOUSE.cleared && HOUSE.cleared[c] !== undefined && st.work[c] === WORK_NONE &&
+        !(HOUSE.roadCells && HOUSE.roadCells[c]);
+    });
+    if (cell < 0) cell = nearestCell(7, function (c) {
+      return c !== HOUSE.avatarCell && st.geo[c] === 1 && !st.river[c] &&
+        !COUNTRY6.isForest(c) && st.work[c] === WORK_NONE &&
+        !(HOUSE.roadCells && HOUSE.roadCells[c]);
+    });
+    if (cell < 0) { verbMsg('🏠 No open plot in reach — chop a clearing, then build on it.'); return false; }
+    lastActionAt = now;
+    var ok = COUNTRY6.buildHouse(cell);
+    updateHud();
+    return !!ok;
+  }
+  document.getElementById('quickChop').addEventListener('click', function (e) { e.stopPropagation(); quickChop(); });
+  document.getElementById('quickBuild').addEventListener('click', function (e) { e.stopPropagation(); quickBuild(); });
+  window.addEventListener('keydown', function (e) {
+    var k = e.key.toLowerCase();
+    if (k === 'c') quickChop();
+    if (k === 'b') quickBuild();
+  });
+
+  // ---------- the season clock: set time of free run, then resolve ----------
+  function clockRunning() {
+    if (!ready() || document.hidden) return false;
+    if (window.SELECTOR && SELECTOR.tab && SELECTOR.tab() !== 'map') return false; // reading pauses the clock
+    var sheet = document.getElementById('sheet');
+    if (sheet && sheet.classList.contains('open')) return false;
+    var pet = document.getElementById('petitionCard');
+    if (pet && pet.classList.contains('open')) return false;
+    var founding = document.getElementById('founding');
+    if (founding && getComputedStyle(founding).display !== 'none') return false;
+    return true;
+  }
+  function tickClock(dt) {
+    if (typeof HOUSE === 'undefined' || !HOUSE || typeof st === 'undefined' || !st) return;
+    var si = Math.floor(st.tick / SEASON_TICKS);
+    if (HOUSE.seasonClockIdx !== si) { // new season (or first sight): fresh set time
+      HOUSE.seasonClockIdx = si;
+      HOUSE.seasonLeft = SEASON_SECONDS;
+      return;
+    }
+    if (!clockRunning()) return;
+    HOUSE.seasonLeft = Math.max(0, seasonLeft() - dt);
+    if (HOUSE.seasonLeft <= 0) {
+      HOUSE.seasonLeft = SEASON_SECONDS;
+      HOUSE.seasonClockIdx = si + 1; // progressSeason lands us in si+1; don't double-reset
+      stopAll();
+      verbMsg('⏳ The season\'s time is spent — the country resolves, and petitioners come to the Keep.');
+      if (typeof progressSeason === 'function') progressSeason();
+    }
   }
 
   // ---------- main loop ----------
   var lastT = performance.now();
   function loop(now) {
     requestAnimationFrame(loop);
-    var dt = Math.min(0.12, (now - lastT) / 1000);
+    var rawDt = (now - lastT) / 1000;
+    var dt = Math.min(0.12, rawDt); // movement dt capped; season clock is wall-clock
     lastT = now;
     wrap.style.display = ready() ? 'flex' : 'none';
+    quick.style.display = ready() ? 'flex' : 'none';
+    tickClock(Math.min(1, rawDt));
     if (!ready()) return;
     if (!pos) syncFromHouse();
     // keep fractional pos honest if something else moved the avatar
@@ -11187,8 +11295,7 @@ var CONTROLS = (function () {
         pathWalk.i++;
         if (pathWalk.i >= pathWalk.cells.length) {
           pathWalk = null;
-          verbMsg('👑 The chieftain arrives. ' + (Math.round((HOUSE.moveLeft || 0) * 10) / 10) +
-            ' marches left this season.');
+          verbMsg('👑 The chieftain arrives. ⏳ ' + fmtTime(seasonLeft()) + ' left in the season.');
           scheduleSave();
           if (window.refresh) refresh();
         }
@@ -11203,7 +11310,8 @@ var CONTROLS = (function () {
   updateHud();
 
   return {
-    walkTo: walkTo,
+    walkTo: walkTo, quickChop: quickChop, quickBuild: quickBuild,
+    seasonLeft: seasonLeft, SEASON_SECONDS: SEASON_SECONDS,
     stopAll: stopAll,
     syncFromHouse: syncFromHouse,
     updateHud: updateHud,
@@ -11211,7 +11319,8 @@ var CONTROLS = (function () {
       return {
         pos: pos ? { x: Math.round(pos.x * 100) / 100, y: Math.round(pos.y * 100) / 100 } : null,
         cell: (typeof HOUSE !== 'undefined' && HOUSE) ? HOUSE.avatarCell : -1,
-        moveLeft: (typeof HOUSE !== 'undefined' && HOUSE) ? HOUSE.moveLeft : null,
+        seasonLeft: Math.round(seasonLeft() * 10) / 10,
+        wood: (typeof HOUSE !== 'undefined' && HOUSE) ? (HOUSE.wood || 0) : null,
         joyMag: joy.mag, tier: tierOf(joy.mag), walkingPath: !!pathWalk
       };
     }
@@ -11239,9 +11348,9 @@ window.CONTROLS = CONTROLS;
 var SELECTOR = (function () {
   var mode = 'move';
   var MODES = [
-    { id: 'move',    glyph: '👑', label: 'Move',    hint: 'Tap land to walk there. Stick walks too.' },
+    { id: 'move',    glyph: '👑', label: 'Move',    hint: 'Run free — no march limit. Stick or tap land; the ⏳ season clock (3:00) is the bound.' },
     { id: 'inspect', glyph: '🔭', label: 'Inspect', hint: 'Tap ground to read it — region, fog, strata, life.' },
-    { id: 'chop',    glyph: '🪓', label: 'Chop',    hint: 'Tap forest to fell it into wood inventory (2 marches).' },
+    { id: 'chop',    glyph: '🪓', label: 'Chop',    hint: 'Tap forest near you to fell it into wood — or tap 🪓 on the map while running.' },
     { id: 'build',   glyph: '🔨', label: 'Build',   hint: 'Tap a cleared plot, then choose house, farm or road.' },
     { id: 'contact', glyph: '🤝', label: 'Contact', hint: 'Tap a tribe to parley, trade, challenge or enter their keep.' },
     { id: 'stub',    glyph: '◇',  label: 'Stub',    hint: '◇ Stub selector — reserved for a future verb. Honest placeholder, no fake function.', stub: true }
@@ -11632,7 +11741,7 @@ var SELECTOR = (function () {
       ['👥', Math.round(tribe.pop) + ' people'],
       ['🌾', Math.round(tribe.stock) + ' stock'],
       ['🪵', (HOUSE.wood || 0) + ' wood'],
-      ['👑', (Math.round((HOUSE.moveLeft || 0) * 10) / 10) + ' marches'],
+      ['⏳', (window.CONTROLS ? Math.ceil(CONTROLS.seasonLeft()) : 180) + 's in season'],
       ['🏠', (HOUSE.houseCells || []).length + ' houses'],
       ['🌾', (HOUSE.farmCells || []).length + ' farms'],
       ['🛤', (HOUSE.roads || []).length + ' roads'],
