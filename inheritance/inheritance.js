@@ -18,7 +18,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = '0.1.0';
+  var VERSION = '0.3.0';
 
   /* ---------- names / flavour (shared with Tribes dynasty.js) ---------- */
   var MALE_NAMES = ['Edran','Wulfric','Osric','Cynric','Aldhelm','Beorn','Hrothgar','Leofric','Godric','Eadmund','Sigurd','Brand','Hakon','Torstein','Ragnar','Alfric','Cedric','Dunstan','Egbert','Finn','Garrick','Harald','Ivar','Ketil','Leif','Magnus','Oswald','Rollo','Sten','Cuthbert','Aelfric','Baldwin','Osbern','Wystan','Leofwine'];
@@ -90,6 +90,7 @@
         law: pick(state, Object.keys(LAWS)), starterKin: true
       });
     }
+    makePetitioner(state, house);
     return state;
   }
 
@@ -100,9 +101,11 @@
       law: opts.law, chiefId: 0, regentId: 0, designatedHeirId: 0,
       alliances: {},          // houseId -> -1/0/+1 (Tribes: tribeId -> -1/0/+1)
       holdings: 3,            // gavelkind splits this; works raise it
+      keep: null,             // council v3 household layer, init below
       foundedYear: state.year, successions: 0, crises: 0
     };
     state.houses.push(house);
+    house.keep = freshKeep();
     var chief = newPerson(state, {
       houseId: house.id, tribeId: house.tribeId,
       name: opts.chiefName || pick(state, (opts.chiefSex === 'f') ? FEMALE_NAMES : MALE_NAMES),
@@ -201,6 +204,18 @@
     var ev = { seq: ++state.eventSeq, year: state.year, season: state.season, type: type, houseId: houseId, text: text };
     state.events.unshift(ev);
     if (state.events.length > 400) state.events.length = 400;
+    var house = houseById(state, houseId);
+    if (house) {
+      ensureKeep(state, house);
+      var woven = { birth:'woven in', marriage:'marriage band', death:'dimmed',
+        succession:'rival thread / new border', exile:'thread cut',
+        designate:'heir thread gilded', challenge:'thread strained' }[type];
+      if (woven) {
+        house.keep.tapestry.unshift({ type:type, woven:woven, text:text,
+          year:state.year, season:state.season });
+        if (house.keep.tapestry.length > 40) house.keep.tapestry.length = 40;
+      }
+    }
     return ev;
   }
 
@@ -531,6 +546,12 @@
     state.houses.forEach(function (house) { advanceHouseSeason(state, house); });
     state.season++;
     if (state.season > 3) { state.season = 0; state.year++; }
+    // Consequences land in the new season; a petitioner waits at the gate.
+    state.houses.forEach(function (house) {
+      resolveReturns(state, house);
+      if (!ensureKeep(state, house).petitioner && house.id === state.playerHouseId)
+        makePetitioner(state, house);
+    });
     return state.events.filter(function (e) { return e.seq > beforeSeq; })
       .sort(function (a, b) { return a.seq - b.seq; });
   }
@@ -567,6 +588,7 @@
         chief = regent;
       }
     }
+    commitKeepSeason(state, house);
     // Births: chief's household + married kin of the house
     state.persons.filter(function (p) {
       return alive(p) && p.houseId === house.id && p.sex === 'f' && alive(personById(state, p.spouse)) &&
@@ -641,6 +663,303 @@
           p.grievance--;
       });
       house.holdings = Math.min(12, house.holdings + (rnd(state) < 0.3 ? 1 : 0));
+    }
+  }
+
+
+  /* ---------- THE KEEP v3: council layer ----------
+     Livia: household game, routines interrupted, three inventories,
+     one season one commit. Calliope: room friction + ternary room
+     verbs + thought bubbles. Daedalus: petitioner loop — a named
+     someone, ternary choice, visible cost, memory that returns. */
+  function freshKeep() {
+    return {
+      stores: { following:{food:6,wood:2}, keep:{food:18,wood:8},
+                country:{food:30,wood:24} },
+      petitioner: null, returns: [], promises: [],
+      postures: { claimant:0, cellar:0, gate:0 },
+      tapestry: [], remembered: [], petitionerSeq: 0,
+      lastCommit: -1, heard: 0
+    };
+  }
+  function ensureKeep(state, house) {
+    if (!house.keep || !house.keep.stores) house.keep = freshKeep();
+    var k = house.keep;
+    ['following','keep','country'].forEach(function (w) {
+      if (!k.stores[w]) k.stores[w] = { food:0, wood:0 };
+    });
+    if (!k.postures) k.postures = { claimant:0, cellar:0, gate:0 };
+    if (!k.returns) k.returns = [];
+    if (!k.promises) k.promises = [];
+    if (!k.tapestry) k.tapestry = [];
+    if (!k.remembered) k.remembered = [];
+    return k;
+  }
+  function absSeason(state) { return state.year * 4 + state.season; }
+  var PETITION_KINDS = [
+    { kind:'Need', demand:'asks grain for a hungry household after the ford froze',
+      cost:{food:4,wood:0}, gift:{food:7,wood:2} },
+    { kind:'Need', demand:'asks timber to mend a roof before the rains',
+      cost:{food:0,wood:4}, gift:{food:3,wood:6} },
+    { kind:'Claim', demand:'asks recognition of a marriage claim the hall has ignored',
+      cost:{food:2,wood:0}, gift:{food:2,wood:0} },
+    { kind:'Relationship', demand:'asks the seat to witness a betrothal and bless it',
+      cost:{food:3,wood:1}, gift:{food:5,wood:1} },
+    { kind:'Opportunity', demand:'offers salt and a new ford-path if the hall will fund the first caravan',
+      cost:{food:2,wood:3}, gift:{food:9,wood:4} },
+    { kind:'Claim', demand:'asks justice against a reeve who took more than the tally allowed',
+      cost:{food:1,wood:0}, gift:{food:4,wood:2} }
+  ];
+  function makePetitioner(state, house) {
+    var k = ensureKeep(state, house);
+    if (k.petitioner) return k.petitioner;
+    var chief = chiefOf(state, house);
+    // Prefer a real named person: rival/claimant, kin, neighbour ruler.
+    var pool = claimants(state, house).map(function (c) { return c.p; });
+    state.persons.forEach(function (p) {
+      if (alive(p) && p.houseId === house.id && p.id !== house.chiefId &&
+          ageOf(state, p) >= 16 && pool.indexOf(p) < 0) pool.push(p);
+    });
+    state.houses.forEach(function (h) {
+      if (h.id !== house.id && alive(chiefOf(state, h))) pool.push(chiefOf(state, h));
+    });
+    var person = pool.length ? pool[Math.floor(rnd(state) * pool.length)] : null;
+    var spec = PETITION_KINDS[Math.floor(rnd(state) * PETITION_KINDS.length)];
+    var name = person ? person.name
+      : pick(state, rnd(state) < 0.5 ? MALE_NAMES : FEMALE_NAMES);
+    k.petitioner = {
+      id: ++k.petitionerSeq, personId: person ? person.id : 0,
+      name: name, kind: spec.kind, demand: spec.demand,
+      cost: { food: spec.cost.food, wood: spec.cost.wood },
+      gift: { food: spec.gift.food, wood: spec.gift.wood },
+      arrived: absSeason(state), returnsSeen: person && person.petitionMemory ? person.petitionMemory : 0,
+      escalated: false
+    };
+    logEvent(state, 'petitioner', house.id,
+      name + ' comes before ' + (chief ? chief.name : 'the seat') + ' (' +
+      spec.kind + '): ' + spec.demand + '. Cost to grant: ' +
+      spec.cost.food + ' food, ' + spec.cost.wood + ' wood from keep stores.');
+    return k.petitioner;
+  }
+  /* stance +1 grant / 0 defer (promise) / -1 refuse. Court remembers. */
+  function resolvePetitioner(state, house, stance) {
+    var k = ensureKeep(state, house), pet = k.petitioner || makePetitioner(state, house);
+    var chief = chiefOf(state, house);
+    var person = pet.personId ? personById(state, pet.personId) : null;
+    var text;
+    if (stance > 0) {
+      if (k.stores.keep.food < pet.cost.food || k.stores.keep.wood < pet.cost.wood)
+        return { ok:false, msg:'Keep stores cannot pay: need ' + pet.cost.food +
+          ' food, ' + pet.cost.wood + ' wood. Bring a delivery from the country first.' };
+      k.stores.keep.food -= pet.cost.food; k.stores.keep.wood -= pet.cost.wood;
+      if (person) { person.support = clamp(person.support + 5, -10, 25);
+        person.grievance = Math.max(0, person.grievance - 3);
+        person.petitionMemory = (person.petitionMemory || 0) + 1;
+        remember(person, chief.name + ' granted my petition. I owe the hall.'); }
+      if (chief) chief.prestige = clamp(chief.prestige + 1, 0, 30);
+      // Memory returns: mostly gift, sometimes betrayal.
+      var betray = rnd(state) < 0.18;
+      k.returns.push({ due: absSeason(state) + 2 + Math.floor(rnd(state) * 3),
+        name: pet.name, personId: pet.personId, outcome: betray ? 'betrayal' : 'gift',
+        gift: pet.gift, kind: pet.kind });
+      text = chief.name + ' grants ' + pet.name + ' (' + pet.kind + '): ' +
+        pet.cost.food + ' food, ' + pet.cost.wood + ' wood leave keep stores. The court remembers.';
+    } else if (stance < 0) {
+      if (person) { person.support = clamp(person.support - 5, -10, 25);
+        person.grievance += 5; person.petitionMemory = (person.petitionMemory || 0) + 1;
+        remember(person, chief.name + ' refused me before the hall.'); }
+      k.returns.push({ due: absSeason(state) + 2 + Math.floor(rnd(state) * 3),
+        name: pet.name, personId: pet.personId, outcome: 'grievance',
+        gift: pet.gift, kind: pet.kind });
+      text = chief.name + ' refuses ' + pet.name + ' (' + pet.kind +
+        '). No stores spent; a grievance is banked instead. The court remembers.';
+    } else {
+      k.promises.push({ name: pet.name, personId: pet.personId, kind: pet.kind,
+        made: absSeason(state) });
+      k.returns.push({ due: absSeason(state) + 1, name: pet.name,
+        personId: pet.personId, outcome: 'return-petition',
+        gift: pet.gift, kind: pet.kind, demand: pet.demand, cost: pet.cost });
+      text = chief.name + ' defers ' + pet.name + ' (' + pet.kind +
+        ') with a promise. They will return next season, and the promise is remembered.';
+    }
+    k.petitioner = null; k.heard++;
+    logEvent(state, 'petition-resolved', house.id, text);
+    return { ok:true, msg:text, stance:stance };
+  }
+  function resolveReturns(state, house) {
+    var k = ensureKeep(state, house), chief = chiefOf(state, house), now = absSeason(state);
+    var due = k.returns.filter(function (r) { return r.due <= now; });
+    k.returns = k.returns.filter(function (r) { return r.due > now; });
+    due.forEach(function (r) {
+      var person = r.personId ? personById(state, r.personId) : null;
+      if (r.outcome === 'gift') {
+        k.stores.keep.food += r.gift.food; k.stores.keep.wood += r.gift.wood;
+        if (person) remember(person, 'I repaid the hall that granted me.');
+        logEvent(state, 'consequence', house.id,
+          r.name + ' returns with a gift: ' + r.gift.food + ' food, ' + r.gift.wood +
+          ' wood into keep stores. A granted petition came home.');
+      } else if (r.outcome === 'betrayal') {
+        k.stores.keep.food = Math.max(0, k.stores.keep.food - 3);
+        if (chief) { chief.support = clamp(chief.support - 3, -10, 25);
+          chief.grievance += 2; }
+        if (person) { person.grievance += 4;
+          remember(person, 'The hall granted me, and still I turned.'); }
+        logEvent(state, 'consequence', house.id,
+          r.name + ' betrays the grant: stores pilfered, the hall mutters. Memory cuts both ways.');
+      } else if (r.outcome === 'grievance') {
+        if (chief) chief.support = clamp(chief.support - 4, -10, 25);
+        if (person) { person.grievance += 4;
+          remember(person, 'I was refused, and I have not forgotten.'); }
+        logEvent(state, 'consequence', house.id,
+          r.name + ' returns with the grievance of a refused petition. Support in the hall cools.');
+      } else if (r.outcome === 'return-petition' && k.petitioner) {
+        r.due = now + 1; k.returns.push(r);
+      } else if (r.outcome === 'return-petition') {
+        k.petitioner = { id: ++k.petitionerSeq, personId: r.personId, name: r.name,
+          kind: 'Consequence', demand: 'returns for the promised answer: ' + r.demand,
+          cost: r.cost, gift: r.gift, arrived: now, escalated: true, returnsSeen: 1 };
+        logEvent(state, 'petitioner', house.id,
+          r.name + ' returns for the promised answer (Consequence). Deferral has a date.');
+      }
+    });
+  }
+  /* Ternary room verbs (Calliope). */
+  function roomVerb(state, house, room, stance) {
+    var k = ensureKeep(state, house), chief = chiefOf(state, house), text;
+    stance = stance > 0 ? 1 : stance < 0 ? -1 : 0;
+    if (room === 'claimant') {
+      k.postures.claimant = stance;
+      var cs = claimants(state, house), top = cs.length ? cs[0].p : null;
+      if (top) {
+        if (stance > 0) { top.support = clamp(top.support + 4, -10, 25);
+          top.grievance = Math.max(0, top.grievance - 2);
+          remember(top, chief.name + ' favoured me in the hall.'); }
+        else if (stance < 0) { top.support = clamp(top.support - 4, -10, 25);
+          top.grievance += 4; remember(top, chief.name + ' sidelined me before the court.'); }
+      }
+      text = 'Hall posture: ' + (stance > 0 ? 'Favor' : stance < 0 ? 'Sideline' : 'Hold') +
+        (top ? ' — ' + top.name + ' feels it.' : ' — no claimant to feel it.');
+    } else if (room === 'cellar') {
+      k.postures.cellar = stance;
+      if (stance > 0) { // Stock: country -> keep delivery
+        var f = Math.min(8, k.stores.country.food), w = Math.min(5, k.stores.country.wood);
+        k.stores.country.food -= f; k.stores.country.wood -= w;
+        k.stores.keep.food += f; k.stores.keep.wood += w;
+        text = 'Cellar: Stock — walkers deliver ' + f + ' food, ' + w +
+          ' wood from country to keep stores.';
+      } else if (stance < 0) { // Open: feast the hall
+        var spend = Math.min(6, k.stores.keep.food);
+        k.stores.keep.food -= spend;
+        state.persons.forEach(function (p) {
+          if (alive(p) && p.houseId === house.id)
+            p.support = clamp(p.support + 2, -10, 25);
+        });
+        text = 'Cellar: Open — ' + spend + ' food feasts the household. Support warms.';
+      } else text = 'Cellar: Ration — stores held against winter.';
+    } else if (room === 'gate') {
+      k.postures.gate = stance;
+      if (stance > 0) { // Muster
+        if (chief) chief.prestige = clamp(chief.prestige + 2, 0, 30);
+        text = 'Gate: Muster — huscarls stand ready; petitioners and envoys see spears.';
+      } else if (stance < 0) {
+        text = 'Gate: Bar — no deliveries or petitioners cross until it opens.';
+      } else text = 'Gate: Watch — couriers and walkers pass under eyes.';
+    } else return { ok:false, msg:'No such room verb.' };
+    logEvent(state, 'room', house.id, text);
+    return { ok:true, msg:text };
+  }
+  /* Household verbs (Livia). */
+  function householdVerb(state, house, verb, personId) {
+    var k = ensureKeep(state, house), chief = chiefOf(state, house);
+    var p = personId ? personById(state, personId) : chief;
+    if (verb === 'receive') return resolvePetitioner(state, house, 1);
+    if (verb === 'refuse') return resolvePetitioner(state, house, -1);
+    if (verb === 'promise') return resolvePetitioner(state, house, 0);
+    if (!alive(p)) return { ok:false, msg:'No living person for that verb.' };
+    var text;
+    if (verb === 'speak') return interact(state, house, p.id, 1);
+    if (verb === 'recognise') return designateHeir(state, house, p.id);
+    if (verb === 'assign') {
+      var duties = ['steward','guard','keeper of stores','teacher of children','watcher at the gate'];
+      p.duty = duties[(p.id + state.season) % duties.length];
+      p.support = clamp(p.support + 2, -10, 25);
+      remember(p, chief.name + ' made me ' + p.duty + '.');
+      text = chief.name + ' assigns ' + p.name + ' as ' + p.duty + '. Routines change; the hall notices.';
+    } else if (verb === 'provide') {
+      if (k.stores.keep.food < 2) return { ok:false, msg:'Keep stores too low to provide.' };
+      k.stores.keep.food -= 2;
+      p.support = clamp(p.support + 4, -10, 25);
+      p.grievance = Math.max(0, p.grievance - 2);
+      remember(p, 'The hall provided for me when it mattered.');
+      text = 'Provide: 2 food from keep stores to ' + p.name + '. Belonging is a resource too.';
+    } else if (verb === 'remember') {
+      k.remembered.unshift({ name:p.name, year:state.year, season:state.season });
+      remember(p, 'The hall marked me for remembrance.');
+      text = 'Remember: ' + p.name + ' is marked in the tapestry margin. The house will not forget.';
+    } else return { ok:false, msg:'Unknown household verb.' };
+    logEvent(state, 'household', house.id, text);
+    return { ok:true, msg:text };
+  }
+  /* Thought bubble (Calliope RCT-style, capped, anchored to speaker). */
+  function thoughtFor(state, house, p) {
+    var k = ensureKeep(state, house), chief = chiefOf(state, house);
+    var age = ageOf(state, p);
+    if (k.petitioner && k.petitioner.personId === p.id) return 'Will the seat answer me?';
+    if (p.exiled) return 'The claim is elsewhere now.';
+    if (p.grievance >= 6) return 'I remember what was done.';
+    if (p.role === 'rival' || (claimants(state, house)[0] &&
+        claimants(state, house)[0].p.id === p.id && p.grievance >= 2))
+      return p.sex === 'f' ? 'I count the hall spears.' : 'Uncle counts spears.';
+    if (k.stores.keep.food < 8) return 'Granary low since thaw.';
+    if (age < 12) return 'When do I get a spear?';
+    if (age >= 60) return 'The crypt is patient.';
+    if (p.duty) return 'Duty: ' + p.duty + '.';
+    if (chief && p.id === chief.spouse) return 'The line must hold.';
+    if (state.season === 3) return 'Winter tests every store.';
+    if (state.season === 2) return 'Harvest reckoning soon.';
+    return 'The hall lives.';
+  }
+  function transferStores(state, house, from, to, food, wood) {
+    var k = ensureKeep(state, house);
+    if (!k.stores[from] || !k.stores[to]) return { ok:false, msg:'No such stores.' };
+    food = Math.max(0, Math.min(food || 0, k.stores[from].food));
+    wood = Math.max(0, Math.min(wood || 0, k.stores[from].wood));
+    k.stores[from].food -= food; k.stores[from].wood -= wood;
+    k.stores[to].food += food; k.stores[to].wood += wood;
+    var text = 'Transfer: ' + food + ' food, ' + wood + ' wood ' + from + ' → ' + to +
+      '. No magical treasury; goods actually move.';
+    logEvent(state, 'stores', house.id, text);
+    return { ok:true, msg:text, food:food, wood:wood };
+  }
+  /* One season, one commit: household layer resolves inside the same
+     advanceSeason as births/deaths — never a second clock. */
+  function commitKeepSeason(state, house) {
+    var k = ensureKeep(state, house);
+    if (k.lastCommit === absSeason(state)) return; // commit once guard
+    k.lastCommit = absSeason(state);
+    resolveReturns(state, house);
+    // Household eats from keep stores; ration posture halves the bite.
+    var mouths = state.persons.filter(function (p) {
+      return alive(p) && p.houseId === house.id; }).length;
+    var eat = Math.max(1, Math.round(mouths / (k.postures.cellar === 0 ? 4 : 3)));
+    var ate = Math.min(eat, k.stores.keep.food);
+    k.stores.keep.food -= ate;
+    if (ate < eat) {
+      state.persons.forEach(function (p) {
+        if (alive(p) && p.houseId === house.id) p.grievance += 1;
+      });
+      logEvent(state, 'need', house.id,
+        'Need: keep stores run short — ' + ate + ' of ' + eat +
+        ' food. The kitchen reports it; grievance rises.');
+    }
+    // Country replenishes; delivery crosses the door unless barred.
+    k.stores.country.food += state.season === 2 ? 16 : 6;
+    k.stores.country.wood += 4;
+    if (k.postures.gate >= 0 && k.stores.keep.food < 10) {
+      var f = Math.min(6, k.stores.country.food);
+      k.stores.country.food -= f; k.stores.keep.food += f;
+      if (f) logEvent(state, 'stores', house.id,
+        'Walkers deliver ' + f + ' food country → keep. The door is a real transition.');
     }
   }
 
@@ -775,6 +1094,10 @@
     designateHeir: designateHeir, exile: exile, challenge: challenge,
     interact: interact, setLaw: setLaw,
     familyTree: familyTree, stateHash: stateHash,
+    ensureKeep: ensureKeep, makePetitioner: makePetitioner,
+    resolvePetitioner: resolvePetitioner, roomVerb: roomVerb,
+    householdVerb: householdVerb, thoughtFor: thoughtFor,
+    transferStores: transferStores,
     exportTribesHouse: exportTribesHouse, importTribesHouse: importTribesHouse
   };
 });

@@ -124,5 +124,54 @@ check('determinism (scripted 50y twice)', runScripted() === runScripted(), runSc
     `${tree.length} members, gens 0..${Math.max(...tree.map(p => p.generation))}`);
 }
 
+
+/* 7. Keep v3 council: petitioner loop, memory returns, inventories,
+      room/household verbs, tapestry marks, one season one commit. */
+{
+  const s = I.createState({ seed: 2026 });
+  const h = I.houseById(s, s.playerHouseId);
+  const k = I.ensureKeep(s, h);
+  check('v3 petitioner present at founding', !!k.petitioner && !!k.petitioner.name,
+    k.petitioner && `${k.petitioner.name} (${k.petitioner.kind})`);
+  check('v3 three inventories', ['following','keep','country']
+    .every(w => k.stores[w] && isFinite(k.stores[w].food)));
+  const beforeFood = k.stores.keep.food, cost = k.petitioner.cost.food;
+  const grant = I.resolvePetitioner(s, h, 1);
+  check('v3 grant pays visible cost + schedules return',
+    grant.ok && k.stores.keep.food === beforeFood - cost && k.returns.length === 1, grant.msg);
+  let sawConsequence = false;
+  for (let i = 0; i < 8; i++) {
+    const evs = I.advanceSeason(s);
+    if (evs.some(e => e.type === 'consequence' && e.houseId === h.id)) sawConsequence = true;
+    if (k.petitioner) I.resolvePetitioner(s, h, i % 3 - 1);
+  }
+  check('v3 memory returns (consequence event)', sawConsequence);
+  check('v3 room verbs ternary', I.roomVerb(s, h, 'cellar', 1).ok &&
+    I.roomVerb(s, h, 'gate', 1).ok && I.roomVerb(s, h, 'claimant', -1).ok &&
+    k.postures.gate === 1);
+  check('v3 household verbs', I.householdVerb(s, h, 'assign', h.chiefId).ok &&
+    I.householdVerb(s, h, 'remember', h.chiefId).ok);
+  check('v3 transfer moves goods', I.transferStores(s, h, 'country', 'keep', 2, 1).ok);
+  const chief = I.chiefOf(s, h);
+  check('v3 thought bubble text', typeof I.thoughtFor(s, h, chief) === 'string' &&
+    I.thoughtFor(s, h, chief).length > 3, I.thoughtFor(s, h, chief));
+  // tapestry changes on birth/marriage/death over time
+  for (let i = 0; i < 40; i++) I.advanceSeason(s);
+  check('v3 tapestry woven marks recorded', k.tapestry.length > 0,
+    k.tapestry.slice(0,3).map(m => m.woven).join(', '));
+  // one season one commit: lastCommit equals a single season stamp, seat alive
+  check('v3 season commit once / seat alive', I.alive(I.chiefOf(s, h)) &&
+    Number.isInteger(k.lastCommit));
+  // deferral returns as consequence petitioner
+  const s2 = I.createState({ seed: 7 });
+  const h2 = I.houseById(s2, s2.playerHouseId);
+  I.resolvePetitioner(s2, h2, 0);
+  I.advanceSeason(s2);
+  check('v3 deferral returns next season',
+    I.ensureKeep(s2, h2).petitioner &&
+    I.ensureKeep(s2, h2).petitioner.kind === 'Consequence',
+    I.ensureKeep(s2, h2).petitioner && I.ensureKeep(s2, h2).petitioner.name);
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures ? 1 : 0);

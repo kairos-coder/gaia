@@ -125,3 +125,10 @@ elders in chapel, rival lurking at the gate); tap anyone. Family tree
 is a tapestry panel with generations, spouse links and a crypt row.
 Framing: Tribes map = exterior world; this keep = interior. Merge
 later as "enter keep". Engine and tests unchanged.
+
+## Keep v3 council build (build v4, 2026-12-10)
+Council consensus implemented on Gaia before Tribes merge:
+- Livia: household verbs, routines interrupted by Need/Relationship/Claim/Opportunity/Consequence, three inventories (following/keep/country), one season one commit, tapestry grows (birth woven, marriage band, death dimmed, exile cut thread).
+- Calliope: thought bubbles, ternary room verbs Favor/Hold/Sideline, Stock/Ration/Open, Bar/Watch/Muster.
+- Daedalus: petitioner loop (named someone, +1 grant / 0 defer-promise / -1 refuse, visible cost, memory returns as gift/betrayal/grievance), visible build watermark, 2D fallback always draws.
+Tests: petitioner, cost, consequence return, deferral return, inventories, verbs, tapestry marks.

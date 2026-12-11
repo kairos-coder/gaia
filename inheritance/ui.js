@@ -1,4 +1,4 @@
-/* Inheritance UI v0.2 — THE KEEP.
+/* Inheritance UI v0.3 — THE KEEP v3 council build.
    Fallout-Shelter-style castle cutaway over inheritance.js (engine untouched).
    Tribes map = exterior world; this = interior. Enter keep -> here.
    People are little totem figures living in rooms; tap anyone. */
@@ -75,6 +75,8 @@
   /* Where does this person live right now? Role + age + season rotation. */
   function roomFor(p) {
     var h = house(), chief = I.chiefOf(state, h), age = I.ageOf(state, p);
+    var k = I.ensureKeep(state, h);
+    if (k.petitioner && k.petitioner.personId === p.id) return 'throne';
     var heir = I.heir(state, h), rival = topClaimant();
     if (p.exiled) return 'gate';
     if (p.id === h.chiefId || p.id === h.regentId) return 'throne';
@@ -494,6 +496,11 @@
       return (figs[a.id] ? figs[a.id].y : 0) - (figs[b.id] ? figs[b.id].y : 0);
     });
     people.forEach(function (p) { if (figs[p.id]) drawFigure(p, figs[p.id], t); });
+    drawThoughts(t);
+    // build watermark (Daedalus): Tribune can confirm the build he runs
+    ctx.fillStyle = 'rgba(10,16,26,.82)'; rr(W - 196, H - 78, 182, 30, 8); ctx.fill();
+    ctx.fillStyle = '#f4d98a'; ctx.font = 'bold 17px Georgia'; ctx.textAlign = 'center';
+    ctx.fillText('KEEP v3 · build v4', W - 105, H - 57);
     // foundation / ground
     ctx.fillStyle = state.season === 3 ? '#dfe6ee' : '#44543a';
     ctx.fillRect(0, H - 40, W, 40);
@@ -503,6 +510,36 @@
     ctx.fillText('House ' + h.name + ' · ' + I.TITLE_ROOTS[h.titleRoot].road, W / 2, H - 13);
   }
 
+  function drawThoughts(t) {
+    var h = house(), k = I.ensureKeep(state, h);
+    var speakers = [];
+    if (k.petitioner && k.petitioner.personId) speakers.push(k.petitioner.personId);
+    var rival = topClaimant(); if (rival) speakers.push(rival.id);
+    var heir = I.heir(state, h); if (heir) speakers.push(heir.p.id);
+    speakers = speakers.filter(function (id, i) { return speakers.indexOf(id) === i; }).slice(0, 3);
+    // rotate emphasis so bubbles do not all shout at once
+    var focus = speakers.length ? speakers[Math.floor(t / 4) % speakers.length] : 0;
+    speakers.filter(function (id) { return id === focus; }).forEach(function (id) {
+      var p = I.personById(state, id), f = figs[id];
+      if (!p || !f || !I.alive(p)) return;
+      var text = I.thoughtFor(state, h, p);
+      ctx.save();
+      ctx.globalAlpha = id === focus ? 1 : 0.72;
+      ctx.font = 'italic bold 19px Georgia';
+      var tw = ctx.measureText(text).width;
+      var bx = Math.max(12, Math.min(W - tw - 36, f.x - tw / 2 - 12));
+      var by = Math.max(126, f.y - 218);
+      ctx.fillStyle = 'rgba(244,234,208,.96)';
+      rr(bx, by, tw + 24, 34, 14); ctx.fill();
+      ctx.strokeStyle = '#8a6f34'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(f.x - 7, by + 33); ctx.lineTo(f.x + 7, by + 33);
+      ctx.lineTo(f.x, by + 47); ctx.closePath();
+      ctx.fillStyle = 'rgba(244,234,208,.96)'; ctx.fill();
+      ctx.fillStyle = '#2c2114'; ctx.textAlign = 'center';
+      ctx.fillText(text, bx + tw / 2 + 12, by + 23);
+      ctx.restore();
+    });
+  }
   function tick(ts) {
     var t = ts / 1000, dt = Math.min(0.05, lastT ? t - lastT : 0.016);
     lastT = t;
@@ -523,7 +560,15 @@
         if (Math.abs(dx) > 6) f.face = dx > 0 ? 1 : -1;
       }
     });
-    draw(t);
+    try { draw(t); } catch (e) {
+      // 2D fallback always draws something (Daedalus)
+      ctx.fillStyle = '#16263a'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#f4d98a'; ctx.font = 'bold 34px Georgia'; ctx.textAlign = 'center';
+      ctx.fillText('THE KEEP v3', W / 2, 120);
+      ctx.fillStyle = '#e8dcc0'; ctx.font = '24px Georgia';
+      ROOMS.forEach(function (r, i) { ctx.fillText(r.name, W / 2, 190 + i * 52); });
+      ctx.fillText('Fallback view — tap Season to continue.', W / 2, H - 60);
+    }
     requestAnimationFrame(tick);
   }
 
@@ -558,16 +603,66 @@
     return p.sex === 'f' ? '👸' : '🤴';
   }
   function personCard(p) {
-    var cls = !p.alive ? 'dead' : p.isChief ? 'chief' : p.isHeir ? 'heir'
+    var cls = p.exiled ? 'exiled' : !p.alive ? 'dead' : p.isChief ? 'chief' : p.isHeir ? 'heir'
             : (p.claimBand > 0 ? 'rival' : '');
     if (p.id === selectedId) cls += ' sel';
     return '<div class="person ' + cls + '" data-person="' + p.id + '">' +
       '<div class="face">' + faceGlyph(p) + '</div>' +
-      '<div class="nm">' + esc(p.name) + '</div>' +
+      '<div class="nm">' + esc(p.name) + (p.exiled ? ' <span class="cutThread">✂</span>' : '') + '</div>' +
       '<div class="mt">' + (p.alive ? 'age ' + p.age : '† aged ' + p.deathAge) +
       '<br>' + esc(p.role) + (p.exiled ? ' · exiled' : '') + (p.isRegent ? ' · regent' : '') + '</div>' +
       (p.claim != null ? '<span class="badge' + (p.claimBand > 0 ? ' red' : '') +
         '">claim ' + p.claim + '</span>' : '') + '</div>';
+  }
+  function renderCouncil() {
+    var h = house(), k = I.ensureKeep(state, h);
+    if (!k.petitioner) I.makePetitioner(state, h);
+    var pet = k.petitioner;
+    document.getElementById('petitioner').innerHTML = pet ?
+      '<div class="petName">' + esc(pet.name) + '<span class="petKind">' + esc(pet.kind) + '</span></div>' +
+      '<p>“' + esc(pet.name) + ' ' + esc(pet.demand) + '.”</p>' +
+      '<p class="meta">Visible cost to grant: <b>' + pet.cost.food + ' food, ' + pet.cost.wood +
+      ' wood</b> from keep stores (have ' + k.stores.keep.food + ' / ' + k.stores.keep.wood +
+      '). Deferral is a promise with a date. Refusal banks grievance. Memory returns.</p>' +
+      '<div class="actions"><button class="primary" data-pet="1">+1 Grant / Receive</button>' +
+      '<button data-pet="0">0 Defer / Promise</button>' +
+      '<button data-pet="-1">−1 Refuse</button></div>' +
+      (k.returns.length ? '<p class="meta">⏳ ' + k.returns.length +
+        ' consequence(s) travelling back toward the hall.</p>' : '')
+      : '<p class="meta">No petitioner at the gate.</p>';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pet]'), function (b) {
+      b.addEventListener('click', function () {
+        var r = I.resolvePetitioner(state, h, +b.getAttribute('data-pet'));
+        toast(r.msg); banner(r.msg); save(); render();
+      });
+    });
+    document.getElementById('stores').innerHTML = '<div class="storeGrid">' +
+      ['following','keep','country'].map(function (w) {
+        return '<div class="storeBox"><b>' + w + '</b>🍞 ' + k.stores[w].food +
+          ' food<br>🪵 ' + k.stores[w].wood + ' wood</div>';
+      }).join('') + '</div><p class="meta">Following travels · Keep feeds the hall · Country must be delivered through the door.</p>';
+    var rows = [
+      ['claimant','Claimant in hall', [[1,'+1 Favor'],[0,'0 Hold'],[-1,'−1 Sideline']]],
+      ['cellar','Cellar', [[1,'+1 Stock'],[0,'0 Ration'],[-1,'−1 Open']]],
+      ['gate','Gate', [[-1,'−1 Bar'],[0,'0 Watch'],[1,'+1 Muster']]]
+    ];
+    document.getElementById('roomVerbs').innerHTML = rows.map(function (row) {
+      return '<div class="verbRow"><span class="verbLabel">' + row[1] + '</span>' +
+        row[2].map(function (o) {
+          return '<button data-room="' + row[0] + '" data-stance="' + o[0] + '"' +
+            (k.postures[row[0]] === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>';
+        }).join('') + '</div>';
+    }).join('');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-room]'), function (b) {
+      b.addEventListener('click', function () {
+        var r = I.roomVerb(state, h, b.getAttribute('data-room'), +b.getAttribute('data-stance'));
+        toast(r.msg); banner(r.msg); save(); render();
+      });
+    });
+    document.getElementById('tapestryMarks').innerHTML = k.tapestry.slice(0, 5).map(function (m) {
+      return '<div>🧵 <b>' + esc(m.woven) + '</b> · Y' + m.year + ' ' +
+        I.SEASONS[m.season] + ' — ' + esc(m.text) + '</div>';
+    }).join('') || '<div>No new thread woven yet. Births, marriages and deaths change the cloth.</div>';
   }
   function render() {
     var h = house(), chief = I.chiefOf(state, h), heir = I.heir(state, h);
@@ -580,6 +675,7 @@
       (heir ? ' · ★ heir <b>' + esc(heir.p.name) + '</b> (claim ' + heir.s.total + ')'
             : ' · <b>no heir — the seat is exposed</b>');
     document.getElementById('lawSel').value = h.law;
+    renderCouncil();
     syncFigs(false);
 
     // tapestry: generations, couples adjacent with ⚭, dead to crypt row
@@ -655,7 +751,7 @@
         (p.epithet ? ' <i>' + esc(p.epithet) + '</i>' : '') + '</div>' +
       '<div class="meta">📍 ' + room + ' · ' +
         (I.alive(p) ? 'age ' + I.ageOf(state, p) : '† aged ' + p.deathAge) +
-        ' · ' + esc(p.role) + (p.exiled ? ' · exiled' : '') +
+        ' · ' + esc(p.role) + (p.duty ? ' · duty: ' + esc(p.duty) : '') + (p.exiled ? ' · exiled ✂' : '') +
         (father ? ' · child of ' + esc(father.name) : '') +
         (mother ? ' and ' + esc(mother.name) : '') +
         (I.alive(spouse) ? ' · married to ' + esc(spouse.name) : '') +
@@ -675,6 +771,9 @@
         '<button data-act="challenge">⚔ Challenge seat</button>' +
         '<button data-act="exile">🚪 Exile</button>' +
         (!I.alive(spouse) ? '<button data-act="marry">💍 Marry…</button>' : '') +
+        '<button data-act="assign">Assign duty</button>' +
+        '<button data-act="provide">Provide</button>' +
+        '<button data-act="remember">Remember</button>' +
         '</div>' : '') +
       (I.alive(p) && isChief && !I.alive(spouse) ?
         '<div class="actions"><button class="primary" data-act="marry">💍 Marry — secure the line</button></div>' : '');
@@ -687,6 +786,8 @@
         else if (act === 'designate') r = I.designateHeir(state, h, p.id);
         else if (act === 'challenge') r = I.challenge(state, h, p.id);
         else if (act === 'exile') r = I.exile(state, h, p.id);
+        else if (act === 'assign' || act === 'provide' || act === 'remember')
+          r = I.householdVerb(state, h, act, p.id);
         else if (act === 'marry') { openMarry(p.id); return; }
         if (r) { toast(r.msg); banner(r.msg); }
         save(); render();
@@ -733,7 +834,8 @@
     var evs = (kind === 'year' ? I.advanceYear(state) : I.advanceSeason(state))
       .filter(function (e) { return e.houseId === house().id; });
     save(); render(); syncFigs(false);
-    var big = evs.filter(function (e) { return e.type === 'succession'; })[0] ||
+    var big = evs.filter(function (e) { return e.type === 'consequence'; })[0] ||
+              evs.filter(function (e) { return e.type === 'succession'; })[0] ||
               evs.filter(function (e) { return e.type === 'death' || e.type === 'birth'; })[0] ||
               evs[evs.length - 1];
     if (big) banner((big.type === 'succession' ? '♛ ' : big.type === 'birth' ? '👶 ' :
@@ -750,6 +852,13 @@
     toast(r.msg); save(); render();
   });
   document.getElementById('seedIn').value = '2026';
+  Array.prototype.forEach.call(document.querySelectorAll('[data-transfer]'), function (b) {
+    b.addEventListener('click', function () {
+      var parts = b.getAttribute('data-transfer').split('-');
+      var r = I.transferStores(state, house(), parts[0], parts[1], 6, 3);
+      toast(r.msg); banner(r.msg); save(); render();
+    });
+  });
   document.getElementById('btnSeason').addEventListener('click', function () { advance('season'); });
   document.getElementById('btnYear').addEventListener('click', function () { advance('year'); });
   document.getElementById('btnMarry').addEventListener('click', function () {
