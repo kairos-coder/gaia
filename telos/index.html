@@ -160,18 +160,25 @@
   .visage video{display:none}
   .visage.show-mask video{display:block}
   .visage.show-mask .figure,.visage.show-mask .room{display:none}
+
+  /* ── Keeper mask pose matrix: yaw x pitch, interpolated live ── */
+  #maskMatrix{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .visage.show-figure #maskMatrix{display:none}
+  .visage:not(.show-figure) .figure,.visage:not(.show-figure) .room{display:none}
+  .visage.show-mask video{display:none!important}
 </style>
 </head>
 <body>
 
   <header class="visage" aria-label="Telos">
+    <canvas id="maskMatrix" aria-label="Telos, the Keeper mask, turning to follow you"></canvas>
     <div class="room" aria-hidden="true"></div>
     <div class="figure" id="telosFigure" aria-hidden="true"><div class="body" id="telosBody">
       <img src="visage.webp?v=figure1" alt="Telos — bone-white mask traced with gold branch-lines, starfield eyes, robed in midnight and gold">
       <span class="eye l"></span><span class="eye r"></span><span class="lid l"></span><span class="lid r"></span>
     </div></div>
     <video id="keeperVid" src="mask-loop.mp4?v=mask1" poster="mask-poster.jpg" muted loop playsinline preload="none" aria-label="Telos, the Keeper mask"></video>
-    <button type="button" id="maskToggle" aria-pressed="false" title="Mask loop, or the figure">MASK</button>
+    <button type="button" id="maskToggle" aria-pressed="false" title="Mask loop, or the figure">FIGURE</button>
     <div class="glow"></div>
     <div class="name">TELOS</div>
     <div class="line">The cards show the weather, not a verdict.</div>
@@ -810,10 +817,70 @@ loadBook().then(() => {
     blink();},2600+Math.random()*3400);})();
   var btn=document.getElementById('maskToggle'),vid=document.getElementById('keeperVid'),head=fig.parentElement;
   btn.addEventListener('click',function(){
-    var on=head.classList.toggle('show-mask');
-    btn.setAttribute('aria-pressed',String(on));btn.textContent=on?'FIGURE':'MASK';
-    if(on){vid.play().catch(function(){});}else{vid.pause();}
+    var on=head.classList.toggle('show-figure');
+    btn.setAttribute('aria-pressed',String(on));btn.textContent=on?'MASK':'FIGURE';
   });
+})();
+</script>
+
+<script>
+/* MASK MATRIX — pose/expression grid cut from the mask reel:
+   11 yaw cells (profile, mirrored, to profile) x 3 pitch rows.
+   Bilinear interpolation between the 4 nearest cells follows
+   cursor / touch / tilt; tilt-roll, breathing and blink are
+   live layers over the grid. He turns, he does not loop. */
+(function(){
+  var cv=document.getElementById('maskMatrix'); if(!cv)return;
+  var ctx=cv.getContext('2d'), img=new Image(), ready=false;
+  img.onload=function(){ready=true}; img.src='mask-matrix.webp?v=matrix1';
+  var COLS=11,ROWS=3,CW=290,CH=390;
+  var tx=0,ty=0,x=0,y=0,last=0,t0=performance.now(),blinkAt=2800,blink=0;
+  var reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function aim(cx,cy){tx=Math.max(-1,Math.min(1,(cx/innerWidth-.5)*2.4));
+    ty=Math.max(-1,Math.min(1,(cy/innerHeight-.42)*2.2));last=performance.now();}
+  addEventListener('pointermove',function(e){aim(e.clientX,e.clientY)},{passive:true});
+  addEventListener('touchmove',function(e){if(e.touches[0])aim(e.touches[0].clientX,e.touches[0].clientY)},{passive:true});
+  addEventListener('deviceorientation',function(e){if(e.gamma==null)return;
+    tx=Math.max(-1,Math.min(1,e.gamma/24));ty=Math.max(-1,Math.min(1,((e.beta||45)-45)/24));last=performance.now();},{passive:true});
+  function size(){var r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
+    cv.width=r.width*d;cv.height=r.height*d;}
+  addEventListener('resize',size);size();
+  function cell(c,r,alpha,dw,dh,dx,dy){
+    ctx.globalAlpha=alpha;
+    ctx.drawImage(img,c*CW,r*CH,CW,CH,dx,dy,dw,dh);
+  }
+  function frame(now){
+    requestAnimationFrame(frame);
+    if(!ready)return;
+    var t=(now-t0)/1000;
+    if(now-last>3500&&!reduced){tx=Math.sin(t*.3)*.55;ty=Math.sin(t*.21+1.1)*.35;}
+    x+=(tx-x)*.06;y+=(ty-y)*.06;
+    /* blink envelope */
+    if(now>blinkAt){blink=Math.min(1,blink+.34);if(blink>=1)blinkAt=now+2400+Math.random()*3400;}
+    else blink=Math.max(0,blink-.22);
+    var W=cv.width,H=cv.height;
+    ctx.globalAlpha=1;ctx.fillStyle='#07090c';ctx.fillRect(0,0,W,H);
+    var dh=H*0.96,dw=dh*(CW/CH),dx=(W-dw)/2,dy=-H*.015;
+    var breathe=reduced?0:Math.sin(t*2*Math.PI/4.6)*.005;
+    ctx.save();
+    ctx.translate(W/2,H*.55);ctx.rotate(x*.035);ctx.scale(1+breathe,1+breathe);ctx.translate(-W/2,-H*.55);
+    var gx=(x*.5+.5)*(COLS-1), gy=(y*.5+.5)*(ROWS-1);
+    var c0=Math.max(0,Math.min(COLS-2,Math.floor(gx))), fx=gx-c0;
+    var r0=Math.max(0,Math.min(ROWS-2,Math.floor(gy))), fy=gy-r0;
+    cell(c0,r0,1,dw,dh,dx,dy);
+    if(fx>0.01)cell(c0+1,r0,fx,dw,dh,dx,dy);
+    if(fy>0.01)cell(c0,r0+1,fy,dw,dh,dx,dy);
+    if(fx>0.01&&fy>0.01)cell(c0+1,r0+1,fx*fy,dw,dh,dx,dy);
+    /* blink: bone lids over the eye slits, tracking yaw */
+    if(blink>0){
+      ctx.globalAlpha=blink*.92;ctx.fillStyle='#ddd5c4';
+      var ey=dy+dh*.335, ex=dx+dw*(.5+x*.16), spread=dw*.105*(1-Math.abs(x)*.45);
+      [-spread,spread].forEach(function(o){
+        ctx.beginPath();ctx.ellipse(ex+o,ey,dw*.052,dh*.021*blink,0,0,7);ctx.fill();});
+    }
+    ctx.restore();ctx.globalAlpha=1;
+  }
+  requestAnimationFrame(frame);
 })();
 </script>
 </body>
