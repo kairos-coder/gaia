@@ -115,3 +115,13 @@ stateHash(state)                                 -> determinism check
 - Population brake keeps a house a court (~30–45 living), not a census.
 - Title evolution gates (monuments/population) stay Tribes-side; the
   engine carries `titleTier` but does not raise it.
+
+## v0.2 — The Keep (2026-12-10)
+Tribune verdict on v0.1: "Terrible. No tree or people." UI rebuilt as a
+Fallout-Shelter-style castle cutaway: Solar/Chapel/Armoury, Nursery/
+Throne Room/Great Hall, Gate/Crypt/Stores. People are totem figures
+living and walking in rooms (ruler enthroned, children in nursery,
+elders in chapel, rival lurking at the gate); tap anyone. Family tree
+is a tapestry panel with generations, spouse links and a crypt row.
+Framing: Tribes map = exterior world; this keep = interior. Merge
+later as "enter keep". Engine and tests unchanged.
