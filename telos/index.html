@@ -24,7 +24,7 @@
   }
 
   /* ── The visage ─────────────────────────────────────────────── */
-  .visage{position:relative; flex:0 0 34vh; min-height:210px; overflow:hidden}
+  .visage{position:fixed; inset:0; height:100dvh; overflow:hidden; z-index:0}
   .visage video,.visage img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
   .visage img{
     width:100%; height:100%; object-fit:cover; object-position:50% 16%;
@@ -46,20 +46,23 @@
   }
   body.attending .visage .glow{opacity:.85}
   .visage .name{
-    position:absolute; left:0; right:0; bottom:10px; z-index:2;
+    position:absolute; left:0; right:0; top:14px; z-index:2;
     text-align:center; font-family:'Cinzel',serif; font-weight:700;
     letter-spacing:.42em; text-indent:.42em; font-size:19px; color:var(--gold);
     text-shadow:0 2px 14px rgba(0,0,0,.85);
   }
   .visage .line{
-    position:absolute; left:0; right:0; bottom:-2px; z-index:2;
+    position:absolute; left:0; right:0; top:42px; z-index:2;
     text-align:center; font-style:italic; font-size:14.5px; color:var(--lilac);
     text-shadow:0 1px 10px rgba(0,0,0,.9);
   }
 
   /* ── The conversation ───────────────────────────────────────── */
   .log{
-    flex:1 1 auto; overflow-y:auto; padding:14px 16px 8px;
+    position:relative; z-index:2; flex:1 1 auto; overflow-y:auto;
+    margin-top:56dvh; padding:14px 16px 8px;
+    background:linear-gradient(to bottom,rgba(21,8,41,0),rgba(21,8,41,.78) 18%,rgba(21,8,41,.94));
+    backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px);
     display:flex; flex-direction:column; gap:10px;
     scroll-behavior:smooth;
   }
@@ -112,7 +115,7 @@
 
   /* ── The input ──────────────────────────────────────────────── */
   .bar{
-    flex:0 0 auto; display:flex; gap:8px; align-items:center;
+    position:relative; z-index:3; flex:0 0 auto; display:flex; gap:8px; align-items:center;
     padding:10px 12px calc(34px + env(safe-area-inset-bottom));
     border-top:1px solid rgba(212,175,55,.22);
     background:rgba(21,8,41,.92);
@@ -182,7 +185,7 @@
     <div class="glow"></div>
     <div class="name">TELOS</div>
     <div class="line">The cards show the weather, not a verdict.</div>
-    <div class="line" style="font-size:11px;opacity:.75">Your profile stays in this browser only — no account, no database, no backup. Say <em>forget me</em> to erase it wholly.</div></header>
+    <div class="line" style="font-size:11px;opacity:.75;top:64px">Your profile stays in this browser only — no account, no database, no backup. Say <em>forget me</em> to erase it wholly.</div></header>
 
   <main class="log" id="log" aria-live="polite"></main>
 
@@ -832,8 +835,8 @@ loadBook().then(() => {
 (function(){
   var cv=document.getElementById('maskMatrix'); if(!cv)return;
   var ctx=cv.getContext('2d'), img=new Image(), ready=false;
-  img.onload=function(){ready=true}; img.src='mask-matrix.webp?v=matrix1';
-  var COLS=11,ROWS=3,CW=290,CH=390;
+  img.onload=function(){ready=true}; img.src='mask-matrix.webp?v=matrix2';
+  var COLS=11,ROWS=3,CW=580,CH=880;
   var tx=0,ty=0,x=0,y=0,last=0,t0=performance.now(),blinkAt=2800,blink=0;
   var reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   function aim(cx,cy){tx=Math.max(-1,Math.min(1,(cx/innerWidth-.5)*2.4));
@@ -860,7 +863,8 @@ loadBook().then(() => {
     else blink=Math.max(0,blink-.22);
     var W=cv.width,H=cv.height;
     ctx.globalAlpha=1;ctx.fillStyle='#07090c';ctx.fillRect(0,0,W,H);
-    var dh=H*0.96,dw=dh*(CW/CH),dx=(W-dw)/2,dy=-H*.015;
+    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    var dh=Math.max(H*1.18,W*1.55*(CH/CW)),dw=dh*(CW/CH),dx=(W-dw)/2,dy=-H*.06;
     var breathe=reduced?0:Math.sin(t*2*Math.PI/4.6)*.005;
     ctx.save();
     ctx.translate(W/2,H*.55);ctx.rotate(x*.035);ctx.scale(1+breathe,1+breathe);ctx.translate(-W/2,-H*.55);
@@ -874,7 +878,7 @@ loadBook().then(() => {
     /* blink: bone lids over the eye slits, tracking yaw */
     if(blink>0){
       ctx.globalAlpha=blink*.92;ctx.fillStyle='#ddd5c4';
-      var ey=dy+dh*.335, ex=dx+dw*(.5+x*.16), spread=dw*.105*(1-Math.abs(x)*.45);
+      var ey=dy+dh*.31, ex=dx+dw*(.5+x*.16), spread=dw*.105*(1-Math.abs(x)*.45);
       [-spread,spread].forEach(function(o){
         ctx.beginPath();ctx.ellipse(ex+o,ey,dw*.052,dh*.021*blink,0,0,7);ctx.fill();});
     }
