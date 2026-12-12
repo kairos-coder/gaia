@@ -9,7 +9,7 @@ All queryable. All $0 where the static architecture applies. Local tools may use
 Gaia combines a mythic project map with practical standalone artifacts. Many pages are plain HTML/CSS/JavaScript, and data is commonly stored in JSON. Some projects are prototypes, historical versions, or active experiments; presence in the repository does not imply production readiness.
 
 - **Olympian areas** organize domain tools and pages such as Athena, Aphrodite, Hermes, Apollo, Demeter, and others.
-- **Titan areas** preserve archives, indexes, and project memory. Iapetus contains DeepSeek conversations and records relevant to Gaia's construction.
+- **Titan areas** preserve archives, indexes, and project memory. Mnemosyne holds Gaia's native structured memory archive; Iapetus holds DeepSeek engineering conversations and related research. They remain separate source archives.
 - **Independent tools and experiments** include terminal interfaces, decks, games, media workflows, templates, simulations, and research artifacts.
 - **PIRATES OF EALDFORN** is active development for open-source discovery, code recovery, HTML extraction, and careful software curation.
 
@@ -34,7 +34,8 @@ Not every directory implements every pattern. Check the local README and code be
 - **Aphrodite** — visual matching and page-background tooling. `aphrodite/aphrodite.py` builds image metadata and matches catalogue entries to page anchors. `catalogue-pilot-60.json` is a 60-entry NightCafe image catalogue, not a software catalogue.
 - **Hermes** — translation and memory-routing concepts and tools. See [hermes/README.md](hermes/README.md).
 - **Titans** — archive and memory projects. See [titans/README.md](titans/README.md).
-- **Iapetus** — the DeepSeek conversation archive, its indexes, and related Gaia build research.
+- **Mnemosyne** — Gaia's native structured memory archive, original ChatGPT conversation export, six curated holdings, and a small event-memory structure. It is not ChatGPT's private memory or the Livia persona.
+- **Iapetus** — the DeepSeek conversation archive, its indexes, Reader collection, and related Gaia build research.
 - **Digital Divination direction** — Aphrodite is the current storefront-like experience and includes existing payment links in older pages. The software catalogue direction is a separate curated section, provisionally named **The Pirates' Provisioning House**. It is planned; no software listings are published by the new tool.
 - **Other major working areas** include Olympian directories, `terminal/`, `decks/`, `games/`, `templates/`, `trends/`, `data/`, `competition/`, `nightcafe/`, and standalone root experiences. Their maturity varies.
 
@@ -60,9 +61,15 @@ Two top-level JSON indexes describe the archive:
 - `originals/index.json` is the compact catalogue. Its root has `keeper`, `seat`, `deposit`, `conversations`, `range`, and `catalogue`. In the inspected checkout, `conversations` is `350`, and `range` is `2025-07-29` through `2026-12-06`. Each catalogue row has `id`, `title`, `date`, `month`, `messages`, `words`, and `file`. `file` is a path relative to `originals/`, usually `chats/<conversation-id>.json`.
 - `originals/search-index.json` has `conversations` (the array of the same row shape) and `total_words` (13,464,613 in the inspected checkout). It is the index intended for searching titles and basic conversation metadata; it is not a full-text index of message bodies.
 
-A conversation JSON object typically has `id`, `title`, `pinned`, `current_message_id`, `inserted_at`, `updated_at`, and `messages`. Each message has numeric `id`, `parent_id`, `role`, `status`, `thinking_enabled`, `search_enabled`, `accumulated_token_usage`, `inserted_at`, and `fragments`. Fragments carry a `type` such as `REQUEST` or `RESPONSE` and `content`. The inspected Theodophilus record has 1,016 messages. The Kairos Terminal JavaScript Kernel record has 778 messages split over two files, marked with `part` and `continued` fields. Archive tools must follow index paths and handle multipart conversations; they must not infer that all conversation records have identical fields.
+A conversation JSON object typically has `id`, `title`, `pinned`, `current_message_id`, `inserted_at`, `updated_at`, and `messages`. Each message has numeric `id`, `parent_id`, `role`, `status`, `thinking_enabled`, `search_enabled`, `accumulated_token_usage`, `inserted_at`, and `fragments`. Fragments carry a `type` such as `REQUEST` or `RESPONSE` and `content`. The inspected Theodophilus record has 1,016 messages. The Kairos Terminal JavaScript Kernel record has 778 messages split over two files, marked with `part` and `continued` fields. In this checkout, the index lists 350 conversations, but 15 indexed original files are absent; 340 present files represent 335 conversations (330 single-file and five two-part conversations). The miner reports these gaps and does not substitute Reader copies.
 
-The index and examples are useful evidence for a future Iapetus miner, but the current PIRATES prototype does not yet mine conversations or claim extracted code provenance.
+### Mnemosyne archive shape
+
+Mnemosyne is Gaia's native memory archive. Its `originals/index.json` lists 638 conversations with `id`, `title`, `created`, `updated`, `messages`, `bytes`, and `file`. `originals/search-index.json` lists 638 corresponding records with `id`, `title`, `date`, `month`, `messages`, `words`, and `file`, plus `total_words`. All 638 indexed original files are present in this checkout. Each source conversation is a ChatGPT export with a `mapping` object: nodes carry `id`, `parent`, `children`, and optionally `message`; messages contain `id`, `author`, `create_time`, `content`, and optionally `metadata`. Content commonly uses `content_type` and `parts`, but other content shapes occur. The inspected export has 15,212 message nodes.
+
+The six `titans/mnemosyne/holdings/` files use `holding.schema.json` and retain separate `words`, `harvest`, and `thread` layers, with `source_chat`, author/keeper, and lineage metadata. These are curated interpretations or summaries unless explicitly marked verbatim. `titans/mnemosyne/memory.json` is the native event-memory structure; it currently has zero events. The archaeological miner preserves these distinctions and does not merge the Titan archives or infer missing conversation IDs.
+
+The archive index is not proof that every referenced file exists; compare it against the originals directory. Mnemosyne's six holdings name source conversations not found by exact title in its original search index. PIRATES records these as unresolved references without inferring source IDs.
 
 ## PIRATES OF EALDFORN
 
@@ -77,6 +84,7 @@ The additive `pirates/` package currently provides:
 - README retrieval when available.
 - SQLite upsert storage and JSON export.
 - A dependency-free HTML parser for page title, description, canonical URL, headings, links, script/style assets, and `<pre>` code blocks.
+- A read-only archaeology miner for Mnemosyne originals/holdings and Iapetus originals, with source/message provenance, bounded code fingerprints, multipart ordering, common-secret redaction, repository cross-reference, and review-only cross-archive links.
 - Unit tests and captured example output in `pirates/reports/`.
 
 ### Run it
@@ -87,12 +95,15 @@ From the repository root:
 python3 -m pirates.github 'offline file manager language:Python' --limit 10 \
   --db pirates/data/pirates.sqlite3 --json pirates/data/catalogue.json
 python3 -m pirates.html_extract https://requests.readthedocs.io/en/latest/
+python3 -m pirates.archive_miner
 python3 -m unittest discover -s pirates/tests -v
 ```
 
 GitHub search is unauthenticated and subject to GitHub's public API rate limits. Limit is capped at 100 results per request. The current prototype retrieves one README per result; unavailable README endpoints are recorded as null. GitHub's `license` field is metadata, not a legal review. A detected SPDX identifier does not account for dependencies, bundled assets, or licence terms elsewhere in a project. `not_detected` does not mean permission to use.
 
 HTML extraction is research/indexing support only. It is a generic first pass, not a browser renderer: JavaScript-generated content, complex layout semantics, full author inference, robots policy automation, and per-site profiles are not implemented. The example page output demonstrates extraction, not endorsement or a right to reuse its content.
+
+The archaeology command reads both Titan archives and writes derived files under `pirates/reports/`. The full SQLite database and JSON catalogue are gzip-compressed as `archive-archaeology.sqlite3.gz` and `archive-archaeology.json.gz`; decompress SQLite before querying it. `mnemosyne-archaeology.json` and `iapetus-archaeology.json` are separate inventory/count summaries. `cross-archive-index.json` contains links marked for human review. The source archive and Reader files are not modified.
 
 ### Proposed catalogue model
 
@@ -102,7 +113,7 @@ The record includes source identity, project name and owner, description, offici
 
 ### Modular direction
 
-The current modules are deliberately small: `github.py` is the GitHub adapter and CLI, `html_extract.py` handles generic page extraction, and `storage.py` owns SQLite and JSON persistence. Planned independent modules include source adapters (Codeberg and official project/docs sources), reusable site profiles, licence and code extractors, Iapetus conversation parsing, deduplication/provenance, local search and filters, and a lightweight dashboard. These are not yet implemented.
+The current modules are deliberately small: `github.py` is the GitHub adapter and CLI, `html_extract.py` handles generic page extraction, `storage.py` owns public-project SQLite/JSON persistence, and `archive_miner.py` reads both archive formats and writes additive archaeology tables. Planned independent modules include Codeberg and official project/docs adapters, reusable site profiles, richer licence analysis, local search and filters, and a lightweight dashboard. These are not yet implemented.
 
 ## Digital Divination software catalogue
 
@@ -114,7 +125,7 @@ The intended catalogue is an independently maintained collection inside the Digi
 - **Third-party Python packages:** none for the current PIRATES prototype.
 - **Configuration:** CLI arguments select query, result limit, database path, and JSON export path. No token or secret is required. The default local database path is `pirates/data/pirates.sqlite3`; generated data should remain local unless deliberately reviewed for inclusion.
 - **Network:** public GitHub API and the requested public HTML page are contacted only when those commands are run.
-- **Not yet implemented:** authenticated/API-token modes, other source adapters, rate-limit scheduling, robots policy checks for arbitrary crawling, code-hash deduplication, Iapetus mining, full-text search, dashboard, reviewed recommendation workflow, and store integration.
+- **Not yet implemented:** authenticated/API-token modes, other source adapters, rate-limit scheduling, robots policy checks for arbitrary crawling, semantic extraction, full-text search, dashboard, reviewed recommendation workflow, and store integration. Archaeology candidates use lexical heuristics; cross-archive name matches need review; secret redaction is not exhaustive.
 
 ## Development checks
 
@@ -146,6 +157,7 @@ The mythic names organize domains and project history. The actual implementation
 
 ## Related project documentation
 
+- [PIRATES tools and archive formats](pirates/README.md)
 - [Athena](athena/README.md)
 - [Hermes](hermes/README.md)
 - [Titans](titans/README.md)
