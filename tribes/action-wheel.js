@@ -1,18 +1,17 @@
-// Tribes action wheel (v1.1.0) — additive module, sim untouched.
-// Tribune: keep the hunt selector. One circle switches the action,
-// the other circle acts. Hold the Act button and the action wheel
-// opens: slide to Chop / Hunt / Cast, release to select.
-//   Tap Act        -> do the selected action
-//   Tap Switch     -> cycle Chop -> Hunt -> Cast
-//   Hold Act       -> wheel; slide + release selects (or tap an item)
-//   Keys: Q cycle · 1/2/3 select · Space act
+// Tribes action wheel (v1.2.0) — additive module, sim untouched.
+// Tribune: keep the hunt selector; the switch circle was redundant,
+// so the second button IS Cast now.
+//   Tap Act (big)    -> do the selected action (Chop or Hunt)
+//   Tap Cast (small) -> cast the readied spell, directly
+//   Hold Act         -> wheel; slide to Chop / Hunt, release to select
+//   Keys: Q cycle Chop/Hunt · 1/2 select · 3 or V cast · Space act
 (function () {
   'use strict';
   var ACTIONS = [
     { id: 'chop', glyph: '🪓', label: 'Chop', run: function () { return window.CONTROLS && CONTROLS.quickChop(); } },
-    { id: 'hunt', glyph: '🦌', label: 'Hunt', run: function () { return window.CONTROLS && CONTROLS.hunt(); } },
-    { id: 'cast', glyph: '✨', label: 'Cast', run: function () { return window.CONTROLS && CONTROLS.castAction(); } }
+    { id: 'hunt', glyph: '🦌', label: 'Hunt', run: function () { return window.CONTROLS && CONTROLS.hunt(); } }
   ];
+  var CAST = { id: 'cast', glyph: '✨', label: 'Cast', run: function () { return window.CONTROLS && CONTROLS.castAction(); } };
   var idx = 0;
   try {
     var saved = localStorage.getItem('tribes-action');
@@ -24,7 +23,7 @@
     var cast = document.getElementById('quickCast');
     var wrap = document.getElementById('quickActions');
     if (!act || !wrap) { setTimeout(boot, 300); return; }
-    if (cast) cast.style.display = 'none'; // Cast lives on the wheel now
+    if (cast) cast.style.display = 'none'; // second button below is Cast now
     // fresh node drops the old click-to-chop listener; the wheel owns Act.
     // (No actGlyph/actLabel ids in our render, so updateHud leaves it be.)
     var fresh = act.cloneNode(false);
@@ -37,12 +36,12 @@
       '#quickChop{width:88px;height:88px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
       '#quickChop .qg{font-size:32px}' +
       '#quickChop.holding{transform:scale(.93);border-color:#ffe9a8;box-shadow:0 0 0 6px rgba(232,201,106,.25),0 8px 26px rgba(0,0,0,.55)}' +
-      '#actSwitch{width:58px;height:58px;border-radius:50%;font-family:inherit;font-weight:700;margin:0;' +
+      '#actCast{width:58px;height:58px;border-radius:50%;font-family:inherit;font-weight:700;margin:0;' +
       'background:radial-gradient(circle at 50% 38%,rgba(58,44,26,.92),rgba(16,20,29,.92) 72%);' +
       'border:2px solid rgba(200,164,90,.75);color:#f2ead8;box-shadow:0 6px 20px rgba(0,0,0,.5);' +
       'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;touch-action:manipulation}' +
-      '#actSwitch .qg{font-size:20px;line-height:1}#actSwitch .ql{font-size:9px;color:#e8c96a}' +
-      '#actSwitch:active{transform:scale(.93)}' +
+      '#actCast .qg{font-size:20px;line-height:1}#actCast .ql{font-size:9px;color:#e8c96a}' +
+      '#actCast:active{transform:scale(.93)}' +
       '#actionWheel{position:fixed;right:14px;bottom:146px;width:88px;height:88px;z-index:65;pointer-events:none;display:none}' +
       '#actionWheel.open{display:block}' +
       '.wheelItem{position:absolute;left:50%;top:50%;width:66px;height:66px;margin:-33px 0 0 -33px;border-radius:50%;' +
@@ -56,18 +55,18 @@
       '.wheelItem.cur{border-color:#e8c96a;background:radial-gradient(circle at 50% 38%,rgba(120,92,40,.96),rgba(40,32,16,.96) 72%)}';
     document.head.appendChild(css);
 
-    // switch circle sits above the Act circle
+    // second button, above the Act circle: Cast, direct
     var sw = document.createElement('button');
-    sw.id = 'actSwitch';
-    sw.setAttribute('aria-label', 'Switch action');
+    sw.id = 'actCast';
+    sw.setAttribute('aria-label', 'Cast readied spell');
     wrap.insertBefore(sw, act);
 
     // wheel, anchored on the Act button's box
     var wheel = document.createElement('div');
     wheel.id = 'actionWheel';
     document.body.appendChild(wheel);
-    // arc up-left from the bottom-right corner: Hunt up, Chop up-left, Cast left
-    var ANGLES = { hunt: -90, chop: -140, cast: 180 };
+    // arc up-left from the bottom-right corner: Hunt up, Chop up-left
+    var ANGLES = { hunt: -90, chop: -140 };
     var RADIUS = 118;
     var items = {};
     ACTIONS.forEach(function (a) {
@@ -89,10 +88,10 @@
     });
 
     function render() {
-      var a = ACTIONS[idx], next = ACTIONS[(idx + 1) % ACTIONS.length];
+      var a = ACTIONS[idx];
       act.innerHTML = '<span class="qg">' + a.glyph + '</span><span class="ql">' + a.label + '</span>';
       act.setAttribute('aria-label', a.label + ' — tap to act, hold for action wheel');
-      sw.innerHTML = '<span class="qg">' + next.glyph + '</span><span class="ql">Switch</span>';
+      sw.innerHTML = '<span class="qg">' + CAST.glyph + '</span><span class="ql">' + CAST.label + '</span>';
       ACTIONS.forEach(function (x) { items[x.id].classList.toggle('cur', x.id === a.id); });
     }
     function select(id, announce) {
@@ -173,7 +172,7 @@
     act.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); }, true);
     act.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-    sw.addEventListener('click', function (e) { e.stopPropagation(); cycle(); });
+    sw.addEventListener('click', function (e) { e.stopPropagation(); if (wheelOpen) closeWheel(); CAST.run(); });
     document.addEventListener('pointerdown', function (e) {
       if (wheelOpen && !wheel.contains(e.target) && e.target !== act && !act.contains(e.target)) closeWheel();
     }, true);
@@ -184,21 +183,21 @@
       if (k === 'q') cycle();
       else if (k === '1') select('chop', true);
       else if (k === '2') select('hunt', true);
-      else if (k === '3') select('cast', true);
+      else if (k === '3' || k === 'v') CAST.run();
       else if (k === ' ' && e.target === document.body) { e.preventDefault(); doAct(); }
       else if (k === 'escape' && wheelOpen) closeWheel();
     });
 
     render();
     window.ACTION_WHEEL = {
-      select: select, cycle: cycle, act: doAct,
+      select: select, cycle: cycle, act: doAct, cast: function () { return CAST.run(); },
       open: openWheel, close: closeWheel,
       state: function () { return { action: ACTIONS[idx].id, wheelOpen: wheelOpen, hot: hotId }; }
     };
-    if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen')) {
-      try { localStorage.setItem('tribes-wheel-seen', '1'); } catch (e) {}
+    if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen2')) {
+      try { localStorage.setItem('tribes-wheel-seen2', '1'); } catch (e) {}
       setTimeout(function () {
-        verbMsg('🎡 Tap the big button to act. Hold it for the action wheel — Chop, Hunt, Cast. Small circle switches.');
+        verbMsg('🎡 Big button acts — hold it for the Chop/Hunt wheel. Small button casts.');
       }, 1200);
     }
   }
