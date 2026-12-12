@@ -92,7 +92,7 @@ Each template should include:
 - A consistent shared design system, but enough variation that these are distinct useful starting points.
 - A preview/index page that lets a customer inspect the templates.
 
-Include a simple local preview workflow and a validation script that checks links, required metadata, and basic file completeness. Keep templates easy to fork and deploy with GitHub Pages.
+Include a simple local preview workflow and a validation script that checks links, required metadata, and basic file completeness. Keep templates portable and easy to deploy to a suitable static host. GitHub Pages may be used only for personal, organizational, or project showcase sites that comply with its terms; do not use it as free hosting for customers' online businesses or e-commerce sites.
 
 ## Workstream C — BUY YOUR WEBSITE storefront
 
@@ -100,7 +100,7 @@ Build a new storefront page in a new directory, initially as a preview. Do not s
 
 The page should make the offer unmistakable:
 - A large, high-contrast **golden BUY YOUR WEBSITE button** above the fold.
-- Plain language: choose a template or request a custom website; mobile-friendly; hosted/deployed through GitHub Pages.
+- Plain language: choose a template or request a custom website; mobile-friendly; deployment platform selected to fit the site's purpose and the host's acceptable-use terms.
 - Show template previews and explain what is included.
 - Clear delivery tiers can be configured later; do not invent final prices.
 - Include a Stripe Payment Link integration using configuration placeholders, never hard-code secret keys.
@@ -108,14 +108,16 @@ The page should make the offer unmistakable:
 - If a link is not configured, the CTA must clearly say preview / coming soon and must not imply payment works.
 - Capture only information genuinely required for fulfilment. Do not create a backend or collect sensitive data unnecessarily.
 
-## GitHub Pages subdomain model
+## Deployment and ownership model
 
-Design for customer sites hosted at a subdomain of a domain Ealdforn controls, for example `customer-slug.sites.<OWNED-DOMAIN>`. This is a proposed pattern only: do not assume the domain is registered, DNS is configured, or wildcard certificates are available.
+Use GitHub as the source-code and handoff platform, but do not assume GitHub Pages is suitable hosting for every customer site. GitHub's current Pages terms say it is not intended or allowed as free web hosting for an online business, e-commerce site, or site primarily facilitating commercial transactions. Some limited monetization, such as donation and crowdfunding links, is permitted. See https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features.
 
-- Keep the base domain and deployment settings in one documented configuration file.
-- Document the exact DNS, GitHub Pages custom-domain, HTTPS, repository ownership, and handoff requirements.
-- Each customer site must have a clear ownership/handoff option. Do not promise permanent hosting or maintenance unless a service agreement says so.
-- Support a customer-owned GitHub repository as the preferred portable handoff.
+- Default source ownership: the customer's own GitHub account and repository whenever the customer wants that and can use GitHub.
+- Ealdforn's GitHub account: template previews, demos, open-source projects, and our own portfolio/project showcase pages.
+- GitHub Pages: only for personal, organizational, or project showcase sites that comply with GitHub's terms; do not promise it for commercial business sites or checkout-oriented storefronts.
+- Commercial customer sites and the BUY YOUR WEBSITE storefront must use a static host whose current terms permit that use. Keep the site source portable so it can be moved between hosts.
+- Document repository ownership, deployment, custom-domain options, HTTPS, access handoff, and ongoing maintenance responsibilities.
+- Do not promise permanent hosting or maintenance unless a service agreement says so.
 - Do not configure production DNS or publish a customer site as part of this task.
 
 ## Suggested delivery sequence
