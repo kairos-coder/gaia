@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Test build v0.10.0 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
+    <p class="sub" id="foundNote">Test build v0.11.0 — a vast living country (576x432). Gold stick walks; tap land to go there; hunt deer, respect wolves.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TEST BUILD v0.10.0 — living country, glyph mage: people, fauna, weather. Browser-first test.</div>
+  <div class="sub">TEST BUILD v0.11.0 — living country, glyph mage: people, fauna, weather. Browser-first test.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -10345,7 +10345,7 @@ window.addEventListener('keydown', function (e) {
     ['season', 'The season clock', 'Each season gives you <b>3:00 of free run</b> on the open map — the ⏳ chip counts down (it pauses while you read the Selector tab). When time runs out the season resolves: walkers walk, farms yield, children are born, petitioners come to the Keep. Or tap <b>▶ To [season]</b> early. Four seasons make a year.'],
     ['crown', 'Founding & your tribe', 'Choose a title — <b>Chief</b>, <b>Thane</b>, or <b>Ealdorman</b> — then your people. Your tribe flies the gold ring and beam; the camera opens on your chieftain. Claim a wife early: heirs are succession insurance.'],
     ['banner', 'Open map & contact', 'Open world, <b>no march limit</b>: <b>thumb on the gold stick</b> (bottom-left) runs your chieftain — push a little to creep (-1), half to walk (0), full to sprint (+1). <b>Tap land</b> to walk there; tap a tribe or herd to meet it. Roads are fast, forest and slopes slow, rivers ford, the sea blocks. Walk within the gold ring of a neighbour camp and <b>contact opens by itself</b> — parley, trade, challenge, or enter their keep. Drag pans free; two fingers tilt; pinch zooms.'],
-    ['axe', 'Chop, then build', 'Run to the trees and tap <b>🪓</b> (bottom-right): trees become <b>wood inventory</b> — never houses directly. Then tap <b>🏠</b> to raise a house (6 🪵) on the clearing where you stand. Chop mode + Build mode on the Selector tab do the same by tap.'],
+    ['axe', 'Chop, then build', 'Run to the trees and tap <b>Chop</b> (bottom-right): trees become <b>wood inventory</b>, beasts become food — one weapon, axe to spear/sword to staff. <b>Cast</b> is the other deed. Build mode on the Selector tab raises houses (6 🪵) on clearings. Tap 🎒 for gear: clothes and hats are boosts.'],
     ['road', 'Roads & walkers', 'In <b>Orders</b>, lay roads from camp: dirt track → wood corduroy → stone paved as tech unlocks; paving grows outward from your seat. Walker totems shuttle water, food, tribute and timber along paths — broken legs breed grievance, trampled feet make Memory Roads.'],
     ['keep', 'Throne, tree, succession', 'The <b>throne room</b> holds feast, parley and judgment once a season. The <b>family tree</b> shows generations, claim badges and the rival branch — tap anyone to listen, gift, challenge, marry kin, designate or exile. When the ruler falls, the strongest claim takes the seat. Command the chaos before it commands you.'],
     ['tree', 'Zoom is detail', 'Pinch to draw closer: far country reads as regions and banners, mid as canopy and settlements, near as individual trees, doors and totem faces, close as ground stones and water sparkle. One finger pans; two fingers tilt.']
@@ -10919,7 +10919,7 @@ document.getElementById('btnMove').addEventListener('click', function () {
   moveMode = !moveMode;
   updateMoveBtn();
   if (window.WORLD3D && HOUSE) { WORLD3D.focusCell(HOUSE.avatarCell); if (WORLD3D.setFollow) WORLD3D.setFollow(true); }
-  verbMsg('Open map: thumb on the gold stick runs your chieftain — no march limit. 🪓 chop trees, 🏠 build houses, before the ⏳ season clock runs out.');
+  verbMsg('Open map: thumb on the gold stick runs your chieftain — no march limit. 🪓 Chop strikes tree or beast, ✨ Cast works the country, before the ⏳ season clock runs out.');
 });
 document.getElementById('btnNew').addEventListener('click', function () {
   if (confirm('Found a new country? ' + COUNTRY.name + ' and its whole chronicle will end.')) {
@@ -10960,7 +10960,7 @@ loadWorldAsync().then(function (loaded) {
       DYN.found(window.__chiefName || 'Edran', window.__titleRoot || 'chief');
       verbMsg('Choose your people, chieftain.');
     } else {
-      verbMsg(seasonName(st.tick) + ', year ' + (yearOf(st) + 1) + '. Run free — no march limit. Chop 🪓, build 🏠, beat the ⏳ season clock.');
+      verbMsg(seasonName(st.tick) + ', year ' + (yearOf(st) + 1) + '. Run free — no march limit. Chop and Cast — two deeds. Beat the ⏳ season clock.');
     }
     if (window.CONTROLS) { CONTROLS.syncFromHouse(); CONTROLS.updateHud(); }
   } else {
@@ -11000,7 +11000,7 @@ var CONTROLS = (function () {
   var saveTimer = null, contactTimer = 0, hudTimer = 0;
   var SEASON_SECONDS = 180; // set amount of time per season: 3:00 of free run
   var lastActionAt = 0;
-  var tool = 'axe'; // swap axe <-> spear
+  var tool = 'axe'; // legacy mirror of gear.weapon — two actions only: Chop and Cast (v0.11 dungeon)
 
   // ---------- DOM: carved joystick, bottom-left thumb ----------
   var wrap = document.createElement('div');
@@ -11046,11 +11046,17 @@ var CONTROLS = (function () {
     'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;touch-action:manipulation}' +
     '.quickbtn .qg{font-size:27px;line-height:1}.quickbtn .ql{font-size:11px;color:#e8c96a}' +
     '.quickbtn:active{transform:scale(.94)}.quickbtn.dim{opacity:.55}' +
-    '#quickTool,#quickHat{width:54px;height:54px;opacity:.92}#quickTool .qg,#quickHat .qg{font-size:21px}#quickTool .ql,#quickHat .ql{font-size:9.5px}' +
-    '#quickHat.dim{opacity:.45}' +
+    '#quickCast{width:68px;height:68px;opacity:.95}' +
     '#rabbitGuide{position:fixed;left:50%;transform:translateX(-50%);bottom:322px;z-index:3;width:min(92vw,430px);' +
     'background:rgba(18,16,12,.92);border:1.5px solid #e8c96a;border-radius:18px;padding:11px 44px 11px 14px;' +
     'color:#f2ead8;font-size:14.5px;line-height:1.45;box-shadow:0 10px 34px rgba(0,0,0,.6);display:none;cursor:pointer}' +
+    '#invChip{pointer-events:auto;cursor:pointer}' +
+    '#gearSheet{position:fixed;right:12px;bottom:146px;z-index:40;width:min(92vw,360px);max-height:72dvh;overflow:auto;background:rgba(16,18,24,.96);border:1.5px solid #c8a45a;border-radius:18px;color:#f2ead8;padding:14px;display:none;box-shadow:0 12px 40px rgba(0,0,0,.65)}' +
+    '#gearSheet h3{margin:2px 0 8px;color:#e8c96a;font-size:16px}#gearSheet .gsub{color:#aab4c4;font-size:12px;margin-bottom:10px}' +
+    '#gearSheet .grow{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}' +
+    '#gearSheet button{flex:1 1 42%;min-height:48px;border-radius:12px;border:1px solid #3a4152;background:#1a1f2a;color:#f2ead8;font-family:inherit;font-size:13px;padding:7px}' +
+    '#gearSheet button.on{border-color:#e8c96a;background:#3a2f18;color:#ffe9a8}#gearSheet button:disabled{opacity:.42}' +
+    '#gearSheet .glabel{font-size:11px;letter-spacing:.08em;color:#c8a45a;text-transform:uppercase}' +
     '#rabbitGuide b{color:#e8c96a}#rabbitGuide .rgskip{position:absolute;top:6px;right:6px;width:34px;height:34px;' +
     'border-radius:50%;border:1px solid rgba(232,201,106,.6);background:transparent;color:#e8c96a;font-size:15px;margin:0}' +
     '#rabbitGuide .rgnext{color:#aab4c4;font-size:11.5px;margin-top:4px}';
@@ -11059,13 +11065,15 @@ var CONTROLS = (function () {
   var quick = document.createElement('div');
   quick.id = 'quickActions';
   quick.innerHTML =
-    '<button class="quickbtn" id="quickTool" aria-label="Swap tool"><span class="qg" id="toolGlyph">🪓</span><span class="ql" id="toolLabel">Axe · swap</span></button>' +
-    '<button class="quickbtn" id="quickHat" aria-label="Wizard hat spell selector"><span class="qg" id="hatGlyph">🎩</span><span class="ql" id="hatLabel">Hat · spells</span></button>' +
-    '<button class="quickbtn" id="quickAction" aria-label="Do the thing in front of you"><span class="qg" id="actGlyph">🪓</span><span class="ql" id="actLabel">Chop</span></button>';
+    '<button class="quickbtn" id="quickCast" aria-label="Cast"><span class="qg" id="castGlyph">✨</span><span class="ql" id="castLabel">Cast</span></button>' +
+    '<button class="quickbtn" id="quickChop" aria-label="Chop"><span class="qg" id="actGlyph">🪓</span><span class="ql" id="actLabel">Chop</span></button>';
   document.body.appendChild(quick);
   var guideEl = document.createElement('div');
   guideEl.id = 'rabbitGuide';
   document.body.appendChild(guideEl);
+  var gearEl = document.createElement('div');
+  gearEl.id = 'gearSheet';
+  document.body.appendChild(gearEl);
   var stick = wrap.querySelector('#joystick');
   var knob = wrap.querySelector('#joyKnob');
   var chip = wrap.querySelector('#marchChip');
@@ -11102,16 +11110,16 @@ var CONTROLS = (function () {
     var inv = document.getElementById('invChip');
     if (inv) { var _t = myTribe(), _m2 = mage();
       inv.textContent = '🎒 🪵 ' + wood + ' · 🍖 ' + (_t ? Math.round(_t.stock) : 0) +
-        (_m2 && _m2.met ? ' · ✨ ' + Math.floor(_m2.mana) + '/10' : '') +
+        (_m2 && _m2.met ? ' · ✨ ' + Math.floor(_m2.mana) + '/' + gearBoosts().manaCap : '') +
         ' · 🏠 ' + ((typeof HOUSE !== 'undefined' && HOUSE && HOUSE.housesBuilt) || 0); }
-    var hat = document.getElementById('quickHat'), hg = document.getElementById('hatGlyph'), hl = document.getElementById('hatLabel');
-    if (hat && hg && hl) { var _m3 = mage();
-      hat.classList.toggle('dim', !(_m3 && _m3.met));
-      hg.textContent = _m3 && _m3.met ? SPELLS[spellIdx].glyph : '🎩';
-      hl.textContent = _m3 && _m3.met ? SPELLS[spellIdx].name.split(' ')[0] + ' · hat' : 'Hat · spells'; }
-    var ctx = contextAction();
+    var _g = gear(), _w = WEAPONS[_g.weapon];
+    if (inv) inv.textContent += ' · ' + _w.glyph + ' ' + _w.name + ' · 🎒 gear';
+    var cg = document.getElementById('castGlyph'), cl = document.getElementById('castLabel');
+    if (cg && cl) { var _m3 = mage();
+      cg.textContent = _m3 && _m3.met ? SPELLS[spellIdx].glyph : '✨';
+      cl.textContent = _m3 && _m3.met ? 'Cast · ' + SPELLS[spellIdx].name.split(' ')[0] : 'Cast'; }
     var ag = document.getElementById('actGlyph'), al = document.getElementById('actLabel');
-    if (ag && al) { ag.textContent = ctx.glyph; al.textContent = ctx.label; }
+    if (ag && al) { ag.textContent = _w.glyph; al.textContent = 'Chop'; }
     if (typeof updateMoveBtn === 'function') updateMoveBtn();
   }
   function setKnob(dx, dy) {
@@ -11260,7 +11268,7 @@ var CONTROLS = (function () {
     var speedMul = tier === -1 ? 0.5 : tier === 0 ? 1 : 1.75;
     var baseSpeed = 8.5; // cells per second at walk on open ground
     var terrainSpeed = Math.max(0.28, Math.min(2.3, 1 / cost));
-    var dist = baseSpeed * speedMul * terrainSpeed * dt; // open map: no march limit
+    var dist = baseSpeed * speedMul * terrainSpeed * gearBoosts().speed * dt; // open map: no march limit
     if (dist <= 0) return 0;
     var nx = pos.x + dirX * dist, ny = pos.y + dirY * dist;
     // collision with slide: try full, then x-only, then y-only
@@ -11345,24 +11353,8 @@ var CONTROLS = (function () {
   function nearWater(r) {
     return nearestCell(r, function (c) { return st.geo[c] === 0 && !st.river[c]; }) >= 0;
   }
-  function contextAction() {
-    if (!ready()) return { id: 'chop', glyph: '🪓', label: 'Chop' };
-    var tribe = myTribe();
-    if (nearWater(5) && (shipUnlocked() || (tribe && tribe.age >= 2 && tribe.knowledge >= 6)))
-      return { id: 'sail', glyph: '⛵', label: shipUnlocked() ? 'Sail · trade' : 'Learn Keel' };
-    if ((HOUSE.wood || 0) >= 6 && nearestCell(4, function (c) {
-      return HOUSE.cleared && HOUSE.cleared[c] !== undefined && st.work[c] === WORK_NONE;
-    }) >= 0) return { id: 'build', glyph: '🏠', label: 'Build · 6🪵' };
-    if (tool === 'spear') return { id: 'hunt', glyph: '🗡️', label: 'Hunt' };
-    if (tool === 'wand') return { id: 'cast', glyph: SPELLS[spellIdx].glyph, label: SPELLS[spellIdx].name.split(' ')[0] + ' · cast' };
-    return { id: 'chop', glyph: '🪓', label: 'Chop' };
-  }
-  function doAction() {
-    var ctx = contextAction();
-    if (ctx.id === 'sail') return sail();
-    if (ctx.id === 'build') return quickBuild();
-    return quickChop(); // dispatches chop/hunt/cast by tool
-  }
+  function contextAction() { return { id: 'chop', glyph: WEAPONS[gear().weapon].glyph, label: 'Chop' }; }
+  function doAction() { return chopAction(); }
 
   // ---------- Mategwas just shows up: guide tour of the country ----------
   var guide = null, guideStartedAt = 0;
@@ -11391,10 +11383,10 @@ var CONTROLS = (function () {
         (st.geo[c - 1] === 0 || st.geo[c + 1] === 0 || st.geo[c - TW] === 0 || st.geo[c + TW] === 0); });
     return [
       { cell: forest, text: '<b>🐇 Mategwas, the First Hare</b>, hops out of the green. “Chief. No buttons to learn — one hand, one deed. Follow me. Trees first: stand close and the big button says <b>Chop</b>. Wood becomes houses.”' },
-      { cell: herd, text: '<b>🐇</b> “Herds next. Swap the little tool to the <b>spear</b> and the button hunts. Deer feed you; wolves bite back. The refuge herd is barred — let them walk.”' },
+      { cell: herd, text: '<b>🐇</b> “Herds next. Two deeds only, chief: <b>Chop</b> strikes beast or tree, <b>Cast</b> works the country. Deer feed you; wolves bite back. The refuge herd is barred — let them walk.”' },
       { cell: gray, text: '<b>🐇</b> “See the <b>gray space</b>? That is country no one has walked. It is not empty — it is unknown. Walk it and it remembers you. That is the whole game, chief.”' },
       { cell: coast, text: '<b>🐇</b> “The coast. No ships until your people learn <b>Keel-Craft</b> — then stand by water and the button itself offers to sail. Herds and land first.”' },
-      { cell: -1, text: '<b>🐇✨</b> “Last lesson. The country is a spell waiting.” Wand in hand: swap tools to cast — 🔥 burn, 🌊 lake, 🗼 tower, 🌧️ rain, as you grow. “Now run, mage-chief. The season clock is ticking.”' }
+      { cell: -1, text: '<b>🐇✨</b> “Last lesson. The country is a spell waiting.” Your axe will grow — spear or sword, then a staff. Tap <b>Cast</b>: 🔥 burn, 🌊 lake, 🗼 tower, 🌧️ rain, as you grow. Clothes and hats are boosts; tap 🎒 for gear. “Now run, mage-chief. The season clock is ticking.”' }
     ].filter(function (st2) { return st2.cell >= 0 || st2.text.indexOf('Last lesson') >= 0; });
   }
   function showGuideStep() {
@@ -11424,7 +11416,7 @@ var CONTROLS = (function () {
     if (typeof HOUSE !== 'undefined' && HOUSE) {
       HOUSE.guideDone = true;
       var m = mage(); if (m && !m.met) { m.met = true; }
-      if (taught) { tool = 'wand'; syncTool(); }
+      if (taught) { syncTool(); }
       if (window.saveWorld) saveWorld('guide');
     }
     updateHud();
@@ -11480,6 +11472,132 @@ var CONTROLS = (function () {
   }
   function myTribe() { return (typeof st !== 'undefined' && st && typeof HOUSE !== 'undefined' && HOUSE) ? st.tribes[HOUSE.tribeId - 1] : null; }
   function shipUnlocked() { var t = myTribe(); return !!(t && (t.unlocks.indexOf('keel-craft') >= 0 || t.unlocks.indexOf('far-sailing') >= 0)); }
+
+  // ---------- DUNGEON GEAR (v0.11): one weapon, clothes & hats are boosts ----------
+  // Tribune: dungeon crawler. Two actions only — Chop and Cast. The axe
+  // becomes spear OR sword, then a staff; elemental staffs unlock by
+  // casting. Clothes and hats are boosts, chosen in the 🎒 gear sheet.
+  var WEAPONS = {
+    axe:   { glyph:'🪓', name:'Axe',   reach:9,  woodBonus:0, huntBonus:0, wolfGuard:0,    cd:650, boost:'chop tree or beast', need:'in hand from the start' },
+    spear: { glyph:'🗡️', name:'Spear', reach:13, woodBonus:0, huntBonus:2, wolfGuard:0.15, cd:700, boost:'long reach · +2 hunt yield', need:'8 chops' },
+    sword: { glyph:'⚔️', name:'Sword', reach:10, woodBonus:1, huntBonus:1, wolfGuard:0.35, cd:500, boost:'fast · +1 wood · wolf guard', need:'8 chops' },
+    staff: { glyph:'🪄', name:'Staff', reach:10, woodBonus:0, huntBonus:0, wolfGuard:0.1,  cd:650, boost:'cast cost −1 · elemental staffs', need:'spear/sword + 5 casts' }
+  };
+  var STAFFS = {
+    plain: { glyph:'🪄', name:'Plain Staff', spell:null,   boost:'cast cost −1', need:'staff in hand' },
+    fire:  { glyph:'🔥', name:'Fire Staff',  spell:'burn', boost:'Burn free · +2 stock', need:'2 Burn casts' },
+    water: { glyph:'🌊', name:'Water Staff', spell:'lake', boost:'Lake/Rain −2 mana · +2 stock', need:'2 Lake casts' },
+    earth: { glyph:'🗼', name:'Earth Staff', spell:'tower',boost:'Tower −2 mana · +2 pop', need:'2 Tower casts' },
+    storm: { glyph:'🌧️', name:'Storm Staff', spell:'rain', boost:'Rain −2 mana · +4 stock', need:'1 Rain cast' }
+  };
+  var CLOTHES = {
+    rags:  { glyph:'🧥', name:'Rags',       boost:'no boost',            need:'worn from the start' },
+    hide:  { glyph:'🦌', name:'Hide Cloak', boost:'+12% run speed',      need:'5 chops' },
+    wool:  { glyph:'🧶', name:'Wool Coat',  boost:'mana regen ×1.6',     need:'3 casts' },
+    robe:  { glyph:'🥋', name:'Mage Robe',  boost:'cast cost −1 · +4 mana cap', need:'staff in hand' }
+  };
+  var HATS = {
+    none:   { glyph:'👑', name:'Bare Crown',  boost:'no boost',            need:'worn from the start' },
+    wizard: { glyph:'🎩', name:'Wizard Hat',  boost:'+3 mana cap',         need:'meet Mategwas' },
+    hunter: { glyph:'🧢', name:'Hunter Cap',  boost:'+1 hunt yield',       need:'3 hunts' },
+    ember:  { glyph:'🔥', name:'Ember Hood',  boost:'wolves rarely bite',  need:'2 Burn casts' }
+  };
+  function gear() {
+    if (typeof HOUSE === 'undefined' || !HOUSE) return { weapon:'axe', staff:'plain', clothes:'rags', hat:'none', chops:0, hunts:0, spellCasts:{} };
+    if (!HOUSE.gear) HOUSE.gear = { weapon:'axe', staff:'plain', clothes:'rags', hat:'none', chops:0, hunts:0, spellCasts:{} };
+    var g = HOUSE.gear;
+    if (!g.spellCasts) g.spellCasts = {};
+    if (!WEAPONS[g.weapon]) g.weapon = 'axe';
+    tool = g.weapon === 'staff' ? 'wand' : g.weapon;
+    return g;
+  }
+  function gearBoosts() {
+    var g = gear(), b = { speed:1, manaRegen:1, manaCap:10, castDiscount:0, huntBonus:WEAPONS[g.weapon].huntBonus, wolfGuard:WEAPONS[g.weapon].wolfGuard };
+    if (g.clothes === 'hide') b.speed = 1.12;
+    if (g.clothes === 'wool') b.manaRegen = 1.6;
+    if (g.clothes === 'robe') { b.castDiscount += 1; b.manaCap += 4; }
+    if (g.hat === 'wizard') b.manaCap += 3;
+    if (g.hat === 'hunter') b.huntBonus += 1;
+    if (g.hat === 'ember') b.wolfGuard += 0.3;
+    if (g.weapon === 'staff') b.castDiscount += 1;
+    return b;
+  }
+  function clothesUnlocked(id) { var g = gear(), m = mage();
+    return id === 'rags' || (id === 'hide' && g.chops >= 5) || (id === 'wool' && m && m.casts >= 3) || (id === 'robe' && g.weapon === 'staff'); }
+  function hatUnlocked(id) { var g = gear(), m = mage();
+    return id === 'none' || (id === 'wizard' && m && m.met) || (id === 'hunter' && g.hunts >= 3) || (id === 'ember' && (g.spellCasts.burn || 0) >= 2); }
+  function staffUnlocked(id) { var g = gear();
+    if (g.weapon !== 'staff') return false;
+    if (id === 'plain') return true;
+    var sp = STAFFS[id].spell;
+    return (g.spellCasts[sp] || 0) >= 2 || (id === 'storm' && (g.spellCasts.rain || 0) >= 1); }
+  function weaponUnlocked(id) { var g = gear(), m = mage();
+    if (id === 'axe') return true;
+    if (id === 'spear' || id === 'sword') return g.chops >= 8 || g.weapon === 'spear' || g.weapon === 'sword' || g.weapon === 'staff';
+    if (id === 'staff') return (g.weapon === 'spear' || g.weapon === 'sword' || g.weapon === 'staff') && m && m.casts >= 5;
+    return false; }
+  function equip(kind, id) {
+    var g = gear();
+    if (kind === 'weapon') {
+      if (!weaponUnlocked(id)) { verbMsg('🔒 ' + WEAPONS[id].name + ' locked — ' + (id === 'staff' ? 'spear/sword in hand + 5 casts.' : 'chop 8 trees/beasts first (' + g.chops + '/8).')); return false; }
+      g.weapon = id; verbMsg(WEAPONS[id].glyph + ' ' + WEAPONS[id].name + ' in hand. Chop strikes; Cast works the country.');
+    } else if (kind === 'staff') {
+      if (!staffUnlocked(id)) { verbMsg('🔒 ' + STAFFS[id].name + ' locked — cast its element twice with a staff in hand.'); return false; }
+      g.staff = id; verbMsg(STAFFS[id].glyph + ' ' + STAFFS[id].name + ' raised — ' + STAFFS[id].boost + '.');
+    } else if (kind === 'clothes') {
+      if (!clothesUnlocked(id)) { verbMsg('🔒 ' + CLOTHES[id].name + ' locked — needs ' + CLOTHES[id].need + '.'); return false; }
+      g.clothes = id; verbMsg(CLOTHES[id].glyph + ' Wearing ' + CLOTHES[id].name + ' — ' + CLOTHES[id].boost + '.');
+    } else if (kind === 'hat') {
+      if (!hatUnlocked(id)) { verbMsg('🔒 ' + HATS[id].name + ' locked — needs ' + HATS[id].need + '.'); return false; }
+      g.hat = id; verbMsg(HATS[id].glyph + ' ' + HATS[id].name + ' on — ' + HATS[id].boost + '.');
+    } else if (kind === 'spell') {
+      spellIdx = id; verbMsg(SPELLS[spellIdx].glyph + ' ' + SPELLS[spellIdx].name + ' readied. Tap Cast.');
+    }
+    syncTool(); renderGear();
+    if (window.saveWorld) saveWorld('gear');
+    return true;
+  }
+  function gearButtons(kind, table, current, unlockedFn) {
+    return Object.keys(table).map(function (id) {
+      var it = table[id], un = unlockedFn(id);
+      return '<button data-gear="' + kind + ':' + id + '"' + (current === id ? ' class="on"' : '') + (un ? '' : ' disabled') + '>' +
+        it.glyph + ' ' + it.name + '<br><small>' + (un ? it.boost : '🔒 ' + (it.need || 'locked')) + '</small></button>';
+    }).join('');
+  }
+  function renderGear() {
+    var g = gear(), m = mage(), b = gearBoosts();
+    gearEl.innerHTML =
+      '<h3>🎒 GEAR — one weapon, two deeds</h3>' +
+      '<div class="gsub">Chop ' + g.chops + ' · Hunts ' + g.hunts + ' · Casts ' + (m ? m.casts : 0) +
+      ' · Mana cap ' + b.manaCap + ' · Speed ×' + b.speed.toFixed(2) + '</div>' +
+      '<div class="glabel">Weapon — axe → spear or sword → staff</div><div class="grow">' +
+      gearButtons('weapon', WEAPONS, g.weapon, weaponUnlocked) + '</div>' +
+      (g.weapon === 'staff' ? '<div class="glabel">Elemental staffs</div><div class="grow">' +
+        gearButtons('staff', STAFFS, g.staff, staffUnlocked) + '</div>' : '') +
+      '<div class="glabel">Clothes — boosts</div><div class="grow">' +
+      gearButtons('clothes', CLOTHES, g.clothes, clothesUnlocked) + '</div>' +
+      '<div class="glabel">Hats — boosts</div><div class="grow">' +
+      gearButtons('hat', HATS, g.hat, hatUnlocked) + '</div>' +
+      '<div class="glabel">Spell readied for Cast</div><div class="grow">' +
+      SPELLS.map(function (sp, i) {
+        return '<button data-gear="spell:' + i + '"' + (i === spellIdx ? ' class="on"' : '') + '>' +
+          sp.glyph + ' ' + sp.name + '<br><small>mana ' + sp.cost + ' · mage lvl ' + sp.level + '</small></button>';
+      }).join('') + '</div>' +
+      '<div class="grow"><button data-gear="close:">✕ Close</button></div>';
+    gearEl.querySelectorAll('[data-gear]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var parts = btn.getAttribute('data-gear').split(':');
+        if (parts[0] === 'close') { gearEl.style.display = 'none'; return; }
+        equip(parts[0], parts[0] === 'spell' ? parseInt(parts[1], 10) : parts[1]);
+      });
+    });
+  }
+  function toggleGear() {
+    var open = gearEl.style.display === 'block';
+    if (open) { gearEl.style.display = 'none'; return false; }
+    renderGear(); gearEl.style.display = 'block'; return true;
+  }
   var SPELLS = [
     { id:'burn', glyph:'🔥', name:'Burn Trees', cost:2, level:1 },
     { id:'lake', glyph:'🌊', name:'Make Lake', cost:4, level:2 },
@@ -11496,7 +11614,10 @@ var CONTROLS = (function () {
     var now = performance.now(); if (now - lastActionAt < 1200) return false;
     var sp = SPELLS[spellIdx], tribe = myTribe();
     if (m.level < sp.level) { verbMsg('🔒 ' + sp.glyph + ' ' + sp.name + ' needs mage level ' + sp.level + ' — cast what you know (' + m.casts + ' casts) and Mategwas teaches more.'); return false; }
-    if (m.mana < sp.cost) { verbMsg('✨ Not enough mana (' + Math.floor(m.mana) + '/' + sp.cost + ') — it gathers again as you run.'); return false; }
+    var _g = gear(), _b = gearBoosts();
+    var cost = Math.max(0, sp.cost - _b.castDiscount -
+      (_g.weapon === 'staff' && STAFFS[_g.staff].spell === sp.id ? (sp.id === 'burn' ? 99 : 2) : 0));
+    if (m.mana < cost) { verbMsg('✨ Not enough mana (' + Math.floor(m.mana) + '/' + cost + ') — it gathers again as you run.'); return false; }
     var cell = -1;
     if (sp.id === 'burn') { cell = nearestCell(9, function(c){ return COUNTRY6.isForest(c); });
       if (cell < 0) { verbMsg('🔥 No trees in spell reach — run to the green.'); return false; }
@@ -11508,7 +11629,11 @@ var CONTROLS = (function () {
       if (cell < 0) { verbMsg('🗼 No open ground in reach — clear trees first.'); return false; }
       st.work[cell] = WORK_MON3; if (st.workTribe) st.workTribe[cell] = HOUSE.tribeId; HOUSE.magicCells[cell] = 'tower'; tribe.pop += 2; }
     else { cell = HOUSE.avatarCell; tribe.stock += 5; }
-    lastActionAt = now; m.mana -= sp.cost; m.casts++;
+    lastActionAt = now; m.mana -= cost; m.casts++;
+    _g.spellCasts[sp.id] = (_g.spellCasts[sp.id] || 0) + 1;
+    if (_g.weapon === 'staff' && STAFFS[_g.staff].spell === sp.id) {
+      if (sp.id === 'tower') tribe.pop += 2; else tribe.stock += (sp.id === 'rain' ? 4 : 2);
+    }
     var newLevel = m.casts >= 9 ? 4 : m.casts >= 5 ? 3 : m.casts >= 2 ? 2 : 1;
     var leveled = newLevel > m.level; m.level = Math.max(m.level, newLevel);
     if (window.WORLD3D && WORLD3D.magicFx) WORLD3D.magicFx(sp.id, cell);
@@ -11517,57 +11642,47 @@ var CONTROLS = (function () {
        sp.id==='lake' ? ' Water wells up where none was — a new lake, fish and +2 stock.' :
        sp.id==='tower' ? ' Stone rises in a breath — a MASSIVE TOWER over the country, +2 pop drawn to its shadow.' :
        ' Rain walks the fields — +5 stock.') +
-      ' Mana ' + Math.floor(m.mana) + '/10.' +
+      ' Mana ' + Math.floor(m.mana) + '/' + _b.manaCap + '.' +
       (leveled ? ' 🐇 Mategwas: “Level ' + m.level + ', mage-chief. New spell unlocked — tap the 🎩 hat.”' : ''));
     if (window.refresh) refresh(); if (window.saveWorld) saveWorld('cast'); updateHud(); return true; }
-  function syncTool() {
-    document.getElementById('toolGlyph').textContent = tool === 'axe' ? '🪓' : tool === 'spear' ? '🗡️' : '🪄';
-    document.getElementById('toolLabel').textContent = (tool === 'axe' ? 'Axe' : tool === 'spear' ? 'Spear' : 'Wand') + ' · swap';
-    updateHud(); }
-  function swapTool() { var m = mage();
-    if (tool === 'wand') {
-      tool = 'axe'; // spells live on the wizard hat selector, not the tool swap
-    } else {
-      tool = tool === 'axe' ? 'spear' : (m && m.met ? 'wand' : 'axe');
-    }
-    syncTool();
-    verbMsg(tool === 'axe' ? '🪓 Axe in hand — the button chops, and builds on a clearing when you hold 6 wood.' :
-      tool === 'spear' ? '🗡️ Spear in hand — hunt herds and beasts for food. Wolves bite back.' :
-      '🪄 Wand in hand — ' + SPELLS[spellIdx].glyph + ' ' + SPELLS[spellIdx].name + ' readied (🎩 hat cycles spells).');
-    return tool; }
+  function syncTool() { gear(); updateHud(); }
+  function swapTool() { toggleGear(); return gear().weapon; }
   function hunt() {
     if (!ready()) return false;
     var now = performance.now(); if (now - lastActionAt < 800) return false;
     var tribe = myTribe(); if (!tribe) return false;
     // mammoth herd in spear reach?
-    var herd = null, hd = 11;
+    var herd = null, hd = WEAPONS[gear().weapon].reach;
     st.herds.forEach(function (h) { if (!h.alive) return;
       var d = Math.hypot((h.cell % TW) - pos.x, ((h.cell / TW) | 0) - pos.y); if (d < hd) { hd = d; herd = h; } });
-    var fauna = (window.WORLD3D && WORLD3D.faunaNear) ? WORLD3D.faunaNear(HOUSE.avatarCell, 11) : null;
+    var fauna = (window.WORLD3D && WORLD3D.faunaNear) ? WORLD3D.faunaNear(HOUSE.avatarCell, WEAPONS[gear().weapon].reach) : null;
     if (herd && (!fauna || hd <= fauna.dist)) {
       lastActionAt = now;
       if (herd.refuge) { if (WORLD3D.huntFx) WORLD3D.huntFx(herd.cell % TW, (herd.cell / TW) | 0, false);
         verbMsg('🦣 The refuge herd — the spear is barred. Let them walk.'); return false; }
       herd.size = Math.max(0, herd.size - 1); if (!herd.size) herd.alive = false;
-      tribe.stock += 6; if (WORLD3D.huntFx) WORLD3D.huntFx(herd.cell % TW, (herd.cell / TW) | 0, true);
-      verbMsg('🗡️🦣 Mammoth taken! +6 food stock (now ' + Math.round(tribe.stock) + '). The herd thunders away.');
+      gear().hunts++; gear().chops++;
+      tribe.stock += 6 + gearBoosts().huntBonus; if (WORLD3D.huntFx) WORLD3D.huntFx(herd.cell % TW, (herd.cell / TW) | 0, true);
+      verbMsg('🦣 Mammoth taken with the ' + WEAPONS[gear().weapon].name.toLowerCase() + '! +' + (6 + gearBoosts().huntBonus) + ' food stock (now ' + Math.round(tribe.stock) + '). The herd thunders away.');
       if (window.refresh) refresh(); if (window.saveWorld) saveWorld('hunt'); return true;
     }
-    if (!fauna) { verbMsg('🗡️ No beast in spear reach — run toward deer, boar or horses. Herds roam the open ground.'); return false; }
+    if (!fauna) { verbMsg('No beast in reach — run toward deer, boar or horses. Herds roam the open ground.'); return false; }
     lastActionAt = now;
-    var yield_ = fauna.species === 'boar' ? 4 : fauna.species === 'deer' ? 3 : fauna.species === 'horse' ? 2 : 0;
+    var yield_ = (fauna.species === 'boar' ? 4 : fauna.species === 'deer' ? 3 : fauna.species === 'horse' ? 2 : 0) + gearBoosts().huntBonus;
     if (fauna.species === 'wolf') {
-      var hurt = Math.random() < 0.55;
+      gear().hunts++; gear().chops++;
+      var hurt = Math.random() < Math.max(0.05, 0.55 - gearBoosts().wolfGuard);
       if (WORLD3D.huntFx) WORLD3D.huntFx(fauna.x, fauna.y, !hurt);
       if (WORLD3D.scatterFauna) WORLD3D.scatterFauna(fauna.id);
       if (hurt) { HOUSE.seasonLeft = Math.max(5, seasonLeft() - 12); tribe.stock = Math.max(0, tribe.stock - 2);
         verbMsg('🐺 The wolves turn! Bitten and driven back — −12s of season, −2 stock. Hunt prey, not teeth.'); }
       else { tribe.stock += 2; verbMsg('🗡️🐺 A wolf falls to the spear. +2 stock; the pack scatters.'); }
     } else {
+      gear().hunts++; gear().chops++;
       tribe.stock += yield_;
       if (WORLD3D.huntFx) WORLD3D.huntFx(fauna.x, fauna.y, true);
       if (WORLD3D.scatterFauna) WORLD3D.scatterFauna(fauna.id);
-      verbMsg('🗡️ Hunt succeeds: ' + fauna.species + ' taken. +' + yield_ + ' food stock (now ' + Math.round(tribe.stock) + '). The herd scatters.');
+      verbMsg(WEAPONS[gear().weapon].glyph + ' Hunt succeeds: ' + fauna.species + ' taken. +' + yield_ + ' food stock (now ' + Math.round(tribe.stock) + '). The herd scatters.');
     }
     if (window.refresh) refresh(); if (window.saveWorld) saveWorld('hunt'); updateHud(); return true;
   }
@@ -11604,18 +11719,29 @@ var CONTROLS = (function () {
     if (window.refresh) refresh(); if (window.saveWorld) saveWorld('sail'); updateHud(); return true;
   }
   function quickChop() {
-    if (tool === 'spear') return hunt();
-    if (tool === 'wand') return cast();
     if (!ready() || !window.COUNTRY6) return false;
-    var now = performance.now();
-    if (now - lastActionAt < 650) return false;
+    var now = performance.now(), w = WEAPONS[gear().weapon];
+    if (now - lastActionAt < w.cd) return false;
     var cell = nearestCell(7, function (c) { return COUNTRY6.isForest(c); });
-    if (cell < 0) { verbMsg('🪓 No trees in reach — run to the green and chop.'); return false; }
+    if (cell < 0) { verbMsg(w.glyph + ' Nothing to chop in reach — run to the green, or to a beast.'); return false; }
     lastActionAt = now;
     var ok = COUNTRY6.chop(cell);
+    if (ok) { gear().chops++; if (w.woodBonus) HOUSE.wood = (HOUSE.wood || 0) + w.woodBonus; }
     updateHud();
     return !!ok;
   }
+  function beastInReach() {
+    if (!pos) syncFromHouse(); if (!pos) return false;
+    var reach = WEAPONS[gear().weapon].reach, found = false;
+    st.herds.forEach(function (h) { if (h.alive &&
+      Math.hypot((h.cell % TW) - pos.x, ((h.cell / TW) | 0) - pos.y) <= reach) found = true; });
+    if (found) return true;
+    var fauna = (window.WORLD3D && WORLD3D.faunaNear) ? WORLD3D.faunaNear(HOUSE.avatarCell, reach) : null;
+    return !!fauna;
+  }
+  // THE TWO ACTIONS (v0.11): Chop strikes beast or tree; Cast works the country.
+  function chopAction() { return beastInReach() ? hunt() : quickChop(); }
+  function castAction() { return cast(); }
   function quickBuild() {
     if (!ready() || !window.COUNTRY6) return false;
     var now = performance.now();
@@ -11643,21 +11769,22 @@ var CONTROLS = (function () {
   }
   function hatSelect() { var m = mage();
     if (!m || !m.met) { verbMsg('🎩 An empty wizard hat. Mategwas the rabbit will fill it — he shows up on his own.'); return false; }
-    if (tool !== 'wand') { tool = 'wand'; }
-    else spellIdx = (spellIdx + 1) % SPELLS.length;
+    spellIdx = (spellIdx + 1) % SPELLS.length;
     syncTool();
     var sp = SPELLS[spellIdx];
-    verbMsg('🎩✨ ' + sp.glyph + ' ' + sp.name + ' readied' +
+    verbMsg('✨ ' + sp.glyph + ' ' + sp.name + ' readied' +
       (m.level >= sp.level ? ' (mana ' + sp.cost + ', you hold ' + Math.floor(m.mana) + ')' :
-       ' — locked until mage level ' + sp.level + ', you are ' + m.level) + '. Big button casts.');
+       ' — locked until mage level ' + sp.level + ', you are ' + m.level) + '. Tap Cast.');
     return true; }
-  document.getElementById('quickHat').addEventListener('click', function (e) { e.stopPropagation(); hatSelect(); });
-  document.getElementById('quickAction').addEventListener('click', function (e) { e.stopPropagation(); doAction(); });
-  document.getElementById('quickTool').addEventListener('click', function (e) { e.stopPropagation(); swapTool(); });
+  document.getElementById('quickChop').addEventListener('click', function (e) { e.stopPropagation(); chopAction(); });
+  document.getElementById('quickCast').addEventListener('click', function (e) { e.stopPropagation(); castAction(); });
+  document.getElementById('invChip').addEventListener('click', function (e) { e.stopPropagation(); toggleGear(); });
   window.addEventListener('keydown', function (e) {
     var k = e.key.toLowerCase();
-    if (k === 'c') doAction();
-    if (k === 'x') swapTool();
+    if (k === 'c') chopAction();
+    if (k === 'v') castAction();
+    if (k === 'x') hatSelect();
+    if (k === 'g') toggleGear();
   });
 
   // ---------- the season clock: set time of free run, then resolve ----------
@@ -11741,7 +11868,7 @@ var CONTROLS = (function () {
         if (moved <= 0) { pathWalk = null; scheduleSave(); }
       }
     }
-    var _m = mage(); if (_m && _m.met) _m.mana = Math.min(10, _m.mana + dt * 0.25);
+    var _m = mage(); if (_m && _m.met) { var _bb = gearBoosts(); _m.mana = Math.min(_bb.manaCap, _m.mana + dt * 0.25 * _bb.manaRegen); }
     if (now - hudTimer > 160) { hudTimer = now; updateHud(); }
   }
   requestAnimationFrame(loop);
@@ -11750,6 +11877,7 @@ var CONTROLS = (function () {
   return {
     walkTo: walkTo, quickChop: quickChop, quickBuild: quickBuild, swapTool: swapTool, hunt: hunt, sail: sail, meetRabbit: meetRabbit, cast: cast, mage: mage, shipUnlocked: shipUnlocked, tool: function () { return tool; },
     doAction: doAction, contextAction: contextAction, hatSelect: hatSelect, startGuide: startGuide, nextGuide: nextGuide,
+    chopAction: chopAction, castAction: castAction, gear: gear, equip: equip, toggleGear: toggleGear, gearBoosts: gearBoosts,
     guide: function () { return guide ? { i: guide.i, steps: guide.steps.length, cell: guide.steps[guide.i].cell } : null; },
     seasonLeft: seasonLeft, SEASON_SECONDS: SEASON_SECONDS,
     stopAll: stopAll,
