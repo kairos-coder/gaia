@@ -85,6 +85,7 @@ The additive `pirates/` package currently provides:
 - SQLite upsert storage and JSON export.
 - A dependency-free HTML parser for page title, description, canonical URL, headings, links, script/style assets, and `<pre>` code blocks.
 - A read-only archaeology miner for Mnemosyne originals/holdings and Iapetus originals, with source/message provenance, bounded code fingerprints, multipart ordering, common-secret redaction, repository cross-reference, and review-only cross-archive links.
+- A local Archaeological Review Desk for searching and paginating candidates, opening exact source-message context, reviewing records, inspecting repository groups and cross-archive links, diagnosing archive gaps, and exporting curated selections. Review decisions are stored in a separate local SQLite database.
 - Unit tests and captured example output in `pirates/reports/`.
 
 ### Run it
@@ -96,6 +97,7 @@ python3 -m pirates.github 'offline file manager language:Python' --limit 10 \
   --db pirates/data/pirates.sqlite3 --json pirates/data/catalogue.json
 python3 -m pirates.html_extract https://requests.readthedocs.io/en/latest/
 python3 -m pirates.archive_miner
+python3 -m pirates.review_desk
 python3 -m unittest discover -s pirates/tests -v
 ```
 
@@ -105,6 +107,8 @@ HTML extraction is research/indexing support only. It is a generic first pass, n
 
 The archaeology command reads both Titan archives and writes derived files under `pirates/reports/`. The full SQLite database and JSON catalogue are gzip-compressed as `archive-archaeology.sqlite3.gz` and `archive-archaeology.json.gz`; decompress SQLite before querying it. `mnemosyne-archaeology.json` and `iapetus-archaeology.json` are separate inventory/count summaries. `cross-archive-index.json` contains links marked for human review. The source archive and Reader files are not modified.
 
+The Review Desk defaults to `http://127.0.0.1:8765/` and the Phase 2 SQLite export. On first launch it decompresses the catalogue to a temporary file and builds an FTS5 index in a separate review database. Review states, notes, manual duplicate links, cross-archive decisions, and timestamps default to `~/.local/share/gaia/pirates/review.sqlite3`; set `--review-db` to use another path. The catalogue and original archives are read-only. Use its Download JSON menu to export reviewed records, accepted records, interesting records, the investigation queue, accepted repository candidates, or cross-archive decisions. Exports retain source provenance and review metadata. The Python SQLite build must include FTS5.
+
 ### Proposed catalogue model
 
 The prototype's `projects` record and `catalogue.schema.json` form version 1. SQLite stores one row per `(source, source_id)`, including normalized searchable columns plus `record_json` to retain the exported record. JSON exports use `{ "schema_version": 1, "projects": [...] }`.
@@ -113,7 +117,7 @@ The record includes source identity, project name and owner, description, offici
 
 ### Modular direction
 
-The current modules are deliberately small: `github.py` is the GitHub adapter and CLI, `html_extract.py` handles generic page extraction, `storage.py` owns public-project SQLite/JSON persistence, and `archive_miner.py` reads both archive formats and writes additive archaeology tables. Planned independent modules include Codeberg and official project/docs adapters, reusable site profiles, richer licence analysis, local search and filters, and a lightweight dashboard. These are not yet implemented.
+The current modules are deliberately small: `github.py` is the GitHub adapter and CLI, `html_extract.py` handles generic page extraction, `storage.py` owns public-project SQLite/JSON persistence, `archive_miner.py` reads both archive formats and writes additive archaeology tables, and `review_desk.py` provides the local query and review server. The browser uses plain HTML, CSS, and JavaScript. Planned modules include Codeberg and official project/docs adapters, reusable site profiles, richer licence analysis, semantic extraction, and store integration.
 
 ## Digital Divination software catalogue
 
@@ -125,7 +129,7 @@ The intended catalogue is an independently maintained collection inside the Digi
 - **Third-party Python packages:** none for the current PIRATES prototype.
 - **Configuration:** CLI arguments select query, result limit, database path, and JSON export path. No token or secret is required. The default local database path is `pirates/data/pirates.sqlite3`; generated data should remain local unless deliberately reviewed for inclusion.
 - **Network:** public GitHub API and the requested public HTML page are contacted only when those commands are run.
-- **Not yet implemented:** authenticated/API-token modes, other source adapters, rate-limit scheduling, robots policy checks for arbitrary crawling, semantic extraction, full-text search, dashboard, reviewed recommendation workflow, and store integration. Archaeology candidates use lexical heuristics; cross-archive name matches need review; secret redaction is not exhaustive.
+- **Not yet implemented:** authenticated/API-token modes, other source adapters, rate-limit scheduling, robots policy checks for arbitrary crawling, semantic extraction, and store integration. Archaeology candidates use lexical heuristics; cross-archive name matches need review; secret redaction is not exhaustive. The Review Desk records human curation but does not publish or recommend software.
 
 ## Development checks
 
