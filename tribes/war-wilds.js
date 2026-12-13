@@ -1,4 +1,7 @@
-// Tribes war & wilds (v1.6.0; v1.7.1 snappy thrust/arrows) — additive module, sim untouched.
+// Tribes war & wilds (v1.6.0; v1.7.1 snappy thrust/arrows; v1.8.0 spaced raids) — additive module, sim untouched.
+// v1.8 Tribune: big raids glitched the graphics and lagged — raids now
+// come 7-10 min apart, max 3 waves with a 32s breather between, smaller
+// parties trickling in one at a time, and nothing else spawns mid-raid.
 // v1.6: helper kin with jobs (follow/chop/pick/mine/hunt/build/guard),
 // teammate archers who shoot arrows, richer palisade graphics.
 // Tribune: "build walls and battle oncoming tribes... more npcs to
@@ -11,13 +14,14 @@
 // shared geometry/materials, NPC cap 14, HP sprites redraw on change.
 (function () {
   'use strict';
-  var MAX_NPC = 20, WALL_HP = 70;
+  var MAX_NPC = 16, WALL_HP = 70; // v1.8: fewer bodies on screen at once
   function wallCost() { var h = house(); return h && h.starterTribe === 'law-garth' ? 2 : 3; } // Law-Garth palisade law
   var npcs = [], wallMeshes = {}, wallGroup = null, npcGroup = null;
-  var hooks = null, builtKey = '', lastT = 0, logicAcc = 0, hudAcc = 0;
+  var hooks = null, builtKey = '', lastT = 0, logicAcc = 0, hudAcc = 0, penAcc = 0;
   var raid = null;            // {tribeName, warned, resolved}
-  var nextRaidIn = 105, raidWarned = false, wildsCd = 14, fightCd = 0;
-  var visitorIn = 90 + Math.random() * 90, savageIn = 170 + Math.random() * 160;
+  var nextRaidIn = 240, raidWarned = false, wildsCd = 14, fightCd = 0;
+  var visitorIn = 150 + Math.random() * 150, savageIn = 320 + Math.random() * 240;
+  var spawnQueue = [], spawnCd = 0; // v1.8: raiders trickle in, no spawn spike
   var autoFightArmed = true, popAnims = [], arrows = [], arrowPool = [], helperMsgAt = 0;
   var restoredAssign = false;
 
@@ -367,7 +371,7 @@
     return grp;
   }
   function shootArrow(from, target, dmg) {
-    if (!npcGroup || !target || target.dead) return false;
+    if (!npcGroup || !target || target.dead || arrows.length >= 18) return false; // v1.8 arrow cap
     var grp = arrowPool.pop() || makeArrow();
     var d = dist2(from.x, from.y, target.x, target.y);
     var a = { grp: grp, t: 0, dur: Math.max(0.20, d / 38), // v1.7.1 faster arrows
@@ -780,8 +784,8 @@
     var ox = (other.cell % TW) + 0.5, oy = ((other.cell / TW) | 0) + 0.5;
     var dx = ox - hp.x, dy = oy - hp.y, d = Math.hypot(dx, dy) || 1;
     dx /= d; dy /= d;
-    var party = 3 + wave + Math.floor(Math.random() * 3) +
-      (war().raidsSurvived >= 2 ? 1 : 0);
+    var party = 2 + wave + Math.floor(Math.random() * 2) +
+      (war().raidsSurvived >= 3 ? 1 : 0); // v1.8 smaller parties
     var col = (typeof tribeCol === 'function') ? tribeCol(other.tribe.id) : '#b03a2e';
     var made = 0;
     for (var i = 0; i < party; i++) {
@@ -789,8 +793,11 @@
       var spot = landNear(hp.x + dx * (34 + wave * 3) - dy * spread,
         hp.y + dy * (34 + wave * 3) + dx * spread, 6);
       if (!spot) continue;
-      if (spawnNpc('raider', other.tribe.name + ' raider', spot.x, spot.y, col, '#2c2114',
-        48 + wave * 7 + Math.random() * 18, 5 + wave, 2.55 + Math.random() * 0.35)) made++;
+      spawnQueue.push({ kind: 'raider', name: other.tribe.name + ' raider',
+        x: spot.x, y: spot.y, col: col, trim: '#2c2114',
+        hp: 48 + wave * 7 + Math.random() * 18, dmg: 5 + wave,
+        speed: 2.55 + Math.random() * 0.35 });
+      made++;
     }
     return made;
   }
@@ -798,11 +805,12 @@
     if (!ready() || raid) return false;
     var hp = homePos(), other = nearestOtherTribe();
     if (!hp || !other) { msg('⚔️ No neighbouring tribe stands to raid you.'); return false; }
-    var waves = 2 + (war().raidsSurvived >= 1 ? 1 : 0) + (Math.random() < 0.35 ? 1 : 0);
+    var waves = 2 + (war().raidsSurvived >= 2 ? 1 : 0); // v1.8 max 3 waves
     var made = spawnWave(other, 1);
     if (!made) return false;
     raid = { tribeName: other.tribe.name, tribeId: other.tribe.id, party: made,
-      provoked: !!provoked, wave: 1, waves: waves, other: other };
+      provoked: !!provoked, wave: 1, waves: waves, other: other,
+      breather: 0, breatherSet: false, horned: false };
     raidWarned = false;
     muster(4, true);
     buzz([60, 60, 120]);
@@ -1067,7 +1075,9 @@
       buzz([30, 50, 30, 50, 90]);
     }
     raid = null;
-    nextRaidIn = 175 + Math.random() * 95;
+    spawnQueue = spawnQueue.filter(function (q) { return q.kind !== 'raider'; });
+    nextRaidIn = 420 + Math.random() * 180; // v1.8: 7-10 quiet minutes
+    savageIn = Math.max(savageIn, 180);     // nothing piles on after a raid
     raidWarned = false;
     save('raid-end');
   }
@@ -1127,8 +1137,8 @@
     wildsCd -= dt;
     var bandits = npcs.filter(function (n) { return n.kind === 'bandit' && !n.dead; }).length;
     if (inWilds && wildsCd <= 0 && bandits === 0) {
-      spawnBandits();
-      wildsCd = 55 + Math.random() * 40;
+      if (raid) wildsCd = 60; // v1.8: no bandits mid-raid
+      else { spawnBandits(); wildsCd = 75 + Math.random() * 55; }
     }
     if (!inWilds && bandits) npcs.forEach(function (n) {
       if (n.kind === 'bandit') n.flee = true;
@@ -1144,13 +1154,22 @@
     // normal neighbours visit; savages fall at random
     visitorIn -= dt;
     if (visitorIn <= 0) {
-      visitorIn = 150 + Math.random() * 150;
+      visitorIn = 240 + Math.random() * 180;
       if (!raid && chiefHomeD <= 80) spawnVisitors();
     }
     savageIn -= dt;
     if (savageIn <= 0) {
-      savageIn = 210 + Math.random() * 210;
-      spawnSavages();
+      if (raid) savageIn = 120; // v1.8: savages wait out the raid
+      else { savageIn = 360 + Math.random() * 240; spawnSavages(); }
+    }
+    // v1.8 trickle: one queued raider every 1.4s, no mesh-creation spike
+    if (spawnQueue.length) {
+      spawnCd -= dt;
+      if (spawnCd <= 0) {
+        spawnCd = 1.4;
+        var q = spawnQueue.shift();
+        spawnNpc(q.kind, q.name, q.x, q.y, q.col, q.trim, q.hp, q.dmg, q.speed);
+      }
     }
     npcs.forEach(function (n) {
       if (n.dead) return;
@@ -1235,16 +1254,31 @@
         return n.kind === 'raider' && !n.dead && !n.flee; }).length;
       var fled = npcs.filter(function (n) {
         return n.kind === 'raider' && !n.dead && n.flee; }).length;
-      if (alive === 0 && raid.wave < raid.waves) {
-        raid.wave++;
-        var madeW = spawnWave(raid.other, raid.wave);
-        raid.party = madeW;
-        buzz([60, 60, 120]);
-        msg('📯 WAVE ' + raid.wave + ' OF ' + raid.waves + ' — ' + madeW + ' more ' +
-          raid.tribeName + ' raiders come over the country. Hold the ring!');
-        muster(4, true);
+      var queued = spawnQueue.filter(function (q) { return q.kind === 'raider'; }).length;
+      if (alive === 0 && queued === 0 && raid.wave < raid.waves) {
+        // v1.8 breather: repair, breathe, then the next horn
+        if (!raid.breatherSet) {
+          raid.breatherSet = true; raid.breather = 32; raid.horned = false;
+          msg('🌬️ Wave ' + raid.wave + ' broken! About 30 seconds before the next — repair the palisade, eat berries, muster.');
+          buzz([30, 40, 30]);
+        } else {
+          raid.breather -= dt;
+          if (raid.breather <= 8 && !raid.horned) {
+            raid.horned = true; buzz([50, 60, 50]);
+            msg('📯 Horns again — wave ' + (raid.wave + 1) + ' is coming over the country.');
+          }
+          if (raid.breather <= 0) {
+            raid.wave++; raid.breatherSet = false; raid.breather = 0;
+            var madeW = spawnWave(raid.other, raid.wave);
+            raid.party = madeW;
+            buzz([60, 60, 120]);
+            msg('📯 WAVE ' + raid.wave + ' OF ' + raid.waves + ' — ' + madeW + ' more ' +
+              raid.tribeName + ' raiders march in. Hold the ring!');
+            muster(4, true);
+          }
+        }
       }
-      else if (alive === 0) endRaid(true);
+      else if (alive === 0 && queued === 0) endRaid(true);
       else if (alive <= Math.floor(raid.party / 3) && Math.random() < dt * 0.25) {
         npcs.forEach(function (n) { if (n.kind === 'raider') n.flee = true; });
         msg('📯 The raiders break and run for their own country!');
@@ -1401,8 +1435,11 @@
     document.getElementById('warFoes').textContent = foes ? '· ⚔️ ' + foes : '';
     if (raid) {
       bannerEl.style.display = 'block';
-      bannerEl.textContent = '⚔️ RAID WAVE ' + raid.wave + '/' + raid.waves + ' — the ' + raid.tribeName + ' attack · ' +
-        foes + ' standing · 🧱 ' + Object.keys(w.walls).length + ' segments';
+      bannerEl.textContent = raid.breather > 0
+        ? '🌬️ Wave ' + raid.wave + '/' + raid.waves + ' broken — next wave in ' +
+          Math.ceil(raid.breather) + 's · repair the palisade'
+        : '⚔️ RAID WAVE ' + raid.wave + '/' + raid.waves + ' — the ' + raid.tribeName + ' attack · ' +
+          foes + ' standing · 🧱 ' + Object.keys(w.walls).length + ' segments';
     } else if (raidWarned && nextRaidIn > 0 && nextRaidIn <= 16) {
       bannerEl.style.display = 'block';
       bannerEl.textContent = '📯 Horns on the wind — raiders in about ' + Math.ceil(nextRaidIn) + 's. Man the palisade!';
@@ -1436,7 +1473,7 @@
     if (mapOpen && !document.hidden) {
       logicAcc += dt;
       var step = 1 / 12, guard = 0;
-      while (logicAcc >= step && guard++ < 4) { logicTick(step); logicAcc -= step; }
+      while (logicAcc >= step && guard++ < 2) { logicTick(step); logicAcc -= step; } // v1.8 shed sooner, no lag spiral
       if (logicAcc >= step) logicAcc = 0;   // shed backlog, never spiral
     }
     // interpolate NPC motion every frame from logic velocities
@@ -1471,10 +1508,15 @@
       pa.grp.scale.set(1, 0.05 + 0.95 * (1 - Math.pow(1 - s, 3)), 1);
       if (s >= 1) popAnims.splice(j, 1);
     }
-    Object.keys(wallMeshes).forEach(function (c) {
-      var pen = wallMeshes[c].userData.pennant;
-      if (pen) pen.rotation.y = 0.4 + Math.sin(t * 3.1 + (+c % 17)) * 0.35;
-    });
+    // v1.8: pennants flutter at 8 Hz, not every frame (was Object.keys/frame)
+    penAcc += dt;
+    if (penAcc > 0.12) {
+      penAcc = 0;
+      Object.keys(wallMeshes).forEach(function (c) {
+        var pen = wallMeshes[c].userData.pennant;
+        if (pen) pen.rotation.y = 0.4 + Math.sin(t * 3.1 + (+c % 17)) * 0.35;
+      });
+    }
     updateArrows(dt);
     hudAcc += dt;
     if (hudAcc > 0.25) { hudAcc = 0; updateHud(false); }
@@ -1518,7 +1560,8 @@
           walls: w ? Object.keys(w.walls).length : 0,
           kills: w ? w.kills : 0, raidsSurvived: w ? w.raidsSurvived : 0,
           raid: raid ? raid.tribeName : null, wave: raid ? raid.wave : 0, waves: raid ? raid.waves : 0,
-          nextRaidIn: Math.round(nextRaidIn), scarce: Object.keys(house().scarce || {}).length,
+          nextRaidIn: Math.round(nextRaidIn), breather: raid ? Math.round(raid.breather || 0) : 0,
+          queued: spawnQueue.length, scarce: Object.keys(house().scarce || {}).length,
           homeDist: cp && hp ? Math.round(dist2(cp.x, cp.y, hp.x, hp.y)) : null,
           arrows: arrows.length, arrowsShot: w.arrowsShot || 0,
           helperYield: w.helperYield || {},

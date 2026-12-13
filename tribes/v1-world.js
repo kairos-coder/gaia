@@ -14,7 +14,10 @@
     { id: 'ash',    name: 'Ashwood Vale',   seed: 3407, blurb: 'deep forest country, wood for the taking' },
     { id: 'steppe', name: 'Mammoth Steppe', seed: 777,  blurb: 'open grass, great herds, wolves at the edge' },
     { id: 'river',  name: 'River Kingdoms', seed: 2026, blurb: 'rivers carve the land; every ford is a throne' },
-    { id: 'ember',  name: 'Ember Coast',    seed: 4513, blurb: 'ridges and fire-ground above a hard sea' }
+    { id: 'ember',  name: 'Ember Coast',    seed: 4513, blurb: 'ridges and fire-ground above a hard sea' },
+    { id: 'fen',    name: 'Glass Fen',      seed: 90210, blurb: 'still waters and hidden springs — v1.8 bigger country' },
+    { id: 'iron',   name: 'Iron Highlands', seed: 31415, blurb: 'high rock, deep deposits, staff shrines on the ridges' },
+    { id: 'sunken', name: 'Sunken Coast',   seed: 27182, blurb: 'drowned roads and old hoards under the turf' }
   ];
 
   // ---- characters: named folk standing in the country ----
@@ -280,7 +283,7 @@
   function render() {
     var h = G(), s = S(), v = state();
     var foundCount = v ? LANDMARKS.filter(function (l) { return v.marks[l.id].found; }).length : 0;
-    var html = '<h3>🗺 TRIBES v1.0.0 — the living country</h3>' +
+    var html = '<h3>🗺 TRIBES — the living country</h3>' +
       '<div style="font-size:13px;color:#a8c8ae">Longer turns: 6:00 a season · Chop and Cast · ' +
       'characters met ' + (v ? v.met : 0) + ' · landmarks found ' + foundCount + '/' + LANDMARKS.length +
       (s ? ' · seed ' + s.seed : '') + '</div><div id="v1Msg"></div>' +

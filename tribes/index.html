@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Tribes v1.7.1 — a vast living country, teeming now: deer, boar, hare, fox, wolves, goats, beaver and otter at the water, ducks, geese, eagle and owl overhead, a bear in the deep forest (576x432). Gold stick walks; big button acts (hold for the wheel: Chop, Hunt, Pick, Mine, Road, Fight, Wall as the ground offers), small button casts. Starter peoples Spear-Moot, Law-Garth, Ember-Seat. Build palisade walls, battle oncoming tribe raids, watch your health bar in the wilds. Bottom: Map · Choices · Inventory · Magic · Keep.</p>
+    <p class="sub" id="foundNote">Tribes v1.8.0 — a bigger country (768x576) hiding caches, relics and staff shrines; raids spaced with breathers; teeming: deer, boar, hare, fox, wolves, goats, beaver and otter at the water, ducks, geese, eagle and owl overhead, a bear in the deep forest. Gold stick walks; big button acts (hold for the wheel: Chop, Hunt, Pick, Mine, Road, Fight, Wall as the ground offers), small button casts. Starter peoples Spear-Moot, Law-Garth, Ember-Seat. Build palisade walls, battle oncoming tribe raids, watch your health bar in the wilds. Bottom: Map · Choices · Inventory · Magic · Keep.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TRIBES v1.7.1 — snappy Spear Hunt on the wheel; assign villagers to berries, building & defending the keep (tap ❤️); more animals in the country around you; hold the big button for the wheel (Chop/Hunt/Pick/Mine/Road/Fight/Wall), small button casts. Spear-Moot · Law-Garth · Ember-Seat. Walls, raids, militia, wilds bandits, chief health bar. Bottom menu: Map · Choices · Inventory · Magic · Keep.</div>
+  <div class="sub">TRIBES v1.8.0 — bigger maps, hidden things and findable staffs (Hare/Ashwood/Bone/Star), spaced raids, split Build/Fight wheel; assign villagers to berries, building & defending the keep (tap ❤️); more animals in the country around you; hold the big button for the wheel (Chop/Hunt/Pick/Mine/Road/Fight/Wall), small button casts. Spear-Moot · Law-Garth · Ember-Seat. Walls, raids, militia, wilds bandits, chief health bar. Bottom menu: Map · Choices · Inventory · Magic · Keep.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -10924,7 +10924,7 @@ function loadWorldAsync() {
 function foundCountry(name, seed) {
   COUNTRY.name = name || 'The Pocket Country';
   COUNTRY.seed = seed;
-  st = createWorld(seed, 576, 432); // v0.8 Tribune: "much bigger world" — 248,832 cells (9x first country); IndexedDB saves + chunk-streamed terrain; old saves resume at own dims
+  st = createWorld(seed, 768, 576); // v1.8 Tribune: expand maps — 442,368 cells (was 576x432); IndexedDB saves + chunk-streamed terrain; old saves resume at own dims
   var cn = document.getElementById('countryName');
   if (cn) cn.textContent = COUNTRY.name;
   if (window.DYN) DYN.found(window.__chiefName || '', window.__titleRoot || 'chief');
@@ -11925,7 +11925,11 @@ var CONTROLS = (function () {
     fire:  { glyph:'🔥', name:'Fire Staff',  spell:'burn', boost:'Burn free · +2 stock', need:'2 Burn casts' },
     water: { glyph:'🌊', name:'Water Staff', spell:'lake', boost:'Lake/Rain −2 mana · +2 stock', need:'2 Lake casts' },
     earth: { glyph:'🗼', name:'Earth Staff', spell:'tower',boost:'Tower −2 mana · +2 pop', need:'2 Tower casts' },
-    storm: { glyph:'🌧️', name:'Storm Staff', spell:'rain', boost:'Rain −2 mana · +4 stock', need:'1 Rain cast' }
+    storm: { glyph:'🌧️', name:'Storm Staff', spell:'rain', boost:'Rain −2 mana · +4 stock', need:'1 Rain cast' },
+    hare:  { glyph:'🐇', name:'Hare Staff',  spell:null,   boost:'+15% run · +3 mana cap', need:'hidden in the country', speed:1.15, manaCap:3 },
+    ash:   { glyph:'🌋', name:'Ashwood Staff', spell:'burn', boost:'Burn free · +4 stock', need:'hidden in the country', stock:4 },
+    bone:  { glyph:'🦴', name:'Bone Staff',  spell:null,   boost:'+2 hunt yield · wolf guard', need:'hidden in the country', huntBonus:2, wolfGuard:0.3 },
+    star:  { glyph:'⭐', name:'Star Staff',  spell:null,   boost:'cast cost −2 · +6 mana cap', need:'hidden in the country', castDiscount:1, manaCap:6 }
   };
   var CLOTHES = {
     rags:  { glyph:'🧥', name:'Rags',       boost:'no boost',            need:'worn from the start' },
@@ -12039,7 +12043,15 @@ var CONTROLS = (function () {
     if (g.hat === 'wizard') b.manaCap += 3;
     if (g.hat === 'hunter') b.huntBonus += 1;
     if (g.hat === 'ember') b.wolfGuard += 0.3;
-    if (g.weapon === 'staff') b.castDiscount += 1;
+    if (g.weapon === 'staff') {
+      b.castDiscount += 1;
+      var sd = STAFFS[g.staff] || {}; // v1.8 found staffs carry their own boosts
+      if (sd.speed) b.speed *= sd.speed;
+      if (sd.manaCap) b.manaCap += sd.manaCap;
+      if (sd.castDiscount) b.castDiscount += sd.castDiscount;
+      if (sd.huntBonus) b.huntBonus += sd.huntBonus;
+      if (sd.wolfGuard) b.wolfGuard += sd.wolfGuard;
+    }
     return b;
   }
   function clothesUnlocked(id) { var g = gear(), m = mage();
@@ -12047,6 +12059,7 @@ var CONTROLS = (function () {
   function hatUnlocked(id) { var g = gear(), m = mage();
     return id === 'none' || (id === 'wizard' && m && m.met) || (id === 'hunter' && g.hunts >= 3) || (id === 'ember' && (g.spellCasts.burn || 0) >= 2); }
   function staffUnlocked(id) { var g = gear();
+    if (g.foundStaffs && g.foundStaffs[id]) return true; // v1.8 found in the country
     if (g.weapon !== 'staff') return false;
     if (id === 'plain') return true;
     var sp = STAFFS[id].spell;
@@ -12055,7 +12068,7 @@ var CONTROLS = (function () {
     if (id === 'axe') return true;
     if (id === 'sword') return g.chops >= 8 || g.weapon === 'sword' || g.weapon === 'staff';
     if (id === 'spear') return g.chops >= 8 || tools().spear || g.weapon === 'spear' || g.weapon === 'staff';
-    if (id === 'staff') return (g.weapon === 'spear' || g.weapon === 'sword' || g.weapon === 'staff') && m && m.casts >= 5;
+    if (id === 'staff') return ((g.weapon === 'spear' || g.weapon === 'sword' || g.weapon === 'staff') && m && m.casts >= 5) || !!(g.foundStaffs && Object.keys(g.foundStaffs).length);
     if (id === 'bow') return g.hunts >= 3 || g.weapon === 'bow' || tools().bow;
     if (id === 'flintAxe') return !!tools().flintAxe;
     if (id === 'pick') return !!tools().pick;
@@ -12066,7 +12079,8 @@ var CONTROLS = (function () {
       if (!weaponUnlocked(id)) { verbMsg('🔒 ' + WEAPONS[id].name + ' locked — ' + (id === 'staff' ? 'spear/sword in hand + 5 casts.' : id === 'bow' ? 'hunt 3 beasts first (' + g.hunts + '/3).' : 'chop 8 trees/beasts first (' + g.chops + '/8).')); return false; }
       g.weapon = id; verbMsg(WEAPONS[id].glyph + ' ' + WEAPONS[id].name + ' in hand. ' + (id === 'bow' ? 'Hunt at range — birds and small game too. Pick berries, mine stone from the wheel.' : 'Chop strikes; Cast works the country.'));
     } else if (kind === 'staff') {
-      if (!staffUnlocked(id)) { verbMsg('🔒 ' + STAFFS[id].name + ' locked — cast its element twice with a staff in hand.'); return false; }
+      if (!staffUnlocked(id)) { verbMsg('🔒 ' + STAFFS[id].name + ' locked — cast its element twice with a staff in hand, or find its shrine hidden in the country.'); return false; }
+      if (g.foundStaffs && g.foundStaffs[id]) g.weapon = 'staff'; // found staff raises itself
       g.staff = id; verbMsg(STAFFS[id].glyph + ' ' + STAFFS[id].name + ' raised — ' + STAFFS[id].boost + '.');
     } else if (kind === 'clothes') {
       if (!clothesUnlocked(id)) { verbMsg('🔒 ' + CLOTHES[id].name + ' locked — needs ' + CLOTHES[id].need + '.'); return false; }
@@ -12109,7 +12123,7 @@ var CONTROLS = (function () {
       '>◆ Knapp flint<br><small>1 🪨 → ' + (2 + (HOUSE.houseCells || []).length) + ' flint · houses, once/season</small></button></div>' +
       '<div class="glabel">Weapon — axe → spear/sword → staff · bow after 3 hunts</div><div class="grow">' +
       gearButtons('weapon', WEAPONS, g.weapon, weaponUnlocked) + '</div>' +
-      (g.weapon === 'staff' ? '<div class="glabel">Elemental staffs</div><div class="grow">' +
+      ((g.weapon === 'staff' || (g.foundStaffs && Object.keys(g.foundStaffs).length)) ? '<div class="glabel">Staffs — cast-earned and found hidden</div><div class="grow">' +
         gearButtons('staff', STAFFS, g.staff, staffUnlocked) + '</div>' : '') +
       '<div class="glabel">Clothes — boosts</div><div class="grow">' +
       gearButtons('clothes', CLOTHES, g.clothes, clothesUnlocked) + '</div>' +
@@ -12176,7 +12190,7 @@ var CONTROLS = (function () {
     lastActionAt = now; m.mana -= cost; m.casts++;
     _g.spellCasts[sp.id] = (_g.spellCasts[sp.id] || 0) + 1;
     if (_g.weapon === 'staff' && STAFFS[_g.staff].spell === sp.id) {
-      if (sp.id === 'tower') tribe.pop += 2; else tribe.stock += (sp.id === 'rain' ? 4 : 2);
+      if (sp.id === 'tower') tribe.pop += 2; else tribe.stock += (STAFFS[_g.staff].stock || (sp.id === 'rain' ? 4 : 2));
     }
     var newLevel = m.casts >= 9 ? 4 : m.casts >= 5 ? 3 : m.casts >= 2 ? 2 : 1;
     var leveled = newLevel > m.level; m.level = Math.max(m.level, newLevel);
@@ -13346,11 +13360,12 @@ window.PETITIONS = PETITIONS;
 
 </script>
 <script src="glyph-mage.js?v=glyph2"></script>
-<script src="v1-world.js?v=v1"></script>
-<script src="action-wheel.js?v=wheel6"></script>
-<script src="bottom-menu.js?v=menu1"></script>
+<script src="v1-world.js?v=v2"></script>
+<script src="action-wheel.js?v=wheel7"></script>
+<script src="bottom-menu.js?v=menu2"></script>
 <script src="starter-tribes.js?v=starter1"></script>
-<script src="war-wilds.js?v=war5"></script>
+<script src="war-wilds.js?v=war6"></script>
 <script src="animals.js?v=animals2"></script>
+<script src="hidden.js?v=hidden1"></script>
 </body>
 </html>

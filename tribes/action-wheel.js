@@ -1,7 +1,10 @@
-// Tribes action wheel (v1.6.0; v1.7.1 Spear Hunt on the wheel) — additive module, sim untouched.
-// v1.6 SECOND WHEEL: hold the small button for Build + Fight deeds
-// (house/farm/road/wall/ring · fight/muster/helpers/scarce); tap runs
-// the readied second action (Cast until you choose another).
+// Tribes action wheel (v1.6.0; v1.7.1 Spear Hunt; v1.8.0 split second wheel) — additive module, sim untouched.
+// v1.8 SECOND WHEEL SPLIT: hold the small button, slide to 🔨 Build or
+// ⚔️ Fight, that wheel opens (build: house/farm/road/wall/ring/helpers/
+// scarce · fight: cast/fight/muster/guard-helpers); slide on to a deed
+// and release to do it, or release on the sector and tap. Tap runs the
+// readied second action (Cast until you choose another). Keys B/F cycle
+// the Build/Fight deeds.
 // Tribune: keep the hunt selector; second button IS Cast.
 // v1.4: the wheel grows with the ground — Chop/Hunt always, plus
 // Pick berries (forest understory), Mine (high rock) and Road
@@ -44,24 +47,29 @@
     } catch (e) { return false; }
   }
   var helperJobCycle = ['chop', 'pick', 'mine', 'hunt', 'build', 'guard', 'follow'];
-  var SECOND = [
-    CAST,
+  var SECOND_BUILD = [
     { id: 'house', glyph: '🏠', label: 'House', run: function () { return window.CONTROLS && CONTROLS.quickBuild(); } },
     { id: 'farm', glyph: '🌾', label: 'Farm', run: farmHere },
     { id: 'road2', glyph: '🛤️', label: 'Road', run: function () { return window.CONTROLS && CONTROLS.layRoad(); } },
     { id: 'wall2', glyph: '🧱', label: 'Wall', run: function () { return window.CONTROLS && CONTROLS.buildWall && CONTROLS.buildWall(); } },
     { id: 'ring', glyph: '⭕', label: 'Ring', run: function () { return window.WAR && WAR.ringHome(); } },
+    { id: 'helpersBuild', glyph: '🤝', label: 'Builders', run: function () { return window.WAR && WAR.helpers('build'); } },
+    { id: 'scarce', glyph: '🔎', label: 'Scarce', run: function () { return window.WAR && WAR.findScarce(); } }
+  ];
+  var SECOND_FIGHT = [
+    CAST,
     { id: 'fight2', glyph: '⚔️', label: 'Fight', run: function () { return window.CONTROLS && CONTROLS.fight && CONTROLS.fight(); } },
     { id: 'muster', glyph: '🏹', label: 'Muster', run: function () { return window.CONTROLS && CONTROLS.muster && CONTROLS.muster(5); } },
+    { id: 'helpersFight', glyph: '🛡️', label: 'Guards', run: function () { return window.WAR && WAR.helpers('guard'); } },
     { id: 'helpers', glyph: '🤝', label: 'Helpers', run: function () {
         if (!window.WAR) return false;
         var cur = null;
         try { cur = WAR.state().helpers[0] && WAR.state().helpers[0].job; } catch (e) {}
         var next = helperJobCycle[(helperJobCycle.indexOf(cur) + 1) % helperJobCycle.length];
         return WAR.helpers(next);
-      } },
-    { id: 'scarce', glyph: '🔎', label: 'Scarce', run: function () { return window.WAR && WAR.findScarce(); } }
+      } }
   ];
+  var SECOND = SECOND_FIGHT.concat(SECOND_BUILD);
   var idx2 = 0;
   try {
     var saved2 = localStorage.getItem('tribes-action2');
@@ -118,7 +126,7 @@
       '#actCast.holding{transform:scale(.93);border-color:#ffe9a8;box-shadow:0 0 0 6px rgba(232,201,106,.25),0 6px 20px rgba(0,0,0,.5)}' +
       '#actCast{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
       '#actionWheel,#actionWheel2{position:fixed;right:14px;bottom:146px;width:88px;height:88px;z-index:65;pointer-events:none;display:none}' +
-      '#actionWheel2{right:112px;bottom:132px;z-index:66}' +
+      '#actionWheel2{right:94px;bottom:152px;z-index:66}' +
       '#actionWheel.open,#actionWheel2.open{display:block}' +
       '.wheelItem{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;' +
       'font-family:inherit;font-weight:700;background:radial-gradient(circle at 50% 38%,rgba(58,44,26,.96),rgba(16,20,29,.96) 72%);' +
@@ -173,7 +181,7 @@
       act.innerHTML = '<span class="qg">' + glyphFor(a) + '</span><span class="ql">' + labelFor(a) + '</span>';
       act.setAttribute('aria-label', labelFor(a) + ' — tap to act, hold for action wheel');
       sw.innerHTML = '<span class="qg">' + SECOND[idx2].glyph + '</span><span class="ql">' + SECOND[idx2].label + '</span>';
-      sw.setAttribute('aria-label', SECOND[idx2].label + ' — tap to do, hold for build and fight wheel');
+      sw.setAttribute('aria-label', SECOND[idx2].label + ' — tap to do, hold for the split Build / Fight wheels');
       ACTIONS.forEach(function (x) { items[x.id].classList.toggle('cur', x.id === a.id); });
     }
     function select(id, announce) {
@@ -260,11 +268,15 @@
     act.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); }, true);
     act.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-    // ---- second wheel: hold small button, slide, release to DO it ----
+    // ---- second wheel SPLIT (v1.8): hold small button -> Build | Fight ----
     var wheel2 = document.createElement('div');
     wheel2.id = 'actionWheel2';
     document.body.appendChild(wheel2);
-    var items2 = {}, angles2 = {}, wheel2Open = false, hot2 = null;
+    var items2 = {}, angles2 = {}, wheel2Open = false, hot2 = null, wheel2Mode = null;
+    var SECTORS = [
+      { id: 'sectorBuild', glyph: '🔨', label: 'Build', mode: 'build', angle: -168 },
+      { id: 'sectorFight', glyph: '⚔️', label: 'Fight', mode: 'fight', angle: -78 }
+    ];
     SECOND.forEach(function (a) {
       var b = document.createElement('button');
       b.className = 'wheelItem';
@@ -277,11 +289,43 @@
         e.stopPropagation(); select2(a.id); closeWheel2(); SECOND[idx2].run(); render();
       });
     });
+    SECTORS.forEach(function (sec) {
+      var b = document.createElement('button');
+      b.className = 'wheelItem sector';
+      b.dataset.action = sec.id;
+      b.setAttribute('aria-label', sec.label + ' wheel');
+      b.innerHTML = '<span class="qg">' + sec.glyph + '</span><span class="ql">' + sec.label + '</span>';
+      wheel2.appendChild(b);
+      items2[sec.id] = b;
+      b.addEventListener('click', function (e) { e.stopPropagation(); setWheel2Mode(sec.mode); });
+    });
+    function wheel2List() {
+      return wheel2Mode === 'build' ? SECOND_BUILD
+        : wheel2Mode === 'fight' ? SECOND_FIGHT : SECTORS;
+    }
     function layout2() {
-      var n = SECOND.length, start = -52, end = -212;
-      SECOND.forEach(function (a, i) {
-        angles2[a.id] = start + (end - start) * (i / (n - 1));
-        items2[a.id].classList.toggle('cur', i === idx2);
+      var list = wheel2List(), n = list.length;
+      var start = wheel2Mode === 'build' ? -58 : -66;
+      var end = wheel2Mode === 'build' ? -202 : -194;
+      list.forEach(function (a, i) {
+        angles2[a.id] = a.angle !== undefined && !wheel2Mode ? a.angle
+          : (n === 1 ? -130 : start + (end - start) * (i / (n - 1)));
+      });
+      SECOND.forEach(function (a) {
+        items2[a.id].style.display = list.indexOf(a) >= 0 ? 'flex' : 'none';
+        items2[a.id].classList.toggle('cur', SECOND.indexOf(a) === idx2);
+      });
+      SECTORS.forEach(function (sec) {
+        items2[sec.id].style.display = wheel2Mode ? 'none' : 'flex';
+      });
+    }
+    function place2() {
+      wheel2List().forEach(function (a) {
+        var rad = angles2[a.id] * Math.PI / 180;
+        var R = wheel2Mode ? 114 : 104;
+        items2[a.id].style.transform = 'translate(' + Math.round(Math.cos(rad) * R) + 'px,' +
+          Math.round(Math.sin(rad) * R) + 'px) scale(' + (wheel2Mode ? 1 : 1.18) + ')';
+        items2[a.id].classList.remove('hot');
       });
     }
     function select2(id) {
@@ -289,32 +333,42 @@
       try { localStorage.setItem('tribes-action2', SECOND[idx2].id); } catch (e) {}
       render();
     }
-    function openWheel2() {
-      layout2(); wheel2Open = true; hot2 = null;
+    function setWheel2Mode(mode) {
+      wheel2Mode = mode; hot2 = null;
+      layout2(); place2();
+      if (navigator.vibrate) navigator.vibrate(12);
+      if (window.verbMsg) verbMsg(mode === 'build'
+        ? '🔨 Build wheel — house, farm, road, wall, ring, builders, scarce.'
+        : '⚔️ Fight wheel — cast, fight, muster, guards, helpers.');
+    }
+    function openWheel2(mode) {
+      wheel2Mode = mode || null; hot2 = null; wheel2Open = true;
+      layout2();
       wheel2.classList.add('open');
-      SECOND.forEach(function (a) {
-        var rad = angles2[a.id] * Math.PI / 180;
-        items2[a.id].style.transform = 'translate(' + Math.round(Math.cos(rad) * 128) + 'px,' +
-          Math.round(Math.sin(rad) * 128) + 'px) scale(1)';
-        items2[a.id].classList.remove('hot');
-      });
+      place2();
       if (navigator.vibrate) navigator.vibrate(15);
     }
     function closeWheel2() {
-      wheel2Open = false; hot2 = null;
+      wheel2Open = false; hot2 = null; wheel2Mode = null;
       wheel2.classList.remove('open');
-      SECOND.forEach(function (a) { items2[a.id].style.transform = 'translate(0,0) scale(.5)'; });
+      SECOND.concat(SECTORS).forEach(function (a) {
+        items2[a.id].style.transform = 'translate(0,0) scale(.5)'; });
     }
     function hot2FromPoint(x, y) {
       var r = sw.getBoundingClientRect();
       var dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
       if (Math.hypot(dx, dy) < 38) return null;
       var ang = Math.atan2(dy, dx) * 180 / Math.PI, best = null, bd = 1e9;
-      SECOND.forEach(function (a) {
+      wheel2List().forEach(function (a) {
         var d = Math.abs(((ang - angles2[a.id] + 540) % 360) - 180);
         if (d < bd) { bd = d; best = a.id; }
       });
-      return bd <= 30 ? best : null;
+      return bd <= (wheel2Mode ? 34 : 55) ? best : null;
+    }
+    function setHot2(id) {
+      hot2 = id;
+      SECOND.concat(SECTORS).forEach(function (a) {
+        items2[a.id].classList.toggle('hot', a.id === id); });
     }
     var hold2Timer = null, held2 = false, down2At = 0, down2X = 0, down2Y = 0;
     sw.addEventListener('pointerdown', function (e) {
@@ -326,8 +380,12 @@
     });
     sw.addEventListener('pointermove', function (e) {
       if (!wheel2Open) return;
-      hot2 = hot2FromPoint(e.clientX, e.clientY);
-      SECOND.forEach(function (a) { items2[a.id].classList.toggle('hot', a.id === hot2); });
+      var id = hot2FromPoint(e.clientX, e.clientY);
+      if (!wheel2Mode && (id === 'sectorBuild' || id === 'sectorFight')) {
+        setWheel2Mode(id === 'sectorBuild' ? 'build' : 'fight'); // slide through into that wheel
+        id = hot2FromPoint(e.clientX, e.clientY);
+      }
+      setHot2(id);
     });
     sw.addEventListener('pointerup', function (e) {
       e.preventDefault(); e.stopPropagation();
@@ -335,8 +393,15 @@
       if (hold2Timer) { clearTimeout(hold2Timer); hold2Timer = null; }
       if (wheel2Open) {
         var id = hot2 || hot2FromPoint(e.clientX, e.clientY);
-        closeWheel2();
-        if (id) { select2(id); SECOND[idx2].run(); render(); }
+        if (!wheel2Mode && (id === 'sectorBuild' || id === 'sectorFight')) {
+          setWheel2Mode(id === 'sectorBuild' ? 'build' : 'fight');
+          return; // wheel stays open — tap a deed
+        }
+        if (id && items2[id] && SECOND.some(function (a) { return a.id === id; })) {
+          closeWheel2(); select2(id); SECOND[idx2].run(); render();
+        } else if (wheel2Mode && !id) {
+          return; // released on the sector: wheel stays open for a tap
+        } else closeWheel2();
         return;
       }
       if (!held2 && performance.now() - down2At < 500 &&
@@ -370,8 +435,13 @@
       else if (k === '8') select('fight', true);
       else if (k === '9') select('wall', true);
       else if (k === '3' || k === 'v') CAST.run();
-      else if (k === 'b') { select2(SECOND[(idx2 + 1) % SECOND.length].id);
-        if (window.verbMsg) verbMsg(SECOND[idx2].glyph + ' ' + SECOND[idx2].label + ' readied on the small button — Enter or tap it to do. Hold it for the build/fight wheel.'); }
+      else if (k === 'b' || k === 'f') {
+        var list = k === 'b' ? SECOND_BUILD : SECOND_FIGHT;
+        var cur = list.indexOf(SECOND[idx2]);
+        select2(list[(cur + 1) % list.length].id);
+        if (window.verbMsg) verbMsg(SECOND[idx2].glyph + ' ' + SECOND[idx2].label +
+          ' readied on the small button (' + (k === 'b' ? '🔨 Build' : '⚔️ Fight') +
+          ' wheel) — Enter or tap it to do. Hold it for the split wheels.'); }
       else if (k === 'enter' && e.target === document.body) { SECOND[idx2].run(); render(); }
       else if (k === ' ' && e.target === document.body) { e.preventDefault(); doAct(); }
       else if (k === 'escape') { if (wheelOpen) closeWheel(); if (wheel2Open) closeWheel2(); }
@@ -383,17 +453,19 @@
       select: select, cycle: cycle, act: doAct, cast: function () { return CAST.run(); },
       open: openWheel, close: closeWheel, available: function () {
         return available().map(function (a) { return a.id; }); },
-      select2: select2, open2: openWheel2, close2: closeWheel2,
+      select2: select2, open2: openWheel2, close2: closeWheel2, setMode2: setWheel2Mode,
       second: function () { return SECOND.map(function (a) { return a.id; }); },
+      secondBuild: function () { return SECOND_BUILD.map(function (a) { return a.id; }); },
+      secondFight: function () { return SECOND_FIGHT.map(function (a) { return a.id; }); },
       state: function () { return { action: ACTIONS[idx].id, wheelOpen: wheelOpen, hot: hotId,
-        second: SECOND[idx2].id, wheel2Open: wheel2Open, hot2: hot2,
+        second: SECOND[idx2].id, wheel2Open: wheel2Open, hot2: hot2, wheel2Mode: wheel2Mode,
         available: available().map(function (a) { return a.id; }) }; }
     };
     try {
-      if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen6')) {
-        localStorage.setItem('tribes-wheel-seen6', '1');
+      if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen7')) {
+        localStorage.setItem('tribes-wheel-seen7', '1');
         setTimeout(function () {
-          verbMsg('🎡 Hold the big button for the ground wheel — 🗡️ Spear Hunt is on it (selecting equips your spear; tap throws fast). Hold the SMALL button for Build + Fight. Tap ❤️ to assign villagers to berries, building and defending the keep.');
+          verbMsg('🎡 Hold the SMALL button and slide to 🔨 Build or ⚔️ Fight — the second wheel is split now. The country is bigger and hides staff shrines; Choices carries the rumour. Raids come spaced, with breathers.');
         }, 1200);
       }
     } catch (e) {}

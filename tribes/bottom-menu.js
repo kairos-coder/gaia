@@ -106,6 +106,16 @@
       var avail = (window.CONTROLS && CONTROLS.contextActions) ? CONTROLS.contextActions() : [];
       var contact = null;
       try { if (window.COURT && COURT.nearestContact) contact = COURT.nearestContact(); } catch (e) {}
+      var hiddenLine = '';
+      try {
+        if (window.HIDDEN) {
+          var hs = HIDDEN.state();
+          hiddenLine = '<p class="ctxline">✨ Hidden things found <b>' + hs.found + '/' + hs.total +
+            '</b>' + (hs.nearest ? ' · rumour: something lies <b>' + hs.nearest.dist +
+            ' cells ' + hs.nearest.dir + '</b>' : ' · the country is picked clean') + '</p>' +
+            '<div class="ctxgrid"><button class="ctxbtn" id="ctxSeek">✨ Seek the hidden thing<small>walk the rumour — caches, relics, staff shrines</small></button></div>';
+        }
+      } catch (e) {}
       var html = '<p class="ctxline">📍 <b>' + esc(reg) + '</b>' +
         (homeDist >= 0 ? ' · home tribe ' + (atHome ? '<b>here</b>' : homeDist + ' cells off') : '') +
         ' · ground offers: <b>' + avail.join(' · ') + '</b></p>';
@@ -136,8 +146,13 @@
         '<button data-lab="sow" class="' + (lab.sow >= 0.5 ? 'on' : '') + '">🌾 Sow ' + Math.round(lab.sow * 100) + '%</button>' +
         '<button data-lab="hunt" class="' + (lab.hunt >= 0.45 ? 'on' : '') + '">🦌 Hunt ' + Math.round(lab.hunt * 100) + '%</button>' +
         '<button data-lab="build" class="' + (lab.build >= 0.45 ? 'on' : '') + '">🔨 Build ' + Math.round(lab.build * 100) + '%</button>' +
-        '</div>';
+        '</div>' + hiddenLine;
       ctx.innerHTML = html;
+      var bseek = document.getElementById('ctxSeek');
+      if (bseek) bseek.addEventListener('click', function () {
+        SELECTOR.showTab('map'); setOn('tabMap');
+        if (window.HIDDEN) HIDDEN.seek();
+      });
       var bh = document.getElementById('ctxHouse');
       if (bh) bh.addEventListener('click', function () {
         var c = plotNear('house');
