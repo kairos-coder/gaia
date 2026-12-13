@@ -6,7 +6,7 @@
 //   Tap Act (big)    -> do the selected action
 //   Tap Cast (small) -> cast the readied spell, directly
 //   Hold Act         -> wheel; slide to an action, release to select
-//   Keys: Q cycle · 1 Chop · 2 Hunt · 4 Pick · 5 Mine · 6 Road · 7 Brush
+//   Keys: Q cycle · 1 Chop · 2 Hunt · 4 Pick · 5 Mine · 6 Road · 7 Brush · 8 Fight · 9 Wall
 //         3 or V cast · Space act
 (function () {
   'use strict';
@@ -16,7 +16,9 @@
     { id: 'pick', glyph: '🫐', label: 'Pick', run: function () { return window.CONTROLS && CONTROLS.pickBerries(); } },
     { id: 'collect', glyph: '🌿', label: 'Brush', run: function () { return window.CONTROLS && CONTROLS.collectBrush(); } },
     { id: 'mine', glyph: '⛏️', label: 'Mine', run: function () { return window.CONTROLS && CONTROLS.mine(); } },
-    { id: 'road', glyph: '🛤️', label: 'Road', run: function () { return window.CONTROLS && CONTROLS.layRoad(); } }
+    { id: 'road', glyph: '🛤️', label: 'Road', run: function () { return window.CONTROLS && CONTROLS.layRoad(); } },
+    { id: 'fight', glyph: '⚔️', label: 'Fight', run: function () { return window.CONTROLS && CONTROLS.fight && CONTROLS.fight(); } },
+    { id: 'wall', glyph: '🧱', label: 'Wall', run: function () { return window.CONTROLS && CONTROLS.buildWall && CONTROLS.buildWall(); } }
   ];
   var CAST = { id: 'cast', glyph: '✨', label: 'Cast', run: function () { return window.CONTROLS && CONTROLS.castAction(); } };
   var idx = 0;
@@ -219,6 +221,8 @@
       else if (k === '5') select('mine', true);
       else if (k === '6') select('road', true);
       else if (k === '7') select('collect', true);
+      else if (k === '8') select('fight', true);
+      else if (k === '9') select('wall', true);
       else if (k === '3' || k === 'v') CAST.run();
       else if (k === ' ' && e.target === document.body) { e.preventDefault(); doAct(); }
       else if (k === 'escape' && wheelOpen) closeWheel();
@@ -234,10 +238,10 @@
         available: available().map(function (a) { return a.id; }) }; }
     };
     try {
-      if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen3')) {
-        localStorage.setItem('tribes-wheel-seen3', '1');
+      if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen4')) {
+        localStorage.setItem('tribes-wheel-seen4', '1');
         setTimeout(function () {
-          verbMsg('🎡 Hold the big button: the wheel offers what the ground offers — Chop, Hunt, and Pick 🫐 / Mine ⛏️ / Road 🛤️ when in reach.');
+          verbMsg('🎡 Hold the big button: the wheel offers what the ground offers — Chop, Hunt, Pick 🫐 / Mine ⛏️ / Road 🛤️, and ⚔️ Fight / 🧱 Wall when foes or home are near.');
         }, 1200);
       }
     } catch (e) {}

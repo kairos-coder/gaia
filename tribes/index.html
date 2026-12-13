@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Tribes v1.4.0 — a vast living country (576x432). Gold stick walks; big button acts (hold for the wheel: Chop, Hunt, Pick, Mine, Road as the ground offers), small button casts. Bottom: Map · Choices · Inventory · Magic · Keep.</p>
+    <p class="sub" id="foundNote">Tribes v1.5.0 — a vast living country (576x432). Gold stick walks; big button acts (hold for the wheel: Chop, Hunt, Pick, Mine, Road, Fight, Wall as the ground offers), small button casts. Build palisade walls, battle oncoming tribe raids, watch your health bar in the wilds. Bottom: Map · Choices · Inventory · Magic · Keep.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TRIBES v1.4.0 — hold the big button for the wheel (Chop/Hunt/Pick/Mine/Road), small button casts. Bottom menu: Map · Choices · Inventory · Magic · Keep. Berries, stone, bow.</div>
+  <div class="sub">TRIBES v1.5.0 — hold the big button for the wheel (Chop/Hunt/Pick/Mine/Road/Fight/Wall), small button casts. Walls, raids, militia, wilds bandits, chief health bar. Bottom menu: Map · Choices · Inventory · Magic · Keep.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -8051,7 +8051,7 @@ var WORLD3D = (function () {
     console.error('TRIBES-ERR WebGL unavailable: ' + e.message);
     return null;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25)); // v1.5 phone budget: smooth over sharp
   renderer.localClippingEnabled = true;
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(52, 1, 0.5, 9000); // v0.9 wider lens: country feels vast, figure scale kept
@@ -8103,7 +8103,7 @@ var WORLD3D = (function () {
   }
   var lodItems = [], lodChunks = [], lodLastApply = 0, lodLastDist = -1;
   var chunkCache = null, chunkCacheKey = ''; // chunk detail survives rebuilds (audit: refresh rebuilds dyn)
-  var guardScale = 1, guardPR = Math.min(window.devicePixelRatio || 1, 1.75);
+  var guardScale = 1, guardPR = Math.min(window.devicePixelRatio || 1, 1.25);
   function lod(obj, lo, hi) { obj.userData.lodLo = lo; obj.userData.lodHi = hi; return obj; }
   var lodChip = document.createElement('div');
   lodChip.id = 'lodchip';
@@ -8301,9 +8301,9 @@ var WORLD3D = (function () {
     var dx = tx + 0.5 - avatarFx, dy = ty + 0.5 - avatarFy;
     var d = Math.hypot(dx, dy) || 1;
     swing = { kind: kind, t: 0, ok: ok !== false,
-      dur: kind === 'cast' ? 0.55 : 0.64,
-      impact: kind === 'hunt' || kind === 'bow' ? 0.36 : kind === 'pick' ? 0.34
-        : kind === 'mine' ? 0.32 : kind === 'cast' ? 0.28 : 0.30,
+      dur: kind === 'cast' ? 0.44 : 0.52,
+      impact: kind === 'hunt' || kind === 'bow' ? 0.30 : kind === 'pick' ? 0.28
+        : kind === 'mine' ? 0.27 : kind === 'cast' ? 0.22 : 0.25,
       dx: dx / d, dz: dy / d, heading: Math.atan2(dx, dy), hit: false };
     if (avatarGroup) avatarGroup.rotation.order = 'YXZ';
     if (kind === 'chop' || kind === 'hunt' || kind === 'mine') { // swoosh crescent
@@ -9971,15 +9971,15 @@ var WORLD3D = (function () {
   }
 
   // ---- render loop: visual life only; the sim never ticks here ----
-  var flags = [], frameEMA = 16, lastFrame = 0, guardTick = 0;
+  var flags = [], frameEMA = 16, lastFrame = 0, guardTick = 0, frameNo = 0;
   function animate(now) {
     requestAnimationFrame(animate);
     // FPS budget guard: shed pixel-ratio, then near radius, before stutter
     if (lastFrame) {
       frameEMA = frameEMA * 0.92 + Math.min(100, now - lastFrame) * 0.08;
-      if (++guardTick >= (frameEMA > 45 ? 12 : 90)) {
+      if (++guardTick >= (frameEMA > 34 ? 10 : 45)) {
         guardTick = 0;
-        if (frameEMA > 27) {
+        if (frameEMA > 22) {
           if (guardPR > 1.26) { guardPR = 1.25; renderer.setPixelRatio(guardPR); resize(); }
           else if (guardPR > 1.01) { guardPR = 1; renderer.setPixelRatio(1); resize(); }
           else if (guardScale > 0.58) guardScale = Math.max(0.55, guardScale * 0.8);
@@ -9987,12 +9987,12 @@ var WORLD3D = (function () {
         } else if (frameEMA < 13 && guardScale < 1) { guardScale = Math.min(1, guardScale * 1.15); lodLastApply = 0; }
       }
     }
-    lastFrame = now;
+    lastFrame = now; frameNo++;
     applyLOD(now);
     if (typeof st === 'undefined' || !st) { renderer.render(scene, camera); return; }
     var t = now / 1000;
     if (water) water.position.y = 0.04 + Math.sin(t * 0.7) * 0.02;
-    if (smokePts && smokeBase.length) {
+    if (smokePts && smokeBase.length && (frameEMA < 26 || frameNo % 2 === 0)) {
       var per = smokePts.userData.per;
       var arr = smokePts.geometry.attributes.position.array;
       for (var s = 0; s < smokeBase.length; s++) {
@@ -10037,7 +10037,7 @@ var WORLD3D = (function () {
       f.rotation.y = Math.sin(t * 2.6 + fi * 1.7 + f.position.x) * 0.42;
       f.scale.x = 1 + Math.sin(t * 3.4 + fi * 2.3) * 0.10; // banner flutter
     });
-    lifeFigures.forEach(function (lf) {
+    if (dist < 340) lifeFigures.forEach(function (lf) {
       var a = t * lf.speed + lf.phase;
       var px = lf.anchor.x + Math.cos(a) * lf.radius;
       var pz = lf.anchor.z + Math.sin(a) * lf.radius;
@@ -10045,14 +10045,14 @@ var WORLD3D = (function () {
       lf.g.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a)) + Math.PI / 2;
       animateFigure(lf.g, t, 0.45, lf.phase);
     });
-    herdAnimals.forEach(function (ha) {
+    if (dist < 340) herdAnimals.forEach(function (ha) {
       var a = t * 0.07 + ha.phase;
       var gx = ha.hx + Math.cos(a) * ha.radius, gy = ha.hy + Math.sin(a * 0.83) * ha.radius;
       ha.g.position.copy(worldPos(gx, gy, 0));
       ha.g.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a) * 0.83);
       animateAnimal(ha.g, t, 0.18, ha.phase, Math.sin(t * 0.35 + ha.phase) > 0.25);
     });
-    faunaGroups.forEach(function (fg) {
+    if (dist < 340) faunaGroups.forEach(function (fg) {
       // group centre drifts around home; prey flee the chieftain, wolves stalk
       var cx = fg.homeX + Math.cos(t * 0.045 + fg.phase) * 3.2 + fg.fleeX;
       var cy = fg.homeY + Math.sin(t * 0.038 + fg.phase) * 3.2 + fg.fleeY;
@@ -10081,7 +10081,7 @@ var WORLD3D = (function () {
       });
       if (fg.label) fg.label.position.copy(worldPos(cx, cy, 3.1));
     });
-    birdFlocks.forEach(function (fl) {
+    if (frameEMA < 26 || frameNo % 2 === 0) birdFlocks.forEach(function (fl) {
       var ca = t * 0.11 + fl.phase;
       var cx = fl.x + Math.cos(ca) * fl.radius, cy = fl.y + Math.sin(ca) * fl.radius;
       fl.birds.forEach(function (b) {
@@ -10095,7 +10095,7 @@ var WORLD3D = (function () {
         b.wings[0].rotation.x = flap; b.wings[1].rotation.x = -flap;
       });
     });
-    fishJumps.forEach(function (fj) {
+    if (frameEMA < 26 || frameNo % 2 === 0) fishJumps.forEach(function (fj) {
       var cyc = (t * 0.22 + fj.phase) % 1;
       var jump = cyc < 0.32 ? Math.sin(cyc / 0.32 * Math.PI) : 0;
       var fp = worldPos(fj.x, fj.y, 0.18 + jump * 0.85);
@@ -10106,7 +10106,7 @@ var WORLD3D = (function () {
       fj.ring.scale.set(rs, rs, 1);
       fj.ring.material.opacity = 0.75 * (1 - cyc);
     });
-    couriers.forEach(function (co) {
+    if (dist < 340) couriers.forEach(function (co) {
       var cyc = (t * co.speed + co.phase) % 1.3; // travel, then wait at the keep
       var frac = Math.min(1, cyc);
       var fpos = frac * (co.path.length - 1);
@@ -10118,18 +10118,18 @@ var WORLD3D = (function () {
       if (frac < 1) co.g.rotation.y = Math.atan2((cb2 % TW) - (ca2 % TW), ((cb2 / TW) | 0) - ((ca2 / TW) | 0));
       animateFigure(co.g, t, frac < 1 ? 0.8 : 0.08, co.phase * 9);
     });
-    thoughtSprites.forEach(function (th) {
+    if (frameNo % 2 === 0) thoughtSprites.forEach(function (th) {
       var lf2 = Math.max(0.42, Math.min(1.15, dist / 150));
       th.scale.set(th.userData.thoughtW * lf2, th.userData.thoughtH * lf2, 1);
       var pulse = 0.5 + 0.5 * Math.sin(t * 0.55 + th.userData.phase);
       th.material.opacity = pulse > 0.32 ? 0.96 : 0.25; // thoughts come and go
     });
-    labelSpritesAll.forEach(function (lb) {
+    if (frameNo % 3 === 0) labelSpritesAll.forEach(function (lb) {
       if (!lb.userData.labelW) return;
       var lf3 = Math.max(0.3, Math.min(1.25, dist / 220));
       lb.scale.set(lb.userData.labelW * lf3, lb.userData.labelH * lf3, 1);
     });
-    if (weatherPts && weatherBase && weatherPts.visible) {
+    if (weatherPts && weatherBase && weatherPts.visible && (frameEMA < 30 || frameNo % 2 === 0)) {
       var warr = weatherPts.geometry.attributes.position.array;
       var fall = weatherKind === 'rain' ? 17 : weatherKind === 'snow' ? 2.6 : weatherKind === 'leaves' ? 1.7 : 0.55;
       var drift = weatherKind === 'rain' ? 2.5 : weatherKind === 'pollen' ? 1.1 : 2.0;
@@ -10192,7 +10192,7 @@ var WORLD3D = (function () {
       } else arrow.style.display = 'none';
     }
     // v1.3 chop/hunt animation: time-based swing, impact-synced fx
-    var fxDt = fxPrevNow ? Math.min(0.05, (now - fxPrevNow) / 1000) : 0.016;
+    var fxDt = fxPrevNow ? Math.min(0.09, (now - fxPrevNow) / 1000) : 0.016; // v1.5 no slow-mo swing under lag
     fxPrevNow = now;
     if (swing) {
       var sg = swing; sg.t += fxDt;
@@ -10201,11 +10201,11 @@ var WORLD3D = (function () {
       var peakLunge = sg.kind === 'cast' || sg.kind === 'bow' ? 0.12
         : sg.kind === 'pick' ? 0.34 : 0.58;
       var lean = 0, lunge = 0, lift = 0, twist = 0, squash = 1;
-      if (sg.t < 0.20) { // windup: lean back, coil, squash
-        var wp = fxEaseOut(fxClamp01(sg.t / 0.20));
+      if (sg.t < 0.14) { // windup: lean back, coil, squash (v1.5 snappier)
+        var wp = fxEaseOut(fxClamp01(sg.t / 0.14));
         lean = -0.24 * wp; lunge = -0.2 * wp; twist = -0.2 * wp; squash = 1 - 0.07 * wp;
       } else if (sg.t < sg.impact) { // strike: fast through the target
-        var sp2 = fxClamp01((sg.t - 0.20) / (sg.impact - 0.20)), se = fxEaseIn(sp2);
+        var sp2 = fxClamp01((sg.t - 0.14) / (sg.impact - 0.14)), se = fxEaseIn(sp2);
         lean = -0.24 + (peakLean + 0.24) * se;
         lunge = -0.2 + (peakLunge + 0.2) * se;
         twist = -0.2 + 0.38 * se; lift = Math.sin(sp2 * Math.PI) * 0.15;
@@ -10273,10 +10273,10 @@ var WORLD3D = (function () {
         if (fx.t > fx.life - 0.45) fx.g.position.y = fx.baseY - (fx.t - (fx.life - 0.45)) * 1.6;
       }
       if (fx.kind === 'hunt' && fx.spear) {
-        if (fx.t < 0.20) fx.spear.visible = false; // still in the chief's hand
+        if (fx.t < 0.14) fx.spear.visible = false; // still in the chief's hand
         else if (lt < 0) { // spear flight, arced chief -> beast
           fx.spear.visible = true;
-          var hp = fxClamp01((fx.t - 0.20) / (fx.impact - 0.20));
+          var hp = fxClamp01((fx.t - 0.14) / (fx.impact - 0.14));
           var hx = fx.from.x + (fx.to.x - fx.from.x) * hp;
           var hy = fx.from.y + (fx.to.y - fx.from.y) * hp + Math.sin(hp * Math.PI) * 0.85;
           var hz = fx.from.z + (fx.to.z - fx.from.z) * hp;
@@ -10406,8 +10406,8 @@ var WORLD3D = (function () {
       crown2.position.y = 3.7; pivot.add(crown2);
       var stump = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.34, 7), matC('#8a6a3a'));
       stump.position.y = 0.17; g.add(stump);
-      var chips = fxChips(g, 16, ['#c8a45a', '#8a6a3a', '#e0c078'], 0.17, 2.6, 3.4, 0.75);
-      chips = chips.concat(fxChips(g, 12, ['#2e5d33', '#55704a', '#7d8a52'], 0.2, 1.7, 0.7, 2.9, -3.2));
+      var chips = fxChips(g, 10, ['#c8a45a', '#8a6a3a', '#e0c078'], 0.17, 2.6, 3.4, 0.75);
+      chips = chips.concat(fxChips(g, 7, ['#2e5d33', '#55704a', '#7d8a52'], 0.2, 1.7, 0.7, 2.9, -3.2));
       var logs = [];
       for (var li = 0; li < 3; li++) {
         var log = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.05, 7), matC('#a67c44'));
@@ -10436,7 +10436,7 @@ var WORLD3D = (function () {
       var fletch = new THREE.Mesh(new THREE.ConeGeometry(bow ? 0.11 : 0.16, bow ? 0.3 : 0.45, 6), matC(bow ? '#f2ead8' : '#b03a2e'));
       fletch.rotation.x = -Math.PI / 2; fletch.position.z = bow ? -0.82 : -1.25; spear.add(fletch);
       spear.visible = false; g.add(spear);
-      var chips = fxChips(g, ok ? 16 : 10,
+      var chips = fxChips(g, ok ? 10 : 7,
         ok ? ['#b03a2e', '#e8a33d', '#f2ead8'] : ['#c9cfda', '#8a93a5'],
         0.16, 3.0, 3.6, 0.95);
       var pop = fxPopText(popLabel || (ok ? '+🍖' : '✕'), ok ? '#e8a33d' : '#c9cfda');
@@ -10461,7 +10461,7 @@ var WORLD3D = (function () {
         var ba = bi * 2.4;
         berry.position.set(Math.cos(ba) * 0.55, 0.45 + (bi % 4) * 0.16, Math.sin(ba) * 0.55);
         bush.add(berry); }
-      var chips = fxChips(g, 14, ['#5a2e7a', '#b03a5e', '#55704a'], 0.13, 1.7, 2.6, 0.7);
+      var chips = fxChips(g, 9, ['#5a2e7a', '#b03a5e', '#55704a'], 0.13, 1.7, 2.6, 0.7);
       var pop = fxPopText('+' + (gain || 2) + ' 🫐', '#d8a8e8');
       pop.position.set(0, 1.7, 0); g.add(pop);
       scene.add(g);
@@ -10481,7 +10481,7 @@ var WORLD3D = (function () {
         leaf.position.set(stick.position.x * 1.6, 1.0, stick.position.z);
         bundle.add(leaf);
       }
-      var chips = fxChips(g, 12, ['#55704a', '#7d8a52', '#8a6a3a'], 0.13, 1.8, 2.6, 0.65, -4);
+      var chips = fxChips(g, 8, ['#55704a', '#7d8a52', '#8a6a3a'], 0.13, 1.8, 2.6, 0.65, -4);
       var pop = fxPopText('+' + (gain || 2) + ' 🌿', '#a8c878');
       pop.position.set(0, 1.8, 0); g.add(pop);
       scene.add(g);
@@ -10495,7 +10495,7 @@ var WORLD3D = (function () {
       rock.position.y = 0.55; rock.rotation.set(0.4, 0.8, 0.2); g.add(rock);
       var rock2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), matC('#8a8f98'));
       rock2.position.set(0.62, 0.32, 0.3); g.add(rock2);
-      var chips = fxChips(g, 18, iron ? ['#e8a33d', '#c9cfda', '#8a6a3a'] : ['#c9cfda', '#8a8f98', '#e8c96a'],
+      var chips = fxChips(g, 11, iron ? ['#e8a33d', '#c9cfda', '#8a6a3a'] : ['#c9cfda', '#8a8f98', '#e8c96a'],
         0.13, 3.2, 3.8, 0.8);
       var pop = fxPopText('+' + (gain || 2) + ' 🪨' + (iron ? ' ⚒' : ''), '#c9cfda');
       pop.position.set(0, 1.9, 0); g.add(pop);
@@ -10524,7 +10524,7 @@ var WORLD3D = (function () {
         lab.scale.set(7,1.75,1); lab.position.y = 2.5; g.add(lab);
         scene.add(g); fxList.push({kind:'rabbit',g:g,chips:[],t:0,life:3.6}); return; }
       var chips = [];
-      for (var i = 0; i < 26; i++) { var ch = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.18,0.18),
+      for (var i = 0; i < 16; i++) { var ch = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.18,0.18),
           new THREE.MeshBasicMaterial({color:cols[kind]||'#e8c96a'}));
         ch.position.set((Math.random()-0.5)*1.6, kind==='rain'?5+Math.random()*3:0.4, (Math.random()-0.5)*1.6);
         ch.userData = { vx:(Math.random()-0.5)*2.2, vz:(Math.random()-0.5)*2.2,
@@ -10549,7 +10549,12 @@ var WORLD3D = (function () {
       }
       dist = d; applyCam(); lodLastApply = 0; applyLOD(performance.now());
       return lodBand().name;
-    }
+    },
+    warHooks: function () { return { scene: scene, camera: camera, worldPos: worldPos,
+      matC: matC, startSwing: startSwing,
+      dist: function () { return dist; },
+      frameEMA: function () { return frameEMA; },
+      avatar: function () { return { x: avatarFx, y: avatarFy }; } }; }
   };
 })();
 window.WORLD3D = WORLD3D;
@@ -13271,7 +13276,8 @@ window.PETITIONS = PETITIONS;
 </script>
 <script src="glyph-mage.js?v=glyph2"></script>
 <script src="v1-world.js?v=v1"></script>
-<script src="action-wheel.js?v=wheel3"></script>
+<script src="action-wheel.js?v=wheel4"></script>
 <script src="bottom-menu.js?v=menu1"></script>
+<script src="war-wilds.js?v=war1"></script>
 </body>
 </html>
