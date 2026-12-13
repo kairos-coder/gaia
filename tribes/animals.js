@@ -1,4 +1,4 @@
-// Tribes animals (v1.7.0) — additive module, sim untouched.
+// Tribes animals (v1.7.1) — additive module, sim untouched.
 // Tribune: "need more animals." The old bestiary herds (deer/boar/wolf/
 // horse) are seeded across the whole 576x432 country, so most stand far
 // from the glass. This module keeps a small living ring AROUND the
@@ -577,7 +577,7 @@
     var origHunt = CONTROLS.hunt, origChop = CONTROLS.chopAction;
     CONTROLS.hunt = function () {
       var cp = ready() ? chiefPos() : null;
-      if (cp && performance.now() - lastHuntAt >= 800) {
+      if (cp && performance.now() - lastHuntAt >= 450) { // v1.7.1 snappy spear lockout
         var w = weapon(), reach = REACH[w] || 9;
         var near = nearestHuntable(cp, reach, w === 'bow');
         if (near && near.d <= rivalDist(cp, reach)) {

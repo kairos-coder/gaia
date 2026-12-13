@@ -1,4 +1,4 @@
-// Tribes war & wilds (v1.6.0) — additive module, sim untouched.
+// Tribes war & wilds (v1.6.0; v1.7.1 snappy thrust/arrows) — additive module, sim untouched.
 // v1.6: helper kin with jobs (follow/chop/pick/mine/hunt/build/guard),
 // teammate archers who shoot arrows, richer palisade graphics.
 // Tribune: "build walls and battle oncoming tribes... more npcs to
@@ -19,6 +19,7 @@
   var nextRaidIn = 105, raidWarned = false, wildsCd = 14, fightCd = 0;
   var visitorIn = 90 + Math.random() * 90, savageIn = 170 + Math.random() * 160;
   var autoFightArmed = true, popAnims = [], arrows = [], arrowPool = [], helperMsgAt = 0;
+  var restoredAssign = false;
 
   function house() { return (typeof HOUSE !== 'undefined' && HOUSE) ? HOUSE : null; }
   function isFoe(n) { return n.kind === 'raider' || n.kind === 'bandit' || n.kind === 'savage'; }
@@ -369,7 +370,7 @@
     if (!npcGroup || !target || target.dead) return false;
     var grp = arrowPool.pop() || makeArrow();
     var d = dist2(from.x, from.y, target.x, target.y);
-    var a = { grp: grp, t: 0, dur: Math.max(0.32, d / 26),
+    var a = { grp: grp, t: 0, dur: Math.max(0.20, d / 38), // v1.7.1 faster arrows
       fx: from.x, fy: from.y, target: target, dmg: dmg, fromX: from.x, fromY: from.y };
     grp.visible = true;
     arrows.push(a);
@@ -472,18 +473,92 @@
     }
     return made;
   }
-  var JOB_LABEL = { follow: '🤝 follow the chief', chop: '🪓 chop wood', pick: '🫐 pick berries',
-    mine: '⛏️ mine stone', hunt: '🏹 hunt & shoot', build: '🧱 build & repair walls',
-    guard: '🛡️ guard the home ring' };
+  var JOB_LABEL = { follow: '🤝 follow the chief', chop: '🪓 chop wood', pick: '🫐 pick & haul berries',
+    mine: '⛏️ mine stone', hunt: '🏹 hunt & shoot', build: '🧱 build the keep (walls & houses)',
+    guard: '🛡️ defend the keep' };
+  // ---- v1.7.1 villager duties: counted assignments (Berries/Build/Defend),
+  // persisted in HOUSE.war.assign, restored on load, capped at the 4 helpers ----
+  var DUTIES = ['pick', 'build', 'guard'];
+  var DUTY_LABEL = { pick: '🫐 Berries', build: '🧱 Build Keep', guard: '🛡️ Defend Keep' };
+  function assignState() {
+    var w = war(); if (!w) return { pick: 0, build: 0, guard: 0 };
+    if (!w.assign) w.assign = { pick: 0, build: 0, guard: 0 };
+    DUTIES.forEach(function (d) {
+      w.assign[d] = Math.max(0, Math.min(3, Math.floor(w.assign[d] || 0)));
+    });
+    return w.assign;
+  }
+  function assignTotal(a) { return a.pick + a.build + a.guard; }
+  function dutyCounts() {
+    var c = { pick: 0, build: 0, guard: 0 };
+    helpers().forEach(function (n) { if (c[n.job] !== undefined) c[n.job]++; });
+    return c;
+  }
+  function setJob(n, job) {
+    if (n.job === job) return;
+    if (n.carry && job !== 'pick') { // unassigned mid-haul: berries still land
+      var h = house(), t = tribe();
+      if (h) h.berries = (h.berries || 0) + n.carry.amt;
+      if (t) t.stock += n.carry.amt;
+      helperYield('berries', n.carry.amt); n.carry = null;
+    }
+    n.job = job; n.targetCell = -1; n.buildCell = -1; n.workT = 0; n.retargetAt = 0;
+  }
+  function applyAssignments(quiet) {
+    if (!ready()) return false;
+    var a = assignState(), total = assignTotal(a);
+    if (total > 0) spawnHelpers(total);
+    var hs = helpers(), i = 0;
+    DUTIES.forEach(function (d) {
+      for (var k = 0; k < a[d] && i < hs.length; k++, i++) setJob(hs[i], d);
+    });
+    for (; i < hs.length; i++) if (DUTIES.indexOf(hs[i].job) >= 0) setJob(hs[i], 'follow');
+    hs.forEach(function (n, j) { n.slot = j; });
+    var w = war();
+    w.helperJob = total ? DUTIES.filter(function (d) { return a[d] > 0; })[0] : 'follow';
+    save('assign');
+    if (!quiet) {
+      buzz(16);
+      msg('🤝 Villager duties: ' + DUTIES.map(function (d) {
+        return DUTY_LABEL[d] + ' ×' + a[d];
+      }).join(' · ') + ' (' + total + '/4 villagers assigned). Tap ❤️ to change.');
+    }
+    return true;
+  }
+  function assignDuty(job, delta) {
+    if (!ready() || DUTIES.indexOf(job) < 0) return false;
+    var a = assignState(), next = a[job] + (delta > 0 ? 1 : -1);
+    if (next < 0 || next > 3) { msg(DUTY_LABEL[job] + ' holds 0–3 villagers.'); return false; }
+    if (assignTotal(a) + (delta > 0 ? 1 : -1) > 4) {
+      msg('🤝 All 4 villagers are assigned — unassign one duty first.'); return false;
+    }
+    a[job] = next;
+    return applyAssignments(false);
+  }
+  function setAssign(job, count) {
+    if (DUTIES.indexOf(job) < 0) return false;
+    var a = assignState();
+    count = Math.max(0, Math.min(3, Math.floor(count || 0)));
+    if (assignTotal(a) - a[job] + count > 4) {
+      msg('🤝 All 4 villagers are assigned — unassign one duty first.'); return false;
+    }
+    a[job] = count;
+    return applyAssignments(false);
+  }
   function commandHelpers(job) {
     if (!ready()) return false;
     if (!JOB_LABEL[job]) job = 'follow';
     spawnHelpers(3);
     var hs = helpers();
     if (!hs.length) { msg('🤝 No kin could muster — the country is full of foes.'); return false; }
-    hs.forEach(function (n, i) {
-      n.job = job; n.targetCell = -1; n.workT = 0; n.retargetAt = 0; n.slot = i;
-    });
+    if (DUTIES.indexOf(job) >= 0) { // all-in order = counted duty assignment
+      var a = assignState();
+      DUTIES.forEach(function (d) { a[d] = d === job ? Math.min(3, hs.length) : 0; });
+      return applyAssignments(false);
+    }
+    var a0 = assignState();
+    DUTIES.forEach(function (d) { a0[d] = 0; });
+    hs.forEach(function (n, i) { setJob(n, job); n.slot = i; });
     var w = war(); w.helperJob = job;
     buzz(16);
     msg('🤝 ' + hs.length + ' helper kin take the order: ' + JOB_LABEL[job] +
@@ -524,7 +599,7 @@
       else {
         n.vx = 0; n.vy = 0;
         if (n.attackCd <= 0) {
-          n.attackCd = 1.7 + Math.random() * 0.5; n.thrust = 0.32;
+          n.attackCd = 1.7 + Math.random() * 0.5; n.thrust = 0.22;
           shootArrow(n, foe, 9 + Math.floor(Math.random() * 5));
         }
       }
@@ -567,7 +642,8 @@
         }
         return;
       }
-      if ((h.wood || 0) >= wallCost() && Object.keys(w.walls).length < 44) {
+      if ((h.wood || 0) >= wallCost() && Object.keys(w.walls).length < 44 &&
+          (Object.keys(w.walls).length < 12 || (h.wood || 0) < 9)) {
         // walk the ring and raise the next segment
         var ang = slotA + ((w.wallsBuilt || 0) % 28) * (Math.PI * 2 / 28);
         var bx = Math.round(hp.x + Math.cos(ang) * 12.5 - 0.5);
@@ -587,25 +663,79 @@
           return;
         }
       }
+      // ring standing + wood to spare: raise houses near the keep
+      if ((h.wood || 0) >= 9 && (!h.houseCells || h.houseCells.length < 24) &&
+          window.COUNTRY6 && COUNTRY6.buildHouse) {
+        var claimed = {};
+        helpers().forEach(function (o) { if (o !== n && o.buildCell >= 0) claimed[o.buildCell] = 1; });
+        var plot = function (c) {
+          return !claimed[c] && c !== hp.cell && st.geo[c] === 1 && !st.river[c] &&
+            st.work[c] === 0 && !COUNTRY6.isForest(c) &&
+            !(h.roadCells && h.roadCells[c] !== undefined);
+        };
+        if (!n.buildCell || n.buildCell < 0 || !plot(n.buildCell))
+          n.buildCell = findWorkCell(n, hp, plot, 11);
+        if (n.buildCell >= 0) {
+          var hx2 = (n.buildCell % TW) + 0.5, hy2 = ((n.buildCell / TW) | 0) + 0.5;
+          if (dist2(n.x, n.y, hx2, hy2) > 1.8) { setVel(n, hx2, hy2, n.speed); return; }
+          n.vx = 0; n.vy = 0; n.heading = Math.atan2(hx2 - n.x, hy2 - n.y);
+          n.workT += dt; n.thrust = Math.max(n.thrust, 0.2);
+          if (n.workT >= 3.0) {
+            n.workT = 0;
+            var cell3 = n.buildCell; n.buildCell = -1;
+            if ((h.wood || 0) >= 6 && plot(cell3) && COUNTRY6.buildHouse(cell3)) {
+              h.housesBuilt = (h.housesBuilt || 0) + 1;
+              helperYield('houses', 1);
+              msg('🏠 ' + n.name + ' raises a house for the keep (−6 🪵).');
+              save('helper-house');
+            }
+          }
+          return;
+        }
+      }
       // nothing to build: hold near home
       if (dist2(n.x, n.y, hp.x, hp.y) > 8) setVel(n, hp.x + Math.cos(slotA) * 6, hp.y + Math.sin(slotA) * 6, n.speed);
       else { n.vx = 0; n.vy = 0; }
       return;
     }
-    // gather jobs: chop / pick / mine near the chief
+    // berry duty: haul the pick back to the keep before it counts
+    if (n.job === 'pick' && n.carry) {
+      if (dist2(n.x, n.y, hp.x, hp.y) > 2.2) { setVel(n, hp.x, hp.y, n.speed); return; }
+      n.vx = 0; n.vy = 0;
+      var amt = n.carry.amt; n.carry = null;
+      h.berries = (h.berries || 0) + amt;
+      if (t) t.stock += amt;
+      helperYield('berries', amt);
+      if (performance.now() - helperMsgAt > 12000) {
+        helperMsgAt = performance.now();
+        msg('🫐 ' + n.name + ' hauls berries to the keep (+' + amt +
+          ' 🫐, ' + h.berries + ' held · villager haul +' +
+          ((w.helperYield && w.helperYield.berries) || amt) + ' 🫐 in all).');
+      }
+      save('helper-berries');
+      return;
+    }
+    // gather jobs: chop / mine near the chief; berries in the understory near home
     var pred = null, workDur = 3.2;
     if (n.job === 'chop') { pred = function (c) { return window.COUNTRY6 && COUNTRY6.isForest(c); }; workDur = 3.4; }
     else if (n.job === 'pick') { pred = function (c) { return window.CONTROLS && CONTROLS.berryReady && CONTROLS.berryReady(c); }; workDur = 2.8; }
     else if (n.job === 'mine') { pred = function (c) { return window.CONTROLS && CONTROLS.mineReady && CONTROLS.mineReady(c); }; workDur = 3.8; }
     if (!pred) { n.job = 'follow'; return; }
     var nowS = performance.now() / 1000;
-    if (n.targetCell < 0 || !pred(n.targetCell) || nowS > n.retargetAt) {
-      n.targetCell = findWorkCell(n, cp, pred, 24);
-      n.retargetAt = nowS + 6;
-      n.workT = 0;
+    // v1.7.1: never time-retarget mid-work (real-time reset vs capped game dt
+    // starved yields under lag); only re-search when the target is gone,
+    // with a retry throttle when no work is in reach (lag-fix budget).
+    if (n.targetCell < 0 || !pred(n.targetCell)) {
+      if (!(n.targetCell < 0 && nowS < n.retargetAt)) {
+        n.targetCell = findWorkCell(n, n.job === 'pick' ? hp : cp, pred,
+          n.job === 'pick' ? 32 : 24);
+        n.retargetAt = nowS + (n.targetCell < 0 ? 3 : 6);
+        n.workT = 0;
+      }
     }
-    if (n.targetCell < 0) { // no work here: shadow the chief until there is
-      var sx2 = cp.x + Math.cos(slotA) * 3.4, sy2 = cp.y + Math.sin(slotA) * 3.4;
+    if (n.targetCell < 0) { // no work here: berry kin hold at the keep, others shadow the chief
+      var anchor = n.job === 'pick' ? hp : cp;
+      var sx2 = anchor.x + Math.cos(slotA) * 3.4, sy2 = anchor.y + Math.sin(slotA) * 3.4;
       if (dist2(n.x, n.y, sx2, sy2) > 1.4) setVel(n, sx2, sy2, n.speed);
       else { n.vx = 0; n.vy = 0; }
       return;
@@ -615,7 +745,7 @@
     n.vx = 0; n.vy = 0;
     n.heading = Math.atan2(tx - n.x, ty - n.y);
     n.workT += dt;
-    if (n.thrust <= 0) n.thrust = 0.32;   // steady swing while working
+    if (n.thrust <= 0) n.thrust = 0.22;   // steady swing while working
     if (n.workT < workDur) return;
     n.workT = 0;
     var cell2 = n.targetCell;
@@ -630,8 +760,7 @@
     } else if (n.job === 'pick') {
       if (!h.berryPicked) h.berryPicked = {};
       h.berryPicked[cell2] = Math.floor(st.tick / SEASON_TICKS);
-      h.berries = (h.berries || 0) + 2 * scarceBonus; if (t) t.stock += 2 * scarceBonus;
-      helperYield('berries', 2 * scarceBonus); n.targetCell = -1;
+      n.carry = { amt: 2 * scarceBonus }; n.targetCell = -1; // haul home next
     } else if (n.job === 'mine') {
       if (!h.mined) h.mined = {};
       h.mined[cell2] = Math.floor(st.tick / SEASON_TICKS);
@@ -901,7 +1030,7 @@
   function fight() {
     if (!ready()) return false;
     var now = performance.now();
-    if (now - fightCd < 480) return false;
+    if (now - fightCd < 400) return false; // v1.7.1 snappy spear
     // auto-equip a fighting weapon if the chief holds a tool
     try {
       var g = CONTROLS.gear(), tools = CONTROLS.tools ? CONTROLS.tools() : {};
@@ -1046,7 +1175,7 @@
           n.vx = 0; n.vy = 0;
           n.heading = Math.atan2(tgt.x - n.x, tgt.y - n.y);
           if (n.attackCd <= 0) {
-            n.attackCd = 1.6 + Math.random() * 0.6; n.thrust = 0.32;
+            n.attackCd = 1.6 + Math.random() * 0.6; n.thrust = 0.22;
             shootArrow(n, tgt.npc, 8 + Math.floor(Math.random() * 6));
           }
         } else setVel(n, tgt.x, tgt.y, n.speed);
@@ -1064,7 +1193,7 @@
         n.vx = 0; n.vy = 0;
         n.heading = Math.atan2((wallCell % TW) + 0.5 - n.x, ((wallCell / TW) | 0) + 0.5 - n.y);
         if (n.attackCd <= 0) {
-          n.attackCd = 1.05; n.thrust = 0.32;
+          n.attackCd = 1.05; n.thrust = 0.22;
           w.walls[wallCell] -= n.dmg + 3;
           if (w.walls[wallCell] <= 0) {
             delete w.walls[wallCell];
@@ -1080,7 +1209,7 @@
         n.vx = 0; n.vy = 0;
         n.heading = Math.atan2(tgt.x - n.x, tgt.y - n.y);
         if (!tgt.post && n.attackCd <= 0) {
-          n.attackCd = 1.1; n.thrust = 0.32;
+          n.attackCd = 1.1; n.thrust = 0.22;
           if (tgt.chief) hurtChief(n.dmg + Math.floor(Math.random() * 3), n.name);
           else if (tgt.npc) hurtNpc(tgt.npc, n.dmg + Math.floor(Math.random() * 3), n.x, n.y);
           else if (tgt.hearth) {
@@ -1193,12 +1322,14 @@
       ' · 🧱 ' + walls + ' palisade segments · 🛡️ ' + defs + ' militia · ⚔️ ' +
       (w.kills || 0) + ' foes felled · 🏆 ' + (w.raidsSurvived || 0) + ' raids survived<br>' +
       'Hold 🪵 ' + (h.wood || 0) + ' · 🫐 ' + (h.berries || 0) +
-      '<br>🤝 ' + hs.length + ' helper kin' + (hs.length ? ' — order: ' + (JOB_LABEL[hs[0].job] || hs[0].job) : ' — give them an order below') +
+      '<br>🤝 ' + hs.length + ' villagers · duties 🫐 Berries ×' + dutyCounts().pick +
+      ' · 🧱 Build ×' + dutyCounts().build + ' · 🛡️ Defend ×' + dutyCounts().guard +
+      ' (' + assignTotal(assignState()) + '/4 assigned)' +
       ' · 🏹 ' + (w.arrowsShot || 0) + ' arrows loosed' +
       ((hy.wood || hy.berries || hy.stone) ? '<br>Helper haul: ' +
         [hy.wood ? '+' + hy.wood + ' 🪵' : '', hy.berries ? '+' + hy.berries + ' 🫐' : '',
          hy.stone ? '+' + hy.stone + ' 🪨' : '', hy.walls ? hy.walls + ' 🧱 raised' : '',
-         hy.repairs ? hy.repairs + ' repairs' : ''].filter(Boolean).join(' · ') : '') +
+         hy.repairs ? hy.repairs + ' repairs' : '', hy.houses ? hy.houses + ' 🏠 raised' : ''].filter(Boolean).join(' · ') : '') +
       (raid ? '<br>⚔️ RAID IN PROGRESS — the ' + raid.tribeName + ' are at the ring!' :
         '<br>📯 Next raid horns in about ' + Math.max(0, Math.round(nextRaidIn)) + 's (only while you are near home).') +
       '</div><div class="wgrid">' +
@@ -1207,13 +1338,19 @@
       '<button id="wpMuster">🛡️ Muster militia<small>kin hold the palisade (max ' +
       (h.starterTribe === 'spear-moot' ? 7 : 5) + ')</small></button>' +
       '<button id="wpRaid">📯 Provoke a raid<small>call the neighbours on now</small></button>' +
-      '<button id="wpHelpFollow">🤝 Helpers: follow<small>kin shadow the chief, shoot close foes</small></button>' +
-      '<button id="wpHelpChop">🪓 Helpers: chop<small>+2 🪵 each cycle near you</small></button>' +
-      '<button id="wpHelpPick">🫐 Helpers: pick<small>berries from the understory</small></button>' +
-      '<button id="wpHelpMine">⛏️ Helpers: mine<small>stone &amp; flint from deposits</small></button>' +
-      '<button id="wpHelpHunt">🏹 Helpers: hunt<small>archers at your shoulder</small></button>' +
-      '<button id="wpHelpBuild">🧱 Helpers: build<small>raise &amp; repair the palisade ring</small></button>' +
-      '<button id="wpHelpGuard">🛡️ Helpers: guard<small>hold the home ring, shoot raiders</small></button>' +
+      '</div><div class="wsub" style="margin:10px 0 4px">🤝 <b>VILLAGER DUTIES</b> — assign 0–3 per duty, 4 villagers in all. Berry kin pick the understory and haul home; builders repair &amp; raise palisade and houses; defenders hold the keep ring with bows. Duties persist.</div>' +
+      DUTIES.map(function (d) {
+        var c = assignState()[d];
+        return '<div style="display:flex;align-items:center;gap:8px;margin:6px 0">' +
+          '<button id="wpDutyMinus-' + d + '" style="min-height:44px;width:52px;font-size:20px">−</button>' +
+          '<div style="flex:1;text-align:center;font-weight:700">' + DUTY_LABEL[d] + ' ×' + c + '</div>' +
+          '<button id="wpDutyPlus-' + d + '" style="min-height:44px;width:52px;font-size:20px">+</button></div>';
+      }).join('') +
+      '<div class="wgrid" style="margin-top:8px">' +
+      '<button id="wpHelpFollow">🤝 All: follow<small>unassign duties; kin shadow the chief</small></button>' +
+      '<button id="wpHelpChop">🪓 All: chop<small>+2 🪵 each cycle near you</small></button>' +
+      '<button id="wpHelpMine">⛏️ All: mine<small>stone &amp; flint from deposits</small></button>' +
+      '<button id="wpHelpHunt">🏹 All: hunt<small>archers at your shoulder</small></button>' +
       '<button id="wpScarce">🔎 Find scarce<small>iron seams, rich groves, old-growth — double yield</small></button>' +
       '<button id="wpEat">🫐 Eat berries<small>2 🫐 → +' +
       (h.starterTribe === 'ember-seat' ? 45 : 30) + ' ❤️</small></button>' +
@@ -1240,10 +1377,13 @@
     });
     on('wpClose', function () { panelEl.style.display = 'none'; });
     on('wpScarce', function () { findScarce(); });
-    [['wpHelpFollow', 'follow'], ['wpHelpChop', 'chop'], ['wpHelpPick', 'pick'],
-     ['wpHelpMine', 'mine'], ['wpHelpHunt', 'hunt'], ['wpHelpBuild', 'build'],
-     ['wpHelpGuard', 'guard']].forEach(function (pair) {
+    [['wpHelpFollow', 'follow'], ['wpHelpChop', 'chop'],
+     ['wpHelpMine', 'mine'], ['wpHelpHunt', 'hunt']].forEach(function (pair) {
       on(pair[0], function () { commandHelpers(pair[1]); });
+    });
+    DUTIES.forEach(function (d) {
+      on('wpDutyPlus-' + d, function () { assignDuty(d, 1); });
+      on('wpDutyMinus-' + d, function () { assignDuty(d, -1); });
     });
   }
   function updateHud(force) {
@@ -1280,7 +1420,15 @@
       hooks.scene.add(wallGroup); hooks.scene.add(npcGroup);
     }
     var key = HOUSE.tribeId + ':' + st.seed;
-    if (key !== builtKey) { builtKey = key; rebuildWalls(); }
+    if (key !== builtKey) { builtKey = key; rebuildWalls(); restoredAssign = false; }
+    if (!restoredAssign) { // villager duties persist across loads
+      restoredAssign = true;
+      if (assignTotal(assignState()) > 0) applyAssignments(true);
+      else if (war().helperJob && war().helperJob !== 'follow') {
+        spawnHelpers(3);
+        helpers().forEach(function (n, i) { setJob(n, war().helperJob); n.slot = i; });
+      }
+    }
     var dt = Math.min(0.09, Math.max(0, (now - lastT) / 1000));  // cap: no lurch, no slow-mo under lag
     lastT = now;
     if (dt <= 0) return;
@@ -1314,7 +1462,7 @@
       n.grp.rotation.y += hd * Math.min(1, dt * 10);
       if (n.thrust > 0) {
         n.thrust -= dt;
-        n.arm.rotation.x = -Math.sin(Math.max(0, n.thrust) / 0.32 * Math.PI) * 0.85;
+        n.arm.rotation.x = -Math.sin(Math.max(0, n.thrust) / 0.22 * Math.PI) * 0.85;
       } else n.arm.rotation.x *= 0.8;
     }
     for (var j = popAnims.length - 1; j >= 0; j--) {
@@ -1358,6 +1506,8 @@
       provokeRaid: function () { return startRaid(true); },
       spawnBandits: spawnBandits,
       helpers: commandHelpers,
+      assign: assignDuty, setAssign: setAssign,
+      assignState: assignState, dutyCounts: dutyCounts,
       spawnHelpers: spawnHelpers,
       findScarce: findScarce,
       spawnVisitors: spawnVisitors,
@@ -1372,8 +1522,10 @@
           homeDist: cp && hp ? Math.round(dist2(cp.x, cp.y, hp.x, hp.y)) : null,
           arrows: arrows.length, arrowsShot: w.arrowsShot || 0,
           helperYield: w.helperYield || {},
+          assign: assignState(), dutyCounts: dutyCounts(),
           helpers: helpers().map(function (n) {
             return { name: n.name, job: n.job, hp: Math.ceil(n.hp),
+              carry: n.carry ? n.carry.amt : 0,
               x: Math.round(n.x), y: Math.round(n.y),
               targetCell: n.targetCell, workT: Math.round(n.workT * 10) / 10 }; }),
           npcs: npcs.filter(function (n) { return !n.dead; }).map(function (n) {
@@ -1383,7 +1535,7 @@
     };
     requestAnimationFrame(frame);
     setTimeout(function () {
-      if (ready()) msg('⚔️ War council ready (tap the ❤️ bar): palisade walls, archer militia, and helper kin you can order to chop, pick, mine, hunt or build — raids come to the home tribe, bandits hunt the wilds.');
+      if (ready()) msg('⚔️ War council ready (tap the ❤️ bar): assign villagers to 🫐 Berries, 🧱 Build Keep and 🛡️ Defend Keep with counts — duties persist. Palisade, militia and raids as before.');
     }, 2600);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

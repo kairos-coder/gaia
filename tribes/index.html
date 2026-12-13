@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Tribes v1.7.0 — a vast living country, teeming now: deer, boar, hare, fox, wolves, goats, beaver and otter at the water, ducks, geese, eagle and owl overhead, a bear in the deep forest (576x432). Gold stick walks; big button acts (hold for the wheel: Chop, Hunt, Pick, Mine, Road, Fight, Wall as the ground offers), small button casts. Starter peoples Spear-Moot, Law-Garth, Ember-Seat. Build palisade walls, battle oncoming tribe raids, watch your health bar in the wilds. Bottom: Map · Choices · Inventory · Magic · Keep.</p>
+    <p class="sub" id="foundNote">Tribes v1.7.1 — a vast living country, teeming now: deer, boar, hare, fox, wolves, goats, beaver and otter at the water, ducks, geese, eagle and owl overhead, a bear in the deep forest (576x432). Gold stick walks; big button acts (hold for the wheel: Chop, Hunt, Pick, Mine, Road, Fight, Wall as the ground offers), small button casts. Starter peoples Spear-Moot, Law-Garth, Ember-Seat. Build palisade walls, battle oncoming tribe raids, watch your health bar in the wilds. Bottom: Map · Choices · Inventory · Magic · Keep.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TRIBES v1.7.0 — more animals in the country around you; hold the big button for the wheel (Chop/Hunt/Pick/Mine/Road/Fight/Wall), small button casts. Spear-Moot · Law-Garth · Ember-Seat. Walls, raids, militia, wilds bandits, chief health bar. Bottom menu: Map · Choices · Inventory · Magic · Keep.</div>
+  <div class="sub">TRIBES v1.7.1 — snappy Spear Hunt on the wheel; assign villagers to berries, building & defending the keep (tap ❤️); more animals in the country around you; hold the big button for the wheel (Chop/Hunt/Pick/Mine/Road/Fight/Wall), small button casts. Spear-Moot · Law-Garth · Ember-Seat. Walls, raids, militia, wilds bandits, chief health bar. Bottom menu: Map · Choices · Inventory · Magic · Keep.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -8319,9 +8319,11 @@ var WORLD3D = (function () {
   function startSwing(kind, tx, ty, ok) {
     var dx = tx + 0.5 - avatarFx, dy = ty + 0.5 - avatarFy;
     var d = Math.hypot(dx, dy) || 1;
+    // v1.7.1 snappy spear/bow: windup 70/60ms, impact 190/160ms, recover by 340ms
     swing = { kind: kind, t: 0, ok: ok !== false,
-      dur: kind === 'cast' ? 0.44 : 0.52,
-      impact: kind === 'hunt' || kind === 'bow' ? 0.30 : kind === 'pick' ? 0.28
+      windup: kind === 'hunt' ? 0.07 : kind === 'bow' ? 0.06 : 0.14,
+      dur: kind === 'cast' ? 0.44 : kind === 'hunt' || kind === 'bow' ? 0.34 : 0.52,
+      impact: kind === 'hunt' ? 0.19 : kind === 'bow' ? 0.16 : kind === 'pick' ? 0.28
         : kind === 'mine' ? 0.27 : kind === 'cast' ? 0.22 : 0.25,
       dx: dx / d, dz: dy / d, heading: Math.atan2(dx, dy), hit: false };
     if (avatarGroup) avatarGroup.rotation.order = 'YXZ';
@@ -10265,11 +10267,11 @@ var WORLD3D = (function () {
       var peakLunge = sg.kind === 'cast' || sg.kind === 'bow' ? 0.12
         : sg.kind === 'pick' ? 0.34 : 0.58;
       var lean = 0, lunge = 0, lift = 0, twist = 0, squash = 1;
-      if (sg.t < 0.14) { // windup: lean back, coil, squash (v1.5 snappier)
-        var wp = fxEaseOut(fxClamp01(sg.t / 0.14));
+      if (sg.t < sg.windup) { // windup: lean back, coil, squash (v1.7.1 spear 70ms)
+        var wp = fxEaseOut(fxClamp01(sg.t / sg.windup));
         lean = -0.24 * wp; lunge = -0.2 * wp; twist = -0.2 * wp; squash = 1 - 0.07 * wp;
       } else if (sg.t < sg.impact) { // strike: fast through the target
-        var sp2 = fxClamp01((sg.t - 0.14) / (sg.impact - 0.14)), se = fxEaseIn(sp2);
+        var sp2 = fxClamp01((sg.t - sg.windup) / (sg.impact - sg.windup)), se = fxEaseIn(sp2);
         lean = -0.24 + (peakLean + 0.24) * se;
         lunge = -0.2 + (peakLunge + 0.2) * se;
         twist = -0.2 + 0.38 * se; lift = Math.sin(sp2 * Math.PI) * 0.15;
@@ -10337,10 +10339,10 @@ var WORLD3D = (function () {
         if (fx.t > fx.life - 0.45) fx.g.position.y = fx.baseY - (fx.t - (fx.life - 0.45)) * 1.6;
       }
       if (fx.kind === 'hunt' && fx.spear) {
-        if (fx.t < 0.14) fx.spear.visible = false; // still in the chief's hand
-        else if (lt < 0) { // spear flight, arced chief -> beast
+        if (fx.t < fx.release) fx.spear.visible = false; // still in the chief's hand
+        else if (lt < 0) { // spear flight, arced chief -> beast (v1.7.1: 120ms spear / 100ms arrow)
           fx.spear.visible = true;
-          var hp = fxClamp01((fx.t - 0.14) / (fx.impact - 0.14));
+          var hp = fxClamp01((fx.t - fx.release) / (fx.impact - fx.release));
           var hx = fx.from.x + (fx.to.x - fx.from.x) * hp;
           var hy = fx.from.y + (fx.to.y - fx.from.y) * hp + Math.sin(hp * Math.PI) * 0.85;
           var hz = fx.from.z + (fx.to.z - fx.from.z) * hp;
@@ -10514,7 +10516,7 @@ var WORLD3D = (function () {
         to: { x: 0, y: 0.95, z: 0 },
         deflect: { x: (Math.random() - 0.5) * 7, z: (Math.random() - 0.5) * 7 },
         rings: [{ m: fxRing(g, ok ? 0xe8a33d : 0x8a93a5), at: 0, max: 4.4 }],
-        pop: pop, popY: 2.3, impact: sw.impact, life: 1.65, floorY: 0.05, t: 0 }); },
+        pop: pop, popY: 2.3, impact: sw.impact, release: sw.windup, life: 1.25, floorY: 0.05, t: 0 }); },
     pickFx: function (cell, gain) {
       var sw = startSwing('pick', cell % TW, (cell / TW) | 0, true);
       var g = new THREE.Group(); g.position.copy(worldPos(cell % TW, (cell / TW) | 0, 0));
@@ -11911,10 +11913,10 @@ var CONTROLS = (function () {
   // casting. Clothes and hats are boosts, chosen in the 🎒 gear sheet.
   var WEAPONS = {
     axe:   { glyph:'🪓', name:'Axe',   reach:9,  woodBonus:0, huntBonus:0, wolfGuard:0,    cd:650, boost:'chop tree or beast', need:'in hand from the start' },
-    spear: { glyph:'🗡️', name:'Spear', reach:13, woodBonus:0, huntBonus:2, wolfGuard:0.15, cd:700, boost:'long reach · +2 hunt yield', need:'8 chops' },
+    spear: { glyph:'🗡️', name:'Spear', reach:13, woodBonus:0, huntBonus:2, wolfGuard:0.15, cd:550, boost:'long reach · +2 hunt yield', need:'8 chops' },
     sword: { glyph:'⚔️', name:'Sword', reach:10, woodBonus:1, huntBonus:1, wolfGuard:0.35, cd:500, boost:'fast · +1 wood · wolf guard', need:'8 chops' },
     staff: { glyph:'🪄', name:'Staff', reach:10, woodBonus:0, huntBonus:0, wolfGuard:0.1,  cd:650, boost:'cast cost −1 · elemental staffs', need:'spear/sword + 5 casts' },
-    bow:   { glyph:'🏹', name:'Bow',   reach:19, woodBonus:0, huntBonus:1, wolfGuard:0.05, cd:800, boost:'long-range hunt · birds & small game · +1 yield', need:'3 hunts or craft at home' },
+    bow:   { glyph:'🏹', name:'Bow',   reach:19, woodBonus:0, huntBonus:1, wolfGuard:0.05, cd:600, boost:'long-range hunt · birds & small game · +1 yield', need:'3 hunts or craft at home' },
     flintAxe: { glyph:'🪓', name:'Flint Axe', reach:9, woodBonus:1, huntBonus:0, wolfGuard:0.05, cd:560, boost:'knapped flint edge · +1 wood, faster chop', need:'craft: 2 🪵 + 2 flint' },
     pick:  { glyph:'⛏️', name:'Stone Pick', reach:7, woodBonus:0, huntBonus:0, wolfGuard:0, cd:700, boost:'work deposits properly · +2 stone, flint & iron', need:'craft: 2 🪵 + 2 🪨' }
   };
@@ -12024,8 +12026,8 @@ var CONTROLS = (function () {
     if (action === 'mine' && tools().pick) want = 'pick';
     else if (action === 'chop' || action === 'collect')
       want = tools().flintAxe ? 'flintAxe' : 'axe';
-    else if (action === 'hunt')
-      want = g.weapon === 'bow' ? 'bow' : tools().spear ? 'spear' : g.weapon;
+    else if (action === 'hunt') // v1.7.1 Spear Hunt equips the spear when held/unlocked
+      want = g.weapon === 'bow' ? 'bow' : (tools().spear || g.chops >= 8) ? 'spear' : g.weapon;
     if (want && want !== g.weapon && WEAPONS[want]) { g.weapon = want; syncTool(); }
     return g.weapon;
   }
@@ -12191,7 +12193,7 @@ var CONTROLS = (function () {
   function swapTool() { toggleGear(); return gear().weapon; }
   function hunt() {
     if (!ready()) return false;
-    var now = performance.now(); if (now - lastActionAt < 800) return false;
+    var now = performance.now(); if (now - lastActionAt < 450) return false; // v1.7.1 earlier next action
     var tribe = myTribe(); if (!tribe) return false;
     // mammoth herd in spear reach?
     var herd = null, hd = WEAPONS[gear().weapon].reach;
@@ -13345,10 +13347,10 @@ window.PETITIONS = PETITIONS;
 </script>
 <script src="glyph-mage.js?v=glyph2"></script>
 <script src="v1-world.js?v=v1"></script>
-<script src="action-wheel.js?v=wheel5"></script>
+<script src="action-wheel.js?v=wheel6"></script>
 <script src="bottom-menu.js?v=menu1"></script>
 <script src="starter-tribes.js?v=starter1"></script>
-<script src="war-wilds.js?v=war4"></script>
-<script src="animals.js?v=animals1"></script>
+<script src="war-wilds.js?v=war5"></script>
+<script src="animals.js?v=animals2"></script>
 </body>
 </html>

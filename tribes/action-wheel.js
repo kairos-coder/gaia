@@ -1,4 +1,4 @@
-// Tribes action wheel (v1.6.0) — additive module, sim untouched.
+// Tribes action wheel (v1.6.0; v1.7.1 Spear Hunt on the wheel) — additive module, sim untouched.
 // v1.6 SECOND WHEEL: hold the small button for Build + Fight deeds
 // (house/farm/road/wall/ring · fight/muster/helpers/scarce); tap runs
 // the readied second action (Cast until you choose another).
@@ -15,7 +15,7 @@
   'use strict';
   var ACTIONS = [
     { id: 'chop', glyph: '🪓', label: 'Chop', run: function () { return window.CONTROLS && CONTROLS.quickChop(); } },
-    { id: 'hunt', glyph: '🦌', label: 'Hunt', run: function () { return window.CONTROLS && CONTROLS.hunt(); } },
+    { id: 'hunt', glyph: '🗡️', label: 'Spear Hunt', run: function () { if (!window.CONTROLS) return false; try { CONTROLS.equipFor('hunt'); } catch (e) {} return CONTROLS.hunt(); } },
     { id: 'pick', glyph: '🫐', label: 'Pick', run: function () { return window.CONTROLS && CONTROLS.pickBerries(); } },
     { id: 'collect', glyph: '🌿', label: 'Brush', run: function () { return window.CONTROLS && CONTROLS.collectBrush(); } },
     { id: 'mine', glyph: '⛏️', label: 'Mine', run: function () { return window.CONTROLS && CONTROLS.mine(); } },
@@ -88,6 +88,10 @@
     }
     return a.glyph;
   }
+  function labelFor(a) { // v1.7.1: the hunt deed names its weapon on the wheel
+    if (a.id === 'hunt') return glyphFor(a) === '🏹' ? 'Bow Hunt' : 'Spear Hunt';
+    return a.label;
+  }
 
   function boot() {
     var act = document.getElementById('quickChop');
@@ -159,15 +163,15 @@
       ACTIONS.forEach(function (a) {
         var on = avail.indexOf(a) >= 0;
         items[a.id].style.display = on ? 'flex' : 'none';
-        items[a.id].innerHTML = '<span class="qg">' + glyphFor(a) + '</span><span class="ql">' + a.label + '</span>';
+        items[a.id].innerHTML = '<span class="qg">' + glyphFor(a) + '</span><span class="ql">' + labelFor(a) + '</span>';
       });
       return avail;
     }
 
     function render() {
       var a = ACTIONS[idx];
-      act.innerHTML = '<span class="qg">' + glyphFor(a) + '</span><span class="ql">' + a.label + '</span>';
-      act.setAttribute('aria-label', a.label + ' — tap to act, hold for action wheel');
+      act.innerHTML = '<span class="qg">' + glyphFor(a) + '</span><span class="ql">' + labelFor(a) + '</span>';
+      act.setAttribute('aria-label', labelFor(a) + ' — tap to act, hold for action wheel');
       sw.innerHTML = '<span class="qg">' + SECOND[idx2].glyph + '</span><span class="ql">' + SECOND[idx2].label + '</span>';
       sw.setAttribute('aria-label', SECOND[idx2].label + ' — tap to do, hold for build and fight wheel');
       ACTIONS.forEach(function (x) { items[x.id].classList.toggle('cur', x.id === a.id); });
@@ -179,7 +183,7 @@
       try { if (window.CONTROLS && CONTROLS.equipFor) CONTROLS.equipFor(ACTIONS[idx].id); } catch (e) {}
       render();
       if (announce && window.verbMsg)
-        verbMsg(glyphFor(ACTIONS[idx]) + ' ' + ACTIONS[idx].label + ' selected — tap the big button to act.');
+        verbMsg(glyphFor(ACTIONS[idx]) + ' ' + labelFor(ACTIONS[idx]) + ' selected — tap the big button to act.');
     }
     function cycle() {
       var avail = available();
@@ -386,10 +390,10 @@
         available: available().map(function (a) { return a.id; }) }; }
     };
     try {
-      if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen5')) {
-        localStorage.setItem('tribes-wheel-seen5', '1');
+      if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen6')) {
+        localStorage.setItem('tribes-wheel-seen6', '1');
         setTimeout(function () {
-          verbMsg('🎡 Hold the big button for the ground wheel (Chop/Hunt/Pick/Mine/Road/Fight/Wall). Hold the SMALL button for the Build + Fight wheel — house, farm, wall, ring, fight, muster, helpers, scarce. Tap small to do the readied deed.');
+          verbMsg('🎡 Hold the big button for the ground wheel — 🗡️ Spear Hunt is on it (selecting equips your spear; tap throws fast). Hold the SMALL button for Build + Fight. Tap ❤️ to assign villagers to berries, building and defending the keep.');
         }, 1200);
       }
     } catch (e) {}
