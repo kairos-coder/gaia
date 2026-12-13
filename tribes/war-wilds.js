@@ -1,4 +1,6 @@
-// Tribes war & wilds (v1.5.0) — additive module, sim untouched.
+// Tribes war & wilds (v1.6.0) — additive module, sim untouched.
+// v1.6: helper kin with jobs (follow/chop/pick/mine/hunt/build/guard),
+// teammate archers who shoot arrows, richer palisade graphics.
 // Tribune: "build walls and battle oncoming tribes... more npcs to
 // fight and health bar if u go out into wilds" + animations too slow.
 // Walls: palisade segments (3 wood) around the home tribe; raiders
@@ -9,15 +11,17 @@
 // shared geometry/materials, NPC cap 14, HP sprites redraw on change.
 (function () {
   'use strict';
-  var MAX_NPC = 14, WALL_HP = 70;
+  var MAX_NPC = 20, WALL_HP = 70;
   function wallCost() { var h = house(); return h && h.starterTribe === 'law-garth' ? 2 : 3; } // Law-Garth palisade law
   var npcs = [], wallMeshes = {}, wallGroup = null, npcGroup = null;
   var hooks = null, builtKey = '', lastT = 0, logicAcc = 0, hudAcc = 0;
   var raid = null;            // {tribeName, warned, resolved}
   var nextRaidIn = 105, raidWarned = false, wildsCd = 14, fightCd = 0;
-  var autoFightArmed = true, popAnims = [];
+  var visitorIn = 90 + Math.random() * 90, savageIn = 170 + Math.random() * 160;
+  var autoFightArmed = true, popAnims = [], arrows = [], arrowPool = [], helperMsgAt = 0;
 
   function house() { return (typeof HOUSE !== 'undefined' && HOUSE) ? HOUSE : null; }
+  function isFoe(n) { return n.kind === 'raider' || n.kind === 'bandit' || n.kind === 'savage'; }
   function ready() {
     return house() && typeof st !== 'undefined' && st && HOUSE.avatarCell >= 0 &&
       window.WORLD3D && WORLD3D.warHooks && typeof THREE !== 'undefined';
@@ -65,7 +69,18 @@
       tip: new THREE.ConeGeometry(0.10, 0.38, 6),
       stake: new THREE.CylinderGeometry(0.13, 0.17, 2.5, 6),
       stakeTip: new THREE.ConeGeometry(0.14, 0.5, 6),
-      bar: new THREE.BoxGeometry(1.15, 0.16, 0.12)
+      bar: new THREE.BoxGeometry(1.15, 0.16, 0.12),
+      stakeTall: new THREE.CylinderGeometry(0.15, 0.19, 3.0, 6),
+      cap: new THREE.ConeGeometry(0.24, 0.42, 6),
+      stone: new THREE.DodecahedronGeometry(0.20, 0),
+      mound: new THREE.CylinderGeometry(0.62, 0.85, 0.30, 7),
+      pennant: new THREE.PlaneGeometry(0.62, 0.34),
+      peg: new THREE.CylinderGeometry(0.045, 0.045, 0.30, 5),
+      bow: new THREE.TorusGeometry(0.62, 0.035, 5, 12, 2.5),
+      arrowShaft: new THREE.CylinderGeometry(0.022, 0.022, 0.95, 5),
+      arrowTip: new THREE.ConeGeometry(0.055, 0.20, 5),
+      fletch: new THREE.BoxGeometry(0.16, 0.02, 0.20),
+      toolHead: new THREE.BoxGeometry(0.30, 0.16, 0.06)
     };
     return GEO;
   }
@@ -92,10 +107,10 @@
     c.fillStyle = u.friendly ? '#7dba52' : (frac > 0.45 ? '#d84a35' : '#ff7a2e');
     c.fillRect(3, 3, 122 * frac, 16);
     u.tex.needsUpdate = true;
-    n.bar.visible = frac < 0.999 || n.kind !== 'defender';
+    n.bar.visible = frac < 0.999 || (n.kind !== 'defender' && n.kind !== 'helper');
   }
 
-  function makeFigure(colMain, colTrim, friendly) {
+  function makeFigure(colMain, colTrim, friendly, kit) {
     var g = geos(), grp = new THREE.Group();
     [-0.17, 0.17].forEach(function (ox) {
       var leg = new THREE.Mesh(g.leg, mat('#4a3826'));
@@ -112,10 +127,27 @@
     var shield = new THREE.Mesh(g.shield, mat(colTrim));
     shield.rotation.x = Math.PI / 2; shield.position.set(-0.52, 1.42, 0.22); grp.add(shield);
     var arm = new THREE.Group(); arm.position.set(0.48, 1.72, 0);
-    var spear = new THREE.Mesh(g.spear, mat('#8a6a3a'));
-    spear.rotation.x = Math.PI / 2.4; spear.position.set(0, 0.18, 0.55); arm.add(spear);
-    var tip = new THREE.Mesh(g.tip, mat('#d8dee8'));
-    tip.rotation.x = Math.PI / 2.4; tip.position.set(0, 0.62, 1.42); arm.add(tip);
+    if (kit === 'bow') { // teammate archer: bow in hand, arrow nocked
+      var bow = new THREE.Mesh(g.bow, mat('#6e4a2e'));
+      bow.rotation.z = Math.PI / 2 + 0.32; bow.position.set(0.05, 0.05, 0.42); arm.add(bow);
+      var nocked = new THREE.Mesh(g.arrowShaft, mat('#d8cdb4'));
+      nocked.rotation.x = Math.PI / 2; nocked.position.set(0.05, 0.05, 0.55); arm.add(nocked);
+      var ntip = new THREE.Mesh(g.arrowTip, mat('#c9cfda'));
+      ntip.rotation.x = Math.PI / 2; ntip.position.set(0.05, 0.05, 1.08); arm.add(ntip);
+      var quiver = new THREE.Mesh(g.spear, mat('#5d4426'));
+      quiver.scale.set(1.6, 0.32, 1.6); quiver.rotation.z = 0.5;
+      quiver.position.set(-0.22, 1.55, -0.34); grp.add(quiver);
+    } else if (kit === 'tool') { // helper kin: axe/pick over the shoulder
+      var haft = new THREE.Mesh(g.spear, mat('#8a6a3a'));
+      haft.scale.y = 0.55; haft.rotation.x = Math.PI / 3; haft.position.set(0, 0.25, 0.35); arm.add(haft);
+      var thead = new THREE.Mesh(g.toolHead, mat('#9aa0a8'));
+      thead.position.set(0, 0.72, 0.72); thead.rotation.x = 0.5; arm.add(thead);
+    } else {
+      var spear = new THREE.Mesh(g.spear, mat('#8a6a3a'));
+      spear.rotation.x = Math.PI / 2.4; spear.position.set(0, 0.18, 0.55); arm.add(spear);
+      var tip = new THREE.Mesh(g.tip, mat('#d8dee8'));
+      tip.rotation.x = Math.PI / 2.4; tip.position.set(0, 0.62, 1.42); arm.add(tip);
+    }
     grp.add(arm);
     var bar = hpBar(friendly); grp.add(bar);
     grp.userData.arm = arm;
@@ -125,23 +157,82 @@
   // ---------- walls ----------
   function wallAt(cell) { var w = war(); return w && w.walls[cell] !== undefined ? w.walls[cell] : null; }
   function makeWallMesh(cell) {
+    // v1.6 palisade: varied stakes with pale sharpened points, tall
+    // corner posts with caps, twin rails pegged front and back, a
+    // diagonal brace, stone footings, dirt mound, tribe pennant.
+    // Instanced per segment (~7 draw calls, not 32) — pretty AND cheap.
     var g = geos(), grp = new THREE.Group();
     var x = cell % TW, y = (cell / TW) | 0;
     grp.position.copy(hooks.worldPos(x, y, 0));
-    // face the segment toward home so the ring reads as a palisade
     var hp = homePos();
     if (hp) grp.rotation.y = Math.atan2((x + 0.5) - hp.x, (y + 0.5) - hp.y) + Math.PI / 2;
-    for (var i = 0; i < 5; i++) {
-      var ox = -0.44 + i * 0.22, hgt = 0.92 + ((cell * (i + 3) * 37) % 17) / 100;
-      var stake = new THREE.Mesh(g.stake, mat(i % 2 ? '#7a5a34' : '#8a6a3a'));
-      stake.position.set(ox, 1.25 * hgt, 0); stake.scale.y = hgt; grp.add(stake);
-      var tip = new THREE.Mesh(g.stakeTip, mat('#a67c44'));
-      tip.position.set(ox, 2.5 * hgt + 0.22, 0); grp.add(tip);
+    var seed = (cell * 2654435761) >>> 0;
+    function rnd(k) { return (((seed >> (k % 24)) ^ (seed * (k + 7))) >>> 0) % 100 / 100; }
+    var dummy = new THREE.Object3D(), col = new THREE.Color();
+    function inst(geo, items) {
+      if (!items.length) return null;
+      var im = new THREE.InstancedMesh(geo, mat('#ffffff'), items.length);
+      items.forEach(function (it, idx) {
+        dummy.position.set(it[0], it[1], it[2]);
+        dummy.rotation.set(it[3] || 0, it[4] || 0, it[5] || 0);
+        dummy.scale.set(it[6] || 1, it[7] || 1, it[8] || 1);
+        dummy.updateMatrix();
+        im.setMatrixAt(idx, dummy.matrix);
+        im.setColorAt(idx, col.set(it[9] || '#ffffff'));
+      });
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      im.updateMatrix(); im.matrixAutoUpdate = false;
+      grp.add(im);
+      return im;
     }
-    [0.75, 1.75].forEach(function (yy) {
-      var bar = new THREE.Mesh(g.bar, mat('#5d4426'));
-      bar.position.set(0, yy, -0.16); grp.add(bar);
+    var mound = new THREE.Mesh(g.mound, mat('#5d4a30'));
+    mound.scale.set(1.15, 1, 0.72); mound.position.y = 0.10;
+    mound.updateMatrix(); mound.matrixAutoUpdate = false; grp.add(mound);
+    // stakes + tips interleaved so damage can splinter from the end
+    var stakeItems = [], tipItems = [];
+    for (var i = 0; i < 7; i++) {
+      var ox = -0.48 + i * 0.16, corner = (i === 0 || i === 6);
+      var hgt = corner ? 1.12 : 0.90 + rnd(i) * 0.18;
+      var zz = (rnd(i + 9) - 0.5) * 0.07;
+      stakeItems.push([ox, (corner ? 1.5 : 1.25) * hgt, zz,
+        (rnd(i + 30) - 0.5) * 0.05, 0, (rnd(i + 20) - 0.5) * 0.05,
+        corner ? 1.15 : 1, hgt * (corner ? 1.2 : 1), corner ? 1.15 : 1,
+        i % 3 === 0 ? '#8a6a3a' : i % 3 === 1 ? '#7a5a34' : '#96754a']);
+      tipItems.push([ox, (corner ? 3.0 : 2.5) * hgt + 0.20, zz, 0, 0, 0,
+        corner ? 1.4 : 1, corner ? 1 : 1, corner ? 1.4 : 1,
+        corner ? '#5d4426' : '#c8a96e']);
+    }
+    grp.userData.stakeMesh = inst(g.stake, stakeItems);
+    grp.userData.tipMesh = inst(g.stakeTip, tipItems);
+    var barItems = [], pegItems = [];
+    [0.72, 1.62].forEach(function (yy) {
+      [0.17, -0.17].forEach(function (zz2) {
+        barItems.push([0, yy, zz2, 0, 0, 0, 1, 1, 1, zz2 > 0 ? '#6e5232' : '#5d4426']);
+      });
+      [-0.4, 0, 0.4].forEach(function (ox2) {
+        pegItems.push([ox2, yy, 0, Math.PI / 2, 0, 0, 1, 1, 1, '#3a2a1c']);
+      });
     });
+    barItems.push([0, 1.05, -0.30, 0, 0, 0.62, 1.25, 0.8, 0.8, '#5d4426']); // brace
+    inst(g.bar, barItems);
+    if (cell % 3 === 0) { // pennant pole rides the peg instancing
+      pegItems.push([0.48, 3.55, 0, 0, 0, 0, 1, 5.2, 1, '#f2ead8']);
+      var colr = '#e8c96a';
+      try { colr = tribeCol(house().tribeId); } catch (e) {}
+      var pen = new THREE.Mesh(g.pennant, mat(colr));
+      pen.material = pen.material.clone(); pen.material.side = THREE.DoubleSide;
+      pen.position.set(0.82, 4.05, 0); pen.rotation.y = 0.4; grp.add(pen);
+      grp.userData.pennant = pen;
+    }
+    inst(g.peg, pegItems);
+    var stoneItems = [];
+    for (var si = 0; si < 4; si++) {
+      var sc = 0.75 + rnd(si + 50) * 0.6;
+      stoneItems.push([-0.45 + si * 0.3, 0.14, 0.34 + (rnd(si + 40) - 0.5) * 0.14,
+        rnd(si) * 3, rnd(si + 3) * 3, 0, sc, sc, sc, si % 2 ? '#7a7f88' : '#8d929c']);
+    }
+    inst(g.stone, stoneItems);
     wallGroup.add(grp);
     wallMeshes[cell] = grp;
     return grp;
@@ -154,8 +245,12 @@
     }
     if (!grp) grp = makeWallMesh(cell);
     var frac = Math.max(0.25, hp / WALL_HP);
-    grp.scale.set(1, frac, 1);
-    grp.rotation.z = (1 - frac) * 0.10;         // wounded palisade leans
+    grp.scale.set(1, 0.55 + 0.45 * frac, 1);
+    grp.rotation.z = (1 - frac) * 0.13;         // wounded palisade leans
+    // stakes splinter away as the segment is chewed down
+    var keep = frac > 0.66 ? 7 : frac > 0.33 ? 5 : 3;
+    if (grp.userData.stakeMesh) grp.userData.stakeMesh.count = keep;
+    if (grp.userData.tipMesh) grp.userData.tipMesh.count = keep;
   }
   function rebuildWalls() {
     if (!wallGroup) return;
@@ -255,15 +350,65 @@
     return placed > 0;
   }
 
+  // ---------- arrows (teammate archers) ----------
+  function makeArrow() {
+    var g = geos(), grp = new THREE.Group();
+    var shaft = new THREE.Mesh(g.arrowShaft, mat('#e8dcc0'));
+    shaft.rotation.x = Math.PI / 2; grp.add(shaft);
+    var tip = new THREE.Mesh(g.arrowTip, mat('#d8dee8'));
+    tip.rotation.x = Math.PI / 2; tip.position.z = 0.55; grp.add(tip);
+    var fl = new THREE.Mesh(g.fletch, mat('#b03a2e'));
+    fl.position.z = -0.42; grp.add(fl);
+    var fl2 = new THREE.Mesh(g.fletch, mat('#e8c96a'));
+    fl2.rotation.z = Math.PI / 2; fl2.position.z = -0.42; grp.add(fl2);
+    grp.visible = false;
+    npcGroup.add(grp);
+    return grp;
+  }
+  function shootArrow(from, target, dmg) {
+    if (!npcGroup || !target || target.dead) return false;
+    var grp = arrowPool.pop() || makeArrow();
+    var d = dist2(from.x, from.y, target.x, target.y);
+    var a = { grp: grp, t: 0, dur: Math.max(0.32, d / 26),
+      fx: from.x, fy: from.y, target: target, dmg: dmg, fromX: from.x, fromY: from.y };
+    grp.visible = true;
+    arrows.push(a);
+    var w = war(); if (w) w.arrowsShot = (w.arrowsShot || 0) + 1;
+    return true;
+  }
+  var _av = null;
+  function updateArrows(dt) {
+    if (!arrows.length) return;
+    if (!_av) _av = new THREE.Vector3();
+    for (var i = arrows.length - 1; i >= 0; i--) {
+      var a = arrows[i]; a.t += dt;
+      var p = Math.min(1, a.t / a.dur);
+      var tx = a.target.x, ty = a.target.y;
+      var x = a.fx + (tx - a.fx) * p, y = a.fy + (ty - a.fy) * p;
+      var lift = 1.9 + Math.sin(p * Math.PI) * Math.min(2.6, dist2(a.fx, a.fy, tx, ty) * 0.16) - p * 0.6;
+      a.grp.position.copy(hooks.worldPos(x - 0.5, y - 0.5, lift));
+      var p2 = Math.min(1, p + 0.05);
+      _av.copy(hooks.worldPos(a.fx + (tx - a.fx) * p2 - 0.5, a.fy + (ty - a.fy) * p2 - 0.5,
+        1.9 + Math.sin(p2 * Math.PI) * 1.6 - p2 * 0.6));
+      a.grp.lookAt(_av);
+      if (p >= 1) {
+        a.grp.visible = false; arrowPool.push(a.grp);
+        arrows.splice(i, 1);
+        if (!a.target.dead) hurtNpc(a.target, a.dmg, a.fromX, a.fromY);
+      }
+    }
+  }
+
   // ---------- NPCs ----------
   var nextId = 1;
-  function spawnNpc(kind, name, x, y, colMain, colTrim, hp, dmg, speed) {
+  function spawnNpc(kind, name, x, y, colMain, colTrim, hp, dmg, speed, kit) {
     if (npcs.filter(function (n) { return !n.dead; }).length >= MAX_NPC) return null;
-    var fig = makeFigure(colMain, colTrim, kind === 'defender');
+    var fig = makeFigure(colMain, colTrim, kind === 'defender' || kind === 'helper',
+      kit || (kind === 'defender' ? 'bow' : kind === 'helper' ? 'tool' : null));
     var n = { id: nextId++, kind: kind, name: name, x: x, y: y, vx: 0, vy: 0,
       hp: hp, max: hp, dmg: dmg, speed: speed, attackCd: Math.random() * 0.5,
       thrust: 0, dead: false, deathT: 0, flee: false, phase: Math.random() * 6.28,
-      grp: fig.grp, bar: fig.bar, arm: fig.arm, heading: 0 };
+      grp: fig.grp, bar: fig.bar, arm: fig.arm, heading: 0, job: 'follow', workT: 0, retargetAt: 0, targetCell: -1, slot: 0 };
     fig.grp.position.copy(hooks.worldPos(x - 0.5, y - 0.5, 0));
     npcGroup.add(fig.grp);
     drawBar(n);
@@ -306,33 +451,235 @@
       var spearMoot = house() && house().starterTribe === 'spear-moot';
       if (spawnNpc('defender', 'Kin militia', spot.x, spot.y, '#3d5a2e', '#e8c96a', spearMoot ? 70 : 60, spearMoot ? 12 : 9, 3.4)) made++;
     }
-    if (made && !quiet) msg('🛡️ ' + (have + made) + ' kin militia mustered at the home tribe. They hold the palisade with you.');
+    if (made && !quiet) msg('🏹 ' + (have + made) + ' kin militia mustered — bows on the palisade. They shoot raiders on approach and fight hand-to-hand at the ring.');
+    return made;
+  }
+  // ---------- helper kin: action NPCs the chief commands ----------
+  var HELPER_NAMES = ['Wren', 'Bram', 'Sella', 'Tam', 'Yara', 'Odo'];
+  function helpers() { return npcs.filter(function (n) { return n.kind === 'helper' && !n.dead; }); }
+  function spawnHelpers(count) {
+    if (!ready()) return 0;
+    var hp = homePos(), cp = chiefPos(); if (!hp || !cp) return 0;
+    var have = helpers().length, want = Math.min(4, Math.max(count || 3, have)), made = 0;
+    for (var i = have; i < want; i++) {
+      var spot = landNear(cp.x + (i - 1) * 2.2, cp.y + 2.5, 5) ||
+        landNear(hp.x + i * 2, hp.y + 3, 6);
+      if (!spot) continue;
+      var n = spawnNpc('helper', HELPER_NAMES[i % HELPER_NAMES.length] + ' the kin',
+        spot.x, spot.y, ['#4a6b3a', '#6b4a2e', '#3d5a73', '#7a4a6e'][i % 4], '#e8c96a',
+        55, 8, 4.3, 'tool');
+      if (n) { n.slot = i; made++; }
+    }
+    return made;
+  }
+  var JOB_LABEL = { follow: '🤝 follow the chief', chop: '🪓 chop wood', pick: '🫐 pick berries',
+    mine: '⛏️ mine stone', hunt: '🏹 hunt & shoot', build: '🧱 build & repair walls',
+    guard: '🛡️ guard the home ring' };
+  function commandHelpers(job) {
+    if (!ready()) return false;
+    if (!JOB_LABEL[job]) job = 'follow';
+    spawnHelpers(3);
+    var hs = helpers();
+    if (!hs.length) { msg('🤝 No kin could muster — the country is full of foes.'); return false; }
+    hs.forEach(function (n, i) {
+      n.job = job; n.targetCell = -1; n.workT = 0; n.retargetAt = 0; n.slot = i;
+    });
+    var w = war(); w.helperJob = job;
+    buzz(16);
+    msg('🤝 ' + hs.length + ' helper kin take the order: ' + JOB_LABEL[job] +
+      '. They work beside you and shoot foes that close in. (Tap ❤️ for orders.)');
+    save('helpers');
+    return true;
+  }
+  function helperYield(kind, amt) {
+    var w = war(); if (!w) return;
+    if (!w.helperYield) w.helperYield = {};
+    w.helperYield[kind] = (w.helperYield[kind] || 0) + amt;
+  }
+  function findWorkCell(n, cp, pred, rad) {
+    var best = -1, bd = 1e9;
+    var cx = Math.floor(cp.x), cy = Math.floor(cp.y);
+    for (var y = Math.max(1, cy - rad); y <= Math.min(TH - 2, cy + rad); y++)
+      for (var x = Math.max(1, cx - rad); x <= Math.min(TW - 2, cx + rad); x++) {
+        var c = y * TW + x;
+        if (!pred(c)) continue;
+        var d = dist2(n.x, n.y, x + 0.5, y + 0.5) + ((c * 37 + n.slot * 101) % 7);
+        if (d < bd) { bd = d; best = c; }
+      }
+    return best;
+  }
+  function helperTick(n, dt, cp, hp) {
+    var h = house(), w = war(), t = tribe();
+    // self-defence first: shoot any foe closing on the chief or themselves
+    var foe = null, fd = 15;
+    npcs.forEach(function (o) {
+      if (o.dead || !isFoe(o) || o.flee) return;
+      var d = Math.min(dist2(n.x, n.y, o.x, o.y), dist2(cp.x, cp.y, o.x, o.y) + 2);
+      if (d < fd) { fd = d; foe = o; }
+    });
+    if (foe && (n.job === 'hunt' || n.job === 'guard' || fd < 9)) {
+      var dd = dist2(n.x, n.y, foe.x, foe.y);
+      n.heading = Math.atan2(foe.x - n.x, foe.y - n.y);
+      if (dd > 13) setVel(n, foe.x, foe.y, n.speed);
+      else {
+        n.vx = 0; n.vy = 0;
+        if (n.attackCd <= 0) {
+          n.attackCd = 1.7 + Math.random() * 0.5; n.thrust = 0.32;
+          shootArrow(n, foe, 9 + Math.floor(Math.random() * 5));
+        }
+      }
+      return;
+    }
+    var slotA = (n.slot / 4) * Math.PI * 2 + 0.8;
+    if (n.job === 'follow' || n.job === 'hunt') {
+      var fx = cp.x + Math.cos(slotA) * 3.2, fy = cp.y + Math.sin(slotA) * 3.2;
+      if (dist2(n.x, n.y, fx, fy) > 1.4) setVel(n, fx, fy, dist2(n.x, n.y, cp.x, cp.y) > 14 ? 5.6 : n.speed);
+      else { n.vx = 0; n.vy = 0; n.heading = Math.atan2(cp.x - n.x, cp.y - n.y); }
+      return;
+    }
+    if (n.job === 'guard') {
+      var gx = hp.x + Math.cos(slotA) * 9.5, gy = hp.y + Math.sin(slotA) * 9.5;
+      if (dist2(n.x, n.y, gx, gy) > 1.2) setVel(n, gx, gy, n.speed);
+      else { n.vx = 0; n.vy = 0; n.heading = Math.atan2(n.x - hp.x, n.y - hp.y); }
+      return;
+    }
+    if (n.job === 'build') {
+      // repair wounded first, then extend the ring when wood allows
+      var bestRepair = -1, brd = 1e9;
+      Object.keys(w.walls).forEach(function (c) {
+        c = +c; if (w.walls[c] >= WALL_HP) return;
+        var d = dist2(n.x, n.y, (c % TW) + 0.5, ((c / TW) | 0) + 0.5);
+        if (d < brd) { brd = d; bestRepair = c; }
+      });
+      if (bestRepair >= 0 && (h.wood || 0) >= 1) {
+        var rx = (bestRepair % TW) + 0.5, ry = ((bestRepair / TW) | 0) + 0.5;
+        if (dist2(n.x, n.y, rx, ry) > 1.8) { setVel(n, rx, ry, n.speed); return; }
+        n.vx = 0; n.vy = 0; n.heading = Math.atan2(rx - n.x, ry - n.y);
+        n.workT += dt; n.thrust = Math.max(n.thrust, 0.2);
+        if (n.workT >= 2.4) {
+          n.workT = 0;
+          if ((h.wood || 0) >= 1 && w.walls[bestRepair] !== undefined) {
+            h.wood -= 1; w.walls[bestRepair] = WALL_HP;
+            refreshWallMesh(bestRepair); helperYield('repairs', 1);
+            msg('🧱 ' + n.name + ' repairs a palisade segment (−1 🪵).');
+            save('helper-repair');
+          }
+        }
+        return;
+      }
+      if ((h.wood || 0) >= wallCost() && Object.keys(w.walls).length < 44) {
+        // walk the ring and raise the next segment
+        var ang = slotA + ((w.wallsBuilt || 0) % 28) * (Math.PI * 2 / 28);
+        var bx = Math.round(hp.x + Math.cos(ang) * 12.5 - 0.5);
+        var by = Math.round(hp.y + Math.sin(ang) * 12.5 - 0.5);
+        var cell = by * TW + bx;
+        if (validWallCell(cell)) {
+          if (dist2(n.x, n.y, bx + 0.5, by + 0.5) > 2.0) { setVel(n, bx + 0.5, by + 0.5, n.speed); return; }
+          n.vx = 0; n.vy = 0; n.workT += dt; n.thrust = Math.max(n.thrust, 0.2);
+          if (n.workT >= 3.0) {
+            n.workT = 0;
+            if (placeWall(cell, true)) {
+              helperYield('walls', 1);
+              msg('🧱 ' + n.name + ' raises a palisade segment on the ring (' +
+                Object.keys(w.walls).length + ' standing · ' + (h.wood || 0) + ' 🪵 left).');
+            }
+          }
+          return;
+        }
+      }
+      // nothing to build: hold near home
+      if (dist2(n.x, n.y, hp.x, hp.y) > 8) setVel(n, hp.x + Math.cos(slotA) * 6, hp.y + Math.sin(slotA) * 6, n.speed);
+      else { n.vx = 0; n.vy = 0; }
+      return;
+    }
+    // gather jobs: chop / pick / mine near the chief
+    var pred = null, workDur = 3.2;
+    if (n.job === 'chop') { pred = function (c) { return window.COUNTRY6 && COUNTRY6.isForest(c); }; workDur = 3.4; }
+    else if (n.job === 'pick') { pred = function (c) { return window.CONTROLS && CONTROLS.berryReady && CONTROLS.berryReady(c); }; workDur = 2.8; }
+    else if (n.job === 'mine') { pred = function (c) { return window.CONTROLS && CONTROLS.mineReady && CONTROLS.mineReady(c); }; workDur = 3.8; }
+    if (!pred) { n.job = 'follow'; return; }
+    var nowS = performance.now() / 1000;
+    if (n.targetCell < 0 || !pred(n.targetCell) || nowS > n.retargetAt) {
+      n.targetCell = findWorkCell(n, cp, pred, 24);
+      n.retargetAt = nowS + 6;
+      n.workT = 0;
+    }
+    if (n.targetCell < 0) { // no work here: shadow the chief until there is
+      var sx2 = cp.x + Math.cos(slotA) * 3.4, sy2 = cp.y + Math.sin(slotA) * 3.4;
+      if (dist2(n.x, n.y, sx2, sy2) > 1.4) setVel(n, sx2, sy2, n.speed);
+      else { n.vx = 0; n.vy = 0; }
+      return;
+    }
+    var tx = (n.targetCell % TW) + 0.5, ty = ((n.targetCell / TW) | 0) + 0.5;
+    if (dist2(n.x, n.y, tx, ty) > 1.7) { setVel(n, tx, ty, n.speed); return; }
+    n.vx = 0; n.vy = 0;
+    n.heading = Math.atan2(tx - n.x, ty - n.y);
+    n.workT += dt;
+    if (n.thrust <= 0) n.thrust = 0.32;   // steady swing while working
+    if (n.workT < workDur) return;
+    n.workT = 0;
+    var cell2 = n.targetCell;
+    var scarceBonus = (h.scarce && h.scarce[cell2]) ? 2 : 1;
+    if (scarceBonus > 1) delete h.scarce[cell2];
+    if (n.job === 'chop') {
+      h.wood = (h.wood || 0) + 2 * scarceBonus; helperYield('wood', 2 * scarceBonus);
+      if (performance.now() - helperMsgAt > 18000) {
+        helperMsgAt = performance.now();
+        msg('🪓 Helper kin chop beside you — wood coming in (now ' + h.wood + ' 🪵).');
+      }
+    } else if (n.job === 'pick') {
+      if (!h.berryPicked) h.berryPicked = {};
+      h.berryPicked[cell2] = Math.floor(st.tick / SEASON_TICKS);
+      h.berries = (h.berries || 0) + 2 * scarceBonus; if (t) t.stock += 2 * scarceBonus;
+      helperYield('berries', 2 * scarceBonus); n.targetCell = -1;
+    } else if (n.job === 'mine') {
+      if (!h.mined) h.mined = {};
+      h.mined[cell2] = Math.floor(st.tick / SEASON_TICKS);
+      h.stone = (h.stone || 0) + 2 * scarceBonus; helperYield('stone', 2 * scarceBonus);
+      if (Math.random() < 0.4) { h.flint = (h.flint || 0) + 1; helperYield('flint', 1); }
+      n.targetCell = -1;
+      if (performance.now() - helperMsgAt > 18000) {
+        helperMsgAt = performance.now();
+        msg('⛏️ Helper kin work the deposits — stone coming in (now ' + h.stone + ' 🪨).');
+      }
+    }
+    save('helper-work');
+  }
+
+  function spawnWave(other, wave) {
+    var hp = homePos(); if (!hp || !other) return 0;
+    var ox = (other.cell % TW) + 0.5, oy = ((other.cell / TW) | 0) + 0.5;
+    var dx = ox - hp.x, dy = oy - hp.y, d = Math.hypot(dx, dy) || 1;
+    dx /= d; dy /= d;
+    var party = 3 + wave + Math.floor(Math.random() * 3) +
+      (war().raidsSurvived >= 2 ? 1 : 0);
+    var col = (typeof tribeCol === 'function') ? tribeCol(other.tribe.id) : '#b03a2e';
+    var made = 0;
+    for (var i = 0; i < party; i++) {
+      var spread = (i - (party - 1) / 2) * 2.4;
+      var spot = landNear(hp.x + dx * (34 + wave * 3) - dy * spread,
+        hp.y + dy * (34 + wave * 3) + dx * spread, 6);
+      if (!spot) continue;
+      if (spawnNpc('raider', other.tribe.name + ' raider', spot.x, spot.y, col, '#2c2114',
+        48 + wave * 7 + Math.random() * 18, 5 + wave, 2.55 + Math.random() * 0.35)) made++;
+    }
     return made;
   }
   function startRaid(provoked) {
     if (!ready() || raid) return false;
     var hp = homePos(), other = nearestOtherTribe();
     if (!hp || !other) { msg('⚔️ No neighbouring tribe stands to raid you.'); return false; }
-    var ox = (other.cell % TW) + 0.5, oy = ((other.cell / TW) | 0) + 0.5;
-    var dx = ox - hp.x, dy = oy - hp.y, d = Math.hypot(dx, dy) || 1;
-    dx /= d; dy /= d;
-    var party = 4 + Math.floor(Math.random() * 3) + (war().raidsSurvived >= 2 ? 1 : 0);
-    var col = (typeof tribeCol === 'function') ? tribeCol(other.tribe.id) : '#b03a2e';
-    var made = 0;
-    for (var i = 0; i < party; i++) {
-      var spread = (i - (party - 1) / 2) * 2.4;
-      var spot = landNear(hp.x + dx * 36 - dy * spread, hp.y + dy * 36 + dx * spread, 6);
-      if (!spot) continue;
-      if (spawnNpc('raider', other.tribe.name + ' raider', spot.x, spot.y, col, '#2c2114',
-        52 + Math.random() * 18, 6, 2.55 + Math.random() * 0.35)) made++;
-    }
+    var waves = 2 + (war().raidsSurvived >= 1 ? 1 : 0) + (Math.random() < 0.35 ? 1 : 0);
+    var made = spawnWave(other, 1);
     if (!made) return false;
-    raid = { tribeName: other.tribe.name, tribeId: other.tribe.id, party: made, provoked: !!provoked };
+    raid = { tribeName: other.tribe.name, tribeId: other.tribe.id, party: made,
+      provoked: !!provoked, wave: 1, waves: waves, other: other };
     raidWarned = false;
     muster(4, true);
     buzz([60, 60, 120]);
-    msg('⚔️ RAID! ' + made + ' ' + other.tribe.name + ' raiders march on your home tribe — ' +
-      'meet them at the palisade. ⚔️ Fight is on the wheel.');
+    msg('⚔️ RAID! Wave 1 of ' + waves + ' — ' + made + ' ' + other.tribe.name +
+      ' raiders march on your home tribe. Meet them at the palisade; ' +
+      'more waves follow. ⚔️ Fight is on the wheel.');
     if (window.ACTION_WHEEL) ACTION_WHEEL.select('fight', false);
     return true;
   }
@@ -355,6 +702,120 @@
     return made;
   }
 
+  // ---------- normal neighbour tribes + random savages ----------
+  function spawnVisitors() {
+    var hp = homePos(), other = nearestOtherTribe();
+    if (!hp || !other) return 0;
+    var ox = (other.cell % TW) + 0.5, oy = ((other.cell / TW) | 0) + 0.5;
+    var dx = ox - hp.x, dy = oy - hp.y, d = Math.hypot(dx, dy) || 1;
+    dx /= d; dy /= d;
+    var col = (typeof tribeCol === 'function') ? tribeCol(other.tribe.id) : '#3d5a73';
+    var made = 0, n = 2 + Math.floor(Math.random() * 2);
+    for (var i = 0; i < n; i++) {
+      var spot = landNear(hp.x + dx * 30 + (i - 1) * 2.2, hp.y + dy * 30 + (i - 1) * 1.4, 6);
+      if (!spot) continue;
+      var v = spawnNpc('visitor', other.tribe.name, spot.x, spot.y, col, '#e8c96a',
+        50, 5, 2.9, 'tool');
+      if (v) { v.homeX = ox; v.homeY = oy; v.traded = false; v.stayT = 0; made++; }
+    }
+    if (made) msg('🤝 ' + made + ' ' + other.tribe.name + ' kin walk to your home tribe in peace — ' +
+      'neighbours, not raiders. They bring trade.');
+    return made;
+  }
+  function visitorTick(n, dt, cp, hp) {
+    var t = tribe(), h = house();
+    if (raid) { // visitors run home when the horns sound
+      setVel(n, n.homeX || hp.x, n.homeY || hp.y, n.speed * 1.3);
+      if (dist2(n.x, n.y, hp.x, hp.y) > 55) { n.dead = true; n.deathT = 99; }
+      return;
+    }
+    var dHome = dist2(n.x, n.y, hp.x, hp.y);
+    if (!n.traded) {
+      if (dHome > 7) { setVel(n, hp.x + (n.slot || 0), hp.y + 4, n.speed); return; }
+      n.vx = 0; n.vy = 0; n.heading = Math.atan2(hp.x - n.x, hp.y - n.y);
+      n.stayT += dt;
+      if (n.stayT > 4) {
+        n.traded = true;
+        // honest small trade: their grain for your timber, or gifts both ways
+        if (t && t.stock >= 6 && (h.wood || 0) < 40) {
+          t.stock -= 4; h.wood = (h.wood || 0) + 5;
+          msg('🤝 Trade with the ' + n.name + ': −4 🍖 grain, +5 🪵 timber. Neighbours keep each other alive.');
+        } else if (t) {
+          t.stock += 4; h.berries = (h.berries || 0) + 2;
+          msg('🤝 The ' + n.name + ' leave gifts at your hearths: +4 🍖, +2 🫐. Peace pays.');
+        }
+        save('visitor-trade');
+      }
+      return;
+    }
+    setVel(n, n.homeX || hp.x, n.homeY || hp.y, n.speed);
+    if (dHome > 55) { n.dead = true; n.deathT = 99; }
+  }
+  function spawnSavages() {
+    var cp = chiefPos(), hp = homePos(); if (!cp || !hp) return 0;
+    var nearChief = dist2(cp.x, cp.y, hp.x, hp.y) > 26;
+    var cx = nearChief ? cp.x : hp.x, cy = nearChief ? cp.y : hp.y;
+    var n = 3 + Math.floor(Math.random() * 3), made = 0;
+    var baseA = Math.random() * Math.PI * 2;
+    for (var i = 0; i < n; i++) {
+      var a = baseA + (i - 1) * 0.5;
+      var spot = landNear(cx + Math.cos(a) * 24, cy + Math.sin(a) * 24, 10);
+      if (!spot) continue;
+      if (spawnNpc('savage', 'Savage', spot.x, spot.y, '#3a2418', '#b03a2e',
+        62 + Math.random() * 20, 9, 3.35)) made++;
+    }
+    if (made) {
+      buzz([80, 40, 80, 40, 120]);
+      msg('🩸 SAVAGES! ' + made + ' of the wild kin fall on ' +
+        (nearChief ? 'the chief in the country' : 'the home tribe') +
+        ' — no tribe, no parley, no fleeing. They carry flint and iron.');
+      muster(4, true);
+      if (window.ACTION_WHEEL) ACTION_WHEEL.select('fight', false);
+    }
+    return made;
+  }
+
+  // ---------- scarce resources: find what the country hides ----------
+  function scarceKind(cell) {
+    var h1 = ((cell * 2654435761) >>> 0) % 1000;
+    if (window.CONTROLS && CONTROLS.mineReady && CONTROLS.mineReady(cell) && h1 < 55) return 'iron seam ⚒';
+    if (window.CONTROLS && CONTROLS.berryReady && CONTROLS.berryReady(cell) && h1 >= 55 && h1 < 125) return 'rich berry grove 🫐';
+    if (window.COUNTRY6 && COUNTRY6.isForest(cell) && h1 >= 125 && h1 < 175) return 'old-growth stand 🪵';
+    if (window.CONTROLS && CONTROLS.mineReady && CONTROLS.mineReady(cell) && h1 >= 175 && h1 < 235) return 'flint seam ◆';
+    return null;
+  }
+  function findScarce() {
+    if (!ready()) return false;
+    var h = house(), cp = chiefPos(); if (!cp) return false;
+    if (!h.scarce) h.scarce = {};
+    var best = -1, bestKind = null, bd = 1e9;
+    var cx = Math.floor(cp.x), cy = Math.floor(cp.y), R = 44;
+    for (var y = Math.max(1, cy - R); y <= Math.min(TH - 2, cy + R); y++)
+      for (var x = Math.max(1, cx - R); x <= Math.min(TW - 2, cx + R); x++) {
+        var c = y * TW + x;
+        if (h.scarce[c]) continue;
+        var kind = scarceKind(c);
+        if (!kind) continue;
+        var d = dist2(cp.x, cp.y, x + 0.5, y + 0.5);
+        if (d < bd) { bd = d; best = c; bestKind = kind; }
+      }
+    if (best < 0) {
+      msg('🔎 No scarce thing sings near here — iron seams, rich groves and old-growth are rare. Run new country and search again.');
+      return false;
+    }
+    h.scarce[best] = bestKind;
+    var bx = (best % TW) + 0.5, by = ((best / TW) | 0) + 0.5;
+    var dirs = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+    var ang = Math.atan2(by - cp.y, bx - cp.x);
+    var dir = dirs[Math.round(((ang * 180 / Math.PI) + 360) / 45) % 8];
+    buzz([20, 40, 20]);
+    msg('🔎 SCARCE FOUND: a ' + bestKind + ' lies ' + Math.round(bd) + ' cells ' + dir +
+      ' of the chief. Work it yourself or send helpers — scarce ground pays double.');
+    if (window.CONTROLS) CONTROLS.walkTo(best);
+    save('scarce');
+    return true;
+  }
+
   // ---------- combat ----------
   function weaponStats() {
     var w = 'axe';
@@ -368,7 +829,7 @@
     var cp = chiefPos(); if (!cp) return null;
     var best = null, bd = maxD || 1e9;
     npcs.forEach(function (n) {
-      if (n.dead || n.kind === 'defender') return;
+      if (n.dead || !isFoe(n)) return;
       var d = dist2(cp.x, cp.y, n.x, n.y);
       if (d < bd) { bd = d; best = n; }
     });
@@ -381,22 +842,30 @@
     n.x += (dx / d) * 0.35; n.y += (dy / d) * 0.35;   // knockback
     drawBar(n);
     if (n.hp <= 0) killNpc(n);
-    else if (n.kind === 'raider' && raid && n.hp < n.max * 0.25 && Math.random() < 0.4) {
+    else if (n.kind === 'raider' && raid && n.hp < n.max * 0.25 && Math.random() < 0.4) { // savages never break
       n.flee = true;
     }
   }
   function killNpc(n) {
     n.dead = true; n.deathT = 0; n.hp = 0; drawBar(n); n.bar.visible = false;
     var h = house(), w = war(), t = tribe();
-    if (n.kind !== 'defender') {
+    if (isFoe(n)) {
       w.kills = (w.kills || 0) + 1;
       var loot = 2 + Math.floor(Math.random() * 3);
       if (t) t.stock += loot;
       if (Math.random() < 0.45) h.wood = (h.wood || 0) + 2;
+      if (n.kind === 'savage') { // savages carry scarce things
+        h.flint = (h.flint || 0) + 1;
+        if (Math.random() < 0.5) h.iron = (h.iron || 0) + 1;
+      }
       msg('⚔️ ' + n.name + ' falls! +' + loot + ' 🍖 loot' +
         (w.kills ? ' · ' + w.kills + ' foes felled by the chief' : '') + '.');
     } else {
-      msg('🛡️ A kin militia falls holding the line. The hearths will remember.');
+      msg(n.kind === 'visitor'
+        ? '🤝 A ' + n.name + ' visitor falls — the neighbours will remember this.'
+        : n.kind === 'helper'
+        ? '🤝 ' + n.name + ' falls working beside the chief. The hearths will remember.'
+        : '🛡️ A kin militia falls holding the line. The hearths will remember.');
       if (t) t.pop = Math.max(1, t.pop - 1);
     }
     buzz(24);
@@ -418,7 +887,7 @@
     msg('💀 The chief falls to ' + (who || 'the foe') + ' — kin drag him home. −' + lost +
       ' 🍖 looted, −3 🪵. He wakes at half strength. Walls and militia, Tribune.');
     // raiders/bandits take their loot and go
-    npcs.forEach(function (n) { if (n.kind !== 'defender' && !n.dead) n.flee = true; });
+    npcs.forEach(function (n) { if (isFoe(n) && !n.dead) n.flee = true; });
     if (hp && window.CONTROLS) {
       h.avatarCell = hp.cell;
       CONTROLS.syncFromHouse();
@@ -462,9 +931,9 @@
     var w = war(), t = tribe();
     if (won) {
       w.raidsSurvived = (w.raidsSurvived || 0) + 1;
-      var loot = 6 + raid.party * 2;
+      var loot = 6 + raid.party * 2 + raid.waves * 4;
       if (t) t.stock += loot;
-      msg('🏆 RAID BROKEN! The ' + raid.tribeName + ' are driven off — +' + loot +
+      msg('🏆 RAID BROKEN! All ' + raid.waves + ' waves of the ' + raid.tribeName + ' are driven off — +' + loot +
         ' 🍖 spoils. Raids survived: ' + w.raidsSurvived + '. Repair the palisade (🧱 Wall).');
       buzz([30, 50, 30, 50, 90]);
     }
@@ -480,12 +949,12 @@
     if (n.kind === 'defender') {
       var best = null, bd = 24;   // hold the ring: only sally when foes close on home
       npcs.forEach(function (o) {
-        if (o.dead || o.kind === 'defender' || o.flee) return;
+        if (o.dead || !isFoe(o) || o.flee) return;
         if (dist2(o.x, o.y, hp.x, hp.y) > 26) return;
         var d = dist2(n.x, n.y, o.x, o.y);
         if (d < bd) { bd = d; best = o; }
       });
-      if (best) return { x: best.x, y: best.y, npc: best, range: 1.7 };
+      if (best) return { x: best.x, y: best.y, npc: best, range: 1.7, archer: true };
       // hold a post on the home ring
       var a = n.phase;
       return { x: hp.x + Math.cos(a) * 8, y: hp.y + Math.sin(a) * 8, range: 1.2, post: true };
@@ -493,7 +962,7 @@
     // hostile: nearest defender or chief, else the home hearth
     var bt = null, btd = 1e9;
     npcs.forEach(function (o) {
-      if (o.dead || o.kind !== 'defender') return;
+      if (o.dead || (o.kind !== 'defender' && o.kind !== 'helper')) return;
       var d = dist2(n.x, n.y, o.x, o.y);
       if (d < btd) { btd = d; bt = o; }
     });
@@ -543,9 +1012,22 @@
       w.chiefHp = Math.min(w.chiefMax, w.chiefHp + dt * regen);
     }
 
+    // normal neighbours visit; savages fall at random
+    visitorIn -= dt;
+    if (visitorIn <= 0) {
+      visitorIn = 150 + Math.random() * 150;
+      if (!raid && chiefHomeD <= 80) spawnVisitors();
+    }
+    savageIn -= dt;
+    if (savageIn <= 0) {
+      savageIn = 210 + Math.random() * 210;
+      spawnSavages();
+    }
     npcs.forEach(function (n) {
       if (n.dead) return;
       n.attackCd -= dt;
+      if (n.kind === 'helper') { helperTick(n, dt, cp, hp); return; }
+      if (n.kind === 'visitor') { visitorTick(n, dt, cp, hp); return; }
       var tgt = npcTarget(n, cp, hp);
       var tx, ty;
       if (n.flee || !tgt) {
@@ -558,6 +1040,18 @@
         return;
       }
       var d = dist2(n.x, n.y, tgt.x, tgt.y);
+      // teammate archers: loose arrows from the palisade, melee only close
+      if (n.kind === 'defender' && tgt.archer && tgt.npc && d > 3.2) {
+        if (d <= 16) {
+          n.vx = 0; n.vy = 0;
+          n.heading = Math.atan2(tgt.x - n.x, tgt.y - n.y);
+          if (n.attackCd <= 0) {
+            n.attackCd = 1.6 + Math.random() * 0.6; n.thrust = 0.32;
+            shootArrow(n, tgt.npc, 8 + Math.floor(Math.random() * 6));
+          }
+        } else setVel(n, tgt.x, tgt.y, n.speed);
+        return;
+      }
       // wall in the way? hostiles chew the palisade
       var wallCell = -1;
       if (n.kind !== 'defender' && d > tgt.range) {
@@ -606,13 +1100,22 @@
       }
     });
 
-    // raid resolution
+    // raid resolution: break a wave, the next horn sounds
     if (raid) {
       var alive = npcs.filter(function (n) {
         return n.kind === 'raider' && !n.dead && !n.flee; }).length;
       var fled = npcs.filter(function (n) {
         return n.kind === 'raider' && !n.dead && n.flee; }).length;
-      if (alive === 0) endRaid(true);
+      if (alive === 0 && raid.wave < raid.waves) {
+        raid.wave++;
+        var madeW = spawnWave(raid.other, raid.wave);
+        raid.party = madeW;
+        buzz([60, 60, 120]);
+        msg('📯 WAVE ' + raid.wave + ' OF ' + raid.waves + ' — ' + madeW + ' more ' +
+          raid.tribeName + ' raiders come over the country. Hold the ring!');
+        muster(4, true);
+      }
+      else if (alive === 0) endRaid(true);
       else if (alive <= Math.floor(raid.party / 3) && Math.random() < dt * 0.25) {
         npcs.forEach(function (n) { if (n.kind === 'raider') n.flee = true; });
         msg('📯 The raiders break and run for their own country!');
@@ -651,7 +1154,7 @@
       '#warBanner{position:fixed;left:50%;transform:translateX(-50%);top:158px;z-index:34;' +
       'display:none;background:rgba(90,18,12,.92);border:1.5px solid #e08a3d;border-radius:13px;' +
       'color:#ffe9d8;font:700 13.5px Georgia,serif;padding:6px 12px;max-width:94vw;text-align:center}' +
-      '#warPanel{position:fixed;left:50%;transform:translateX(-50%);bottom:150px;z-index:58;' +
+      '#warPanel{position:fixed;left:50%;transform:translateX(-50%);bottom:150px;z-index:58;max-height:72dvh;overflow-y:auto;' +
       'width:min(94vw,400px);display:none;background:rgba(16,18,24,.97);border:1.5px solid #c8a45a;' +
       'border-radius:18px;color:#f2ead8;padding:14px;box-shadow:0 12px 40px rgba(0,0,0,.65)}' +
       '#warPanel h3{margin:2px 0 6px;color:#e8c96a;font-size:16px}' +
@@ -684,11 +1187,18 @@
     var h = house(), w = war(); if (!h || !w) return;
     var walls = Object.keys(w.walls).length;
     var defs = npcs.filter(function (n) { return n.kind === 'defender' && !n.dead; }).length;
+    var hs = helpers(), hy = w.helperYield || {};
     panelEl.innerHTML = '<h3>⚔️ WAR COUNCIL</h3>' +
       '<div class="wsub">Chief ❤️ ' + Math.ceil(w.chiefHp) + '/' + w.chiefMax +
       ' · 🧱 ' + walls + ' palisade segments · 🛡️ ' + defs + ' militia · ⚔️ ' +
       (w.kills || 0) + ' foes felled · 🏆 ' + (w.raidsSurvived || 0) + ' raids survived<br>' +
       'Hold 🪵 ' + (h.wood || 0) + ' · 🫐 ' + (h.berries || 0) +
+      '<br>🤝 ' + hs.length + ' helper kin' + (hs.length ? ' — order: ' + (JOB_LABEL[hs[0].job] || hs[0].job) : ' — give them an order below') +
+      ' · 🏹 ' + (w.arrowsShot || 0) + ' arrows loosed' +
+      ((hy.wood || hy.berries || hy.stone) ? '<br>Helper haul: ' +
+        [hy.wood ? '+' + hy.wood + ' 🪵' : '', hy.berries ? '+' + hy.berries + ' 🫐' : '',
+         hy.stone ? '+' + hy.stone + ' 🪨' : '', hy.walls ? hy.walls + ' 🧱 raised' : '',
+         hy.repairs ? hy.repairs + ' repairs' : ''].filter(Boolean).join(' · ') : '') +
       (raid ? '<br>⚔️ RAID IN PROGRESS — the ' + raid.tribeName + ' are at the ring!' :
         '<br>📯 Next raid horns in about ' + Math.max(0, Math.round(nextRaidIn)) + 's (only while you are near home).') +
       '</div><div class="wgrid">' +
@@ -697,6 +1207,14 @@
       '<button id="wpMuster">🛡️ Muster militia<small>kin hold the palisade (max ' +
       (h.starterTribe === 'spear-moot' ? 7 : 5) + ')</small></button>' +
       '<button id="wpRaid">📯 Provoke a raid<small>call the neighbours on now</small></button>' +
+      '<button id="wpHelpFollow">🤝 Helpers: follow<small>kin shadow the chief, shoot close foes</small></button>' +
+      '<button id="wpHelpChop">🪓 Helpers: chop<small>+2 🪵 each cycle near you</small></button>' +
+      '<button id="wpHelpPick">🫐 Helpers: pick<small>berries from the understory</small></button>' +
+      '<button id="wpHelpMine">⛏️ Helpers: mine<small>stone &amp; flint from deposits</small></button>' +
+      '<button id="wpHelpHunt">🏹 Helpers: hunt<small>archers at your shoulder</small></button>' +
+      '<button id="wpHelpBuild">🧱 Helpers: build<small>raise &amp; repair the palisade ring</small></button>' +
+      '<button id="wpHelpGuard">🛡️ Helpers: guard<small>hold the home ring, shoot raiders</small></button>' +
+      '<button id="wpScarce">🔎 Find scarce<small>iron seams, rich groves, old-growth — double yield</small></button>' +
       '<button id="wpEat">🫐 Eat berries<small>2 🫐 → +' +
       (h.starterTribe === 'ember-seat' ? 45 : 30) + ' ❤️</small></button>' +
       '<button id="wpClose">✕ Close<small>back to the country</small></button></div>';
@@ -721,6 +1239,12 @@
       save('eat');
     });
     on('wpClose', function () { panelEl.style.display = 'none'; });
+    on('wpScarce', function () { findScarce(); });
+    [['wpHelpFollow', 'follow'], ['wpHelpChop', 'chop'], ['wpHelpPick', 'pick'],
+     ['wpHelpMine', 'mine'], ['wpHelpHunt', 'hunt'], ['wpHelpBuild', 'build'],
+     ['wpHelpGuard', 'guard']].forEach(function (pair) {
+      on(pair[0], function () { commandHelpers(pair[1]); });
+    });
   }
   function updateHud(force) {
     if (!hudEl || !ready()) { if (hudEl) hudEl.style.display = 'none'; return; }
@@ -733,11 +1257,11 @@
     var dHome = dist2(cp.x, cp.y, hp.x, hp.y);
     document.getElementById('warPlace').textContent =
       dHome <= 20 ? '🏠 HOME' : dHome <= 32 ? '🌾 MARCHES' : '🌲 WILDS';
-    var foes = npcs.filter(function (n) { return !n.dead && n.kind !== 'defender' && !n.flee; }).length;
+    var foes = npcs.filter(function (n) { return !n.dead && isFoe(n) && !n.flee; }).length;
     document.getElementById('warFoes').textContent = foes ? '· ⚔️ ' + foes : '';
     if (raid) {
       bannerEl.style.display = 'block';
-      bannerEl.textContent = '⚔️ RAID — the ' + raid.tribeName + ' attack the home tribe · ' +
+      bannerEl.textContent = '⚔️ RAID WAVE ' + raid.wave + '/' + raid.waves + ' — the ' + raid.tribeName + ' attack · ' +
         foes + ' standing · 🧱 ' + Object.keys(w.walls).length + ' segments';
     } else if (raidWarned && nextRaidIn > 0 && nextRaidIn <= 16) {
       bannerEl.style.display = 'block';
@@ -799,6 +1323,11 @@
       pa.grp.scale.set(1, 0.05 + 0.95 * (1 - Math.pow(1 - s, 3)), 1);
       if (s >= 1) popAnims.splice(j, 1);
     }
+    Object.keys(wallMeshes).forEach(function (c) {
+      var pen = wallMeshes[c].userData.pennant;
+      if (pen) pen.rotation.y = 0.4 + Math.sin(t * 3.1 + (+c % 17)) * 0.35;
+    });
+    updateArrows(dt);
     hudAcc += dt;
     if (hudAcc > 0.25) { hudAcc = 0; updateHud(false); }
   }
@@ -828,22 +1357,33 @@
       fight: fight, buildWall: buildWall, ringHome: ringHome, muster: muster,
       provokeRaid: function () { return startRaid(true); },
       spawnBandits: spawnBandits,
+      helpers: commandHelpers,
+      spawnHelpers: spawnHelpers,
+      findScarce: findScarce,
+      spawnVisitors: spawnVisitors,
+      spawnSavages: spawnSavages,
       state: function () {
         var w = war(), cp = chiefPos(), hp = homePos();
         return { chiefHp: w ? Math.ceil(w.chiefHp) : null,
           walls: w ? Object.keys(w.walls).length : 0,
           kills: w ? w.kills : 0, raidsSurvived: w ? w.raidsSurvived : 0,
-          raid: raid ? raid.tribeName : null, nextRaidIn: Math.round(nextRaidIn),
+          raid: raid ? raid.tribeName : null, wave: raid ? raid.wave : 0, waves: raid ? raid.waves : 0,
+          nextRaidIn: Math.round(nextRaidIn), scarce: Object.keys(house().scarce || {}).length,
           homeDist: cp && hp ? Math.round(dist2(cp.x, cp.y, hp.x, hp.y)) : null,
+          arrows: arrows.length, arrowsShot: w.arrowsShot || 0,
+          helperYield: w.helperYield || {},
+          helpers: helpers().map(function (n) {
+            return { name: n.name, job: n.job, hp: Math.ceil(n.hp),
+              x: Math.round(n.x), y: Math.round(n.y),
+              targetCell: n.targetCell, workT: Math.round(n.workT * 10) / 10 }; }),
           npcs: npcs.filter(function (n) { return !n.dead; }).map(function (n) {
-            return { kind: n.kind, name: n.name, hp: Math.ceil(n.hp),
+            return { kind: n.kind, name: n.name, hp: Math.ceil(n.hp), job: n.job,
               x: Math.round(n.x), y: Math.round(n.y), flee: n.flee }; }) };
       }
     };
     requestAnimationFrame(frame);
     setTimeout(function () {
-      if (ready()) msg('⚔️ War council ready (tap the ❤️ bar): build palisade walls, muster militia — ' +
-        'raids come to the home tribe, bandits hunt the wilds. Watch your health.');
+      if (ready()) msg('⚔️ War council ready (tap the ❤️ bar): palisade walls, archer militia, and helper kin you can order to chop, pick, mine, hunt or build — raids come to the home tribe, bandits hunt the wilds.');
     }, 2600);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

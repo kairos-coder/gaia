@@ -1,4 +1,7 @@
-// Tribes action wheel (v1.4.0) — additive module, sim untouched.
+// Tribes action wheel (v1.6.0) — additive module, sim untouched.
+// v1.6 SECOND WHEEL: hold the small button for Build + Fight deeds
+// (house/farm/road/wall/ring · fight/muster/helpers/scarce); tap runs
+// the readied second action (Cast until you choose another).
 // Tribune: keep the hunt selector; second button IS Cast.
 // v1.4: the wheel grows with the ground — Chop/Hunt always, plus
 // Pick berries (forest understory), Mine (high rock) and Road
@@ -21,6 +24,49 @@
     { id: 'wall', glyph: '🧱', label: 'Wall', run: function () { return window.CONTROLS && CONTROLS.buildWall && CONTROLS.buildWall(); } }
   ];
   var CAST = { id: 'cast', glyph: '✨', label: 'Cast', run: function () { return window.CONTROLS && CONTROLS.castAction(); } };
+  // ---- second button: Build + Fight wheel ----
+  function farmHere() {
+    try {
+      if (!window.COUNTRY6 || typeof HOUSE === 'undefined' || !HOUSE) return false;
+      var c0 = HOUSE.avatarCell, cx = c0 % TW, cy = (c0 / TW) | 0, best = -1, bd = 1e9;
+      for (var y = Math.max(1, cy - 7); y <= Math.min(TH - 2, cy + 7); y++)
+        for (var x = Math.max(1, cx - 7); x <= Math.min(TW - 2, cx + 7); x++) {
+          var c = y * TW + x;
+          if (st.geo[c] !== 1 || st.river[c] || st.work[c] !== 0) continue;
+          if (COUNTRY6.isForest(c)) continue;
+          if (HOUSE.farmCells && HOUSE.farmCells.indexOf(c) >= 0) continue;
+          if (HOUSE.roadCells && HOUSE.roadCells[c] !== undefined) continue;
+          var d = Math.hypot(x - cx, y - cy);
+          if (d < bd) { bd = d; best = c; }
+        }
+      if (best < 0) { if (window.verbMsg) verbMsg('🌾 No open plot in reach for a farm — chop forest clear first.'); return false; }
+      COUNTRY6.buildFarm(best); return true;
+    } catch (e) { return false; }
+  }
+  var helperJobCycle = ['chop', 'pick', 'mine', 'hunt', 'build', 'guard', 'follow'];
+  var SECOND = [
+    CAST,
+    { id: 'house', glyph: '🏠', label: 'House', run: function () { return window.CONTROLS && CONTROLS.quickBuild(); } },
+    { id: 'farm', glyph: '🌾', label: 'Farm', run: farmHere },
+    { id: 'road2', glyph: '🛤️', label: 'Road', run: function () { return window.CONTROLS && CONTROLS.layRoad(); } },
+    { id: 'wall2', glyph: '🧱', label: 'Wall', run: function () { return window.CONTROLS && CONTROLS.buildWall && CONTROLS.buildWall(); } },
+    { id: 'ring', glyph: '⭕', label: 'Ring', run: function () { return window.WAR && WAR.ringHome(); } },
+    { id: 'fight2', glyph: '⚔️', label: 'Fight', run: function () { return window.CONTROLS && CONTROLS.fight && CONTROLS.fight(); } },
+    { id: 'muster', glyph: '🏹', label: 'Muster', run: function () { return window.CONTROLS && CONTROLS.muster && CONTROLS.muster(5); } },
+    { id: 'helpers', glyph: '🤝', label: 'Helpers', run: function () {
+        if (!window.WAR) return false;
+        var cur = null;
+        try { cur = WAR.state().helpers[0] && WAR.state().helpers[0].job; } catch (e) {}
+        var next = helperJobCycle[(helperJobCycle.indexOf(cur) + 1) % helperJobCycle.length];
+        return WAR.helpers(next);
+      } },
+    { id: 'scarce', glyph: '🔎', label: 'Scarce', run: function () { return window.WAR && WAR.findScarce(); } }
+  ];
+  var idx2 = 0;
+  try {
+    var saved2 = localStorage.getItem('tribes-action2');
+    for (var i2 = 0; i2 < SECOND.length; i2++) if (SECOND[i2].id === saved2) idx2 = i2;
+  } catch (e) {}
   var idx = 0;
   try {
     var saved = localStorage.getItem('tribes-action');
@@ -65,15 +111,18 @@
       'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;touch-action:manipulation}' +
       '#actCast .qg{font-size:20px;line-height:1}#actCast .ql{font-size:9px;color:#e8c96a}' +
       '#actCast:active{transform:scale(.93)}' +
-      '#actionWheel{position:fixed;right:14px;bottom:146px;width:88px;height:88px;z-index:65;pointer-events:none;display:none}' +
-      '#actionWheel.open{display:block}' +
+      '#actCast.holding{transform:scale(.93);border-color:#ffe9a8;box-shadow:0 0 0 6px rgba(232,201,106,.25),0 6px 20px rgba(0,0,0,.5)}' +
+      '#actCast{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
+      '#actionWheel,#actionWheel2{position:fixed;right:14px;bottom:146px;width:88px;height:88px;z-index:65;pointer-events:none;display:none}' +
+      '#actionWheel2{right:112px;bottom:132px;z-index:66}' +
+      '#actionWheel.open,#actionWheel2.open{display:block}' +
       '.wheelItem{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;' +
       'font-family:inherit;font-weight:700;background:radial-gradient(circle at 50% 38%,rgba(58,44,26,.96),rgba(16,20,29,.96) 72%);' +
       'border:2.5px solid rgba(200,164,90,.8);color:#f2ead8;box-shadow:0 8px 26px rgba(0,0,0,.6);' +
       'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;pointer-events:auto;' +
       'opacity:0;transform:translate(0,0) scale(.5);transition:transform .16s ease,opacity .16s ease,border-color .1s}' +
       '.wheelItem .qg{font-size:24px;line-height:1}.wheelItem .ql{font-size:11px;color:#e8c96a}' +
-      '#actionWheel.open .wheelItem{opacity:1}' +
+      '#actionWheel.open .wheelItem,#actionWheel2.open .wheelItem{opacity:1}' +
       '.wheelItem.hot{border-color:#ffe9a8;box-shadow:0 0 0 5px rgba(232,201,106,.35),0 8px 26px rgba(0,0,0,.6)}' +
       '.wheelItem.cur{border-color:#e8c96a;background:radial-gradient(circle at 50% 38%,rgba(120,92,40,.96),rgba(40,32,16,.96) 72%)}';
     document.head.appendChild(css);
@@ -119,7 +168,8 @@
       var a = ACTIONS[idx];
       act.innerHTML = '<span class="qg">' + glyphFor(a) + '</span><span class="ql">' + a.label + '</span>';
       act.setAttribute('aria-label', a.label + ' — tap to act, hold for action wheel');
-      sw.innerHTML = '<span class="qg">' + CAST.glyph + '</span><span class="ql">' + CAST.label + '</span>';
+      sw.innerHTML = '<span class="qg">' + SECOND[idx2].glyph + '</span><span class="ql">' + SECOND[idx2].label + '</span>';
+      sw.setAttribute('aria-label', SECOND[idx2].label + ' — tap to do, hold for build and fight wheel');
       ACTIONS.forEach(function (x) { items[x.id].classList.toggle('cur', x.id === a.id); });
     }
     function select(id, announce) {
@@ -206,9 +256,101 @@
     act.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); }, true);
     act.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-    sw.addEventListener('click', function (e) { e.stopPropagation(); if (wheelOpen) closeWheel(); CAST.run(); });
+    // ---- second wheel: hold small button, slide, release to DO it ----
+    var wheel2 = document.createElement('div');
+    wheel2.id = 'actionWheel2';
+    document.body.appendChild(wheel2);
+    var items2 = {}, angles2 = {}, wheel2Open = false, hot2 = null;
+    SECOND.forEach(function (a) {
+      var b = document.createElement('button');
+      b.className = 'wheelItem';
+      b.dataset.action = a.id;
+      b.setAttribute('aria-label', a.label);
+      b.innerHTML = '<span class="qg">' + a.glyph + '</span><span class="ql">' + a.label + '</span>';
+      wheel2.appendChild(b);
+      items2[a.id] = b;
+      b.addEventListener('click', function (e) {
+        e.stopPropagation(); select2(a.id); closeWheel2(); SECOND[idx2].run(); render();
+      });
+    });
+    function layout2() {
+      var n = SECOND.length, start = -52, end = -212;
+      SECOND.forEach(function (a, i) {
+        angles2[a.id] = start + (end - start) * (i / (n - 1));
+        items2[a.id].classList.toggle('cur', i === idx2);
+      });
+    }
+    function select2(id) {
+      for (var i = 0; i < SECOND.length; i++) if (SECOND[i].id === id) idx2 = i;
+      try { localStorage.setItem('tribes-action2', SECOND[idx2].id); } catch (e) {}
+      render();
+    }
+    function openWheel2() {
+      layout2(); wheel2Open = true; hot2 = null;
+      wheel2.classList.add('open');
+      SECOND.forEach(function (a) {
+        var rad = angles2[a.id] * Math.PI / 180;
+        items2[a.id].style.transform = 'translate(' + Math.round(Math.cos(rad) * 128) + 'px,' +
+          Math.round(Math.sin(rad) * 128) + 'px) scale(1)';
+        items2[a.id].classList.remove('hot');
+      });
+      if (navigator.vibrate) navigator.vibrate(15);
+    }
+    function closeWheel2() {
+      wheel2Open = false; hot2 = null;
+      wheel2.classList.remove('open');
+      SECOND.forEach(function (a) { items2[a.id].style.transform = 'translate(0,0) scale(.5)'; });
+    }
+    function hot2FromPoint(x, y) {
+      var r = sw.getBoundingClientRect();
+      var dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
+      if (Math.hypot(dx, dy) < 38) return null;
+      var ang = Math.atan2(dy, dx) * 180 / Math.PI, best = null, bd = 1e9;
+      SECOND.forEach(function (a) {
+        var d = Math.abs(((ang - angles2[a.id] + 540) % 360) - 180);
+        if (d < bd) { bd = d; best = a.id; }
+      });
+      return bd <= 30 ? best : null;
+    }
+    var hold2Timer = null, held2 = false, down2At = 0, down2X = 0, down2Y = 0;
+    sw.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      held2 = false; down2At = performance.now(); down2X = e.clientX; down2Y = e.clientY;
+      sw.classList.add('holding');
+      try { sw.setPointerCapture(e.pointerId); } catch (err) {}
+      hold2Timer = setTimeout(function () { held2 = true; openWheel2(); }, 320);
+    });
+    sw.addEventListener('pointermove', function (e) {
+      if (!wheel2Open) return;
+      hot2 = hot2FromPoint(e.clientX, e.clientY);
+      SECOND.forEach(function (a) { items2[a.id].classList.toggle('hot', a.id === hot2); });
+    });
+    sw.addEventListener('pointerup', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      sw.classList.remove('holding');
+      if (hold2Timer) { clearTimeout(hold2Timer); hold2Timer = null; }
+      if (wheel2Open) {
+        var id = hot2 || hot2FromPoint(e.clientX, e.clientY);
+        closeWheel2();
+        if (id) { select2(id); SECOND[idx2].run(); render(); }
+        return;
+      }
+      if (!held2 && performance.now() - down2At < 500 &&
+          Math.hypot(e.clientX - down2X, e.clientY - down2Y) < 24) {
+        if (wheelOpen) closeWheel();
+        SECOND[idx2].run(); render();
+      }
+    });
+    sw.addEventListener('pointercancel', function () {
+      sw.classList.remove('holding');
+      if (hold2Timer) clearTimeout(hold2Timer);
+      if (wheel2Open) closeWheel2();
+    });
+    sw.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); }, true);
+    sw.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     document.addEventListener('pointerdown', function (e) {
       if (wheelOpen && !wheel.contains(e.target) && e.target !== act && !act.contains(e.target)) closeWheel();
+      if (typeof wheel2Open !== 'undefined' && wheel2Open && !wheel2.contains(e.target) && e.target !== sw && !sw.contains(e.target)) closeWheel2();
     }, true);
 
     window.addEventListener('keydown', function (e) {
@@ -224,8 +366,11 @@
       else if (k === '8') select('fight', true);
       else if (k === '9') select('wall', true);
       else if (k === '3' || k === 'v') CAST.run();
+      else if (k === 'b') { select2(SECOND[(idx2 + 1) % SECOND.length].id);
+        if (window.verbMsg) verbMsg(SECOND[idx2].glyph + ' ' + SECOND[idx2].label + ' readied on the small button — Enter or tap it to do. Hold it for the build/fight wheel.'); }
+      else if (k === 'enter' && e.target === document.body) { SECOND[idx2].run(); render(); }
       else if (k === ' ' && e.target === document.body) { e.preventDefault(); doAct(); }
-      else if (k === 'escape' && wheelOpen) closeWheel();
+      else if (k === 'escape') { if (wheelOpen) closeWheel(); if (wheel2Open) closeWheel2(); }
     });
 
     layout(); render();
@@ -234,14 +379,17 @@
       select: select, cycle: cycle, act: doAct, cast: function () { return CAST.run(); },
       open: openWheel, close: closeWheel, available: function () {
         return available().map(function (a) { return a.id; }); },
+      select2: select2, open2: openWheel2, close2: closeWheel2,
+      second: function () { return SECOND.map(function (a) { return a.id; }); },
       state: function () { return { action: ACTIONS[idx].id, wheelOpen: wheelOpen, hot: hotId,
+        second: SECOND[idx2].id, wheel2Open: wheel2Open, hot2: hot2,
         available: available().map(function (a) { return a.id; }) }; }
     };
     try {
-      if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen4')) {
-        localStorage.setItem('tribes-wheel-seen4', '1');
+      if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen5')) {
+        localStorage.setItem('tribes-wheel-seen5', '1');
         setTimeout(function () {
-          verbMsg('🎡 Hold the big button: the wheel offers what the ground offers — Chop, Hunt, Pick 🫐 / Mine ⛏️ / Road 🛤️, and ⚔️ Fight / 🧱 Wall when foes or home are near.');
+          verbMsg('🎡 Hold the big button for the ground wheel (Chop/Hunt/Pick/Mine/Road/Fight/Wall). Hold the SMALL button for the Build + Fight wheel — house, farm, wall, ring, fight, muster, helpers, scarce. Tap small to do the readied deed.');
         }, 1200);
       }
     } catch (e) {}

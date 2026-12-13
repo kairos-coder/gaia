@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Tribes v1.5.1 — a vast living country (576x432). Gold stick walks; big button acts (hold for the wheel: Chop, Hunt, Pick, Mine, Road, Fight, Wall as the ground offers), small button casts. Starter peoples Spear-Moot, Law-Garth, Ember-Seat. Build palisade walls, battle oncoming tribe raids, watch your health bar in the wilds. Bottom: Map · Choices · Inventory · Magic · Keep.</p>
+    <p class="sub" id="foundNote">Tribes v1.6.0 — a vast living country (576x432). Gold stick walks; big button acts (hold for the wheel: Chop, Hunt, Pick, Mine, Road, Fight, Wall as the ground offers), small button casts. Starter peoples Spear-Moot, Law-Garth, Ember-Seat. Build palisade walls, battle oncoming tribe raids, watch your health bar in the wilds. Bottom: Map · Choices · Inventory · Magic · Keep.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TRIBES v1.5.1 — hold the big button for the wheel (Chop/Hunt/Pick/Mine/Road/Fight/Wall), small button casts. Spear-Moot · Law-Garth · Ember-Seat. Walls, raids, militia, wilds bandits, chief health bar. Bottom menu: Map · Choices · Inventory · Magic · Keep.</div>
+  <div class="sub">TRIBES v1.6.0 — hold the big button for the wheel (Chop/Hunt/Pick/Mine/Road/Fight/Wall), small button casts. Spear-Moot · Law-Garth · Ember-Seat. Walls, raids, militia, wilds bandits, chief health bar. Bottom menu: Map · Choices · Inventory · Magic · Keep.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -7254,6 +7254,7 @@ var COUNTRY6 = (function () {
     if (!nearChief(cell, 24)) { cmsg('🪓 Too far to fell — run closer to those trees (no march limit; the season clock bounds you).'); return false; }
     var kind = forestKind(cell);
     var gain = kind === 'pine' ? 4 : 3;
+    if (HOUSE.scarce && HOUSE.scarce[cell]) { gain *= 2; delete HOUSE.scarce[cell]; } // scarce old-growth pays double
     HOUSE.wood = (HOUSE.wood || 0) + gain;
     HOUSE.cleared[cell] = seasonIdx();
     var msg = '🪓 Felled ' + kind + ' forest at ' + regionAt(cell).name + ' — +' + gain +
@@ -8046,12 +8047,14 @@ var WORLD3D = (function () {
   document.body.appendChild(canvas);
   var renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+    var coarsePtr = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: !coarsePtr,
+      powerPreference: 'high-performance' }); // v1.6 MSAA is the A15's worst tax
   } catch (e) {
     console.error('TRIBES-ERR WebGL unavailable: ' + e.message);
     return null;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25)); // v1.5 phone budget: smooth over sharp
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarsePtr ? 1 : 1.25)); // v1.6 phone budget: smooth over sharp
   renderer.localClippingEnabled = true;
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(52, 1, 0.5, 9000); // v0.9 wider lens: country feels vast, figure scale kept
@@ -8101,9 +8104,9 @@ var WORLD3D = (function () {
     var t = Math.max(0, Math.min(1, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
   }
-  var lodItems = [], lodChunks = [], lodLastApply = 0, lodLastDist = -1;
+  var lodItems = [], lodChunks = [], lodLastApply = 0, lodLastDist = -1, _cullV = null;
   var chunkCache = null, chunkCacheKey = ''; // chunk detail survives rebuilds (audit: refresh rebuilds dyn)
-  var guardScale = 1, guardPR = Math.min(window.devicePixelRatio || 1, 1.25);
+  var guardScale = 1, guardPR = Math.min(window.devicePixelRatio || 1, coarsePtr ? 1 : 1.25);
   function lod(obj, lo, hi) { obj.userData.lodLo = lo; obj.userData.lodHi = hi; return obj; }
   var lodChip = document.createElement('div');
   lodChip.id = 'lodchip';
@@ -8112,22 +8115,37 @@ var WORLD3D = (function () {
     'border-radius:12px;padding:4px 10px;font-size:11px;letter-spacing:.04em';
   document.body.appendChild(lodChip);
   function applyLOD(now) {
+    if (!_cullV) _cullV = new THREE.Vector3();
     if (now - lodLastApply < 90 && Math.abs(dist - lodLastDist) < 2) return;
     lodLastApply = now; lodLastDist = dist;
     var band = lodBand();
     lodChip.textContent = '🔭 ' + band.name + ' · ' + band.note +
       (guardScale < 1 ? ' · guard ×' + guardScale.toFixed(2) : '');
+    // v1.6 SPATIAL CULL: LOD used to key on camera zoom alone, so at
+    // NEAR zoom every house/figure/beast on the whole 576x432 country
+    // stayed visible (4,584 meshes in profile). Now an item must also
+    // stand within reach of where the camera looks. Beacons, tribe /
+    // region labels and paved roads (hi>=9999 or lo>=35) stay atlas-wide.
+    var cullR = dist > 300 ? 1e9 : Math.max(88, dist * 2.15);
     for (var i = 0; i < lodItems.length; i++) {
       var o = lodItems[i], lo = o.userData.lodLo, hi = o.userData.lodHi;
-      // hysteresis: no flicker sitting on a boundary
-      if (o.visible) { if (dist < lo - 7 || dist > hi + 7) o.visible = false; }
-      else if (dist >= lo && dist <= hi) o.visible = true;
+      var inBand = dist >= lo && dist <= hi;
+      if (inBand && hi < 9999 && lo < 35 && cullR < 1e8) {
+        if (o.userData.cullAt === undefined || now - o.userData.cullAt > 1600) {
+          o.getWorldPosition(_cullV);
+          o.userData.cullX = _cullV.x; o.userData.cullZ = _cullV.z; o.userData.cullAt = now;
+        }
+        var cdx = o.userData.cullX - target.x, cdz = o.userData.cullZ - target.z;
+        var rr = cullR + (o.visible ? 14 : 0); // hysteresis at the rim
+        if (cdx * cdx + cdz * cdz > rr * rr) inBand = false;
+      }
+      if (o.visible !== inBand) o.visible = inBand;
     }
     // terrain tiles stream around the camera at near zoom
     for (var tt2 = 0; tt2 < terrainTiles.length; tt2++) {
       var tile2 = terrainTiles[tt2];
       tile2.visible = dist > 300 ||
-        Math.hypot(tile2.userData.tileCx - target.x, tile2.userData.tileCz - target.z) < dist * 1.9 + 130;
+        Math.hypot(tile2.userData.tileCx - target.x, tile2.userData.tileCz - target.z) < dist * 1.55 + 95; // v1.6
     }
     var nearR = Math.max(34, Math.min(105, dist * 1.05)) * guardScale;
     var distFade = smooth(140, 92, dist);       // near detail fades in
@@ -8139,14 +8157,14 @@ var WORLD3D = (function () {
       var chunkFade = smooth(nearR, nearR - 26, cd); // full detail on-screen, fade only at radius edge
       var df = distFade * chunkFade, cf = closeFade * chunkFade;
       if (df > 0.02 && ch.buildDetail && !ch.detailBuilt) toBuild.push([cd, ch]);
-      if ((dist > 260 || cd < Math.max(150, dist * 2.6)) && ch.buildMass && !ch.massBuilt) toBuild.push([cd + 0.5, ch, 1]);
+      if ((dist > 260 || cd < Math.max(125, dist * 2.0)) && ch.buildMass && !ch.massBuilt) toBuild.push([cd + 0.5, ch, 1]);
       ch.detail.visible = df > 0.02;
       ch.close.visible = cf > 0.02;
       if (ch.detail.visible) ch.mats.forEach(function (m) { m.opacity = df * m.userData.baseOp; });
       if (ch.close.visible) ch.closeMats.forEach(function (m) { m.opacity = cf * m.userData.baseOp; });
       // canopy mass cross-fades OUT as its own chunk's trees fade IN;
       // distant chunks keep their mass, so the backdrop never vanishes
-      ch.mass.visible = df < 0.98 && (dist > 260 || cd < Math.max(150, dist * 2.6)); // v0.8 mass streams too
+      ch.mass.visible = df < 0.98 && (dist > 260 || cd < Math.max(125, dist * 2.0)); // v1.6 tighter mass radius
       if (ch.mass.visible) ch.massMats.forEach(function (m) {
         m.opacity = (1 - df) * m.userData.baseOp;
         var tr = df > 0.02; // opaque canopy except mid-crossfade (swiftshader/A15 budget)
@@ -8154,7 +8172,8 @@ var WORLD3D = (function () {
       });
     }
     toBuild.sort(function (a, b) { return a[0] - b[0]; });
-    for (var tb = 0; tb < Math.min(2, toBuild.length); tb++) { var _c = toBuild[tb][1]; if (toBuild[tb][2]) _c.buildMass(); else _c.buildDetail(); }
+    // v1.6 one chunk build per pass: no double hitch
+    for (var tb = 0; tb < Math.min(1, toBuild.length); tb++) { var _c = toBuild[tb][1]; if (toBuild[tb][2]) _c.buildMass(); else _c.buildDetail(); }
   }
   function resize() {
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -8241,7 +8260,7 @@ var WORLD3D = (function () {
   // v0.9 living country registries (castle detail parity on the exterior)
   var lifeFigures = [], herdAnimals = [], faunaGroups = [], couriers = [], fxList = [], swingT = 0, swingKind = 'axe',
       swing = null, camShake = 0, fxPrevNow = 0; // v1.3 chop/hunt animation state
-      thoughtSprites = [], flagMeshes = [], birdFlocks = [], fishJumps = [],
+      thoughtSprites = [], flagMeshes = [], birdFlocks = [], fishJumps = [], dynWalkers = [], dynRings = [],
       weatherPts = null, weatherBase = null, weatherKind = 'pollen', currentSeason = 'spring', labelSpritesAll = [];
 
   // ===== v1.3 CHOP/HUNT ANIMATION: windup -> strike -> impact -> recover =====
@@ -8775,10 +8794,10 @@ var WORLD3D = (function () {
         ch.massMats.push(massPine, massBlob);
         // big country: far canopy mass is sampled (vertex budget);
         // near detail below keeps every tree in the chunks you walk
-        var massKeep = TW >= 500 ? 0.25 : 1;
+        var massKeep = TW >= 500 ? 0.10 : 1; // v1.6 vertex budget
         var massPines = massKeep >= 1 ? ch.pines : ch.pines.filter(function (p2) { return hash2(Math.floor(p2.x), Math.floor(p2.y), 777) < massKeep; });
         var massBlobs = massKeep >= 1 ? ch.blobs : ch.blobs.filter(function (p2) { return hash2(Math.floor(p2.x), Math.floor(p2.y), 778) < massKeep; });
-        instanced(massPines, new THREE.ConeGeometry(0.52, 1.75, 7), 0.8, pineCol, ch.mass, massPine);
+        instanced(massPines, new THREE.ConeGeometry(0.58, 1.75, 5), 0.8, pineCol, ch.mass, massPine);
         instanced(massBlobs, new THREE.IcosahedronGeometry(0.64, 0), 0.72, blobCol, ch.mass, massBlob);
       };
       // NEAR/CLOSE detail builds LAZILY when the chunk first comes near
@@ -8789,14 +8808,14 @@ var WORLD3D = (function () {
         // NEAR: trunks + lifted, finer canopies (individual trees)
         var trunkMat = fadeMat(0x5a4230, 1), detPine = fadeMat(0xffffff, 1), detBlob = fadeMat(0xffffff, 1);
         ch.mats.push(trunkMat, detPine, detBlob);
-        var detKeep = TW >= 500 ? 0.55 : 1;
+        var detKeep = TW >= 500 ? 0.40 : 1; // v1.6 vertex budget
         var detPines = detKeep >= 1 ? ch.pines : ch.pines.filter(function (p2) { return hash2(Math.floor(p2.x), Math.floor(p2.y), 779) < detKeep; });
         var detBlobs = detKeep >= 1 ? ch.blobs : ch.blobs.filter(function (p2) { return hash2(Math.floor(p2.x), Math.floor(p2.y), 780) < detKeep; });
         var allTrees = detPines.concat(detBlobs);
         instanced(allTrees, new THREE.CylinderGeometry(0.07, 0.11, 0.85, 5), 0.36,
           function (p, c) { return c.set('#ffffff'); }, ch.detail, trunkMat);
-        instanced(detPines, new THREE.ConeGeometry(0.44, 1.45, 8), 1.18, pineCol, ch.detail, detPine);
-        instanced(detBlobs, new THREE.IcosahedronGeometry(0.56, 1), 1.02, blobCol, ch.detail, detBlob);
+        instanced(detPines, new THREE.ConeGeometry(0.48, 1.45, 6), 1.18, pineCol, ch.detail, detPine);
+        instanced(detBlobs, new THREE.IcosahedronGeometry(0.60, 0), 1.02, blobCol, ch.detail, detBlob); // 20 tris, not 80
         // NEAR ground life + CLOSE texture, sampled deterministically per cell
         var grass = [], rocks = [], patches = [], foam = [], stones = [], spark = [], flowers = [], reeds = [], logs = [];
         for (var gy = ch.ky * CH; gy < Math.min(TH, (ch.ky + 1) * CH); gy++)
@@ -8845,7 +8864,7 @@ var WORLD3D = (function () {
         }, ch.detail, rockMat);
         var flowerMat = fadeMat(0xffffff, 1), reedMat = fadeMat(0xffffff, 1), logMat = fadeMat(0xffffff, 1);
         ch.mats.push(flowerMat, reedMat, logMat);
-        instanced(flowers, new THREE.SphereGeometry(0.13, 7, 6), 0.30, function (p, c) {
+        instanced(flowers, new THREE.IcosahedronGeometry(0.14, 0), 0.30, function (p, c) {
           return c.set(p.h < 0.19 ? '#e8a3c0' : p.h < 0.205 ? '#f2d06b' : '#f2ead8');
         }, ch.detail, flowerMat);
         instanced(reeds, new THREE.ConeGeometry(0.10, 0.85, 5), 0.42, function (p, c) {
@@ -9722,8 +9741,46 @@ var WORLD3D = (function () {
     selRing.visible = false;
     dyn.add(selRing);
 
-    lodItems = [];
-    dyn.traverse(function (o) { if (o.userData && o.userData.lodHi !== undefined) lodItems.push(o); });
+    lodItems = []; dynWalkers = []; dynRings = [];
+    dyn.traverse(function (o) {
+      if (o.userData && o.userData.lodHi !== undefined) lodItems.push(o);
+      if (o.userData && o.userData.isWalker) dynWalkers.push(o);
+      if (o.userData && o.userData.isAvatarRing) dynRings.push(o);
+    });
+    // v1.6 FREEZE STATICS: ~6,700 scene objects were recomposing their
+    // matrices every frame. Anything that never moves relative to its
+    // parent gets matrixAutoUpdate=false; animated roots, their part
+    // pivots and their ancestors stay live.
+    (function freezeStatics() {
+      var live = new Set();
+      function mark(o) { for (var q = o; q; q = q.parent) live.add(q); }
+      function markParts(g) {
+        mark(g);
+        var pt = g.userData && g.userData.parts;
+        if (pt) Object.keys(pt).forEach(function (k) {
+          var v = pt[k];
+          if (Array.isArray(v)) v.forEach(mark); else if (v && v.isObject3D) mark(v);
+        });
+        if (g.userData && g.userData.wings) g.userData.wings.forEach(mark);
+      }
+      lifeFigures.forEach(function (x) { markParts(x.g); });
+      herdAnimals.forEach(function (x) { markParts(x.g); });
+      faunaGroups.forEach(function (x) { x.animals.forEach(function (a) { markParts(a.g); }); if (x.label) mark(x.label); });
+      couriers.forEach(function (x) { markParts(x.g); });
+      dynWalkers.forEach(markParts);
+      birdFlocks.forEach(function (x) { x.birds.forEach(function (b) { mark(b.g); b.wings.forEach(mark); }); });
+      fishJumps.forEach(function (x) { mark(x.g); mark(x.ring); });
+      flagMeshes.forEach(mark); dynRings.forEach(mark);
+      thoughtSprites.forEach(mark); labelSpritesAll.forEach(mark); fireSprites.forEach(mark);
+      if (avatarGroup) mark(avatarGroup);
+      if (selRing) mark(selRing);
+      if (smokePts) mark(smokePts);
+      if (weatherPts) mark(weatherPts);
+      dyn.traverse(function (o) {
+        if (o === dyn || live.has(o) || o.isSprite) return;
+        o.updateMatrix(); o.matrixAutoUpdate = false;
+      });
+    })();
     scene.add(dyn);
     lodLastApply = 0; applyLOD(performance.now());
   }
@@ -9980,8 +10037,8 @@ var WORLD3D = (function () {
       if (++guardTick >= (frameEMA > 34 ? 10 : 45)) {
         guardTick = 0;
         if (frameEMA > 22) {
-          if (guardPR > 1.26) { guardPR = 1.25; renderer.setPixelRatio(guardPR); resize(); }
-          else if (guardPR > 1.01) { guardPR = 1; renderer.setPixelRatio(1); resize(); }
+          if (guardPR > 1.01) { guardPR = 1; renderer.setPixelRatio(1); resize(); }
+          else if (guardPR > 0.86) { guardPR = 0.85; renderer.setPixelRatio(0.85); resize(); }
           else if (guardScale > 0.58) guardScale = Math.max(0.55, guardScale * 0.8);
           lodLastApply = 0;
         } else if (frameEMA < 13 && guardScale < 1) { guardScale = Math.min(1, guardScale * 1.15); lodLastApply = 0; }
@@ -9991,6 +10048,7 @@ var WORLD3D = (function () {
     applyLOD(now);
     if (typeof st === 'undefined' || !st) { renderer.render(scene, camera); return; }
     var t = now / 1000;
+    var animR = Math.max(72, dist * 1.75); // v1.6 animate only what the glass can see
     if (water) water.position.y = 0.04 + Math.sin(t * 0.7) * 0.02;
     if (smokePts && smokeBase.length && (frameEMA < 26 || frameNo % 2 === 0)) {
       var per = smokePts.userData.per;
@@ -10006,38 +10064,39 @@ var WORLD3D = (function () {
       }
       smokePts.geometry.attributes.position.needsUpdate = true;
     }
-    fireSprites.forEach(function (fs, i) {
+    fireSprites.forEach(function (fs, i) { if (!fs.visible) return;
       var f = 1.45 + Math.sin(t * 9 + i * 2.3) * 0.25;
       fs.scale.set(f, f, 1);
     });
-    if (dyn) dyn.children.forEach(function (o) {
-      if (o.userData && o.userData.isFlag) o.rotation.y = Math.sin(t * 2.2 + o.position.x) * 0.35;
-      if (o.userData && o.userData.isWalker && o.userData.walker.path && o.userData.walker.path.length > 1) {
-        var wk = o.userData.walker;
-        var cyc = (t * 0.016 * (wk.speed || 0.7) + (wk.phase || 0)) % 2;
-        var frac = cyc < 1 ? cyc : 2 - cyc; // shuttle out and back
-        var fpos = frac * (wk.path.length - 1);
-        var i0 = Math.floor(fpos), i1 = Math.min(wk.path.length - 1, i0 + 1), ff = fpos - i0;
-        var ca = wk.path[i0], cb = wk.path[i1];
-        var wx = (ca % TW) + ((cb % TW) - (ca % TW)) * ff;
-        var wy = ((ca / TW) | 0) + (((cb / TW) | 0) - ((ca / TW) | 0)) * ff;
-        var wp = worldPos(wx, wy, Math.abs(Math.sin(t * 7 + wk.id)) * 0.09);
-        o.position.copy(wp);
-        o.rotation.y = Math.atan2((cb % TW) - (ca % TW), ((cb / TW) | 0) - ((ca / TW) | 0)) + (cyc < 1 ? 0 : Math.PI);
-        animateFigure(o, t, 0.75, wk.id * 1.7);
-      }
-      if (o.userData && o.userData.isAvatarRing) { var rp = 1 + Math.sin(t * 3) * 0.15; o.scale.set(rp, rp, 1); }
-      if (o.userData && o.userData.isLabel) {
-        var lf = Math.max(0.3, Math.min(1.25, dist / 220));
-        o.scale.set(o.userData.labelW * lf, o.userData.labelH * lf, 1);
-      }
+    // v1.6 cached lists only — no whole-dyn scan per frame; flags and
+    // labels are already animated from their own registries below.
+    dynRings.forEach(function (o) {
+      if (!o.visible) return;
+      var rp = 1 + Math.sin(t * 3) * 0.15; o.scale.set(rp, rp, 1);
+    });
+    if (dist < 340) dynWalkers.forEach(function (o) {
+      if (!o.visible || !o.userData.walker.path || o.userData.walker.path.length <= 1) return;
+      var wk = o.userData.walker;
+      var cyc = (t * 0.016 * (wk.speed || 0.7) + (wk.phase || 0)) % 2;
+      var frac = cyc < 1 ? cyc : 2 - cyc; // shuttle out and back
+      var fpos = frac * (wk.path.length - 1);
+      var i0 = Math.floor(fpos), i1 = Math.min(wk.path.length - 1, i0 + 1), ff = fpos - i0;
+      var ca = wk.path[i0], cb = wk.path[i1];
+      var wx = (ca % TW) + ((cb % TW) - (ca % TW)) * ff;
+      var wy = ((ca / TW) | 0) + (((cb / TW) | 0) - ((ca / TW) | 0)) * ff;
+      if (Math.abs(wx + 0.5 - TW / 2 - target.x) > animR || Math.abs(wy + 0.5 - TH / 2 - target.z) > animR) return;
+      var wp = worldPos(wx, wy, Math.abs(Math.sin(t * 7 + wk.id)) * 0.09);
+      o.position.copy(wp);
+      o.rotation.y = Math.atan2((cb % TW) - (ca % TW), ((cb / TW) | 0) - ((ca / TW) | 0)) + (cyc < 1 ? 0 : Math.PI);
+      animateFigure(o, t, 0.75, wk.id * 1.7);
     });
     // ===== v0.9 living country animation =====
-    flagMeshes.forEach(function (f, fi) {
+    flagMeshes.forEach(function (f, fi) { if (!f.visible) return;
       f.rotation.y = Math.sin(t * 2.6 + fi * 1.7 + f.position.x) * 0.42;
       f.scale.x = 1 + Math.sin(t * 3.4 + fi * 2.3) * 0.10; // banner flutter
     });
     if (dist < 340) lifeFigures.forEach(function (lf) {
+      if (!lf.g.visible || Math.abs(lf.anchor.x - target.x) > animR || Math.abs(lf.anchor.z - target.z) > animR) return;
       var a = t * lf.speed + lf.phase;
       var px = lf.anchor.x + Math.cos(a) * lf.radius;
       var pz = lf.anchor.z + Math.sin(a) * lf.radius;
@@ -10046,6 +10105,7 @@ var WORLD3D = (function () {
       animateFigure(lf.g, t, 0.45, lf.phase);
     });
     if (dist < 340) herdAnimals.forEach(function (ha) {
+      if (!ha.g.visible || Math.abs(ha.hx + 0.5 - TW / 2 - target.x) > animR || Math.abs(ha.hy + 0.5 - TH / 2 - target.z) > animR) return;
       var a = t * 0.07 + ha.phase;
       var gx = ha.hx + Math.cos(a) * ha.radius, gy = ha.hy + Math.sin(a * 0.83) * ha.radius;
       ha.g.position.copy(worldPos(gx, gy, 0));
@@ -10053,6 +10113,7 @@ var WORLD3D = (function () {
       animateAnimal(ha.g, t, 0.18, ha.phase, Math.sin(t * 0.35 + ha.phase) > 0.25);
     });
     if (dist < 340) faunaGroups.forEach(function (fg) {
+      if (Math.abs(fg.homeX + 0.5 - TW / 2 - target.x) > animR + 12 || Math.abs(fg.homeY + 0.5 - TH / 2 - target.z) > animR + 12) return;
       // group centre drifts around home; prey flee the chieftain, wolves stalk
       var cx = fg.homeX + Math.cos(t * 0.045 + fg.phase) * 3.2 + fg.fleeX;
       var cy = fg.homeY + Math.sin(t * 0.038 + fg.phase) * 3.2 + fg.fleeY;
@@ -10082,6 +10143,7 @@ var WORLD3D = (function () {
       if (fg.label) fg.label.position.copy(worldPos(cx, cy, 3.1));
     });
     if (frameEMA < 26 || frameNo % 2 === 0) birdFlocks.forEach(function (fl) {
+      if (Math.abs(fl.x + 0.5 - TW / 2 - target.x) > animR + 30 || Math.abs(fl.y + 0.5 - TH / 2 - target.z) > animR + 30) return;
       var ca = t * 0.11 + fl.phase;
       var cx = fl.x + Math.cos(ca) * fl.radius, cy = fl.y + Math.sin(ca) * fl.radius;
       fl.birds.forEach(function (b) {
@@ -10096,6 +10158,7 @@ var WORLD3D = (function () {
       });
     });
     if (frameEMA < 26 || frameNo % 2 === 0) fishJumps.forEach(function (fj) {
+      if (Math.abs(fj.x + 0.5 - TW / 2 - target.x) > animR || Math.abs(fj.y + 0.5 - TH / 2 - target.z) > animR) return;
       var cyc = (t * 0.22 + fj.phase) % 1;
       var jump = cyc < 0.32 ? Math.sin(cyc / 0.32 * Math.PI) : 0;
       var fp = worldPos(fj.x, fj.y, 0.18 + jump * 0.85);
@@ -10107,6 +10170,7 @@ var WORLD3D = (function () {
       fj.ring.material.opacity = 0.75 * (1 - cyc);
     });
     if (dist < 340) couriers.forEach(function (co) {
+      if (!co.g.visible) return;
       var cyc = (t * co.speed + co.phase) % 1.3; // travel, then wait at the keep
       var frac = Math.min(1, cyc);
       var fpos = frac * (co.path.length - 1);
@@ -10164,7 +10228,7 @@ var WORLD3D = (function () {
       } else selRing.visible = false;
     }
     // Edge arrow: if YOUR TRIBE's home is off-screen, point to it.
-    if (typeof HOUSE !== 'undefined' && HOUSE && typeof tribeCentroid === 'function') {
+    if (frameNo % 8 === 0 && typeof HOUSE !== 'undefined' && HOUSE && typeof tribeCentroid === 'function') {
       if (!window.__homeArrow) {
         var ha = document.createElement('div');
         ha.textContent = '⭐ YOUR TRIBE ➤';
@@ -10392,7 +10456,10 @@ var WORLD3D = (function () {
       life: lifeFigures.length, thoughts: thoughtSprites.length,
       fauna: faunaGroups.map(function (f) { return f.species; }),
       couriers: couriers.length, birds: birdFlocks.length, fish: fishJumps.length,
-      weather: weatherKind, season: currentSeason }; },
+      weather: weatherKind, season: currentSeason,
+      drawCalls: renderer.info.render.calls, tris: renderer.info.render.triangles,
+      lodItems: lodItems.length,
+      lodVisible: lodItems.filter(function (o) { return o.visible; }).length }; },
     chopFx: function (cell, gain) {
       var sw = startSwing('chop', cell % TW, (cell / TW) | 0, true);
       var g = new THREE.Group(); var p = worldPos(cell % TW, (cell / TW) | 0, 0);
@@ -12233,6 +12300,7 @@ var CONTROLS = (function () {
     HOUSE.berryPicked[cell] = seasonIdx2();
     var winter = (typeof seasonName === 'function' && /winter/i.test(seasonName(st.tick)));
     var gain = winter ? 1 : 2 + (((cell * 40503) >>> 0) % 3);
+    if (HOUSE.scarce && HOUSE.scarce[cell]) { gain *= 2; delete HOUSE.scarce[cell]; } // rich grove pays double
     HOUSE.berries = (HOUSE.berries || 0) + gain;
     var tribe = myTribe(); if (tribe) tribe.stock += gain;
     gear().picks = (gear().picks || 0) + 1;
@@ -12258,6 +12326,7 @@ var CONTROLS = (function () {
     var withPick = gear().weapon === 'pick';
     var flintDeposit = (((cell * 1103515245) >>> 0) % 100) < 38;
     var gain = withPick ? 3 + (((cell * 3266489917) >>> 0) % 2) : 1;
+    if (HOUSE.scarce && HOUSE.scarce[cell]) { gain *= 2; delete HOUSE.scarce[cell]; } // scarce seam pays double
     var iron = withPick && (((cell + seasonIdx2() * 131) * 2654435761) >>> 0) % 100 < 28;
     HOUSE.stone = (HOUSE.stone || 0) + gain;
     if (flintDeposit) HOUSE.flint = (HOUSE.flint || 0) + (withPick ? 2 : 1);
@@ -13276,9 +13345,9 @@ window.PETITIONS = PETITIONS;
 </script>
 <script src="glyph-mage.js?v=glyph2"></script>
 <script src="v1-world.js?v=v1"></script>
-<script src="action-wheel.js?v=wheel4"></script>
+<script src="action-wheel.js?v=wheel5"></script>
 <script src="bottom-menu.js?v=menu1"></script>
 <script src="starter-tribes.js?v=starter1"></script>
-<script src="war-wilds.js?v=war2"></script>
+<script src="war-wilds.js?v=war4"></script>
 </body>
 </html>
