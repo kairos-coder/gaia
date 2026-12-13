@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Tribes v1.8.0 — a bigger country (768x576) hiding caches, relics and staff shrines; raids spaced with breathers; teeming: deer, boar, hare, fox, wolves, goats, beaver and otter at the water, ducks, geese, eagle and owl overhead, a bear in the deep forest. Gold stick walks; big button acts (hold for the wheel: Chop, Hunt, Pick, Mine, Road, Fight, Wall as the ground offers), small button casts. Starter peoples Spear-Moot, Law-Garth, Ember-Seat. Build palisade walls, battle oncoming tribe raids, watch your health bar in the wilds. Bottom: Map · Choices · Inventory · Magic · Keep.</p>
+    <p class="sub" id="foundNote">Tribes v1.9.0 — roads, farms & markets: lay roads, farm beside them for cart-bonus yield, raise markets where road meets farm for seasonal trade; raids rarer and smaller, neighbour trade oftener; group powers Thunder/Nova/Snare on the Fight wheel against packs of three; a bigger country (768x576) hiding caches, relics and staff shrines; teeming: deer, boar, hare, fox, wolves, goats, beaver and otter at the water, ducks, geese, eagle and owl overhead, a bear in the deep forest. Gold stick walks; big button acts (hold for the wheel: Chop, Hunt, Pick, Mine, Road, Fight, Wall as the ground offers), hold the small button for Build (Road/Farm/Market/House/Wall/Ring/Builders/Scarce) and Fight (Cast/Thunder/Nova/Snare/Fight/Muster/Guards/Helpers) wheels. Starter peoples Spear-Moot, Law-Garth, Ember-Seat. Build palisade walls, battle oncoming tribe raids, watch your health bar in the wilds. Bottom: Map · Choices · Inventory · Magic · Keep.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TRIBES v1.8.0 — bigger maps, hidden things and findable staffs (Hare/Ashwood/Bone/Star), spaced raids, split Build/Fight wheel; assign villagers to berries, building & defending the keep (tap ❤️); more animals in the country around you; hold the big button for the wheel (Chop/Hunt/Pick/Mine/Road/Fight/Wall), small button casts. Spear-Moot · Law-Garth · Ember-Seat. Walls, raids, militia, wilds bandits, chief health bar. Bottom menu: Map · Choices · Inventory · Magic · Keep.</div>
+  <div class="sub">TRIBES v1.9.0 — establish roads, then farms beside them (+1 yield), then markets where road meets farm (seasonal trade + knowledge); raids rarer/smaller, trade visitors oftener, market peace can turn a raid aside; second wheel Build: Road/Farm/Market/House/Wall/Ring/Builders/Scarce · Fight: Cast/Thunder/Nova/Snare/Fight/Muster/Guards/Helpers — powers hit whole packs of three; assign villagers to berries, building & defending the keep (tap ❤️); more animals in the country around you; hold the big button for the wheel (Chop/Hunt/Pick/Mine/Road/Fight/Wall), hold the small button for the split Build/Fight wheels. Spear-Moot · Law-Garth · Ember-Seat. Walls, raids, militia, wilds bandits, chief health bar. Bottom menu: Map · Choices · Inventory · Magic · Keep.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -7301,11 +7301,86 @@ var COUNTRY6 = (function () {
     return true;
   }
 
+  // v1.9 Tribune: less about raids, more about establishing roads,
+  // then building farms and markets which provide benefits. The chain:
+  // ROAD beside a FARM = +1 cart yield; a MARKET where road meets farm
+  // trades every season (+stock, +knowledge, surplus sold).
+  function roadNear(cell, r) {
+    if (!HOUSE || !HOUSE.roadCells) return false;
+    r = r === undefined ? 2 : r;
+    var cx = cell % TW, cy = (cell / TW) | 0;
+    for (var y = Math.max(0, cy - r); y <= Math.min(TH - 1, cy + r); y++)
+      for (var x = Math.max(0, cx - r); x <= Math.min(TW - 1, cx + r); x++)
+        if (HOUSE.roadCells[y * TW + x] !== undefined) return true;
+    return false;
+  }
+  function marketNear(cell, r) {
+    if (!HOUSE || !HOUSE.marketCells) return false;
+    r = r === undefined ? 14 : r;
+    return HOUSE.marketCells.some(function (c) { return distCells(c, cell) <= r; });
+  }
+  var roadLinkCache = { key: '', set: null };
+  function roadLinked(cell) {
+    // true when a road within 2 of cell joins, by road tiles, to a road
+    // within 3 of the home tribe — carts can actually run the line.
+    if (!HOUSE || !HOUSE.roadCells) return false;
+    var home = homeCell(); if (home < 0) return false;
+    var key = home + ':' + Object.keys(HOUSE.roadCells).length + ':' + (HOUSE.roads || []).length;
+    if (roadLinkCache.key !== key) {
+      var seen = {}, queue = [];
+      Object.keys(HOUSE.roadCells).forEach(function (cs) {
+        var c = +cs;
+        if (distCells(c, home) <= 3) { seen[c] = 1; queue.push(c); }
+      });
+      var guard = 0;
+      while (queue.length && guard++ < 8000) {
+        var c0 = queue.pop(), x0 = c0 % TW, y0 = (c0 / TW) | 0;
+        [[1,0],[-1,0],[0,1],[0,-1]].forEach(function (d) {
+          var nx = x0 + d[0], ny = y0 + d[1];
+          if (nx < 0 || ny < 0 || nx >= TW || ny >= TH) return;
+          var nc = ny * TW + nx;
+          if (HOUSE.roadCells[nc] !== undefined && !seen[nc]) { seen[nc] = 1; queue.push(nc); }
+        });
+      }
+      roadLinkCache = { key: key, set: seen };
+    }
+    var cx = cell % TW, cy = (cell / TW) | 0;
+    for (var y = Math.max(0, cy - 2); y <= Math.min(TH - 1, cy + 2); y++)
+      for (var x = Math.max(0, cx - 2); x <= Math.min(TW - 1, cx + 2); x++)
+        if (roadLinkCache.set[y * TW + x]) return true;
+    return false;
+  }
   function farmYield(cell) {
-    // soil (Earth) + moisture (Water) decide; ternary voices, honest sums
+    // soil (Earth) + moisture (Water) decide; ternary voices, honest sums.
+    // v1.9: a road beside the plot adds +1 (carts), a market near adds +0.5.
     var soil = effL(st, L_EARTH, cell), moist = effL(st, L_WATER, cell);
     var base = 2 + soil * 1.5 + moist * 1.5 - (st.elev[cell] === 2 ? 2 : st.elev[cell] === 1 ? 0.5 : 0);
+    if (roadNear(cell, 2)) base += 1;
+    if (marketNear(cell, 14)) base += 0.5;
     return Math.max(0, Math.round(base * 10) / 10);
+  }
+  function marketTrade(cell) {
+    // seasonal trade of one market: base stalls + farms feeding it +
+    // a road line home + houses around it. Honest, legible sums.
+    if (!HOUSE) return 0;
+    var farmsNear = (HOUSE.farmCells || []).filter(function (c) { return distCells(c, cell) <= 18; }).length;
+    var housesNear = (HOUSE.houseCells || []).filter(function (c) { return distCells(c, cell) <= 18; }).length;
+    return 2 + Math.min(4, farmsNear) + (roadLinked(cell) ? 2 : roadNear(cell, 2) ? 1 : 0) +
+      (housesNear >= 2 ? 1 : 0);
+  }
+  function economyState() {
+    if (!HOUSE) return null;
+    var farms = HOUSE.farmCells || [], markets = HOUSE.marketCells || [];
+    return {
+      roads: (HOUSE.roads || []).length,
+      roadTiles: Object.keys(HOUSE.roadCells || {}).length,
+      farms: farms.length, markets: markets.length,
+      houses: (HOUSE.houseCells || []).length,
+      roadFarms: farms.filter(function (c) { return roadNear(c, 2); }).length,
+      linkedMarkets: markets.filter(function (c) { return roadLinked(c); }).length,
+      farmYield: Math.round(farms.reduce(function (a, c) { return a + farmYield(c); }, 0) * 10) / 10,
+      marketTrade: markets.reduce(function (a, c) { return a + marketTrade(c); }, 0)
+    };
   }
   function buildFarm(cell) {
     if (!HOUSE) return;
@@ -7313,16 +7388,17 @@ var COUNTRY6 = (function () {
     var tribe = myTribe();
     if (st.geo[cell] !== 1 || st.river[cell]) { cmsg('A farm needs dry land.'); return; }
     if (isForest(cell)) { cmsg('Forest stands there — chop it to wood first, then farm the cleared plot.'); return; }
-    if (st.work[cell] !== WORK_NONE || HOUSE.farmCells.indexOf(cell) >= 0) { cmsg('That plot is already worked.'); return; }
-    if (HOUSE.roadCells && HOUSE.roadCells[cell] !== undefined) { cmsg('A road runs there. Farms beside roads, not on them.'); return; }
+    if (st.work[cell] !== WORK_NONE || HOUSE.farmCells.indexOf(cell) >= 0 ||
+        (HOUSE.marketCells || []).indexOf(cell) >= 0) { cmsg('That plot is already worked.'); return false; }
+    if (HOUSE.roadCells && HOUSE.roadCells[cell] !== undefined) { cmsg('A road runs there. Farms beside roads, not on them — beside is where the +1 cart bonus lives.'); return false; }
     var home = homeCell();
     if (!nearChief(cell, 24) && !(home >= 0 && distCells(cell, home) <= 18) && st.owner[cell] !== HOUSE.tribeId) {
-      cmsg('Too far to farm — run to the plot and lay it out where you stand.'); return;
+      cmsg('Too far to farm — run to the plot and lay it out where you stand.'); return false;
     }
     var cost = 4;
     if ((HOUSE.wood || 0) < cost) {
       cmsg('A farm costs ' + cost + ' 🪵 wood inventory (fences, tools, seed-store); you hold ' + (HOUSE.wood || 0) + '. Chop forest first.');
-      return;
+      return false;
     }
     HOUSE.wood -= cost;
     HOUSE.farmCells.push(cell);
@@ -7330,12 +7406,66 @@ var COUNTRY6 = (function () {
     var msg = '🌾 A farm is laid out at ' + regionAt(cell).name + ' — ' + cost + ' 🪵 spent, ' + HOUSE.wood +
       ' left. Soil ' + (effL(st, L_EARTH, cell) > 0 ? '+1' : effL(st, L_EARTH, cell)) +
       ', moisture ' + (effL(st, L_WATER, cell) > 0 ? '+1' : effL(st, L_WATER, cell)) +
-      ': about ' + farmYield(cell) + ' food a season, harvest richest in Autumn. Walkers will carry it home.';
+      ': about ' + farmYield(cell) + ' food a season' +
+      (roadNear(cell, 2) ? ' (road beside it: +1 cart bonus)'
+        : ' — lay a road beside it for +1 yield, then a market where road meets farm') +
+      ', harvest richest in Autumn. Walkers will carry it home.';
     chron('farm', msg); alert_(msg); dlog('wood', msg); cmsg(msg);
     ensureWalkers(true);
     if (window.saveWorld) saveWorld('farm');
     if (window.refresh) refresh();
     updateInspectActions(cell);
+    return true;
+  }
+
+  // v1.9: a market stands where the chain is complete — a farm near,
+  // a road beside the plot. Benefits every season: trade stock,
+  // knowledge from the road, farm surplus sold, neighbours come to
+  // trade instead of raid (war-wilds reads HOUSE.marketCells).
+  function buildMarket(cell) {
+    if (!HOUSE) return false;
+    ensure();
+    var tribe = myTribe();
+    if (st.geo[cell] !== 1 || st.river[cell]) { cmsg('🏪 A market needs dry land.'); return false; }
+    if (isForest(cell)) { cmsg('🏪 Forest stands there — chop it to wood first, then raise the market on the clearing.'); return false; }
+    if (st.work[cell] !== WORK_NONE || (HOUSE.farmCells || []).indexOf(cell) >= 0 ||
+        (HOUSE.houseCells || []).indexOf(cell) >= 0 ||
+        (HOUSE.marketCells || []).indexOf(cell) >= 0) { cmsg('🏪 That plot is already worked.'); return false; }
+    if (HOUSE.roadCells && HOUSE.roadCells[cell] !== undefined) {
+      cmsg('🏪 A road runs there. Markets beside roads, not on them — stalls face the road.'); return false; }
+    var home = homeCell();
+    if (!nearChief(cell, 24) && !(home >= 0 && distCells(cell, home) <= 18) && st.owner[cell] !== HOUSE.tribeId) {
+      cmsg('🏪 Too far — run to the plot and raise the market where you stand.'); return false;
+    }
+    var farmNear = (HOUSE.farmCells || []).some(function (c) { return distCells(c, cell) <= 24; });
+    if (!farmNear) {
+      cmsg('🏪 A market needs a farm near it first (within 24 cells) — roads, then farms, then markets. Lay a 🌾 farm, then come back.');
+      return false;
+    }
+    if (!roadNear(cell, 2)) {
+      cmsg('🏪 A market needs a road beside it — lay 🛤️ road segments to this plot first (Build wheel), then raise the stalls facing it.');
+      return false;
+    }
+    var woodCost = 8, stockCost = 3;
+    if ((HOUSE.wood || 0) < woodCost || (tribe ? tribe.stock : 0) < stockCost) {
+      cmsg('🏪 A market costs ' + woodCost + ' 🪵 wood + ' + stockCost + ' 🍖 stock (stalls and first goods); you hold ' +
+        (HOUSE.wood || 0) + ' 🪵 and ' + Math.round(tribe ? tribe.stock : 0) + ' 🍖.');
+      return false;
+    }
+    HOUSE.wood -= woodCost; if (tribe) tribe.stock -= stockCost;
+    HOUSE.marketCells.push(cell);
+    if (st.owner[cell] === 0) { st.owner[cell] = HOUSE.tribeId; if (tribe && tribe.cells.indexOf(cell) < 0) tribe.cells.push(cell); }
+    var linked = roadLinked(cell);
+    var msg = '🏪 A market rises at ' + regionAt(cell).name + ' — ' + woodCost + ' 🪵 + ' + stockCost +
+      ' 🍖 spent. About +' + marketTrade(cell) + ' trade stock a season' +
+      (linked ? ', road-linked home (carts run the line)' : ' — join its road to home for +1 more trade') +
+      ', +1 knowledge, farm surplus sold. Neighbours would rather trade here than raid.';
+    chron('market', msg); alert_(msg); dlog('wood', msg); cmsg(msg);
+    ensureWalkers(true);
+    if (window.saveWorld) saveWorld('market');
+    if (window.refresh) refresh();
+    updateInspectActions(cell);
+    return true;
   }
 
   // ---------- regions + landmarks ----------
@@ -7875,7 +8005,8 @@ var COUNTRY6 = (function () {
       }
       if (laid && hrnd() < 0.5) items.push('🧱 The ' + t.name + ' pave stone around their seat — their country is progressing too.');
     });
-    // farms produce; Autumn is harvest
+    // farms produce; Autumn is harvest (road beside = +1, market near = +0.5, in farmYield)
+    var farmTotalSeason = 0;
     if (HOUSE.farmCells.length && tribe && tribe.alive) {
       var season = seasonOf(st);
       var total = 0;
@@ -7884,10 +8015,26 @@ var COUNTRY6 = (function () {
         total += season === 2 ? y * 2 : season === 3 ? y * 0.25 : y;
       });
       total = Math.round(total * 10) / 10;
+      farmTotalSeason = total;
       tribe.stock += total;
       items.push((season === 2 ? '🌾 HARVEST: ' : '🌾 Farms yield ') + '+' + total + ' food stock from ' +
         HOUSE.farmCells.length + ' farm plot' + (HOUSE.farmCells.length > 1 ? 's' : '') +
         (season === 2 ? ' — the barns fill before winter.' : season === 3 ? ' (winter-thin).' : '.'));
+    }
+    // v1.9 markets trade: stalls + farms + road line home; surplus sold
+    if ((HOUSE.marketCells || []).length && tribe && tribe.alive) {
+      var markets = HOUSE.marketCells;
+      var trade = markets.reduce(function (a, c) { return a + marketTrade(c); }, 0);
+      var surplus = Math.min(markets.length * 3, Math.ceil(farmTotalSeason * 0.25));
+      var linkedCount = markets.filter(function (c) { return roadLinked(c); }).length;
+      tribe.stock += trade + surplus;
+      tribe.knowledge = (tribe.knowledge || 0) + markets.length;
+      if (tribe.stock > tribe.pop) tribe.pop += markets.length * 0.3;
+      items.push('🏪 Markets trade: +' + (trade + surplus) + ' stock' +
+        (surplus ? ' (incl. +' + surplus + ' farm surplus sold)' : '') +
+        ', +' + markets.length + ' knowledge from the road — ' + markets.length +
+        ' market' + (markets.length > 1 ? 's' : '') + ', ' + linkedCount +
+        ' road-linked home. Roads bring carts; farms fill stalls.');
     }
     // road decay: winter wears, traffic maintains
     (HOUSE.roads || []).forEach(function (r) {
@@ -7926,11 +8073,12 @@ var COUNTRY6 = (function () {
       (lm ? ' · 📍 <b>' + esc(lm.name) + '</b> (' + lm.kind + ')' : '') + '</div>');
     var q = roadQualityAt(cell);
     if (q !== null) rows.push('<div class="row">🛤 Built road here: <b>' + ROAD_QUALITY[String(q)].name +
-      ' (' + (q > 0 ? '+1' : q) + ')</b> — feet run ' + (q > 0 ? '3×' : q === 0 ? '2×' : 'faster') + ' here.</div>');
+      ' (' + (q > 0 ? '+1' : q) + ')</b> — feet run ' + (q > 0 ? '3×' : q === 0 ? '2×' : 'faster') +
+      ' here. Farms beside it yield +1; markets beside it can trade.</div>');
     else if (HOUSE.trails && HOUSE.trails[cell] >= 3)
       rows.push('<div class="row">✦ A <b>Memory Road</b> — walker feet have trampled this ground gold (traffic ' + HOUSE.trails[cell] + ').</div>');
     if (HOUSE.cleared && HOUSE.cleared[cell] !== undefined)
-      rows.push('<div class="row">🪓 <b>Cleared tile</b> — stumps and brush. Build a house, a farm, or lay a road here; forest regrows in ~2 years.</div>');
+      rows.push('<div class="row">🪓 <b>Cleared tile</b> — stumps and brush. Lay a road, build a farm beside it, then a market where road meets farm; forest regrows in ~2 years.</div>');
     var legs = (HOUSE.walkers || []).filter(function (w) { return w.path && w.path.indexOf(cell) >= 0; });
     if (legs.length) rows.push('<div class="row">🚶 Walker leg' + (legs.length > 1 ? 's' : '') + ' pass here: ' +
       legs.map(function (w) { return WALKER_KINDS[w.kind].glyph + ' ' + w.kind + ' → ' + esc(w.destName); }).join(' · ') + '</div>');
@@ -7940,14 +8088,21 @@ var COUNTRY6 = (function () {
     if (isForest(cell))
       btns += '<button class="vbtn" id="btnChop">🪓 Chop forest → +' + (forestKind(cell) === 'pine' ? 4 : 3) +
         ' 🪵 wood</button> ';
+    if (HOUSE.marketCells && HOUSE.marketCells.indexOf(cell) >= 0)
+      rows.push('<div class="row">🏪 <b>Market</b> — about +' + marketTrade(cell) +
+        ' trade stock/season, +1 knowledge, farm surplus sold' +
+        (roadLinked(cell) ? ', road-linked home.' : ' — join its road home for +1 trade.') + '</div>');
     if (HOUSE.farmCells && HOUSE.farmCells.indexOf(cell) >= 0)
-      rows.push('<div class="row">🌾 <b>Farm plot</b> — about ' + farmYield(cell) + ' food/season (soil ' +
+      rows.push('<div class="row">🌾 <b>Farm plot</b> — about ' + farmYield(cell) + ' food/season' +
+        (roadNear(cell, 2) ? ' (road beside: +1 cart bonus)' : ' (no road beside: lay one for +1)') + ' (soil ' +
         (effL(st, L_EARTH, cell) > 0 ? '+1' : effL(st, L_EARTH, cell)) + ', moisture ' +
         (effL(st, L_WATER, cell) > 0 ? '+1' : effL(st, L_WATER, cell)) + '), double at Autumn harvest.</div>');
     if (st.geo[cell] === 1 && !st.river[cell] && !isForest(cell) && st.work[cell] === WORK_NONE && q === null &&
-        !(HOUSE.farmCells && HOUSE.farmCells.indexOf(cell) >= 0))
+        !(HOUSE.farmCells && HOUSE.farmCells.indexOf(cell) >= 0) &&
+        !(HOUSE.marketCells && HOUSE.marketCells.indexOf(cell) >= 0))
       btns += '<button class="vbtn" id="btnBuildHouse">🏠 House (6 🪵)</button> ' +
-        '<button class="vbtn" id="btnBuildFarm">🌾 Farm (4 🪵)</button>';
+        '<button class="vbtn" id="btnBuildFarm">🌾 Farm (4 🪵)</button> ' +
+        '<button class="vbtn" id="btnBuildMarket">🏪 Market (8 🪵+3 🍖 · needs road+farm)</button>';
     if (btns) rows.push('<div class="prow" style="margin-top:8px">' + btns + '</div>');
     return rows.join('');
   }
@@ -7966,6 +8121,8 @@ var COUNTRY6 = (function () {
     if (bh) bh.addEventListener('click', function () { buildHouse(cell); });
     var bf = div.querySelector('#btnBuildFarm');
     if (bf) bf.addEventListener('click', function () { buildFarm(cell); });
+    var bm = div.querySelector('#btnBuildMarket');
+    if (bm) bm.addEventListener('click', function () { buildMarket(cell); });
   }
 
   function ensure() {
@@ -7974,6 +8131,7 @@ var COUNTRY6 = (function () {
     if (!HOUSE.cleared) HOUSE.cleared = {};
     if (!HOUSE.houseCells) HOUSE.houseCells = [];
     if (!HOUSE.farmCells) HOUSE.farmCells = [];
+    if (!HOUSE.marketCells) HOUSE.marketCells = []; // v1.9 markets
     if (!HOUSE.roads) HOUSE.roads = [];
     if (!HOUSE.roadCells) HOUSE.roadCells = {};
     if (!HOUSE.trails) HOUSE.trails = {};
@@ -7994,6 +8152,8 @@ var COUNTRY6 = (function () {
     if (isForest(cell)) { cmsg('🛤 Forest blocks the line — chop it clear first, then lay the road.'); return false; }
     if (st.work[cell] !== WORK_NONE) { cmsg('🛤 Something already stands there.'); return false; }
     if (HOUSE.roadCells && HOUSE.roadCells[cell] !== undefined) { cmsg('🛤 Road already runs there.'); return false; }
+    if ((HOUSE.farmCells || []).indexOf(cell) >= 0 || (HOUSE.marketCells || []).indexOf(cell) >= 0) {
+      cmsg('🛤 Roads run beside farms and markets, not through them.'); return false; }
     if (!nearChief(cell, 24)) { cmsg('🛤 Too far — run to the cleared plot and lay it where you stand.'); return false; }
     var pay = null;
     if ((HOUSE.stone || 0) >= 1) { HOUSE.stone -= 1; pay = '1 🪨 stone'; }
@@ -8003,8 +8163,13 @@ var COUNTRY6 = (function () {
     HOUSE.roads.push({ id: HOUSE.nextRoadId++, from: cell, to: cell, path: [cell],
       quality: 0, cond: 3, builtSeason: seasonIdx(), name: 'Hand-laid road segment' });
     if (window.COURT) COURT.revealAround(cell, 1);
+    var besideFarm = (HOUSE.farmCells || []).some(function (c) { return distCells(c, cell) <= 2; });
+    var besideMarket = (HOUSE.marketCells || []).some(function (c) { return distCells(c, cell) <= 2; });
     var msg = '🛤 Road segment laid at ' + regionAt(cell).name + ' — ' + pay +
-      ' spent. Segments join into a road; walkers run faster on it.';
+      ' spent. Segments join into a road; walkers run faster on it.' +
+      (besideFarm ? ' 🌾 The farm beside it now yields +1 (carts).' : '') +
+      (besideMarket ? ' 🏪 The market beside it trades the better for it.' : '') +
+      (!besideFarm && !besideMarket ? ' Farm beside the road next, then a market where they meet.' : '');
     chron('road', msg); cmsg(msg);
     if (window.saveWorld) saveWorld('road-tile');
     if (window.refresh) refresh();
@@ -8012,6 +8177,7 @@ var COUNTRY6 = (function () {
   }
   return {
     ensure: ensure, isForest: isForest, chop: chop, buildHouse: buildHouse, buildFarm: buildFarm, farmYield: farmYield,
+    buildMarket: buildMarket, marketTrade: marketTrade, roadNear: roadNear, roadLinked: roadLinked, economyState: economyState,
     layRoadTile: layRoadTile, homeCell: homeCell,
     regionAt: regionAt, landmarkAt: landmarkAt, fogTier: fogTier, fogName: fogName,
     findPath: findPath, stepCost: stepCost, roadQualityAt: roadQualityAt,
@@ -8692,6 +8858,7 @@ var WORLD3D = (function () {
       ((typeof HOUSE !== 'undefined' && HOUSE)
         ? Object.keys(HOUSE.cleared || {}).length + '/' + (HOUSE.roads || []).length + '/' +
           (HOUSE.houseCells || []).length + '/' + (HOUSE.farmCells || []).length + '/' +
+          (HOUSE.marketCells || []).length + '/' +
           Math.floor(Object.keys(HOUSE.trails || {}).length / 24) + '/' + Math.floor(Object.keys(HOUSE.explored || {}).length / 96)
         : 'nohouse');
     var reuseChunks = !!(chunkCache && chunkCacheKey === ckey);
@@ -9471,6 +9638,37 @@ var WORLD3D = (function () {
         var scare = totemFigure({ col: '#c2b060', height: 1.5, cap: true, capCol: '#8a6f34', age: 40 });
         scare.position.set(fp.x + 0.28, fp.y + 0.1, fp.z - 0.25);
         scare.rotation.y = 0.6; dyn.add(lod(scare, 0, 165));
+      });
+      // v1.9 markets: stalls facing the road — counter, striped canopy, crates, banner
+      (HOUSE.marketCells || []).forEach(function (c) {
+        var mp = worldPos(c % TW, (c / TW) | 0, 0);
+        var counter = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.55),
+          new THREE.MeshLambertMaterial({ color: 0x8a6a42 }));
+        counter.position.set(mp.x, mp.y + 0.21, mp.z + 0.12);
+        dyn.add(lod(counter, 0, 310));
+        var canopy = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.45, 4),
+          new THREE.MeshLambertMaterial({ color: 0xb03a2e }));
+        canopy.rotation.y = Math.PI / 4;
+        canopy.position.set(mp.x, mp.y + 1.18, mp.z);
+        dyn.add(lod(canopy, 0, 310));
+        [[-0.42,-0.42],[0.42,-0.42],[-0.42,0.42],[0.42,0.42]].forEach(function (o) {
+          var post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.0, 5), matC('#6e5232'));
+          post.position.set(mp.x + o[0], mp.y + 0.5, mp.z + o[1]);
+          dyn.add(lod(post, 0, 160));
+        });
+        [[-0.3,0.34],[0.05,0.38],[0.34,0.3]].forEach(function (o, ci) {
+          var crate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24),
+            new THREE.MeshLambertMaterial({ color: ci === 1 ? 0xd8a83d : 0x7ac74f }));
+          crate.position.set(mp.x + o[0], mp.y + 0.54, mp.z + o[1] - 0.12);
+          dyn.add(lod(crate, 0, 160));
+        });
+        var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.9, 5), matC('#6e5232'));
+        pole.position.set(mp.x + 0.52, mp.y + 0.95, mp.z - 0.42);
+        dyn.add(lod(pole, 0, 200));
+        var banner = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.32),
+          new THREE.MeshLambertMaterial({ color: 0xe8c96a, side: THREE.DoubleSide }));
+        banner.position.set(mp.x + 0.8, mp.y + 1.62, mp.z - 0.42);
+        dyn.add(lod(banner, 0, 200));
       });
       // landmarks (only where at least Remembered)
       (HOUSE.landmarks || []).forEach(function (lm) {
@@ -10779,7 +10977,7 @@ window.addEventListener('keydown', function (e) {
     ['crown', 'Founding & your tribe', 'Choose a title — <b>Chief</b>, <b>Thane</b>, or <b>Ealdorman</b> — then your people. Your tribe flies the gold ring and beam; the camera opens on your chieftain. Claim a wife early: heirs are succession insurance.'],
     ['banner', 'Open map & contact', 'Open world, <b>no march limit</b>: <b>thumb on the gold stick</b> (bottom-left) runs your chieftain — push a little to creep (-1), half to walk (0), full to sprint (+1). <b>Tap land</b> to walk there; tap a tribe or herd to meet it. Roads are fast, forest and slopes slow, rivers ford, the sea blocks. Walk within the gold ring of a neighbour camp and <b>contact opens by itself</b> — parley, trade, challenge, or enter their keep. Drag pans free; two fingers tilt; pinch zooms.'],
     ['axe', 'Chop, then build', 'Run to the trees and tap <b>Chop</b> (bottom-right): trees become <b>wood inventory</b>, beasts become food — one weapon, axe to spear/sword to staff. <b>Cast</b> is the other deed. Build mode on the Selector tab raises houses (6 🪵) on clearings. Tap 🎒 for gear: clothes and hats are boosts.'],
-    ['road', 'Roads & walkers', 'In <b>Orders</b>, lay roads from camp: dirt track → wood corduroy → stone paved as tech unlocks; paving grows outward from your seat. Walker totems shuttle water, food, tribute and timber along paths — broken legs breed grievance, trampled feet make Memory Roads.'],
+    ['road', 'Roads, farms & markets', 'Hold the <b>small button</b> for the Build wheel: lay <b>roads</b> first, then <b>farms beside them</b> (+1 cart yield), then a <b>market</b> where road meets farm — markets trade every season (+stock, +knowledge, surplus sold) and neighbours would rather trade than raid. Walker totems shuttle water, food, tribute and timber along paths; trampled feet make Memory Roads. On the Fight wheel, <b>Thunder/Nova/Snare</b> hit whole packs of three.'],
     ['keep', 'Throne, tree, succession', 'The <b>throne room</b> holds feast, parley and judgment once a season. The <b>family tree</b> shows generations, claim badges and the rival branch — tap anyone to listen, gift, challenge, marry kin, designate or exile. When the ruler falls, the strongest claim takes the seat. Command the chaos before it commands you.'],
     ['tree', 'Zoom is detail', 'Pinch to draw closer: far country reads as regions and banners, mid as canopy and settlements, near as individual trees, doors and totem faces, close as ground stones and water sparkle. One finger pans; two fingers tilt.']
   ];
@@ -13005,6 +13203,7 @@ var SELECTOR = (function () {
       ['⏳', (window.CONTROLS ? Math.ceil(CONTROLS.seasonLeft()) : 180) + 's in season'],
       ['🏠', (HOUSE.houseCells || []).length + ' houses'],
       ['🌾', (HOUSE.farmCells || []).length + ' farms'],
+      ['🏪', (HOUSE.marketCells || []).length + ' markets'],
       ['🛤', (HOUSE.roads || []).length + ' roads'],
       ['🚶', (HOUSE.walkers || []).length + ' walkers'],
       heirP ? ['⭐', 'heir ' + heirP.name] : ['⭐', 'no heir'],
@@ -13361,10 +13560,10 @@ window.PETITIONS = PETITIONS;
 </script>
 <script src="glyph-mage.js?v=glyph2"></script>
 <script src="v1-world.js?v=v2"></script>
-<script src="action-wheel.js?v=wheel7"></script>
-<script src="bottom-menu.js?v=menu2"></script>
+<script src="action-wheel.js?v=wheel8"></script>
+<script src="bottom-menu.js?v=menu3"></script>
 <script src="starter-tribes.js?v=starter1"></script>
-<script src="war-wilds.js?v=war6"></script>
+<script src="war-wilds.js?v=war7"></script>
 <script src="animals.js?v=animals2"></script>
 <script src="hidden.js?v=hidden1"></script>
 </body>

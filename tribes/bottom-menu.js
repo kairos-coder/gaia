@@ -1,4 +1,4 @@
-// Tribes bottom menu (v1.4.0) — additive module.
+// Tribes bottom menu (v1.4.0; v1.9.0 roads/farms/markets choices) — additive module.
 // Tribune: remove the square Selector; choices in the bottom menu by
 // map location; houses/production at the home tribe; contact button
 // for the other tribe; inventory + magic in the bottom beside Map/Keep.
@@ -80,9 +80,11 @@
           if (st.geo[c] !== 1 || st.river[c] || st.work[c] !== 0) continue;
           if (COUNTRY6.isForest(c)) continue;
           if (h.roadCells && h.roadCells[c] !== undefined) continue;
-          if (kind === 'farm' && h.farmCells && h.farmCells.indexOf(c) >= 0) continue;
+          if (h.farmCells && h.farmCells.indexOf(c) >= 0) continue;
+          if (h.marketCells && h.marketCells.indexOf(c) >= 0) continue;
           var score = d - (h.cleared && h.cleared[c] !== undefined ? 6 : 0) -
-            (st.owner && st.owner[c] === h.tribeId ? 3 : 0);
+            (st.owner && st.owner[c] === h.tribeId ? 3 : 0) -
+            ((kind === 'farm' || kind === 'market') && COUNTRY6.roadNear && COUNTRY6.roadNear(c, 2) ? 8 : 0);
           if (score < bd) { bd = score; best = c; }
         }
       return best;
@@ -99,7 +101,9 @@
       var home = (window.COUNTRY6 && COUNTRY6.homeCell) ? COUNTRY6.homeCell() : -1;
       var homeDist = (home >= 0 && cell >= 0) ? Math.round(dist(cell, home)) : -1;
       var atHome = homeDist >= 0 && homeDist <= 18;
-      var houses = (h.houseCells || []).length, farms = (h.farmCells || []).length;
+      var houses = (h.houseCells || []).length, farms = (h.farmCells || []).length,
+        markets = (h.marketCells || []).length;
+      var eco = (window.COUNTRY6 && COUNTRY6.economyState) ? COUNTRY6.economyState() : null;
       var farmYield = 0;
       if (window.COUNTRY6) (h.farmCells || []).forEach(function (c) { farmYield += COUNTRY6.farmYield(c); });
       var lab = t.labour || { sow: 0.4, hunt: 0.25, build: 0.35 };
@@ -123,14 +127,21 @@
       html += '<h2>🏠 HOME TRIBE — HOUSES &amp; PRODUCTION</h2>' +
         '<p class="ctxline">👥 <b>' + Math.round(t.pop) + '</b> people · 🍖 <b>' + Math.round(t.stock) +
         '</b> stock · 🪵 <b>' + (h.wood || 0) + '</b> · 🪨 <b>' + (h.stone || 0) + '</b> · 🫐 <b>' +
-(h.berries || 0) + '</b> · ◆ <b>' + (h.flint || 0) + '</b> flint · 🌿 <b>' + (h.brush || 0) + '</b> brush<br>🏠 <b>' + houses + '</b> houses · 🌾 <b>' + farms + '</b> farms (≈' +
-        Math.round(farmYield * 10) / 10 + ' food/season) · 🛤️ <b>' + (h.roads || []).length + '</b> roads</p>' +
+(h.berries || 0) + '</b> · ◆ <b>' + (h.flint || 0) + '</b> flint · 🌿 <b>' + (h.brush || 0) + '</b> brush<br>🛤️ <b>' + (h.roads || []).length + '</b> roads · 🌾 <b>' + farms + '</b> farms (≈' +
+        Math.round(farmYield * 10) / 10 + ' food/season' +
+        (eco ? ', ' + eco.roadFarms + ' beside roads' : '') + ') · 🏪 <b>' + markets +
+        '</b> markets' + (eco && markets ? ' (≈+' + eco.marketTrade + ' trade/season, ' +
+        eco.linkedMarkets + ' road-linked)' : '') + ' · 🏠 <b>' + houses + '</b> houses</p>' +
+        '<p class="ctxline">🛤️ Roads first, 🌾 farms beside them (+1 yield), 🏪 markets where they meet (trade + knowledge; neighbours trade instead of raid).</p>' +
         '<div class="ctxgrid">' +
+        '<button class="ctxbtn" id="ctxRoad"' + (avail.indexOf('road') >= 0 ? '' : ' disabled') +
+        '>🛤️ Lay road<small>' + (avail.indexOf('road') >= 0 ? '1 🪨/🪵 · farms & markets want roads' : 'clear forest first') + '</small></button>' +
+        '<button class="ctxbtn" id="ctxFarm">🌾 Lay farm<small>4 🪵 · beside a road +1 yield</small></button>' +
+        '<button class="ctxbtn" id="ctxMarket">🏪 Build market<small>8 🪵+3 🍖 · needs road beside + farm near</small></button>' +
         '<button class="ctxbtn" id="ctxHouse">🏠 Raise house<small>6 🪵 · nearest clear plot' +
         (atHome ? ' at home' : ' — run home or clear ground') + '</small></button>' +
-        '<button class="ctxbtn" id="ctxFarm">🌾 Lay farm<small>4 🪵 · soil + moisture yield</small></button>' +
-        '<button class="ctxbtn" id="ctxRoad"' + (avail.indexOf('road') >= 0 ? '' : ' disabled') +
-        '>🛤️ Lay road<small>' + (avail.indexOf('road') >= 0 ? '1 🪨/🪵 on the cleared plot' : 'clear forest first') + '</small></button>' +
+        '</div>' +
+        '<div class="ctxgrid">' +
         '<button class="ctxbtn" id="ctxContact">' + (contact
           ? '🤝 Contact the ' + esc(contact.name) + '<small>in range — parley, trade, challenge, their keep</small>'
           : '🤝 Contact neighbour<small>march to another tribe — button wakes in range</small>') + '</button>' +
@@ -140,6 +151,7 @@
         '<button class="ctxbtn" id="ctxSpear">🗡️ Make hunting spear<small>2 🪵 + 1 ◆ · houses make spears</small></button>' +
         '<button class="ctxbtn" id="ctxPick">⛏️ Make stone pick<small>2 🪵 + 2 🪨 · work deposits properly</small></button>' +
         '<button class="ctxbtn" id="ctxBrush">🌿 Collect brush<small>woodcutter gather · hafts rudimentary axes</small></button>' +
+        '<button class="ctxbtn" id="ctxThunder">🌩️ Thunderclap<small>group power · whole pack of three</small></button>' +
         '</div>' +
         '<p class="ctxline">Labour of the ' + esc(t.name) + ' — bend it:</p>' +
         '<div class="labrow">' +
@@ -166,6 +178,18 @@
         if (c < 0) { if (window.verbMsg) verbMsg('🌾 No clear plot near — chop a clearing first.'); return; }
         window.COUNTRY6.buildFarm(c);
         renderContext();
+      });
+      var bmk = document.getElementById('ctxMarket');
+      if (bmk) bmk.addEventListener('click', function () {
+        var c = plotNear('market');
+        if (c < 0) { if (window.verbMsg) verbMsg('🏪 No clear plot near — clear ground beside a road and a farm.'); return; }
+        window.COUNTRY6.buildMarket(c);
+        renderContext();
+      });
+      var bth = document.getElementById('ctxThunder');
+      if (bth) bth.addEventListener('click', function () {
+        SELECTOR.showTab('map'); setOn('tabMap');
+        if (window.WAR) WAR.power('thunder');
       });
       var br = document.getElementById('ctxRoad');
       if (br) br.addEventListener('click', function () {

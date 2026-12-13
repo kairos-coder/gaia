@@ -1,4 +1,9 @@
-// Tribes war & wilds (v1.6.0; v1.7.1 snappy thrust/arrows; v1.8.0 spaced raids) — additive module, sim untouched.
+// Tribes war & wilds (v1.6.0; v1.7.1 snappy thrust/arrows; v1.8.0 spaced raids; v1.9.0 group powers, less raids, market peace) — additive module, sim untouched.
+// v1.9 Tribune: better powers against groups of three (Thunder/Nova/
+// Snare hit the whole pack, bonus when 3+ stand together); less about
+// raids (first at 10 min, then 15-20 min apart, 1-2 waves, smaller
+// parties; a market oft turns a raid into a trade fair), more roads/
+// farms/markets (visitor trade pays market rates).
 // v1.8 Tribune: big raids glitched the graphics and lagged — raids now
 // come 7-10 min apart, max 3 waves with a 32s breather between, smaller
 // parties trickling in one at a time, and nothing else spawns mid-raid.
@@ -19,8 +24,8 @@
   var npcs = [], wallMeshes = {}, wallGroup = null, npcGroup = null;
   var hooks = null, builtKey = '', lastT = 0, logicAcc = 0, hudAcc = 0, penAcc = 0;
   var raid = null;            // {tribeName, warned, resolved}
-  var nextRaidIn = 240, raidWarned = false, wildsCd = 14, fightCd = 0;
-  var visitorIn = 150 + Math.random() * 150, savageIn = 320 + Math.random() * 240;
+  var nextRaidIn = 600, raidWarned = false, wildsCd = 14, fightCd = 0; // v1.9 first raid at 10 min
+  var visitorIn = 100 + Math.random() * 100, savageIn = 600 + Math.random() * 300;
   var spawnQueue = [], spawnCd = 0; // v1.8: raiders trickle in, no spawn spike
   var autoFightArmed = true, popAnims = [], arrows = [], arrowPool = [], helperMsgAt = 0;
   var restoredAssign = false;
@@ -412,7 +417,7 @@
       kit || (kind === 'defender' ? 'bow' : kind === 'helper' ? 'tool' : null));
     var n = { id: nextId++, kind: kind, name: name, x: x, y: y, vx: 0, vy: 0,
       hp: hp, max: hp, dmg: dmg, speed: speed, attackCd: Math.random() * 0.5,
-      thrust: 0, dead: false, deathT: 0, flee: false, phase: Math.random() * 6.28,
+      thrust: 0, dead: false, deathT: 0, flee: false, stunT: 0, phase: Math.random() * 6.28,
       grp: fig.grp, bar: fig.bar, arm: fig.arm, heading: 0, job: 'follow', workT: 0, retargetAt: 0, targetCell: -1, slot: 0 };
     fig.grp.position.copy(hooks.worldPos(x - 0.5, y - 0.5, 0));
     npcGroup.add(fig.grp);
@@ -784,8 +789,8 @@
     var ox = (other.cell % TW) + 0.5, oy = ((other.cell / TW) | 0) + 0.5;
     var dx = ox - hp.x, dy = oy - hp.y, d = Math.hypot(dx, dy) || 1;
     dx /= d; dy /= d;
-    var party = 2 + wave + Math.floor(Math.random() * 2) +
-      (war().raidsSurvived >= 3 ? 1 : 0); // v1.8 smaller parties
+    var party = 1 + wave + Math.floor(Math.random() * 2) +
+      (war().raidsSurvived >= 4 ? 1 : 0); // v1.9 smaller still: wave 1 = 2-3, wave 2 = 3-4
     var col = (typeof tribeCol === 'function') ? tribeCol(other.tribe.id) : '#b03a2e';
     var made = 0;
     for (var i = 0; i < party; i++) {
@@ -805,7 +810,7 @@
     if (!ready() || raid) return false;
     var hp = homePos(), other = nearestOtherTribe();
     if (!hp || !other) { msg('⚔️ No neighbouring tribe stands to raid you.'); return false; }
-    var waves = 2 + (war().raidsSurvived >= 2 ? 1 : 0); // v1.8 max 3 waves
+    var waves = provoked ? 2 : (war().raidsSurvived >= 3 ? 2 : 1); // v1.9 less about raids: 1 wave, 2 once seasoned
     var made = spawnWave(other, 1);
     if (!made) return false;
     raid = { tribeName: other.tribe.name, tribeId: other.tribe.id, party: made,
@@ -873,8 +878,14 @@
       n.stayT += dt;
       if (n.stayT > 4) {
         n.traded = true;
+        // v1.9 market peace: stalls open, neighbours trade at market rates
+        if ((h.marketCells || []).length && t) {
+          t.stock += 6; h.berries = (h.berries || 0) + 3;
+          t.knowledge = (t.knowledge || 0) + 1;
+          msg('🏪 Market fair with the ' + n.name + ': +6 🍖, +3 🫐, +1 knowledge. The road brings trade, not raiders.');
+        }
         // honest small trade: their grain for your timber, or gifts both ways
-        if (t && t.stock >= 6 && (h.wood || 0) < 40) {
+        else if (t && t.stock >= 6 && (h.wood || 0) < 40) {
           t.stock -= 4; h.wood = (h.wood || 0) + 5;
           msg('🤝 Trade with the ' + n.name + ': −4 🍖 grain, +5 🪵 timber. Neighbours keep each other alive.');
         } else if (t) {
@@ -892,7 +903,7 @@
     var cp = chiefPos(), hp = homePos(); if (!cp || !hp) return 0;
     var nearChief = dist2(cp.x, cp.y, hp.x, hp.y) > 26;
     var cx = nearChief ? cp.x : hp.x, cy = nearChief ? cp.y : hp.y;
-    var n = 3 + Math.floor(Math.random() * 3), made = 0;
+    var n = 3 + Math.floor(Math.random() * 2), made = 0; // v1.9 packs of three (sometimes four)
     var baseA = Math.random() * Math.PI * 2;
     for (var i = 0; i < n; i++) {
       var a = baseA + (i - 1) * 0.5;
@@ -1063,6 +1074,71 @@
     hurtNpc(n, dmg, cp.x, cp.y);
     return true;
   }
+
+  // ---- v1.9 group powers: better against groups of three ----
+  // Thunder/Nova/Snare strike every foe standing together round the
+  // mark, with a bonus when 3+ are caught — packs are the target.
+  var POWERS = {
+    thunder: { glyph: '🌩️', name: 'Thunderclap', cd: 16, radius: 10, dmg: 22, stun: 1.6, push: 2.2 },
+    nova:    { glyph: '🔥', name: 'Fire Nova',   cd: 22, radius: 6.5, dmg: 16, stun: 0.8, push: 3.4, flee: 0.55 },
+    snare:   { glyph: '🌿', name: 'Root Snare',  cd: 14, radius: 9, dmg: 6, stun: 3.2, push: 0.4 }
+  };
+  var powerCd = { thunder: 0, nova: 0, snare: 0 }, powerHintAt = 0;
+  function foesNear(x, y, r) {
+    return npcs.filter(function (n) {
+      return !n.dead && isFoe(n) && !n.flee && dist2(x, y, n.x, n.y) <= r;
+    });
+  }
+  function power(id) {
+    if (!ready()) return false;
+    var spec = POWERS[id]; if (!spec) return false;
+    if (powerCd[id] > 0) {
+      msg(spec.glyph + ' ' + spec.name + ' gathers again — ready in ' + Math.ceil(powerCd[id]) + 's.');
+      return false;
+    }
+    var cp = chiefPos(), near = nearestHostile(20); // strike the pack as it closes
+    if (!cp || !near) { msg(spec.glyph + ' No foe stands together to strike — the country is quiet here.'); return false; }
+    // centre on the chief when the pack is on him, else on the pack itself
+    var centre = near.dist <= spec.radius ? cp : { x: near.npc.x, y: near.npc.y };
+    var targets = foesNear(centre.x, centre.y, spec.radius);
+    if (!targets.length) targets = [near.npc];
+    var groupBonus = targets.length >= 3 ? (targets.length - 2) * 5 : 0;
+    var staffBonus = 0;
+    try { if (CONTROLS.gear().weapon === 'staff') staffBonus = 6; } catch (e) {}
+    var fled = 0;
+    targets.forEach(function (n) {
+      n.stunT = Math.max(n.stunT || 0, spec.stun);
+      var dx = n.x - centre.x, dy = n.y - centre.y, d = Math.hypot(dx, dy) || 1;
+      n.x += (dx / d) * spec.push; n.y += (dy / d) * spec.push;
+      hurtNpc(n, spec.dmg + groupBonus + staffBonus + Math.floor(Math.random() * 5), centre.x, centre.y);
+      if (!n.dead && spec.flee && n.kind !== 'savage' && n.hp < n.max * 0.55 &&
+          Math.random() < spec.flee) { n.flee = true; fled++; }
+    });
+    powerCd[id] = spec.cd;
+    var w = war(); if (w) w.powersUsed = (w.powersUsed || 0) + 1;
+    buzz([50, 30, 90]);
+    try {
+      if (window.WORLD3D && WORLD3D.magicFx)
+        WORLD3D.magicFx(id === 'thunder' ? 'rain' : id === 'nova' ? 'burn' : 'lake',
+          Math.floor(centre.y) * TW + Math.floor(centre.x));
+      if (window.WORLD3D && WORLD3D.huntFx)
+        WORLD3D.huntFx(Math.floor(centre.x), Math.floor(centre.y), true,
+          spec.glyph + ' ×' + targets.length, 'spear');
+    } catch (e) {}
+    msg(spec.glyph + ' ' + spec.name + ' strikes ' + targets.length +
+      (targets.length === 1 ? ' foe' : ' foes together') +
+      (groupBonus ? ' — pack bonus +' + groupBonus + ' damage' : '') +
+      (spec.stun >= 3 ? ', rooted fast' : ', stunned and thrown back') +
+      (fled ? '; ' + fled + ' break and run' : '') +
+      '. Ready again in ' + spec.cd + 's.');
+    save('power');
+    return true;
+  }
+  function powersState() {
+    var out = {};
+    Object.keys(POWERS).forEach(function (id) { out[id] = Math.ceil(powerCd[id]); });
+    return out;
+  }
   function endRaid(won) {
     if (!raid) return;
     var w = war(), t = tribe();
@@ -1076,8 +1152,8 @@
     }
     raid = null;
     spawnQueue = spawnQueue.filter(function (q) { return q.kind !== 'raider'; });
-    nextRaidIn = 420 + Math.random() * 180; // v1.8: 7-10 quiet minutes
-    savageIn = Math.max(savageIn, 180);     // nothing piles on after a raid
+    nextRaidIn = 900 + Math.random() * 300; // v1.9: 15-20 quiet minutes — build roads meanwhile
+    savageIn = Math.max(savageIn, 300);     // nothing piles on after a raid
     raidWarned = false;
     save('raid-end');
   }
@@ -1116,6 +1192,7 @@
     if (!cp || !hp || !w) return;
     var chiefHomeD = dist2(cp.x, cp.y, hp.x, hp.y);
     var inWilds = chiefHomeD > 32;
+    Object.keys(powerCd).forEach(function (id) { if (powerCd[id] > 0) powerCd[id] -= dt; });
 
     // raid director
     if (!raid) {
@@ -1129,8 +1206,13 @@
         muster(4, true);
       }
       if (nextRaidIn <= 0) {
-        if (chiefHomeD <= 75) startRaid(false);
-        else nextRaidIn = 35;               // no raid while the chief is far away
+        if (chiefHomeD > 75) nextRaidIn = 35; // no raid while the chief is far away
+        else if ((house().marketCells || []).length && Math.random() < 0.55) {
+          // v1.9 market peace: the horns were a trade fair all along
+          nextRaidIn = 900 + Math.random() * 300; raidWarned = false;
+          msg('🏪 Horns on the wind — but they come to the market, not the palisade. Trade, not raid: the road pays better than plunder.');
+          spawnVisitors();
+        } else startRaid(false);
       }
     }
     // wilds bandits
@@ -1138,7 +1220,7 @@
     var bandits = npcs.filter(function (n) { return n.kind === 'bandit' && !n.dead; }).length;
     if (inWilds && wildsCd <= 0 && bandits === 0) {
       if (raid) wildsCd = 60; // v1.8: no bandits mid-raid
-      else { spawnBandits(); wildsCd = 75 + Math.random() * 55; }
+      else { spawnBandits(); wildsCd = 120 + Math.random() * 60; } // v1.9 wilds bite less often
     }
     if (!inWilds && bandits) npcs.forEach(function (n) {
       if (n.kind === 'bandit') n.flee = true;
@@ -1154,13 +1236,13 @@
     // normal neighbours visit; savages fall at random
     visitorIn -= dt;
     if (visitorIn <= 0) {
-      visitorIn = 240 + Math.random() * 180;
+      visitorIn = 150 + Math.random() * 120; // v1.9 neighbours visit oftener — trade over raids
       if (!raid && chiefHomeD <= 80) spawnVisitors();
     }
     savageIn -= dt;
     if (savageIn <= 0) {
       if (raid) savageIn = 120; // v1.8: savages wait out the raid
-      else { savageIn = 360 + Math.random() * 240; spawnSavages(); }
+      else { savageIn = 600 + Math.random() * 360; spawnSavages(); } // v1.9 savages rarer
     }
     // v1.8 trickle: one queued raider every 1.4s, no mesh-creation spike
     if (spawnQueue.length) {
@@ -1174,6 +1256,7 @@
     npcs.forEach(function (n) {
       if (n.dead) return;
       n.attackCd -= dt;
+      if (n.stunT > 0) { n.stunT -= dt; n.vx = 0; n.vy = 0; return; } // v1.9 thunder/snare holds them
       if (n.kind === 'helper') { helperTick(n, dt, cp, hp); return; }
       if (n.kind === 'visitor') { visitorTick(n, dt, cp, hp); return; }
       var tgt = npcTarget(n, cp, hp);
@@ -1285,6 +1368,13 @@
       }
       void fled;
     }
+    // v1.9 pack hint: three together is what the powers are for
+    var pack = foesNear(cp.x, cp.y, 12);
+    if (pack.length >= 3 && performance.now() - powerHintAt > 30000 &&
+        (powerCd.thunder <= 0 || powerCd.nova <= 0 || powerCd.snare <= 0)) {
+      powerHintAt = performance.now();
+      msg('🌩️ ' + pack.length + ' foes stand together — hold the small button, Fight wheel: Thunder/Nova/Snare hit the whole pack.');
+    }
     // auto-arm Fight when a foe closes (once per approach)
     var near = nearestHostile(7);
     if (near && autoFightArmed && window.ACTION_WHEEL &&
@@ -1364,14 +1454,22 @@
         [hy.wood ? '+' + hy.wood + ' 🪵' : '', hy.berries ? '+' + hy.berries + ' 🫐' : '',
          hy.stone ? '+' + hy.stone + ' 🪨' : '', hy.walls ? hy.walls + ' 🧱 raised' : '',
          hy.repairs ? hy.repairs + ' repairs' : '', hy.houses ? hy.houses + ' 🏠 raised' : ''].filter(Boolean).join(' · ') : '') +
+      '<br>🛤️ ' + (h.roads || []).length + ' roads · 🌾 ' + (h.farmCells || []).length +
+      ' farms · 🏪 ' + (h.marketCells || []).length + ' markets — roads, then farms, then markets.' +
       (raid ? '<br>⚔️ RAID IN PROGRESS — the ' + raid.tribeName + ' are at the ring!' :
-        '<br>📯 Next raid horns in about ' + Math.max(0, Math.round(nextRaidIn)) + 's (only while you are near home).') +
+        '<br>📯 Next raid horns in about ' + Math.max(0, Math.round(nextRaidIn)) + 's (only near home; a market may turn it to trade).') +
       '</div><div class="wgrid">' +
       '<button id="wpWall">🧱 Build wall<small>' + wallCost() + ' 🪵 · segment near you / repair wounded</small></button>' +
       '<button id="wpRing">🧱 Ring the home<small>up to 10 segments · ' + wallCost() + ' 🪵 each</small></button>' +
       '<button id="wpMuster">🛡️ Muster militia<small>kin hold the palisade (max ' +
       (h.starterTribe === 'spear-moot' ? 7 : 5) + ')</small></button>' +
       '<button id="wpRaid">📯 Provoke a raid<small>call the neighbours on now</small></button>' +
+      '</div><div class="wsub" style="margin:10px 0 4px">🌩️ <b>GROUP POWERS</b> — hit whole packs of three (bonus when 3+ stand together), also on the Fight wheel.</div>' +
+      '<div class="wgrid">' +
+      '<button id="wpThunder">🌩️ Thunderclap<small>' + (powerCd.thunder > 0 ? 'ready in ' + Math.ceil(powerCd.thunder) + 's' : 'pack damage + stun + throw') + '</small></button>' +
+      '<button id="wpNova">🔥 Fire Nova<small>' + (powerCd.nova > 0 ? 'ready in ' + Math.ceil(powerCd.nova) + 's' : 'close ring, breaks their nerve') + '</small></button>' +
+      '<button id="wpSnare">🌿 Root Snare<small>' + (powerCd.snare > 0 ? 'ready in ' + Math.ceil(powerCd.snare) + 's' : 'roots the pack fast 3s') + '</small></button>' +
+      '<button id="wpMarket">🏪 Build market<small>Build wheel · needs road + farm near</small></button>' +
       '</div><div class="wsub" style="margin:10px 0 4px">🤝 <b>VILLAGER DUTIES</b> — assign 0–3 per duty, 4 villagers in all. Berry kin pick the understory and haul home; builders repair &amp; raise palisade and houses; defenders hold the keep ring with bows. Duties persist.</div>' +
       DUTIES.map(function (d) {
         var c = assignState()[d];
@@ -1411,6 +1509,14 @@
     });
     on('wpClose', function () { panelEl.style.display = 'none'; });
     on('wpScarce', function () { findScarce(); });
+    on('wpThunder', function () { power('thunder'); });
+    on('wpNova', function () { power('nova'); });
+    on('wpSnare', function () { power('snare'); });
+    on('wpMarket', function () {
+      panelEl.style.display = 'none';
+      if (window.ACTION_WHEEL) { ACTION_WHEEL.select2('market'); ACTION_WHEEL.open2('build'); }
+      msg('🏪 Build wheel open — Market stands where a road meets a farm.');
+    });
     [['wpHelpFollow', 'follow'], ['wpHelpChop', 'chop'],
      ['wpHelpMine', 'mine'], ['wpHelpHunt', 'hunt']].forEach(function (pair) {
       on(pair[0], function () { commandHelpers(pair[1]); });
@@ -1527,6 +1633,7 @@
     if (!window.CONTROLS || !window.WORLD3D) { setTimeout(boot, 300); return; }
     buildHud();
     CONTROLS.fight = fight;
+    CONTROLS.power = power;
     CONTROLS.buildWall = buildWall;
     CONTROLS.ringHome = ringHome;
     CONTROLS.muster = muster;
@@ -1544,7 +1651,8 @@
       return out;
     };
     window.WAR = {
-      fight: fight, buildWall: buildWall, ringHome: ringHome, muster: muster,
+      fight: fight, power: power, powers: powersState,
+      buildWall: buildWall, ringHome: ringHome, muster: muster,
       provokeRaid: function () { return startRaid(true); },
       spawnBandits: spawnBandits,
       helpers: commandHelpers,
@@ -1566,6 +1674,11 @@
           arrows: arrows.length, arrowsShot: w.arrowsShot || 0,
           helperYield: w.helperYield || {},
           assign: assignState(), dutyCounts: dutyCounts(),
+          powers: powersState(), powersUsed: w.powersUsed || 0,
+          foesNear: (cp ? foesNear(cp.x, cp.y, 12).length : 0),
+          markets: (house().marketCells || []).length,
+          farms: (house().farmCells || []).length,
+          roads: (house().roads || []).length,
           helpers: helpers().map(function (n) {
             return { name: n.name, job: n.job, hp: Math.ceil(n.hp),
               carry: n.carry ? n.carry.amt : 0,
@@ -1578,7 +1691,7 @@
     };
     requestAnimationFrame(frame);
     setTimeout(function () {
-      if (ready()) msg('⚔️ War council ready (tap the ❤️ bar): assign villagers to 🫐 Berries, 🧱 Build Keep and 🛡️ Defend Keep with counts — duties persist. Palisade, militia and raids as before.');
+      if (ready()) msg('🛤️ Less about raids now: lay roads, farm beside them, raise markets where they meet. 🌩️ Thunder/Nova/Snare on the Fight wheel answer packs of three. War council: tap the ❤️ bar.');
     }, 2600);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

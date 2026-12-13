@@ -1,4 +1,7 @@
-// Tribes action wheel (v1.6.0; v1.7.1 Spear Hunt; v1.8.0 split second wheel) — additive module, sim untouched.
+// Tribes action wheel (v1.6.0; v1.7.1 Spear Hunt; v1.8.0 split second wheel; v1.9.0 roads/farms/markets + group powers) — additive module, sim untouched.
+// v1.9 SECOND WHEEL STUFF: Build = Road/Farm/Market/House/Wall/Ring/
+// Builders/Scarce (the economy chain first); Fight = Cast/Thunder/
+// Nova/Snare/Fight/Muster/Guards/Helpers (powers hit packs of three).
 // v1.8 SECOND WHEEL SPLIT: hold the small button, slide to 🔨 Build or
 // ⚔️ Fight, that wheel opens (build: house/farm/road/wall/ring/helpers/
 // scarce · fight: cast/fight/muster/guard-helpers); slide on to a deed
@@ -13,7 +16,7 @@
 //   Tap Cast (small) -> cast the readied spell, directly
 //   Hold Act         -> wheel; slide to an action, release to select
 //   Keys: Q cycle · 1 Chop · 2 Hunt · 4 Pick · 5 Mine · 6 Road · 7 Brush · 8 Fight · 9 Wall
-//         3 or V cast · Space act
+//         3 or V cast · Space act · T thunder · N nova · R snare
 (function () {
   'use strict';
   var ACTIONS = [
@@ -38,19 +41,42 @@
           if (st.geo[c] !== 1 || st.river[c] || st.work[c] !== 0) continue;
           if (COUNTRY6.isForest(c)) continue;
           if (HOUSE.farmCells && HOUSE.farmCells.indexOf(c) >= 0) continue;
+          if (HOUSE.marketCells && HOUSE.marketCells.indexOf(c) >= 0) continue;
           if (HOUSE.roadCells && HOUSE.roadCells[c] !== undefined) continue;
-          var d = Math.hypot(x - cx, y - cy);
+          var d = Math.hypot(x - cx, y - cy) - (COUNTRY6.roadNear && COUNTRY6.roadNear(c, 2) ? 5 : 0);
           if (d < bd) { bd = d; best = c; }
         }
       if (best < 0) { if (window.verbMsg) verbMsg('🌾 No open plot in reach for a farm — chop forest clear first.'); return false; }
       COUNTRY6.buildFarm(best); return true;
     } catch (e) { return false; }
   }
+  function marketHere() {
+    try {
+      if (!window.COUNTRY6 || typeof HOUSE === 'undefined' || !HOUSE) return false;
+      var c0 = HOUSE.avatarCell, cx = c0 % TW, cy = (c0 / TW) | 0, best = -1, bd = 1e9;
+      for (var y = Math.max(1, cy - 7); y <= Math.min(TH - 2, cy + 7); y++)
+        for (var x = Math.max(1, cx - 7); x <= Math.min(TW - 2, cx + 7); x++) {
+          var c = y * TW + x;
+          if (st.geo[c] !== 1 || st.river[c] || st.work[c] !== 0) continue;
+          if (COUNTRY6.isForest(c)) continue;
+          if (HOUSE.farmCells && HOUSE.farmCells.indexOf(c) >= 0) continue;
+          if (HOUSE.marketCells && HOUSE.marketCells.indexOf(c) >= 0) continue;
+          if (HOUSE.houseCells && HOUSE.houseCells.indexOf(c) >= 0) continue;
+          if (HOUSE.roadCells && HOUSE.roadCells[c] !== undefined) continue;
+          // stalls face the road: strongly prefer a plot beside one
+          var d = Math.hypot(x - cx, y - cy) - (COUNTRY6.roadNear && COUNTRY6.roadNear(c, 2) ? 9 : 0);
+          if (d < bd) { bd = d; best = c; }
+        }
+      if (best < 0) { if (window.verbMsg) verbMsg('🏪 No open plot in reach for a market — clear ground beside a road and a farm.'); return false; }
+      return COUNTRY6.buildMarket(best);
+    } catch (e) { return false; }
+  }
   var helperJobCycle = ['chop', 'pick', 'mine', 'hunt', 'build', 'guard', 'follow'];
   var SECOND_BUILD = [
-    { id: 'house', glyph: '🏠', label: 'House', run: function () { return window.CONTROLS && CONTROLS.quickBuild(); } },
-    { id: 'farm', glyph: '🌾', label: 'Farm', run: farmHere },
     { id: 'road2', glyph: '🛤️', label: 'Road', run: function () { return window.CONTROLS && CONTROLS.layRoad(); } },
+    { id: 'farm', glyph: '🌾', label: 'Farm', run: farmHere },
+    { id: 'market', glyph: '🏪', label: 'Market', run: marketHere },
+    { id: 'house', glyph: '🏠', label: 'House', run: function () { return window.CONTROLS && CONTROLS.quickBuild(); } },
     { id: 'wall2', glyph: '🧱', label: 'Wall', run: function () { return window.CONTROLS && CONTROLS.buildWall && CONTROLS.buildWall(); } },
     { id: 'ring', glyph: '⭕', label: 'Ring', run: function () { return window.WAR && WAR.ringHome(); } },
     { id: 'helpersBuild', glyph: '🤝', label: 'Builders', run: function () { return window.WAR && WAR.helpers('build'); } },
@@ -58,6 +84,9 @@
   ];
   var SECOND_FIGHT = [
     CAST,
+    { id: 'thunder', glyph: '🌩️', label: 'Thunder', run: function () { return window.WAR && WAR.power('thunder'); } },
+    { id: 'nova', glyph: '🔥', label: 'Nova', run: function () { return window.WAR && WAR.power('nova'); } },
+    { id: 'snare', glyph: '🌿', label: 'Snare', run: function () { return window.WAR && WAR.power('snare'); } },
     { id: 'fight2', glyph: '⚔️', label: 'Fight', run: function () { return window.CONTROLS && CONTROLS.fight && CONTROLS.fight(); } },
     { id: 'muster', glyph: '🏹', label: 'Muster', run: function () { return window.CONTROLS && CONTROLS.muster && CONTROLS.muster(5); } },
     { id: 'helpersFight', glyph: '🛡️', label: 'Guards', run: function () { return window.WAR && WAR.helpers('guard'); } },
@@ -136,7 +165,9 @@
       '.wheelItem .qg{font-size:24px;line-height:1}.wheelItem .ql{font-size:11px;color:#e8c96a}' +
       '#actionWheel.open .wheelItem,#actionWheel2.open .wheelItem{opacity:1}' +
       '.wheelItem.hot{border-color:#ffe9a8;box-shadow:0 0 0 5px rgba(232,201,106,.35),0 8px 26px rgba(0,0,0,.6)}' +
-      '.wheelItem.cur{border-color:#e8c96a;background:radial-gradient(circle at 50% 38%,rgba(120,92,40,.96),rgba(40,32,16,.96) 72%)}';
+      '.wheelItem.cur{border-color:#e8c96a;background:radial-gradient(circle at 50% 38%,rgba(120,92,40,.96),rgba(40,32,16,.96) 72%)}' +
+      '#actionWheel2 .wheelItem{width:56px;height:56px;margin:-28px 0 0 -28px}' +
+      '#actionWheel2 .wheelItem .qg{font-size:20px}#actionWheel2 .wheelItem .ql{font-size:9.5px}';
     document.head.appendChild(css);
 
     var sw = document.createElement('button');
@@ -322,7 +353,7 @@
     function place2() {
       wheel2List().forEach(function (a) {
         var rad = angles2[a.id] * Math.PI / 180;
-        var R = wheel2Mode ? 114 : 104;
+        var R = wheel2Mode ? 132 : 104; // v1.9 eight deeds a wheel: wider arc, smaller discs
         items2[a.id].style.transform = 'translate(' + Math.round(Math.cos(rad) * R) + 'px,' +
           Math.round(Math.sin(rad) * R) + 'px) scale(' + (wheel2Mode ? 1 : 1.18) + ')';
         items2[a.id].classList.remove('hot');
@@ -338,8 +369,8 @@
       layout2(); place2();
       if (navigator.vibrate) navigator.vibrate(12);
       if (window.verbMsg) verbMsg(mode === 'build'
-        ? '🔨 Build wheel — house, farm, road, wall, ring, builders, scarce.'
-        : '⚔️ Fight wheel — cast, fight, muster, guards, helpers.');
+        ? '🔨 Build wheel — road, farm, market, house, wall, ring, builders, scarce. Roads first, then farms, then markets.'
+        : '⚔️ Fight wheel — cast, thunder, nova, snare, fight, muster, guards, helpers. Powers hit whole packs.');
     }
     function openWheel2(mode) {
       wheel2Mode = mode || null; hot2 = null; wheel2Open = true;
@@ -435,6 +466,9 @@
       else if (k === '8') select('fight', true);
       else if (k === '9') select('wall', true);
       else if (k === '3' || k === 'v') CAST.run();
+      else if (k === 't') { if (window.WAR) WAR.power('thunder'); }
+      else if (k === 'n') { if (window.WAR) WAR.power('nova'); }
+      else if (k === 'r') { if (window.WAR) WAR.power('snare'); }
       else if (k === 'b' || k === 'f') {
         var list = k === 'b' ? SECOND_BUILD : SECOND_FIGHT;
         var cur = list.indexOf(SECOND[idx2]);
@@ -462,10 +496,10 @@
         available: available().map(function (a) { return a.id; }) }; }
     };
     try {
-      if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen7')) {
-        localStorage.setItem('tribes-wheel-seen7', '1');
+      if (window.verbMsg && !localStorage.getItem('tribes-wheel-seen8')) {
+        localStorage.setItem('tribes-wheel-seen8', '1');
         setTimeout(function () {
-          verbMsg('🎡 Hold the SMALL button and slide to 🔨 Build or ⚔️ Fight — the second wheel is split now. The country is bigger and hides staff shrines; Choices carries the rumour. Raids come spaced, with breathers.');
+          verbMsg('🎡 Hold the SMALL button: 🔨 Build lays roads, farms beside them, markets where they meet. ⚔️ Fight carries Thunder/Nova/Snare against packs of three. Raids are rarer now — trade pays better.');
         }, 1200);
       }
     } catch (e) {}
