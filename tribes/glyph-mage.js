@@ -159,9 +159,9 @@
   // ---------- UI ----------
   var css = document.createElement('style');
   css.textContent =
-    '#gmBtn{position:fixed;right:10px;bottom:86px;z-index:46;padding:12px 14px;border-radius:14px;' +
+    '#gmBtn{display:none!important}' + /* v1.4: Magic lives in the bottom menu */
     'background:rgba(42,32,14,.94);border:1px solid #e8c96a;color:#f2ead8;font-size:16px}' +
-    '#gmPanel{position:fixed;inset:auto 0 0 0;z-index:47;max-height:82vh;overflow:auto;display:none;' +
+    '#gmPanel{position:fixed;inset:auto 0 64px 0;z-index:58;max-height:78dvh;overflow:auto;display:none;border-radius:20px 20px 0 0;' +
     'background:rgba(18,14,8,.97);border-top:2px solid #e8c96a;color:#f2ead8;padding:12px}' +
     '#gmPanel.open{display:block} #gmPanel h3{margin:2px 0 8px}' +
     '.gmCodon{font-size:34px;letter-spacing:8px;text-align:center;padding:6px;border:1px dashed #e8c96a;border-radius:12px}' +
@@ -243,5 +243,9 @@
     render();
   });
   setInterval(function () { if (panel.classList.contains('open')) render(); }, 2500);
-  window.GLYPH_MAGE = { glyphs: GLYPHS, presets: PRESETS, cast: cast, state: state, survey: survey, render: render };
+  window.GLYPH_MAGE = { glyphs: GLYPHS, presets: PRESETS, cast: cast, state: state, survey: survey, render: render,
+    toggle: function () { panel.classList.toggle('open'); render(); return panel.classList.contains('open'); },
+    open: function () { panel.classList.add('open'); render(); },
+    close: function () { panel.classList.remove('open'); },
+    isOpen: function () { return panel.classList.contains('open'); } };
 })();

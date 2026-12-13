@@ -157,21 +157,26 @@
     ctx.fillStyle = '#fff0c0';
     ctx.beginPath(); ctx.ellipse(x, y - 5, fl * .28, fl * .55, 0, 0, 6.29); ctx.fill();
   }
-  function banner(x, y, color, glyph) {
+  function banner(x, y, color, glyph, t) {
+    t = t || 0;
+    var sway = Math.sin(t * 2.1 + x * 0.05) * 4, sway2 = Math.sin(t * 2.1 + x * 0.05 + 0.7) * 6;
     ctx.fillStyle = color;
     ctx.beginPath(); ctx.moveTo(x - 17, y); ctx.lineTo(x + 17, y);
-    ctx.lineTo(x + 17, y + 58); ctx.lineTo(x, y + 44); ctx.lineTo(x - 17, y + 58);
+    ctx.quadraticCurveTo(x + 17 + sway, y + 30, x + 17 + sway2, y + 58);
+    ctx.lineTo(x + sway2 * 0.6, y + 44 + Math.sin(t * 3 + x) * 2);
+    ctx.lineTo(x - 17 + sway2, y + 58);
+    ctx.quadraticCurveTo(x - 17 + sway, y + 30, x - 17, y);
     ctx.closePath(); ctx.fill();
     ctx.strokeStyle = '#c8a45a'; ctx.lineWidth = 2.5; ctx.stroke();
     ctx.fillStyle = '#f4e3b2'; ctx.font = 'bold 24px Georgia'; ctx.textAlign = 'center';
-    ctx.fillText(glyph, x, y + 32);
+    ctx.fillText(glyph, x + sway * 0.5, y + 32);
   }
   function decor(room, r, t) {
     var h = house(), road = ROAD_COLOR[h.titleRoot] || '#a63a2e';
     var cx = r.x + r.w / 2, floorY = r.y + r.h - 26;
     ctx.save();
     if (room.id === 'throne') {
-      banner(r.x + 44, r.y + 34, road, '⚜'); banner(r.x + r.w - 44, r.y + 34, road, '⚜');
+      banner(r.x + 44, r.y + 34, road, '⚜', t); banner(r.x + r.w - 44, r.y + 34, road, '⚜', t);
       // dais + throne
       ctx.fillStyle = '#4c3a52'; ctx.fillRect(cx - 118, floorY - 26, 236, 26);
       ctx.fillStyle = '#5d4866'; ctx.fillRect(cx - 92, floorY - 44, 184, 20);
@@ -269,7 +274,7 @@
         ctx.beginPath(); ctx.moveTo(cx + k * 24, r.y + 44); ctx.lineTo(cx + k * 24, floorY - 66); ctx.stroke();
       }
       ctx.beginPath(); ctx.moveTo(cx - 60, floorY - 66); ctx.lineTo(cx + 60, floorY - 66); ctx.stroke();
-      banner(r.x + 40, r.y + 36, road, '⚜');
+      banner(r.x + 40, r.y + 36, road, '⚜', t);
       torch(r.x + r.w - 26, r.y + 100, t);
     } else if (room.id === 'crypt') {
       var ds = dead().slice(-5);
@@ -324,9 +329,12 @@
     if (age >= 65) scale = 0.94;
     var fh = 152 * scale;                       // ~1-3 cells tall totem
     var moving = Math.abs(f.tx - f.x) > 4;
+    var breathe = Math.sin(t * 1.7 + f.phase) * 0.012;
     var bob = f.seated ? Math.sin(t * 2 + f.phase) * 1.5
       : moving ? Math.abs(Math.sin(t * 9 + f.phase)) * 5
       : Math.sin(t * 2.4 + f.phase) * 2.2;
+    var gesture = (!moving && !f.seated && ((t * 0.14 + f.phase) % 1) < 0.16)
+      ? Math.sin(((t * 0.14 + f.phase) % 1) / 0.16 * Math.PI) : 0; // occasional raised hand
     var x = f.x, baseY = f.y - bob;
     var pseed=portraitSeed(p);
     var skin = SKIN[pseed % SKIN.length];
@@ -336,7 +344,7 @@
     ctx.save();
     // shadow
     ctx.fillStyle = 'rgba(0,0,0,.35)';
-    ctx.beginPath(); ctx.ellipse(x, f.y + 4, 26 * scale, 7, 0, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, f.y + 4, 26 * scale * (1 - bob * 0.012), 7, 0, 0, 6.29); ctx.fill();
     if (p.id === selectedId) {
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.ellipse(x, f.y + 4, 34 * scale, 10, 0, 0, 6.29); ctx.stroke();
@@ -355,9 +363,9 @@
       ctx.beginPath(); ctx.moveTo(x, hipY); ctx.lineTo(x - step, baseY); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(x, hipY); ctx.lineTo(x + step, baseY); ctx.stroke();
     }
-    // torso (totem stack)
+    // torso (totem stack), breathing
     ctx.fillStyle = tunic;
-    rr(x - 19 * scale, shY, 38 * scale, hipY - shY + 14 * scale, 9 * scale); ctx.fill();
+    rr(x - 19 * scale * (1 + breathe), shY, 38 * scale * (1 + breathe), hipY - shY + 14 * scale, 9 * scale); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2; ctx.stroke();
     // belt + glyph band
     ctx.fillStyle = '#c8a45a'; ctx.fillRect(x - 19 * scale, hipY - 4, 38 * scale, 7 * scale);
@@ -370,7 +378,8 @@
     ctx.beginPath(); ctx.moveTo(x - 16 * scale, shY + 8);
     ctx.lineTo(x - 26 * scale, hipY + swing); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x + 16 * scale, shY + 8);
-    ctx.lineTo(x + 26 * scale, hipY - swing); ctx.stroke();
+    ctx.lineTo(x + 26 * scale + gesture * 8 * scale,
+      hipY - swing - gesture * 34 * scale); ctx.stroke(); // gesture: hand raised
     // spear for grown men / heir
     if (age >= 16 && (p.sex === 'm' || isHeir) && !f.seated) {
       ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 4;
@@ -402,11 +411,20 @@
     if (age >= 55 && p.sex === 'm') { // beard
       ctx.beginPath(); ctx.ellipse(x, headY + headR * 0.72, headR * 0.62, headR * 0.72, 0, 0, 6.29); ctx.fill();
     }
-    // face
+    // face, with blinking
     ctx.fillStyle = '#241a12';
     var look = f.face * 2.5;
-    ctx.beginPath(); ctx.arc(x - headR * 0.36 + look, headY + 1, 2.4, 0, 6.29); ctx.fill();
-    ctx.beginPath(); ctx.arc(x + headR * 0.36 + look, headY + 1, 2.4, 0, 6.29); ctx.fill();
+    var blink = ((t * 0.45 + f.phase * 1.7) % 1) > 0.965;
+    if (blink) {
+      ctx.strokeStyle = '#241a12'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x - headR * 0.5 + look, headY + 1);
+      ctx.lineTo(x - headR * 0.22 + look, headY + 1);
+      ctx.moveTo(x + headR * 0.22 + look, headY + 1);
+      ctx.lineTo(x + headR * 0.5 + look, headY + 1); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(x - headR * 0.36 + look, headY + 1, 2.4, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + headR * 0.36 + look, headY + 1, 2.4, 0, 6.29); ctx.fill();
+    }
     if (!(age >= 55 && p.sex === 'm')) {
       ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 2;
       ctx.beginPath();
@@ -451,6 +469,41 @@
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, GY + 34);
     ctx.fillStyle = state.season === 3 ? '#e8eef4' : '#f7e08a';
     ctx.beginPath(); ctx.arc(W - 92, 52, state.season === 3 ? 24 : 30, 0, 6.29); ctx.fill();
+    // sun/moon glow, drifting clouds, birds, chimney smoke — the keep breathes
+    var glowR = 58 + Math.sin(t * 0.8) * 7;
+    var sg = ctx.createRadialGradient(W - 92, 52, 8, W - 92, 52, glowR);
+    sg.addColorStop(0, state.season === 3 ? 'rgba(220,232,245,.5)' : 'rgba(247,224,138,.55)');
+    sg.addColorStop(1, 'rgba(247,224,138,0)');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(W - 92, 52, glowR, 0, 6.29); ctx.fill();
+    ctx.fillStyle = 'rgba(244,240,230,.75)';
+    for (var ci = 0; ci < 4; ci++) {
+      var clx = ((ci * 263 + t * (7 + ci * 2.5)) % (W + 220)) - 110;
+      var cly = 26 + ci * 17 + Math.sin(t * 0.4 + ci * 2) * 3;
+      ctx.beginPath();
+      ctx.ellipse(clx, cly, 44, 13, 0, 0, 6.29);
+      ctx.ellipse(clx + 30, cly + 4, 32, 10, 0, 0, 6.29);
+      ctx.ellipse(clx - 32, cly + 5, 28, 9, 0, 0, 6.29);
+      ctx.fill();
+    }
+    if (state.season < 2) {
+      ctx.strokeStyle = 'rgba(30,36,48,.8)'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+      for (var bi = 0; bi < 5; bi++) {
+        var bx2 = ((bi * 197 + t * 26) % (W + 160)) - 80;
+        var by2 = 34 + bi * 13 + Math.sin(t * 1.6 + bi * 1.8) * 6;
+        var flap = Math.sin(t * 9 + bi * 2.2) * 5;
+        ctx.beginPath();
+        ctx.moveTo(bx2 - 11, by2 - flap); ctx.quadraticCurveTo(bx2, by2 + 3, bx2, by2);
+        ctx.quadraticCurveTo(bx2, by2 + 3, bx2 + 11, by2 - flap);
+        ctx.stroke();
+      }
+    }
+    for (var smi = 0; smi < 7; smi++) { // hall chimney smoke
+      var smp = ((t * 0.11 + smi / 7) % 1);
+      ctx.fillStyle = 'rgba(232,228,220,' + (0.34 * (1 - smp)).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(W - 118 + smp * 34 + Math.sin(t + smi) * 3, 66 - smp * 52, 5 + smp * 13, 0, 6.29);
+      ctx.fill();
+    }
     // battlements + towers
     ctx.fillStyle = '#4c4a52';
     ctx.fillRect(14, 84, W - 28, 40);
@@ -463,7 +516,7 @@
       ctx.fillStyle = '#f4e3b2'; ctx.font = 'bold 26px Georgia'; ctx.textAlign = 'center';
       ctx.fillText('⚜', tw[0] + 33, 92);
     });
-    banner(W / 2, 52, road, '♛');
+    banner(W / 2, 52, road, '♛', t);
     // season weather
     ctx.save();
     if (state.season === 3) {
@@ -489,6 +542,12 @@
       ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(r.x, r.y + r.h - 26); ctx.lineTo(r.x + r.w, r.y + r.h - 26); ctx.stroke();
       decor(room, r, t);
+      ctx.fillStyle = 'rgba(255,226,160,.35)'; // dust motes in torchlight
+      for (var dmi = 0; dmi < 6; dmi++) {
+        var dmx = r.x + 30 + ((dmi * 67 + t * (4 + dmi)) % (r.w - 60));
+        var dmy = r.y + 40 + ((dmi * 53 + Math.sin(t * 0.7 + dmi * 2.1) * 14 + 200) % (r.h - 90));
+        ctx.beginPath(); ctx.arc(dmx, dmy, 1.7, 0, 6.29); ctx.fill();
+      }
       // room name plate
       ctx.font = 'bold 17px Georgia'; ctx.textAlign = 'left';
       var tw2 = ctx.measureText(room.name.toUpperCase()).width;
@@ -532,10 +591,11 @@
     });
     people.forEach(function (p) { if (figs[p.id]) drawFigure(p, figs[p.id], t); });
     drawThoughts(t);
+    if (window.__keepDiagram) drawDiagram(t);
     // build watermark (Daedalus): Tribune can confirm the build he runs
     ctx.fillStyle = 'rgba(10,16,26,.82)'; rr(W - 196, H - 78, 182, 30, 8); ctx.fill();
     ctx.fillStyle = '#f4d98a'; ctx.font = 'bold 17px Georgia'; ctx.textAlign = 'center';
-    ctx.fillText('KEEP v4 · build v6', W - 105, H - 57);
+    ctx.fillText('KEEP v4 · build v7', W - 105, H - 57);
     // foundation / ground
     ctx.fillStyle = state.season === 3 ? '#dfe6ee' : '#44543a';
     ctx.fillRect(0, H - 40, W, 40);
@@ -543,6 +603,67 @@
     ctx.fillStyle = 'rgba(240,230,204,.85)'; ctx.font = 'italic 17px Georgia';
     ctx.textAlign = 'center';
     ctx.fillText('House ' + h.name + ' · ' + I.TITLE_ROOTS[h.titleRoot].road, W / 2, H - 13);
+  }
+
+  // Inheritance/castle diagram: succession arrow, claim, room purposes.
+  function drawDiagram(t) {
+    var h = house(), heir = I.heir(state, h), rival = topClaimant();
+    var chief = I.chiefOf(state, h);
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,12,20,.55)'; ctx.fillRect(14, GY - 6, W - 28, H - GY - 34);
+    ROOMS.forEach(function (room) {
+      var r = roomRect(room);
+      ctx.strokeStyle = 'rgba(232,201,106,.75)'; ctx.lineWidth = 2;
+      ctx.setLineDash([7, 6]); ctx.strokeRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6);
+      ctx.setLineDash([]);
+      var occ = living().filter(function (p) { return roomFor(p) === room.id; })
+        .map(function (p) { return p.name; }).join(', ');
+      ctx.font = 'bold 16px Georgia'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#f4d98a';
+      ctx.fillText(room.name.toUpperCase(), r.x + r.w / 2, r.y + r.h - 44);
+      ctx.font = '14.5px Georgia'; ctx.fillStyle = '#e8e2d2';
+      var words = (occ || '— empty —').split(' '), line = '', ly = r.y + r.h - 22;
+      words.forEach(function (w) {
+        if (ctx.measureText(line + w).width > r.w - 30) {
+          ctx.fillText(line, r.x + r.w / 2, ly); ly += 17; line = '';
+        }
+        line += w + ' ';
+      });
+      if (line.trim()) ctx.fillText(line, r.x + r.w / 2, ly);
+    });
+    function figOf(p) { return p && figs[p.id] ? figs[p.id] : null; }
+    var cf = figOf(chief), hf = heir ? figOf(heir.p) : null, rf = figOf(rival);
+    if (cf && hf) { // succession arrow chief -> heir, pulsing
+      var pulse = 0.65 + Math.sin(t * 3.2) * 0.35;
+      ctx.strokeStyle = 'rgba(244,217,138,' + pulse.toFixed(2) + ')';
+      ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = 4;
+      var mx = (cf.x + hf.x) / 2, my = Math.min(cf.y, hf.y) - 235;
+      ctx.beginPath(); ctx.moveTo(cf.x, cf.y - 205);
+      ctx.quadraticCurveTo(mx, my - 26, hf.x, hf.y - 205); ctx.stroke();
+      var ang = Math.atan2(hf.y - 205 - (my - 26), hf.x - mx);
+      ctx.beginPath();
+      ctx.moveTo(hf.x, hf.y - 205);
+      ctx.lineTo(hf.x - Math.cos(ang - 0.42) * 20, hf.y - 205 - Math.sin(ang - 0.42) * 20);
+      ctx.lineTo(hf.x - Math.cos(ang + 0.42) * 20, hf.y - 205 - Math.sin(ang + 0.42) * 20);
+      ctx.closePath(); ctx.fill();
+      ctx.font = 'bold 19px Georgia'; ctx.textAlign = 'center';
+      ctx.fillText('♛ → ★ succession', mx, my - 36);
+    }
+    if (rf && rival && rival.grievance >= 2) {
+      ctx.strokeStyle = 'rgba(240,120,100,.9)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(rf.x, rf.y - 92, 52 + Math.sin(t * 4) * 4, 0, 6.29); ctx.stroke();
+      ctx.fillStyle = '#f0a898'; ctx.font = 'bold 17px Georgia'; ctx.textAlign = 'center';
+      ctx.fillText('⚔ rival claim', rf.x, rf.y - 158);
+    }
+    // legend
+    ctx.fillStyle = 'rgba(10,16,26,.88)'; rr(24, GY + 6, 330, 92, 12); ctx.fill();
+    ctx.strokeStyle = '#c8a45a'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#f4d98a'; ctx.font = 'bold 18px Georgia'; ctx.textAlign = 'left';
+    ctx.fillText('🏰 CASTLE DIAGRAM', 40, GY + 34);
+    ctx.fillStyle = '#e8e2d2'; ctx.font = '15.5px Georgia';
+    ctx.fillText('♛ ruler · ★ heir · ⚔ rival · rooms = who lives where', 40, GY + 60);
+    ctx.fillText('Tapestry below weaves the same bloodline.', 40, GY + 82);
+    ctx.restore();
   }
 
   function drawThoughts(t) {
@@ -588,7 +709,8 @@
           f.homeX + (((p.id * 31 + (t * 7 | 0)) % 90) - 45)));
       }
       var dx = f.tx - f.x, dy = f.ty - f.y;
-      var dist = Math.hypot(dx, dy), speed = 88 * dt;
+      var dist = Math.hypot(dx, dy);
+      var speed = Math.min(96, 26 + dist * 1.15) * dt; // ease out, settle in
       if (dist > 2) {
         var step = Math.min(dist, speed);
         f.x += dx / dist * step; f.y += dy / dist * step;

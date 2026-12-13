@@ -306,12 +306,12 @@
     <label>SEED (blank = dealt for you)</label>
     <input id="fseed" type="number" placeholder="random">
     <button id="btnFound">Found the country</button>
-    <p class="sub" id="foundNote">Tribes v1.2.1 — a vast living country (576x432). Gold stick walks; tap land to go there; big button acts (hold for Chop/Hunt wheel), small button casts.</p>
+    <p class="sub" id="foundNote">Tribes v1.4.0 — a vast living country (576x432). Gold stick walks; big button acts (hold for the wheel: Chop, Hunt, Pick, Mine, Road as the ground offers), small button casts. Bottom: Map · Choices · Inventory · Magic · Keep.</p>
   </div>
 </div>
 <div id="tribechoice" style="display:none"></div><div class="wrap">
   <h1>TRIBES OF EALDFORN — <span id="countryName">…</span></h1>
-  <div class="sub">TRIBES v1.2.1 — big button acts, hold for Chop/Hunt wheel, small button casts. New maps, characters, landmarks, 6:00 seasons.</div>
+  <div class="sub">TRIBES v1.4.0 — hold the big button for the wheel (Chop/Hunt/Pick/Mine/Road), small button casts. Bottom menu: Map · Choices · Inventory · Magic · Keep. Berries, stone, bow.</div>
     
   <div id="playerbar">
     <button id="btnWhole" class="vbtn" title="Whole country">⛶</button>
@@ -7258,7 +7258,7 @@ var COUNTRY6 = (function () {
     HOUSE.cleared[cell] = seasonIdx();
     var msg = '🪓 Felled ' + kind + ' forest at ' + regionAt(cell).name + ' — +' + gain +
       ' 🪵 wood inventory (now ' + HOUSE.wood + '). The tile stands cleared, stumps showing.';
-    if (window.WORLD3D && WORLD3D.chopFx) WORLD3D.chopFx(cell);
+    if (window.WORLD3D && WORLD3D.chopFx) WORLD3D.chopFx(cell, gain);
     dlog('wood', msg); cmsg(msg);
     if (window.saveWorld) saveWorld('chop');
     if (window.refresh) refresh();
@@ -7984,8 +7984,34 @@ var COUNTRY6 = (function () {
     ensureWalkers(false);
   }
 
+  // Lay one road segment on a cleared/open tile (wheel Road verb).
+  // Material law: built by hand from the stockpile — stone if held, else wood.
+  function layRoadTile(cell) {
+    if (!HOUSE) return false;
+    ensure();
+    if (st.geo[cell] !== 1 || st.river[cell]) { cmsg('🛤 A road needs dry land.'); return false; }
+    if (isForest(cell)) { cmsg('🛤 Forest blocks the line — chop it clear first, then lay the road.'); return false; }
+    if (st.work[cell] !== WORK_NONE) { cmsg('🛤 Something already stands there.'); return false; }
+    if (HOUSE.roadCells && HOUSE.roadCells[cell] !== undefined) { cmsg('🛤 Road already runs there.'); return false; }
+    if (!nearChief(cell, 24)) { cmsg('🛤 Too far — run to the cleared plot and lay it where you stand.'); return false; }
+    var pay = null;
+    if ((HOUSE.stone || 0) >= 1) { HOUSE.stone -= 1; pay = '1 🪨 stone'; }
+    else if ((HOUSE.wood || 0) >= 1) { HOUSE.wood -= 1; pay = '1 🪵 wood'; }
+    else { cmsg('🛤 A road segment costs 1 🪨 stone or 1 🪵 wood — mine the hills or chop the green first.'); return false; }
+    HOUSE.roadCells[cell] = 0;
+    HOUSE.roads.push({ id: HOUSE.nextRoadId++, from: cell, to: cell, path: [cell],
+      quality: 0, cond: 3, builtSeason: seasonIdx(), name: 'Hand-laid road segment' });
+    if (window.COURT) COURT.revealAround(cell, 1);
+    var msg = '🛤 Road segment laid at ' + regionAt(cell).name + ' — ' + pay +
+      ' spent. Segments join into a road; walkers run faster on it.';
+    chron('road', msg); cmsg(msg);
+    if (window.saveWorld) saveWorld('road-tile');
+    if (window.refresh) refresh();
+    return true;
+  }
   return {
     ensure: ensure, isForest: isForest, chop: chop, buildHouse: buildHouse, buildFarm: buildFarm, farmYield: farmYield,
+    layRoadTile: layRoadTile, homeCell: homeCell,
     regionAt: regionAt, landmarkAt: landmarkAt, fogTier: fogTier, fogName: fogName,
     findPath: findPath, stepCost: stepCost, roadQualityAt: roadQualityAt,
     roadTargets: roadTargets, buildRoad: buildRoad, ROAD_QUALITY: ROAD_QUALITY,
@@ -8214,8 +8240,85 @@ var WORLD3D = (function () {
   var smokePts = null, smokeBase = [], fireSprites = [], selRing = null;
   // v0.9 living country registries (castle detail parity on the exterior)
   var lifeFigures = [], herdAnimals = [], faunaGroups = [], couriers = [], fxList = [], swingT = 0, swingKind = 'axe',
+      swing = null, camShake = 0, fxPrevNow = 0; // v1.3 chop/hunt animation state
       thoughtSprites = [], flagMeshes = [], birdFlocks = [], fishJumps = [],
       weatherPts = null, weatherBase = null, weatherKind = 'pollen', currentSeason = 'spring', labelSpritesAll = [];
+
+  // ===== v1.3 CHOP/HUNT ANIMATION: windup -> strike -> impact -> recover =====
+  // The deed lands when the swing lands: tree, spear, chips, dust, pop
+  // text, haptic and camera shake all fire on the impact beat, not on tap.
+  function fxClamp01(p) { return Math.max(0, Math.min(1, p)); }
+  function fxEaseOut(p) { return 1 - Math.pow(1 - p, 3); }
+  function fxEaseIn(p) { return p * p; }
+  function fxBuzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  function fxOwnMat(m) { m.userData.ownMat = true; return m; }
+  function fxDispose(g) {
+    if (!g) return;
+    g.traverse(function (o) {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material && o.material.userData && o.material.userData.ownMat) {
+        if (o.material.map) o.material.map.dispose();
+        o.material.dispose();
+      }
+    });
+    scene.remove(g);
+  }
+  function fxPopText(text, col) {
+    var cv = document.createElement('canvas'); cv.width = 320; cv.height = 112;
+    var c = cv.getContext('2d');
+    c.font = '700 54px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 10; c.strokeStyle = 'rgba(10,6,2,0.9)';
+    c.strokeText(text, 160, 56); c.fillStyle = col || '#e8c96a'; c.fillText(text, 160, 56);
+    var sp = new THREE.Sprite(fxOwnMat(new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, opacity: 0 })));
+    sp.scale.set(5.2, 1.82, 1); sp.renderOrder = 21; sp.visible = false;
+    return sp;
+  }
+  function fxChips(g, n, cols, size, spread, up, y0, grav) {
+    var chips = [];
+    for (var i = 0; i < n; i++) {
+      var ch = new THREE.Mesh(new THREE.BoxGeometry(size, size * 0.45, size * 0.45),
+        fxOwnMat(new THREE.MeshBasicMaterial({ color: cols[i % cols.length], transparent: true })));
+      ch.position.set(0, y0 || 0, 0); ch.visible = false;
+      var a = Math.random() * Math.PI * 2, r = (0.35 + Math.random() * 0.65) * spread;
+      ch.userData = { vx: Math.cos(a) * r, vz: Math.sin(a) * r,
+        vy: up * (0.55 + Math.random() * 0.7), grav: grav === undefined ? -11 : grav,
+        spin: (Math.random() - 0.5) * 14, sway: Math.random() * 6.28 };
+      g.add(ch); chips.push(ch);
+    }
+    return chips;
+  }
+  function fxRing(g, col, x, y, z) {
+    var m = new THREE.Mesh(new THREE.RingGeometry(0.72, 1.0, 36),
+      fxOwnMat(new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0,
+        side: THREE.DoubleSide, depthWrite: false })));
+    m.rotation.x = -Math.PI / 2; m.position.set(x || 0, y === undefined ? 0.14 : y, z || 0);
+    m.visible = false; m.renderOrder = 13; g.add(m);
+    return m;
+  }
+  // kind: 'chop' | 'hunt' | 'cast'; tx,ty = target cell coords; ok=false recoils
+  function startSwing(kind, tx, ty, ok) {
+    var dx = tx + 0.5 - avatarFx, dy = ty + 0.5 - avatarFy;
+    var d = Math.hypot(dx, dy) || 1;
+    swing = { kind: kind, t: 0, ok: ok !== false,
+      dur: kind === 'cast' ? 0.55 : 0.64,
+      impact: kind === 'hunt' || kind === 'bow' ? 0.36 : kind === 'pick' ? 0.34
+        : kind === 'mine' ? 0.32 : kind === 'cast' ? 0.28 : 0.30,
+      dx: dx / d, dz: dy / d, heading: Math.atan2(dx, dy), hit: false };
+    if (avatarGroup) avatarGroup.rotation.order = 'YXZ';
+    if (kind === 'chop' || kind === 'hunt' || kind === 'mine') { // swoosh crescent
+      var arc = new THREE.Mesh(new THREE.RingGeometry(0.78, 1.32, 26, 1, -0.45, 1.95),
+        fxOwnMat(new THREE.MeshBasicMaterial({ color: kind === 'hunt' ? 0xfff3d0 : 0xe8c96a,
+          transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })));
+      arc.renderOrder = 15; arc.rotation.y = Math.PI / 2;
+      var holder = new THREE.Group();
+      holder.position.copy(worldPos(avatarFx - 0.5, avatarFy - 0.5, 1.5));
+      holder.rotation.y = swing.heading;
+      holder.add(arc); scene.add(holder);
+      swing.arc = arc; swing.arcHolder = holder;
+    }
+    return swing;
+  }
   function disposeGroup(g) {
     if (!g) return;
     g.traverse(function (o) {
@@ -10088,18 +10191,179 @@ var WORLD3D = (function () {
         } else arrow.style.display = 'none';
       } else arrow.style.display = 'none';
     }
-    // chop/hunt fx: falling tree, wood chips, spear flash; chief swing
-    if (swingT > 0) { swingT = Math.max(0, swingT - 0.045);
-      if (avatarGroup) { var sw = Math.sin((1 - swingT) * Math.PI);
-        avatarGroup.rotation.x = sw * (swingKind === 'spear' ? 0.38 : 0.55);
-        avatarGroup.position.y += sw * 0.12; } }
-    else if (avatarGroup) avatarGroup.rotation.x = 0;
-    for (var fxi = fxList.length - 1; fxi >= 0; fxi--) { var fx = fxList[fxi]; fx.t += 0.03;
-      if (fx.kind === 'tree') { fx.g.rotation.z = Math.min(1.45, fx.t * 2.2); fx.g.position.y -= fx.t * 0.012; }
-      if (fx.kind === 'rabbit') { fx.g.position.y = Math.abs(Math.sin(fx.t * 9)) * 0.55; fx.g.rotation.y = Math.sin(fx.t * 2.2) * 0.7; }
-      fx.chips.forEach(function (ch) { ch.position.x += ch.userData.vx; ch.position.z += ch.userData.vz;
-        ch.position.y += ch.userData.vy; ch.userData.vy -= 0.012; ch.rotation.x += 0.3; });
-      if ((fx.kind === 'rabbit' && fx.t > 6) || (fx.kind !== 'rabbit' && fx.kind !== 'tower' && fx.t > 1.6)) { scene.remove(fx.g); fxList.splice(fxi, 1); } }
+    // v1.3 chop/hunt animation: time-based swing, impact-synced fx
+    var fxDt = fxPrevNow ? Math.min(0.05, (now - fxPrevNow) / 1000) : 0.016;
+    fxPrevNow = now;
+    if (swing) {
+      var sg = swing; sg.t += fxDt;
+      var peakLean = sg.kind === 'chop' ? 0.64 : sg.kind === 'pick' ? 0.88
+        : sg.kind === 'mine' ? 0.72 : sg.kind === 'hunt' ? 0.5 : sg.kind === 'bow' ? 0.16 : 0.3;
+      var peakLunge = sg.kind === 'cast' || sg.kind === 'bow' ? 0.12
+        : sg.kind === 'pick' ? 0.34 : 0.58;
+      var lean = 0, lunge = 0, lift = 0, twist = 0, squash = 1;
+      if (sg.t < 0.20) { // windup: lean back, coil, squash
+        var wp = fxEaseOut(fxClamp01(sg.t / 0.20));
+        lean = -0.24 * wp; lunge = -0.2 * wp; twist = -0.2 * wp; squash = 1 - 0.07 * wp;
+      } else if (sg.t < sg.impact) { // strike: fast through the target
+        var sp2 = fxClamp01((sg.t - 0.20) / (sg.impact - 0.20)), se = fxEaseIn(sp2);
+        lean = -0.24 + (peakLean + 0.24) * se;
+        lunge = -0.2 + (peakLunge + 0.2) * se;
+        twist = -0.2 + 0.38 * se; lift = Math.sin(sp2 * Math.PI) * 0.15;
+        squash = 0.93 + 0.1 * se;
+        if (sg.arc) { sg.arc.material.opacity = Math.sin(sp2 * Math.PI) * 0.5;
+          sg.arc.rotation.z = 1.3 - 2.6 * se;
+          var asc = 1 + 0.3 * sp2; sg.arc.scale.set(asc, asc, 1); }
+      } else { // recover (or recoil when the hunt fails)
+        var rp = fxEaseOut(fxClamp01((sg.t - sg.impact) / (sg.dur - sg.impact)));
+        lean = peakLean * (1 - rp) + (sg.ok ? 0 : -0.3 * Math.sin(rp * Math.PI));
+        lunge = peakLunge * (1 - rp) + (sg.ok ? 0 : -0.35 * Math.sin(rp * Math.PI));
+        twist = 0.18 * (1 - rp); squash = 1.03 - 0.03 * rp;
+        if (sg.arc) sg.arc.material.opacity = Math.max(0, 0.5 - rp * 1.4);
+      }
+      if (!sg.hit && sg.t >= sg.impact) { // the beat everything lands on
+        sg.hit = true;
+        camShake = sg.kind === 'cast' ? 0.18 : sg.ok ? 0.7 : 0.45;
+        fxBuzz(sg.kind === 'cast' ? 8 : sg.ok ? 22 : [12, 40, 12]);
+      }
+      if (avatarGroup) {
+        var angDiff = sg.heading - avatarGroup.rotation.y;
+        while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+        while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+        avatarGroup.rotation.y += angDiff * Math.min(1, fxDt * 16);
+        avatarGroup.rotation.x = lean; avatarGroup.rotation.z = twist;
+        avatarGroup.position.x += sg.dx * lunge;
+        avatarGroup.position.z += sg.dz * lunge;
+        avatarGroup.position.y += lift;
+        avatarGroup.scale.set(1, squash, 1);
+      }
+      if (sg.t >= sg.dur) {
+        if (sg.arcHolder) fxDispose(sg.arcHolder);
+        if (avatarGroup) { avatarGroup.rotation.x = 0; avatarGroup.rotation.z = 0;
+          avatarGroup.scale.set(1, 1, 1); }
+        swing = null;
+      }
+    } else if (avatarGroup) { avatarGroup.rotation.x = 0; avatarGroup.rotation.z = 0; }
+    if (camShake > 0) { // impact shake, near views only, resets off applyCam
+      camShake = Math.max(0, camShake - fxDt * 2.8);
+      if (dist < 150 && camShake > 0) {
+        applyCam();
+        var amp = camShake * camShake * dist * 0.007;
+        camera.position.x += (Math.random() - 0.5) * amp;
+        camera.position.y += (Math.random() - 0.5) * amp * 0.7;
+        camera.lookAt(target.x, 0, target.z);
+      }
+    }
+    for (var fxi = fxList.length - 1; fxi >= 0; fxi--) {
+      var fx = fxList[fxi]; fx.t += fxDt;
+      var lt = fx.t - (fx.impact || 0); // seconds since impact
+      if (fx.kind === 'tree' && fx.pivot) {
+        if (lt < 0) { /* standing, swing still travelling */ }
+        else if (lt < 0.14) { // shudder under the axe
+          fx.pivot.rotation.x = Math.sin(lt * 95) * 0.035 * (1 - lt / 0.14);
+          fx.pivot.rotation.z = Math.cos(lt * 80) * 0.025 * (1 - lt / 0.14);
+        } else { // gravity fall away from the chief, bounce, settle
+          var fp = fxClamp01((lt - 0.14) / 0.78);
+          var ang = 1.52 * Math.pow(fp, 1.8);
+          if (fp >= 1) { var bt = lt - 0.92;
+            ang = 1.52 - 0.075 * Math.sin(bt * 17) * Math.exp(-bt * 5.5);
+            if (fx.crown) { var sq = Math.exp(-bt * 6) * Math.sin(bt * 15);
+              fx.crown.scale.set(1 + 0.16 * sq, 1 - 0.2 * sq, 1 + 0.16 * sq); } }
+          fx.pivot.rotation.x = ang; fx.pivot.rotation.z = 0;
+        }
+        if (fx.t > fx.life - 0.45) fx.g.position.y = fx.baseY - (fx.t - (fx.life - 0.45)) * 1.6;
+      }
+      if (fx.kind === 'hunt' && fx.spear) {
+        if (fx.t < 0.20) fx.spear.visible = false; // still in the chief's hand
+        else if (lt < 0) { // spear flight, arced chief -> beast
+          fx.spear.visible = true;
+          var hp = fxClamp01((fx.t - 0.20) / (fx.impact - 0.20));
+          var hx = fx.from.x + (fx.to.x - fx.from.x) * hp;
+          var hy = fx.from.y + (fx.to.y - fx.from.y) * hp + Math.sin(hp * Math.PI) * 0.85;
+          var hz = fx.from.z + (fx.to.z - fx.from.z) * hp;
+          fx.spear.position.set(hx, hy, hz);
+          var hp2 = Math.min(1, hp + 0.06);
+          fx.spear.lookAt(fx.g.position.x + fx.from.x + (fx.to.x - fx.from.x) * hp2,
+            fx.g.position.y + fx.from.y + (fx.to.y - fx.from.y) * hp2 +
+              Math.sin(hp2 * Math.PI) * 0.85,
+            fx.g.position.z + fx.from.z + (fx.to.z - fx.from.z) * hp2);
+        } else if (!fx.ok) { // barred / bitten: spear deflects and drops
+          fx.spear.position.x += fx.deflect.x * fxDt;
+          fx.spear.position.z += fx.deflect.z * fxDt;
+          fx.spear.position.y = Math.max(-0.4, fx.spear.position.y - lt * lt * 4 * fxDt * 8);
+          fx.spear.rotation.x += fxDt * 9; fx.spear.rotation.z += fxDt * 6;
+        } else { // stuck in the beast, quivering
+          fx.spear.position.copy(fx.to);
+          fx.spear.rotation.z = Math.sin(lt * 42) * 0.05 * Math.exp(-lt * 5);
+          if (fx.t > fx.life - 0.3) fx.spear.position.y -= fxDt * 2.2;
+        }
+      }
+      if ((fx.kind === 'pick' && fx.bush) || (fx.kind === 'mine' && fx.rock)) {
+        var shObj = fx.bush || fx.rock;
+        if (lt >= 0 && lt < 0.4) {
+          shObj.rotation.z = Math.sin(lt * 70) * 0.06 * (1 - lt / 0.4);
+          var shS = 1 - 0.1 * Math.sin(Math.min(1, lt / 0.4) * Math.PI);
+          shObj.scale.set(shS, shS, shS);
+        } else { shObj.rotation.z = 0; shObj.scale.set(1, 1, 1); }
+        if (fx.t > fx.life - 0.35) fx.g.position.y -= fxDt * 1.4;
+      }
+      if (fx.kind === 'rabbit') {
+        fx.g.position.y = Math.abs(Math.sin(fx.t * 7)) * 0.55;
+        fx.g.rotation.y = Math.sin(fx.t * 2.2) * 0.7;
+      }
+      if (lt >= 0) fx.chips.forEach(function (ch) {
+        ch.visible = true;
+        var u = ch.userData;
+        u.vy += u.grav * fxDt;
+        ch.position.x += (u.vx + (u.grav > -5 ? Math.sin(fx.t * 6 + u.sway) * 0.7 : 0)) * fxDt;
+        ch.position.z += u.vz * fxDt;
+        ch.position.y += u.vy * fxDt;
+        var floorY = fx.floorY === undefined ? 0.05 : fx.floorY;
+        if (ch.position.y < floorY && u.vy < 0) {
+          ch.position.y = floorY; u.vy *= -0.35; u.vx *= 0.65; u.vz *= 0.65; u.spin *= 0.5;
+        }
+        ch.rotation.x += u.spin * fxDt; ch.rotation.z += u.spin * 0.7 * fxDt;
+        if (fx.t > fx.life - 0.35) ch.material.opacity = Math.max(0, (fx.life - fx.t) / 0.35);
+      });
+      (fx.rings || []).forEach(function (r) {
+        var rt = lt - (r.at || 0);
+        if (rt < 0) { r.m.visible = false; return; }
+        var rpp = fxClamp01(rt / (r.dur || 0.55));
+        r.m.visible = rpp < 1;
+        var rs = 0.6 + fxEaseOut(rpp) * (r.max || 4.2);
+        r.m.scale.set(rs, rs, 1);
+        r.m.material.opacity = 0.55 * (1 - rpp);
+      });
+      (fx.logs || []).forEach(function (lg) {
+        if (lt < 0) { lg.m.visible = false; return; }
+        lg.m.visible = true;
+        if (!lg.done) {
+          lg.vy -= 11 * fxDt;
+          lg.m.position.x += lg.vx * fxDt;
+          lg.m.position.z += lg.vz * fxDt;
+          lg.m.position.y += lg.vy * fxDt;
+          lg.m.rotation.x += lg.spin * fxDt;
+          if (lg.m.position.y <= 0.17 && lg.vy < 0) {
+            lg.m.position.y = 0.17;
+            if (Math.abs(lg.vy) > 1.4) { lg.vy *= -0.32; lg.vx *= 0.55; lg.vz *= 0.55; lg.spin *= 0.4; }
+            else { lg.done = true; lg.m.rotation.x = Math.round(lg.m.rotation.x / Math.PI) * Math.PI; }
+          }
+        }
+      });
+      if (fx.pop) {
+        if (lt < 0) fx.pop.visible = false;
+        else {
+          fx.pop.visible = true;
+          var pp = fxClamp01(lt / 0.95);
+          var popScale = 0.55 + 0.45 * fxEaseOut(fxClamp01(lt / 0.18));
+          fx.pop.scale.set(5.2 * popScale, 1.82 * popScale, 1);
+          fx.pop.position.y = fx.popY + fxEaseOut(pp) * 1.7;
+          fx.pop.material.opacity = pp < 0.65 ? Math.min(1, lt / 0.08) : 1 - (pp - 0.65) / 0.35;
+        }
+      }
+      if (fx.kind !== 'tower' && fx.t > (fx.life || 1.4)) {
+        fxDispose(fx.g); fxList.splice(fxi, 1);
+      }
+    }
     renderer.render(scene, camera);
   }
   requestAnimationFrame(animate);
@@ -10129,33 +10393,127 @@ var WORLD3D = (function () {
       fauna: faunaGroups.map(function (f) { return f.species; }),
       couriers: couriers.length, birds: birdFlocks.length, fish: fishJumps.length,
       weather: weatherKind, season: currentSeason }; },
-    chopFx: function (cell) { swingT = 1; swingKind = 'axe';
-      var g = new THREE.Group(); var p = worldPos(cell % TW, (cell / TW) | 0, 0); g.position.copy(p);
-      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 1.6, 6), matC('#6b4a2c')); trunk.position.y = 0.8; g.add(trunk);
-      var crown = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.4, 7), matC('#2e5d33')); crown.position.y = 2.6; g.add(crown);
-      var chips = [];
-      for (var i = 0; i < 14; i++) { var ch = new THREE.Mesh(new THREE.BoxGeometry(0.16,0.07,0.07), matC(i%2?'#c8a45a':'#8a6a3a'));
-        ch.position.set(0, 0.7, 0); ch.userData = { vx:(Math.random()-0.5)*0.22, vz:(Math.random()-0.5)*0.22, vy:0.12+Math.random()*0.16 };
-        g.add(ch); chips.push(ch); }
-      scene.add(g); fxList.push({ kind:'tree', g:g, chips:chips, t:0 }); },
-    huntFx: function (x, y, ok) { swingT = 1; swingKind = 'spear';
-      var g = new THREE.Group(); g.position.copy(worldPos(x, y, 0.6));
-      var chips = [];
-      for (var i = 0; i < 10; i++) { var ch = new THREE.Mesh(new THREE.BoxGeometry(0.14,0.06,0.06), matC(ok?'#b03a2e':'#c9cfda'));
-        ch.userData = { vx:(Math.random()-0.5)*0.26, vz:(Math.random()-0.5)*0.26, vy:0.1+Math.random()*0.14 };
-        g.add(ch); chips.push(ch); }
-      scene.add(g); fxList.push({ kind:'hunt', g:g, chips:chips, t:0.4 }); },
+    chopFx: function (cell, gain) {
+      var sw = startSwing('chop', cell % TW, (cell / TW) | 0, true);
+      var g = new THREE.Group(); var p = worldPos(cell % TW, (cell / TW) | 0, 0);
+      g.position.copy(p); g.rotation.y = sw.heading; // local +z = away from chief
+      var pivot = new THREE.Group(); g.add(pivot);
+      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.7, 6), matC('#6b4a2c'));
+      trunk.position.y = 0.85; pivot.add(trunk);
+      var crown = new THREE.Mesh(new THREE.ConeGeometry(1.0, 2.5, 7), matC('#2e5d33'));
+      crown.position.y = 2.7; pivot.add(crown);
+      var crown2 = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.7, 7), matC('#38663c'));
+      crown2.position.y = 3.7; pivot.add(crown2);
+      var stump = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.34, 7), matC('#8a6a3a'));
+      stump.position.y = 0.17; g.add(stump);
+      var chips = fxChips(g, 16, ['#c8a45a', '#8a6a3a', '#e0c078'], 0.17, 2.6, 3.4, 0.75);
+      chips = chips.concat(fxChips(g, 12, ['#2e5d33', '#55704a', '#7d8a52'], 0.2, 1.7, 0.7, 2.9, -3.2));
+      var logs = [];
+      for (var li = 0; li < 3; li++) {
+        var log = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.05, 7), matC('#a67c44'));
+        log.rotation.z = Math.PI / 2; log.position.set(0, 0.8, 0); log.visible = false; g.add(log);
+        logs.push({ m: log, vx: (Math.random() - 0.5) * 2.2, vz: -(1.6 + Math.random() * 1.6),
+          vy: 2.6 + Math.random() * 1.4, spin: 5 + Math.random() * 6, done: false });
+      }
+      var pop = fxPopText('+' + (gain || 3) + ' 🪵', '#e8c96a');
+      pop.position.set(0, 2.1, 0); g.add(pop);
+      scene.add(g);
+      fxList.push({ kind: 'tree', g: g, pivot: pivot, crown: crown, chips: chips, logs: logs,
+        rings: [{ m: fxRing(g, 0xc8a45a), at: 0, max: 3.6 },
+                { m: fxRing(g, 0x9a7c50, 0, 0.14, 3.5), at: 0.92, max: 5.2, dur: 0.7 }],
+        pop: pop, popY: 2.1, impact: sw.impact, life: 2.45, baseY: p.y, t: 0 }); },
+    huntFx: function (x, y, ok, popLabel, style) {
+      var bow = style === 'bow';
+      var sw = startSwing(bow ? 'bow' : 'hunt', x, y, ok);
+      var g = new THREE.Group(); var p = worldPos(x, y, 0); g.position.copy(p);
+      var fromW = worldPos(avatarFx - 0.5, avatarFy - 0.5, 1.55);
+      var spear = new THREE.Group();
+      var shaft = new THREE.Mesh(new THREE.CylinderGeometry(bow ? 0.025 : 0.045, bow ? 0.025 : 0.045, bow ? 1.5 : 2.3, 6), matC('#8a6a3a'));
+      shaft.rotation.x = Math.PI / 2; spear.add(shaft);
+      var tip = new THREE.Mesh(new THREE.ConeGeometry(bow ? 0.07 : 0.13, bow ? 0.3 : 0.5, 6),
+        fxOwnMat(new THREE.MeshBasicMaterial({ color: 0xe8eef8 })));
+      tip.rotation.x = Math.PI / 2; tip.position.z = bow ? 0.88 : 1.35; spear.add(tip);
+      var fletch = new THREE.Mesh(new THREE.ConeGeometry(bow ? 0.11 : 0.16, bow ? 0.3 : 0.45, 6), matC(bow ? '#f2ead8' : '#b03a2e'));
+      fletch.rotation.x = -Math.PI / 2; fletch.position.z = bow ? -0.82 : -1.25; spear.add(fletch);
+      spear.visible = false; g.add(spear);
+      var chips = fxChips(g, ok ? 16 : 10,
+        ok ? ['#b03a2e', '#e8a33d', '#f2ead8'] : ['#c9cfda', '#8a93a5'],
+        0.16, 3.0, 3.6, 0.95);
+      var pop = fxPopText(popLabel || (ok ? '+🍖' : '✕'), ok ? '#e8a33d' : '#c9cfda');
+      pop.position.set(0, 2.3, 0); g.add(pop);
+      scene.add(g);
+      fxList.push({ kind: 'hunt', g: g, spear: spear, ok: !!ok, chips: chips,
+        from: { x: fromW.x - p.x, y: fromW.y - p.y, z: fromW.z - p.z },
+        to: { x: 0, y: 0.95, z: 0 },
+        deflect: { x: (Math.random() - 0.5) * 7, z: (Math.random() - 0.5) * 7 },
+        rings: [{ m: fxRing(g, ok ? 0xe8a33d : 0x8a93a5), at: 0, max: 4.4 }],
+        pop: pop, popY: 2.3, impact: sw.impact, life: 1.65, floorY: 0.05, t: 0 }); },
+    pickFx: function (cell, gain) {
+      var sw = startSwing('pick', cell % TW, (cell / TW) | 0, true);
+      var g = new THREE.Group(); g.position.copy(worldPos(cell % TW, (cell / TW) | 0, 0));
+      var bush = new THREE.Group(); g.add(bush);
+      [[0,0.55,0,0.62],[-0.45,0.42,0.18,0.45],[0.45,0.45,-0.12,0.48]].forEach(function (b) {
+        var m = new THREE.Mesh(new THREE.SphereGeometry(b[3], 9, 7), matC('#2e5d33'));
+        m.position.set(b[0], b[1], b[2]); bush.add(m); });
+      for (var bi = 0; bi < 14; bi++) {
+        var berry = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5),
+          fxOwnMat(new THREE.MeshBasicMaterial({ color: bi % 3 ? 0x5a2e7a : 0xb03a5e })));
+        var ba = bi * 2.4;
+        berry.position.set(Math.cos(ba) * 0.55, 0.45 + (bi % 4) * 0.16, Math.sin(ba) * 0.55);
+        bush.add(berry); }
+      var chips = fxChips(g, 14, ['#5a2e7a', '#b03a5e', '#55704a'], 0.13, 1.7, 2.6, 0.7);
+      var pop = fxPopText('+' + (gain || 2) + ' 🫐', '#d8a8e8');
+      pop.position.set(0, 1.7, 0); g.add(pop);
+      scene.add(g);
+      fxList.push({ kind: 'pick', g: g, bush: bush, chips: chips,
+        rings: [{ m: fxRing(g, 0x7a9a52), at: 0, max: 3.2 }],
+        pop: pop, popY: 1.7, impact: sw.impact, life: 1.5, floorY: 0.05, t: 0 }); },
+    brushFx: function (cell, gain) {
+      var sw = startSwing('pick', cell % TW, (cell / TW) | 0, true);
+      var g = new THREE.Group(); g.position.copy(worldPos(cell % TW, (cell / TW) | 0, 0));
+      var bundle = new THREE.Group(); g.add(bundle);
+      for (var si2 = 0; si2 < 7; si2++) {
+        var stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.15, 5), matC('#8a6a3a'));
+        stick.position.set((si2 % 3 - 1) * 0.16, 0.5, ((si2 / 3) | 0) * 0.16 - 0.16);
+        stick.rotation.z = (si2 % 3 - 1) * 0.32; stick.rotation.x = ((si2 / 3) | 0) * 0.2 - 0.1;
+        bundle.add(stick);
+        var leaf = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 6), matC('#55704a'));
+        leaf.position.set(stick.position.x * 1.6, 1.0, stick.position.z);
+        bundle.add(leaf);
+      }
+      var chips = fxChips(g, 12, ['#55704a', '#7d8a52', '#8a6a3a'], 0.13, 1.8, 2.6, 0.65, -4);
+      var pop = fxPopText('+' + (gain || 2) + ' 🌿', '#a8c878');
+      pop.position.set(0, 1.8, 0); g.add(pop);
+      scene.add(g);
+      fxList.push({ kind: 'pick', g: g, bush: bundle, chips: chips,
+        rings: [{ m: fxRing(g, 0x7a9a52), at: 0, max: 3.0 }],
+        pop: pop, popY: 1.8, impact: sw.impact, life: 1.45, floorY: 0.05, t: 0 }); },
+    mineFx: function (cell, gain, iron) {
+      var sw = startSwing('mine', cell % TW, (cell / TW) | 0, true);
+      var g = new THREE.Group(); g.position.copy(worldPos(cell % TW, (cell / TW) | 0, 0));
+      var rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.78, 0), matC('#6a6f78'));
+      rock.position.y = 0.55; rock.rotation.set(0.4, 0.8, 0.2); g.add(rock);
+      var rock2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), matC('#8a8f98'));
+      rock2.position.set(0.62, 0.32, 0.3); g.add(rock2);
+      var chips = fxChips(g, 18, iron ? ['#e8a33d', '#c9cfda', '#8a6a3a'] : ['#c9cfda', '#8a8f98', '#e8c96a'],
+        0.13, 3.2, 3.8, 0.8);
+      var pop = fxPopText('+' + (gain || 2) + ' 🪨' + (iron ? ' ⚒' : ''), '#c9cfda');
+      pop.position.set(0, 1.9, 0); g.add(pop);
+      scene.add(g);
+      fxList.push({ kind: 'mine', g: g, rock: rock, chips: chips,
+        rings: [{ m: fxRing(g, 0x8a8f98), at: 0, max: 3.8 }],
+        pop: pop, popY: 1.9, impact: sw.impact, life: 1.55, floorY: 0.05, t: 0 }); },
     scatterFauna: function (id) { faunaGroups.forEach(function (f) { if (f.id === id) {
       var dx = f.x - avatarFx, dy = f.y - avatarFy, d = Math.hypot(dx,dy) || 1;
       f.fleeX += dx/d*14; f.fleeY += dy/d*14; } }); },
-    magicFx: function (kind, cell) { swingT = 1; swingKind = 'spear';
+    magicFx: function (kind, cell) { startSwing('cast', cell % TW, (cell / TW) | 0, true);
       var cols = { burn:'#ff7a2e', lake:'#4ab8d8', tower:'#e8c96a', rain:'#9fd4de', rabbit:'#ffffff' };
       var g = new THREE.Group(); g.position.copy(worldPos(cell % TW, (cell / TW) | 0, 0));
       if (kind === 'tower') { var tw = new THREE.Mesh(new THREE.CylinderGeometry(0.85,1.25,7.5,8), matC('#4a4238'));
         tw.position.y = 3.75; g.add(tw);
         var cap = new THREE.Mesh(new THREE.ConeGeometry(1.25,1.8,8), matC('#8a2e2e')); cap.position.y = 8.4; g.add(cap);
         var orb = new THREE.Mesh(new THREE.SphereGeometry(0.42,10,8), new THREE.MeshBasicMaterial({color:0xe8c96a}));
-        orb.position.y = 9.6; g.add(orb); scene.add(g); fxList.push({kind:'tower',g:g,chips:[],t:-999}); return; }
+        orb.position.y = 9.6; g.add(orb); scene.add(g); fxList.push({kind:'tower',g:g,chips:[],t:0,life:1e9}); return; }
       if (kind === 'rabbit') { var body = new THREE.Mesh(new THREE.SphereGeometry(0.42,10,8), matC('#f2ead8'));
         body.scale.set(1,0.85,1.25); body.position.y = 0.45; g.add(body);
         [-0.16,0.16].forEach(function(eo){ var ear = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.1,0.85,6), matC('#f2ead8'));
@@ -10164,15 +10522,16 @@ var WORLD3D = (function () {
         eye.position.set(0.22,0.62,0.42); g.add(eye);
         var lab = labelSprite('🐇 MATEGWAS','the magic rabbit','#ffffff'); lab.userData.labelW=7; lab.userData.labelH=1.75;
         lab.scale.set(7,1.75,1); lab.position.y = 2.5; g.add(lab);
-        scene.add(g); fxList.push({kind:'rabbit',g:g,chips:[],t:0}); return; }
+        scene.add(g); fxList.push({kind:'rabbit',g:g,chips:[],t:0,life:3.6}); return; }
       var chips = [];
       for (var i = 0; i < 26; i++) { var ch = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.18,0.18),
           new THREE.MeshBasicMaterial({color:cols[kind]||'#e8c96a'}));
         ch.position.set((Math.random()-0.5)*1.6, kind==='rain'?5+Math.random()*3:0.4, (Math.random()-0.5)*1.6);
-        ch.userData = { vx:(Math.random()-0.5)*0.14, vz:(Math.random()-0.5)*0.14,
-          vy: kind==='rain' ? -0.22 : 0.16+Math.random()*0.22 };
+        ch.userData = { vx:(Math.random()-0.5)*2.2, vz:(Math.random()-0.5)*2.2,
+          vy: kind==='rain' ? -6.5 : 2.6+Math.random()*2.6,
+          grav: kind==='rain' ? 0 : -6, spin:(Math.random()-0.5)*8, sway:Math.random()*6.28 };
         g.add(ch); chips.push(ch); }
-      scene.add(g); fxList.push({kind:kind,g:g,chips:chips,t:0}); },
+      scene.add(g); fxList.push({kind:kind,g:g,chips:chips,t:0,life:1.5,floorY:0.05}); },
     faunaNear: function (cell, radius) {
       if (cell < 0) return null;
       var cx = cell % TW, cy = (cell / TW) | 0, best = null, bd = radius || 5.5;
@@ -11109,7 +11468,8 @@ var CONTROLS = (function () {
     chip.style.color = left <= 20 ? '#e08a7a' : '#e8c96a';
     var inv = document.getElementById('invChip');
     if (inv) { var _t = myTribe(), _m2 = mage();
-      inv.textContent = '🎒 🪵 ' + wood + ' · 🍖 ' + (_t ? Math.round(_t.stock) : 0) +
+      inv.textContent = '🎒 🪵 ' + wood + ' · 🪨 ' + ((typeof HOUSE !== 'undefined' && HOUSE && HOUSE.stone) || 0) +
+        ' · 🫐 ' + ((typeof HOUSE !== 'undefined' && HOUSE && HOUSE.berries) || 0) + ' · 🍖 ' + (_t ? Math.round(_t.stock) : 0) +
         (_m2 && _m2.met ? ' · ✨ ' + Math.floor(_m2.mana) + '/' + gearBoosts().manaCap : '') +
         ' · 🏠 ' + ((typeof HOUSE !== 'undefined' && HOUSE && HOUSE.housesBuilt) || 0); }
     var _g = gear(), _w = WEAPONS[_g.weapon];
@@ -11481,7 +11841,10 @@ var CONTROLS = (function () {
     axe:   { glyph:'🪓', name:'Axe',   reach:9,  woodBonus:0, huntBonus:0, wolfGuard:0,    cd:650, boost:'chop tree or beast', need:'in hand from the start' },
     spear: { glyph:'🗡️', name:'Spear', reach:13, woodBonus:0, huntBonus:2, wolfGuard:0.15, cd:700, boost:'long reach · +2 hunt yield', need:'8 chops' },
     sword: { glyph:'⚔️', name:'Sword', reach:10, woodBonus:1, huntBonus:1, wolfGuard:0.35, cd:500, boost:'fast · +1 wood · wolf guard', need:'8 chops' },
-    staff: { glyph:'🪄', name:'Staff', reach:10, woodBonus:0, huntBonus:0, wolfGuard:0.1,  cd:650, boost:'cast cost −1 · elemental staffs', need:'spear/sword + 5 casts' }
+    staff: { glyph:'🪄', name:'Staff', reach:10, woodBonus:0, huntBonus:0, wolfGuard:0.1,  cd:650, boost:'cast cost −1 · elemental staffs', need:'spear/sword + 5 casts' },
+    bow:   { glyph:'🏹', name:'Bow',   reach:19, woodBonus:0, huntBonus:1, wolfGuard:0.05, cd:800, boost:'long-range hunt · birds & small game · +1 yield', need:'3 hunts or craft at home' },
+    flintAxe: { glyph:'🪓', name:'Flint Axe', reach:9, woodBonus:1, huntBonus:0, wolfGuard:0.05, cd:560, boost:'knapped flint edge · +1 wood, faster chop', need:'craft: 2 🪵 + 2 flint' },
+    pick:  { glyph:'⛏️', name:'Stone Pick', reach:7, woodBonus:0, huntBonus:0, wolfGuard:0, cd:700, boost:'work deposits properly · +2 stone, flint & iron', need:'craft: 2 🪵 + 2 🪨' }
   };
   var STAFFS = {
     plain: { glyph:'🪄', name:'Plain Staff', spell:null,   boost:'cast cost −1', need:'staff in hand' },
@@ -11511,6 +11874,89 @@ var CONTROLS = (function () {
     tool = g.weapon === 'staff' ? 'wand' : g.weapon;
     return g;
   }
+  function tools() {
+    if (typeof HOUSE === 'undefined' || !HOUSE) return {};
+    if (!HOUSE.tools) HOUSE.tools = { rudAxe: true }; // the chief starts with a rudimentary axe
+    return HOUSE.tools;
+  }
+  var RECIPES = {
+    rudAxe:   { glyph:'🪓', name:'Rudimentary Axe', cost:{ brush:2, flint:1 }, home:false,
+                blurb:'brush haft + flint edge — the woodcutter\'s first tool' },
+    flintAxe: { glyph:'🪓', name:'Flint Axe', cost:{ wood:2, flint:2 }, home:true,
+                blurb:'knapped at the houses · +1 wood, faster chop' },
+    pick:     { glyph:'⛏️', name:'Stone Pick', cost:{ wood:2, stone:2 }, home:true,
+                blurb:'made in the building · work deposits properly' },
+    spear:    { glyph:'🗡️', name:'Hunting Spear', cost:{ wood:2, flint:1 }, home:true,
+                blurb:'houses make spears · long reach, +2 hunt' },
+    bow:      { glyph:'🏹', name:'Bow', cost:{ wood:3, brush:2 }, home:true,
+                blurb:'bent at home · birds & small game at range' }
+  };
+  var RES_GLYPH = { wood:'🪵', stone:'🪨', flint:'◆', brush:'🌿', berries:'🫐', iron:'⚒' };
+  function resHeld(k) { return (typeof HOUSE !== 'undefined' && HOUSE && HOUSE[k]) || 0; }
+  function nearHome() {
+    if (typeof HOUSE === 'undefined' || !HOUSE || HOUSE.avatarCell < 0) return false;
+    if ((HOUSE.houseCells || []).length &&
+        HOUSE.houseCells.some(function (c) {
+          return Math.hypot((c % TW) - (HOUSE.avatarCell % TW),
+            ((c / TW) | 0) - ((HOUSE.avatarCell / TW) | 0)) <= 18; })) return true;
+    var home = (window.COUNTRY6 && COUNTRY6.homeCell) ? COUNTRY6.homeCell() : -1;
+    return home >= 0 && Math.hypot((home % TW) - (HOUSE.avatarCell % TW),
+      ((home / TW) | 0) - ((HOUSE.avatarCell / TW) | 0)) <= 18;
+  }
+  function canCraft(id) {
+    var r = RECIPES[id]; if (!r || tools()[id]) return false;
+    if (r.home && !nearHome()) return false;
+    return Object.keys(r.cost).every(function (k) { return resHeld(k) >= r.cost[k]; });
+  }
+  function craft(id) {
+    var r = RECIPES[id];
+    if (!r) return false;
+    if (tools()[id]) { verbMsg(r.glyph + ' ' + r.name + ' already made — equip it in Inventory.'); return false; }
+    if (r.home && !nearHome()) {
+      verbMsg('🏠 ' + r.name + ' is made in the building — tools are crafted at the home tribe. Run home first.');
+      return false; }
+    var missing = Object.keys(r.cost).filter(function (k) { return resHeld(k) < r.cost[k]; });
+    if (missing.length) {
+      verbMsg('🔨 ' + r.name + ' needs ' + Object.keys(r.cost).map(function (k) {
+        return r.cost[k] + ' ' + RES_GLYPH[k] + ' ' + k + ' (hold ' + resHeld(k) + ')'; }).join(' + ') +
+        '. Collect brush 🌿, mine deposits ⛏️, knapp flint at the houses.');
+      return false; }
+    Object.keys(r.cost).forEach(function (k) { HOUSE[k] -= r.cost[k]; });
+    tools()[id] = true;
+    verbMsg('🔨 ' + r.glyph + ' ' + r.name + ' made' + (r.home ? ' at the houses' : '') +
+      ' — ' + r.blurb + '. Equipped.');
+    if (WEAPONS[id]) equip('weapon', id);
+    if (window.saveWorld) saveWorld('craft'); updateHud(); renderGear();
+    return true;
+  }
+  // houses knapp flint: each house, once a season, stone -> flint edges
+  function knappFlint() {
+    if (typeof HOUSE === 'undefined' || !HOUSE) return false;
+    var houses = (HOUSE.houseCells || []).length;
+    if (!nearHome()) { verbMsg('◆ Flint is knapped at the houses — run home first.'); return false; }
+    if (HOUSE.flintSeason === Math.floor(st.tick / SEASON_TICKS)) {
+      verbMsg('◆ The houses have knapped this season\'s flint. Next season, more edges.'); return false; }
+    if (resHeld('stone') < 1) { verbMsg('◆ Knapping needs 1 🪨 stone — mine a deposit with the pick.'); return false; }
+    HOUSE.stone -= 1;
+    var gain = 2 + houses; // more houses, more knappers
+    HOUSE.flint = (HOUSE.flint || 0) + gain;
+    HOUSE.flintSeason = Math.floor(st.tick / SEASON_TICKS);
+    verbMsg('◆ Flint knapped at the houses — +' + gain + ' flint (' + HOUSE.flint +
+      ' held). Flint edges axes and hunting spears.');
+    if (window.saveWorld) saveWorld('flint'); updateHud(); renderGear();
+    return true;
+  }
+  // equip the right tool for the deed (axe to trees, pick to deposits)
+  function equipFor(action) {
+    var g = gear(), want = null;
+    if (action === 'mine' && tools().pick) want = 'pick';
+    else if (action === 'chop' || action === 'collect')
+      want = tools().flintAxe ? 'flintAxe' : 'axe';
+    else if (action === 'hunt')
+      want = g.weapon === 'bow' ? 'bow' : tools().spear ? 'spear' : g.weapon;
+    if (want && want !== g.weapon && WEAPONS[want]) { g.weapon = want; syncTool(); }
+    return g.weapon;
+  }
   function gearBoosts() {
     var g = gear(), b = { speed:1, manaRegen:1, manaCap:10, castDiscount:0, huntBonus:WEAPONS[g.weapon].huntBonus, wolfGuard:WEAPONS[g.weapon].wolfGuard };
     if (g.clothes === 'hide') b.speed = 1.12;
@@ -11533,14 +11979,18 @@ var CONTROLS = (function () {
     return (g.spellCasts[sp] || 0) >= 2 || (id === 'storm' && (g.spellCasts.rain || 0) >= 1); }
   function weaponUnlocked(id) { var g = gear(), m = mage();
     if (id === 'axe') return true;
-    if (id === 'spear' || id === 'sword') return g.chops >= 8 || g.weapon === 'spear' || g.weapon === 'sword' || g.weapon === 'staff';
+    if (id === 'sword') return g.chops >= 8 || g.weapon === 'sword' || g.weapon === 'staff';
+    if (id === 'spear') return g.chops >= 8 || tools().spear || g.weapon === 'spear' || g.weapon === 'staff';
     if (id === 'staff') return (g.weapon === 'spear' || g.weapon === 'sword' || g.weapon === 'staff') && m && m.casts >= 5;
+    if (id === 'bow') return g.hunts >= 3 || g.weapon === 'bow' || tools().bow;
+    if (id === 'flintAxe') return !!tools().flintAxe;
+    if (id === 'pick') return !!tools().pick;
     return false; }
   function equip(kind, id) {
     var g = gear();
     if (kind === 'weapon') {
-      if (!weaponUnlocked(id)) { verbMsg('🔒 ' + WEAPONS[id].name + ' locked — ' + (id === 'staff' ? 'spear/sword in hand + 5 casts.' : 'chop 8 trees/beasts first (' + g.chops + '/8).')); return false; }
-      g.weapon = id; verbMsg(WEAPONS[id].glyph + ' ' + WEAPONS[id].name + ' in hand. Chop strikes; Cast works the country.');
+      if (!weaponUnlocked(id)) { verbMsg('🔒 ' + WEAPONS[id].name + ' locked — ' + (id === 'staff' ? 'spear/sword in hand + 5 casts.' : id === 'bow' ? 'hunt 3 beasts first (' + g.hunts + '/3).' : 'chop 8 trees/beasts first (' + g.chops + '/8).')); return false; }
+      g.weapon = id; verbMsg(WEAPONS[id].glyph + ' ' + WEAPONS[id].name + ' in hand. ' + (id === 'bow' ? 'Hunt at range — birds and small game too. Pick berries, mine stone from the wheel.' : 'Chop strikes; Cast works the country.'));
     } else if (kind === 'staff') {
       if (!staffUnlocked(id)) { verbMsg('🔒 ' + STAFFS[id].name + ' locked — cast its element twice with a staff in hand.'); return false; }
       g.staff = id; verbMsg(STAFFS[id].glyph + ' ' + STAFFS[id].name + ' raised — ' + STAFFS[id].boost + '.');
@@ -11568,9 +12018,22 @@ var CONTROLS = (function () {
     var g = gear(), m = mage(), b = gearBoosts();
     gearEl.innerHTML =
       '<h3>🎒 GEAR — one weapon, two deeds</h3>' +
-      '<div class="gsub">Chop ' + g.chops + ' · Hunts ' + g.hunts + ' · Casts ' + (m ? m.casts : 0) +
+      '<div class="gsub">🪵 ' + (HOUSE.wood || 0) + ' wood · 🪨 ' + (HOUSE.stone || 0) + ' stone · ◆ ' +
+      (HOUSE.flint || 0) + ' flint · 🌿 ' + (HOUSE.brush || 0) + ' brush' +
+      ((HOUSE.iron || 0) ? ' · ⚒ ' + HOUSE.iron + ' iron' : '') + ' · 🫐 ' + (HOUSE.berries || 0) + ' berries<br>' +
+      'Chop ' + g.chops + ' · Hunts ' + g.hunts + ' · Picked ' + (g.picks || 0) + ' · Mined ' + (g.mines || 0) + ' · Casts ' + (m ? m.casts : 0) +
       ' · Mana cap ' + b.manaCap + ' · Speed ×' + b.speed.toFixed(2) + '</div>' +
-      '<div class="glabel">Weapon — axe → spear or sword → staff</div><div class="grow">' +
+      '<div class="glabel">🔨 Make tools' + (nearHome() ? ' — at the houses' : ' — run home to craft') + '</div><div class="grow">' +
+      Object.keys(RECIPES).map(function (id) {
+        var r = RECIPES[id], owned = !!tools()[id];
+        return '<button data-craft="' + id + '"' + (owned || !canCraft(id) ? ' disabled' : '') + '>' +
+          r.glyph + ' ' + r.name + '<br><small>' + (owned ? '✓ made' :
+            Object.keys(r.cost).map(function (k) { return r.cost[k] + ' ' + RES_GLYPH[k]; }).join(' + ') +
+            (r.home && !nearHome() ? ' · at home' : '')) + '</small></button>';
+      }).join('') +
+      '<button data-craft="knapp"' + (nearHome() && resHeld('stone') >= 1 ? '' : ' disabled') +
+      '>◆ Knapp flint<br><small>1 🪨 → ' + (2 + (HOUSE.houseCells || []).length) + ' flint · houses, once/season</small></button></div>' +
+      '<div class="glabel">Weapon — axe → spear/sword → staff · bow after 3 hunts</div><div class="grow">' +
       gearButtons('weapon', WEAPONS, g.weapon, weaponUnlocked) + '</div>' +
       (g.weapon === 'staff' ? '<div class="glabel">Elemental staffs</div><div class="grow">' +
         gearButtons('staff', STAFFS, g.staff, staffUnlocked) + '</div>' : '') +
@@ -11584,6 +12047,13 @@ var CONTROLS = (function () {
           sp.glyph + ' ' + sp.name + '<br><small>mana ' + sp.cost + ' · mage lvl ' + sp.level + '</small></button>';
       }).join('') + '</div>' +
       '<div class="grow"><button data-gear="close:">✕ Close</button></div>';
+    gearEl.querySelectorAll('[data-craft]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var id = btn.getAttribute('data-craft');
+        if (id === 'knapp') knappFlint(); else craft(id);
+      });
+    });
     gearEl.querySelectorAll('[data-gear]').forEach(function (btn) {
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
@@ -11658,31 +12128,41 @@ var CONTROLS = (function () {
     var fauna = (window.WORLD3D && WORLD3D.faunaNear) ? WORLD3D.faunaNear(HOUSE.avatarCell, WEAPONS[gear().weapon].reach) : null;
     if (herd && (!fauna || hd <= fauna.dist)) {
       lastActionAt = now;
-      if (herd.refuge) { if (WORLD3D.huntFx) WORLD3D.huntFx(herd.cell % TW, (herd.cell / TW) | 0, false);
+      if (herd.refuge) { if (WORLD3D.huntFx) WORLD3D.huntFx(herd.cell % TW, (herd.cell / TW) | 0, false, 'BARRED', gear().weapon === 'bow' ? 'bow' : 'spear');
         verbMsg('🦣 The refuge herd — the spear is barred. Let them walk.'); return false; }
       herd.size = Math.max(0, herd.size - 1); if (!herd.size) herd.alive = false;
       gear().hunts++; gear().chops++;
-      tribe.stock += 6 + gearBoosts().huntBonus; if (WORLD3D.huntFx) WORLD3D.huntFx(herd.cell % TW, (herd.cell / TW) | 0, true);
+      tribe.stock += 6 + gearBoosts().huntBonus; if (WORLD3D.huntFx) WORLD3D.huntFx(herd.cell % TW, (herd.cell / TW) | 0, true, '+' + (6 + gearBoosts().huntBonus) + ' 🍖', gear().weapon === 'bow' ? 'bow' : 'spear');
       verbMsg('🦣 Mammoth taken with the ' + WEAPONS[gear().weapon].name.toLowerCase() + '! +' + (6 + gearBoosts().huntBonus) + ' food stock (now ' + Math.round(tribe.stock) + '). The herd thunders away.');
       if (window.refresh) refresh(); if (window.saveWorld) saveWorld('hunt'); return true;
     }
-    if (!fauna) { verbMsg('No beast in reach — run toward deer, boar or horses. Herds roam the open ground.'); return false; }
+    if (!fauna) {
+      if (gear().weapon === 'bow') { // the bow hunts different game: birds on the wing
+        lastActionAt = now; gear().hunts++; gear().chops++;
+        tribe.stock += 2;
+        if (WORLD3D.huntFx) WORLD3D.huntFx(Math.round(pos.x) + 5, Math.round(pos.y) - 4, true, '+2 🐦', 'bow');
+        verbMsg('🏹🐦 Birds taken on the wing with the bow. +2 food stock (now ' + Math.round(tribe.stock) + '). Small game feeds the hearth too.');
+        if (window.refresh) refresh(); if (window.saveWorld) saveWorld('hunt'); updateHud(); return true;
+      }
+      verbMsg('No beast in reach — run toward deer, boar or horses. Herds roam the open ground.'); return false; }
     lastActionAt = now;
     var yield_ = (fauna.species === 'boar' ? 4 : fauna.species === 'deer' ? 3 : fauna.species === 'horse' ? 2 : 0) + gearBoosts().huntBonus;
     if (fauna.species === 'wolf') {
       gear().hunts++; gear().chops++;
       var hurt = Math.random() < Math.max(0.05, 0.55 - gearBoosts().wolfGuard);
-      if (WORLD3D.huntFx) WORLD3D.huntFx(fauna.x, fauna.y, !hurt);
+      if (WORLD3D.huntFx) WORLD3D.huntFx(fauna.x, fauna.y, !hurt, hurt ? 'BITTEN!' : '+2 🍖', gear().weapon === 'bow' ? 'bow' : 'spear');
       if (WORLD3D.scatterFauna) WORLD3D.scatterFauna(fauna.id);
       if (hurt) { HOUSE.seasonLeft = Math.max(5, seasonLeft() - 12); tribe.stock = Math.max(0, tribe.stock - 2);
         verbMsg('🐺 The wolves turn! Bitten and driven back — −12s of season, −2 stock. Hunt prey, not teeth.'); }
       else { tribe.stock += 2; verbMsg('🗡️🐺 A wolf falls to the spear. +2 stock; the pack scatters.'); }
     } else {
       gear().hunts++; gear().chops++;
+      var smallGame = gear().weapon === 'bow' ? 1 : 0; // bow: clean shot, small game kept
+      yield_ += smallGame;
       tribe.stock += yield_;
-      if (WORLD3D.huntFx) WORLD3D.huntFx(fauna.x, fauna.y, true);
+      if (WORLD3D.huntFx) WORLD3D.huntFx(fauna.x, fauna.y, true, '+' + yield_ + ' 🍖', gear().weapon === 'bow' ? 'bow' : 'spear');
       if (WORLD3D.scatterFauna) WORLD3D.scatterFauna(fauna.id);
-      verbMsg(WEAPONS[gear().weapon].glyph + ' Hunt succeeds: ' + fauna.species + ' taken. +' + yield_ + ' food stock (now ' + Math.round(tribe.stock) + '). The herd scatters.');
+      verbMsg(WEAPONS[gear().weapon].glyph + ' Hunt succeeds: ' + fauna.species + ' taken' + (smallGame ? ' at bow-range, small game and all' : '') + '. +' + yield_ + ' food stock (now ' + Math.round(tribe.stock) + '). The herd scatters.');
     }
     if (window.refresh) refresh(); if (window.saveWorld) saveWorld('hunt'); updateHud(); return true;
   }
@@ -11729,6 +12209,119 @@ var CONTROLS = (function () {
     if (ok) { gear().chops++; if (w.woodBonus) HOUSE.wood = (HOUSE.wood || 0) + w.woodBonus; }
     updateHud();
     return !!ok;
+  }
+  function seasonIdx2() { return Math.floor(st.tick / SEASON_TICKS); }
+  function berryReady(cell) {
+    if (!window.COUNTRY6 || !COUNTRY6.isForest(cell)) return false;
+    if (HOUSE.berryPicked && HOUSE.berryPicked[cell] === seasonIdx2()) return false;
+    var h = ((cell * 2654435761) >>> 0) % 100;
+    return h < 42 || (st.distW && st.distW[cell] <= 4 && h < 65); // berry understory, richer near water
+  }
+  function pickBerries() {
+    if (!ready() || !window.COUNTRY6) return false;
+    var now = performance.now();
+    if (now - lastActionAt < 600) return false;
+    var cell = nearestCell(7, berryReady);
+    if (cell < 0) { verbMsg('🫐 No ripe berries in reach — berry bushes grow in the forest understory, richer near water. Picked bushes ripen again next season.'); return false; }
+    lastActionAt = now;
+    if (!HOUSE.berryPicked) HOUSE.berryPicked = {};
+    HOUSE.berryPicked[cell] = seasonIdx2();
+    var winter = (typeof seasonName === 'function' && /winter/i.test(seasonName(st.tick)));
+    var gain = winter ? 1 : 2 + (((cell * 40503) >>> 0) % 3);
+    HOUSE.berries = (HOUSE.berries || 0) + gain;
+    var tribe = myTribe(); if (tribe) tribe.stock += gain;
+    gear().picks = (gear().picks || 0) + 1;
+    if (window.WORLD3D && WORLD3D.pickFx) WORLD3D.pickFx(cell, gain);
+    verbMsg('🫐 Berries picked — +' + gain + ' food stock, ' + HOUSE.berries + ' 🫐 gathered in all. The bush ripens again next season.');
+    if (window.refresh) refresh(); if (window.saveWorld) saveWorld('berries'); updateHud();
+    return true;
+  }
+  function mineReady(cell) {
+    if (!st || st.geo[cell] !== 1 || st.river[cell]) return false;
+    if (HOUSE.mined && HOUSE.mined[cell] === seasonIdx2()) return false;
+    return st.elev[cell] >= 2 || (st.elev[cell] === 1 && (((cell * 2246822519) >>> 0) % 100) < 30);
+  }
+  function mine() {
+    if (!ready()) return false;
+    var now = performance.now();
+    if (now - lastActionAt < 750) return false;
+    var cell = nearestCell(7, mineReady);
+    if (cell < 0) { verbMsg('⛏ No stone to mine in reach — run to the high ground. Worked rock rests a season.'); return false; }
+    lastActionAt = now;
+    if (!HOUSE.mined) HOUSE.mined = {};
+    HOUSE.mined[cell] = seasonIdx2();
+    var withPick = gear().weapon === 'pick';
+    var flintDeposit = (((cell * 1103515245) >>> 0) % 100) < 38;
+    var gain = withPick ? 3 + (((cell * 3266489917) >>> 0) % 2) : 1;
+    var iron = withPick && (((cell + seasonIdx2() * 131) * 2654435761) >>> 0) % 100 < 28;
+    HOUSE.stone = (HOUSE.stone || 0) + gain;
+    if (flintDeposit) HOUSE.flint = (HOUSE.flint || 0) + (withPick ? 2 : 1);
+    if (iron) HOUSE.iron = (HOUSE.iron || 0) + 1;
+    gear().mines = (gear().mines || 0) + 1;
+    if (window.WORLD3D && WORLD3D.mineFx) WORLD3D.mineFx(cell, gain, iron || flintDeposit);
+    verbMsg('⛏ ' + (flintDeposit ? 'Flint deposit worked' : 'Stone deposit worked') +
+      (withPick ? ' with the pick' : ' by hand — equip a stone pick to work deposits properly') +
+      ' — +' + gain + ' 🪨 (' + HOUSE.stone + ' held)' +
+      (flintDeposit ? ', +' + (withPick ? 2 : 1) + ' ◆ flint (' + HOUSE.flint + ' held)' : '') +
+      (iron ? ', iron in the rock: +1 ⚒ (' + HOUSE.iron + ' held).' : '.'));
+    if (window.refresh) refresh(); if (window.saveWorld) saveWorld('mine'); updateHud();
+    return true;
+  }
+  function brushReady(cell) {
+    if (!window.COUNTRY6) return false;
+    if (HOUSE.brushPicked && HOUSE.brushPicked[cell] === seasonIdx2()) return false;
+    // brush at the forest edge and on cleared ground — the woodcutter's gather
+    if (COUNTRY6.isForest(cell)) return (((cell * 2246822519) >>> 0) % 100) < 55;
+    return !!(HOUSE.cleared && HOUSE.cleared[cell] !== undefined);
+  }
+  function collectBrush() {
+    if (!ready() || !window.COUNTRY6) return false;
+    var now = performance.now();
+    if (now - lastActionAt < 600) return false;
+    var cell = nearestCell(7, brushReady);
+    if (cell < 0) { verbMsg('🌿 No brush in reach — the woodcutter gathers brush and sticks at the forest edge. Brush hafts rudimentary axes and bows.'); return false; }
+    lastActionAt = now;
+    if (!HOUSE.brushPicked) HOUSE.brushPicked = {};
+    HOUSE.brushPicked[cell] = seasonIdx2();
+    var gain = 2 + (((cell * 40503) >>> 0) % 2);
+    HOUSE.brush = (HOUSE.brush || 0) + gain;
+    gear().collects = (gear().collects || 0) + 1;
+    if (window.WORLD3D && WORLD3D.brushFx) WORLD3D.brushFx(cell, gain);
+    verbMsg('🌿 Brush collected — +' + gain + ' 🌿 (' + HOUSE.brush +
+      ' held). Brush + flint makes a rudimentary axe; brush + wood bends a bow.');
+    if (window.refresh) refresh(); if (window.saveWorld) saveWorld('brush'); updateHud();
+    return true;
+  }
+  function roadCellNear() {
+    if (!ready() || !window.COUNTRY6) return -1;
+    return nearestCell(7, function (c) {
+      return HOUSE.cleared && HOUSE.cleared[c] !== undefined && st.geo[c] === 1 && !st.river[c] &&
+        st.work[c] === WORK_NONE && !COUNTRY6.isForest(c) &&
+        !(HOUSE.roadCells && HOUSE.roadCells[c] !== undefined);
+    });
+  }
+  function layRoad() {
+    if (!ready() || !window.COUNTRY6) return false;
+    var now = performance.now();
+    if (now - lastActionAt < 650) return false;
+    var cell = roadCellNear();
+    if (cell < 0) { verbMsg('🛤 No cleared plot in reach — chop forest clear first, then the Road verb lays a segment on it (1 🪨 or 1 🪵).'); return false; }
+    lastActionAt = now;
+    var ok = COUNTRY6.layRoadTile(cell);
+    updateHud();
+    return !!ok;
+  }
+  // what the ground around the chief offers right now (wheel + Choices)
+  function contextActions() {
+    var out = ['chop', 'hunt'];
+    try {
+      if (!ready()) return out;
+      if (nearestCell(7, berryReady) >= 0) out.push('pick');
+      if (nearestCell(7, brushReady) >= 0) out.push('collect');
+      if (nearestCell(7, mineReady) >= 0) out.push('mine');
+      if (roadCellNear() >= 0) out.push('road');
+    } catch (e) {}
+    return out;
   }
   function beastInReach() {
     if (!pos) syncFromHouse(); if (!pos) return false;
@@ -11878,6 +12471,10 @@ var CONTROLS = (function () {
     walkTo: walkTo, quickChop: quickChop, quickBuild: quickBuild, swapTool: swapTool, hunt: hunt, sail: sail, meetRabbit: meetRabbit, cast: cast, mage: mage, shipUnlocked: shipUnlocked, tool: function () { return tool; },
     doAction: doAction, contextAction: contextAction, hatSelect: hatSelect, startGuide: startGuide, nextGuide: nextGuide,
     chopAction: chopAction, castAction: castAction, gear: gear, equip: equip, toggleGear: toggleGear, gearBoosts: gearBoosts,
+    pickBerries: pickBerries, mine: mine, layRoad: layRoad, contextActions: contextActions,
+    collectBrush: collectBrush, craft: craft, knappFlint: knappFlint, equipFor: equipFor,
+    tools: tools, recipes: RECIPES, canCraft: canCraft, nearHome: nearHome,
+    berryReady: berryReady, mineReady: mineReady, roadCellNear: roadCellNear,
     guide: function () { return guide ? { i: guide.i, steps: guide.steps.length, cell: guide.steps[guide.i].cell } : null; },
     seasonLeft: seasonLeft, SEASON_SECONDS: SEASON_SECONDS,
     stopAll: stopAll,
@@ -11889,6 +12486,12 @@ var CONTROLS = (function () {
         cell: (typeof HOUSE !== 'undefined' && HOUSE) ? HOUSE.avatarCell : -1,
         seasonLeft: Math.round(seasonLeft() * 10) / 10,
         wood: (typeof HOUSE !== 'undefined' && HOUSE) ? (HOUSE.wood || 0) : null,
+        stone: (typeof HOUSE !== 'undefined' && HOUSE) ? (HOUSE.stone || 0) : null,
+        berries: (typeof HOUSE !== 'undefined' && HOUSE) ? (HOUSE.berries || 0) : null,
+        flint: (typeof HOUSE !== 'undefined' && HOUSE) ? (HOUSE.flint || 0) : null,
+        brush: (typeof HOUSE !== 'undefined' && HOUSE) ? (HOUSE.brush || 0) : null,
+        tools: tools(),
+        weapon: gear().weapon, context: contextActions(),
         joyMag: joy.mag, tier: tierOf(joy.mag), walkingPath: !!pathWalk
       };
     }
@@ -12080,8 +12683,8 @@ var SELECTOR = (function () {
   function showTab(tab) {
     curTab = tab;
     page.classList.toggle('open', tab === 'selector');
-    document.getElementById('tabMap').classList.toggle('on', tab === 'map');
-    document.getElementById('tabSelector').classList.toggle('on', tab === 'selector');
+    var tm = document.getElementById('tabMap'); if (tm) tm.classList.toggle('on', tab === 'map');
+    var ts2 = document.getElementById('tabSelector'); if (ts2) ts2.classList.toggle('on', tab === 'selector');
     if (tab === 'map') {
       var sh = document.getElementById('sheet');
       if (sh && sh.classList.contains('open') && window.closeSheet) closeSheet();
@@ -12387,8 +12990,8 @@ var SELECTOR = (function () {
     var baseOpen = window.openSheet, baseClose = window.closeSheet, pushed = false;
     window.openSheet = function (view) {
       page.classList.remove('open'); curTab = 'map';
-      document.getElementById('tabMap').classList.add('on');
-      document.getElementById('tabSelector').classList.remove('on');
+      var tm2 = document.getElementById('tabMap'); if (tm2) tm2.classList.add('on');
+      var ts3 = document.getElementById('tabSelector'); if (ts3) ts3.classList.remove('on');
       var wasOpen = sheetEl && sheetEl.classList.contains('open');
       baseOpen(view);
       if (!wasOpen && !pushed) {
@@ -12666,8 +13269,9 @@ var PETITIONS = (function () {
 window.PETITIONS = PETITIONS;
 
 </script>
-<script src="glyph-mage.js?v=glyph1"></script>
+<script src="glyph-mage.js?v=glyph2"></script>
 <script src="v1-world.js?v=v1"></script>
-<script src="action-wheel.js?v=wheel2"></script>
+<script src="action-wheel.js?v=wheel3"></script>
+<script src="bottom-menu.js?v=menu1"></script>
 </body>
 </html>
