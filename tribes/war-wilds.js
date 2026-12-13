@@ -9,7 +9,8 @@
 // shared geometry/materials, NPC cap 14, HP sprites redraw on change.
 (function () {
   'use strict';
-  var MAX_NPC = 14, WALL_HP = 70, WALL_COST = 3;
+  var MAX_NPC = 14, WALL_HP = 70;
+  function wallCost() { var h = house(); return h && h.starterTribe === 'law-garth' ? 2 : 3; } // Law-Garth palisade law
   var npcs = [], wallMeshes = {}, wallGroup = null, npcGroup = null;
   var hooks = null, builtKey = '', lastT = 0, logicAcc = 0, hudAcc = 0;
   var raid = null;            // {tribeName, warned, resolved}
@@ -176,11 +177,11 @@
   }
   function placeWall(cell, quiet) {
     var h = house(), w = war();
-    if ((h.wood || 0) < WALL_COST) {
-      if (!quiet) msg('🧱 A palisade segment needs ' + WALL_COST + ' 🪵 — you hold ' + (h.wood || 0) + '. Chop first. 🪓');
+    if ((h.wood || 0) < wallCost()) {
+      if (!quiet) msg('🧱 A palisade segment needs ' + wallCost() + ' 🪵 — you hold ' + (h.wood || 0) + '. Chop first. 🪓');
       return false;
     }
-    h.wood -= WALL_COST;
+    h.wood -= wallCost();
     w.walls[cell] = WALL_HP; w.wallsBuilt = (w.wallsBuilt || 0) + 1;
     var grp = makeWallMesh(cell);
     grp.scale.set(1, 0.05, 1);
@@ -249,7 +250,7 @@
     }
     if (placed) msg('🧱 The ring grows: +' + placed + ' palisade segments around the home tribe (' +
       Object.keys(war().walls).length + ' standing · ' + (house().wood || 0) + ' 🪵 left).');
-    else msg('🧱 No ring segment could rise — need ' + WALL_COST + ' 🪵 each and open ground on the ring.');
+    else msg('🧱 No ring segment could rise — need ' + wallCost() + ' 🪵 each and open ground on the ring.');
     save('wall-ring');
     return placed > 0;
   }
@@ -295,13 +296,15 @@
     if (!ready()) return 0;
     var hp = homePos(); if (!hp) return 0;
     var have = npcs.filter(function (n) { return n.kind === 'defender' && !n.dead; }).length;
-    var want = Math.min(5, Math.max(count || 4, have));
+    var cap = house() && house().starterTribe === 'spear-moot' ? 7 : 5; // Spear-Moot war-band
+    var want = Math.min(cap, Math.max(count || 4, have));
     var made = 0;
     for (var i = have; i < want; i++) {
       var a = (i / 5) * Math.PI * 2 + 0.6;
       var spot = landNear(hp.x + Math.cos(a) * 6, hp.y + Math.sin(a) * 6, 4);
       if (!spot) continue;
-      if (spawnNpc('defender', 'Kin militia', spot.x, spot.y, '#3d5a2e', '#e8c96a', 60, 9, 3.4)) made++;
+      var spearMoot = house() && house().starterTribe === 'spear-moot';
+      if (spawnNpc('defender', 'Kin militia', spot.x, spot.y, '#3d5a2e', '#e8c96a', spearMoot ? 70 : 60, spearMoot ? 12 : 9, 3.4)) made++;
     }
     if (made && !quiet) msg('🛡️ ' + (have + made) + ' kin militia mustered at the home tribe. They hold the palisade with you.');
     return made;
@@ -446,7 +449,8 @@
     }
     fightCd = now;
     var cp = chiefPos(), n = near.npc;
-    var dmg = ws.dmg + Math.floor(Math.random() * 6);
+    var dmg = ws.dmg + Math.floor(Math.random() * 6) +
+      (house().starterTribe === 'spear-moot' ? 4 : 0); // Spear-Moot fight law
     if (window.WORLD3D && WORLD3D.huntFx)
       WORLD3D.huntFx(Math.floor(n.x), Math.floor(n.y), true, '-' + dmg + ' ⚔️',
         ws.id === 'bow' ? 'bow' : 'spear');
@@ -535,7 +539,8 @@
     // chief regen: slow in the wilds, faster at home, paused after a hit
     if (w.chiefHp > 0 && w.chiefHp < w.chiefMax &&
         performance.now() - (w.lastHurtAt || 0) > 6000) {
-      w.chiefHp = Math.min(w.chiefMax, w.chiefHp + dt * (chiefHomeD <= 20 ? 2.2 : 0.8));
+      var regen = (chiefHomeD <= 20 ? 2.2 : 0.8) * (house().starterTribe === 'ember-seat' ? 2 : 1); // Ember-Seat hearth
+      w.chiefHp = Math.min(w.chiefMax, w.chiefHp + dt * regen);
     }
 
     npcs.forEach(function (n) {
@@ -687,11 +692,13 @@
       (raid ? '<br>⚔️ RAID IN PROGRESS — the ' + raid.tribeName + ' are at the ring!' :
         '<br>📯 Next raid horns in about ' + Math.max(0, Math.round(nextRaidIn)) + 's (only while you are near home).') +
       '</div><div class="wgrid">' +
-      '<button id="wpWall">🧱 Build wall<small>3 🪵 · segment near you / repair wounded</small></button>' +
-      '<button id="wpRing">🧱 Ring the home<small>up to 10 segments · 3 🪵 each</small></button>' +
-      '<button id="wpMuster">🛡️ Muster militia<small>kin hold the palisade (max 5)</small></button>' +
+      '<button id="wpWall">🧱 Build wall<small>' + wallCost() + ' 🪵 · segment near you / repair wounded</small></button>' +
+      '<button id="wpRing">🧱 Ring the home<small>up to 10 segments · ' + wallCost() + ' 🪵 each</small></button>' +
+      '<button id="wpMuster">🛡️ Muster militia<small>kin hold the palisade (max ' +
+      (h.starterTribe === 'spear-moot' ? 7 : 5) + ')</small></button>' +
       '<button id="wpRaid">📯 Provoke a raid<small>call the neighbours on now</small></button>' +
-      '<button id="wpEat">🫐 Eat berries<small>2 🫐 → +30 ❤️</small></button>' +
+      '<button id="wpEat">🫐 Eat berries<small>2 🫐 → +' +
+      (h.starterTribe === 'ember-seat' ? 45 : 30) + ' ❤️</small></button>' +
       '<button id="wpClose">✕ Close<small>back to the country</small></button></div>';
     function on(id, fn) {
       var el = document.getElementById(id);
@@ -709,7 +716,7 @@
       if ((h.berries || 0) < 2) { msg('🫐 Need 2 berries — pick them in the forest understory.'); return; }
       if (w.chiefHp >= w.chiefMax) { msg('❤️ The chief is whole already.'); return; }
       h.berries -= 2;
-      w.chiefHp = Math.min(w.chiefMax, w.chiefHp + 30);
+      w.chiefHp = Math.min(w.chiefMax, w.chiefHp + (h.starterTribe === 'ember-seat' ? 45 : 30));
       msg('🫐 Berries eaten — ❤️ ' + Math.ceil(w.chiefHp) + '/' + w.chiefMax + '.');
       save('eat');
     });
