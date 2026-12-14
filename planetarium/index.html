@@ -2,266 +2,490 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Gaia Planetarium — The Olympian Planets</title>
-<meta name="description" content="Tonight's true sky over Bucksport, Maine, wearing Olympian names. Divination, not astronomy: the weather around your question.">
-<meta name="gaia-anchor" content="planetarium olympian planets sky omen zeus hera hephaestus dionysus">
+<meta name="description" content="A real planetarium in Gaia: tonight's true sky over Bucksport on the NASA celestial dome map, horizon, dome and orbit views, Olympian planets, programmed shows.">
+<meta name="gaia-anchor" content="planetarium olympian planets celestial dome horizon orbits zeus hera hephaestus">
 <meta property="og:title" content="Gaia Planetarium — The Olympian Planets">
-<meta property="og:description" content="The wanderers move; the card decides what it means.">
+<meta property="og:description" content="The real sky, wearing Olympian names. Horizon, dome, orbits — and shows.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://kairos-coder.github.io/gaia/planetarium/">
 <style>
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:#04060f;color:#f3e9d2;font-family:Georgia,'Times New Roman',serif;overflow:hidden}
-#stage{position:fixed;inset:0}canvas{width:100%;height:100%;display:block;touch-action:none}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#02030a;color:#f3e9d2;font-family:Georgia,'Times New Roman',serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#sky{z-index:0}#cv{z-index:1}
 .ui{position:fixed;z-index:5;transition:opacity .5s}
 body.capture .ui{opacity:0;pointer-events:none}
-#title{top:calc(env(safe-area-inset-top) + 14px);left:0;right:0;text-align:center;pointer-events:none;text-shadow:0 2px 18px #000}
-#title h1{margin:0;font-size:clamp(20px,6vw,34px);letter-spacing:.22em;font-weight:500}
-#title p{margin:4px 0 0;font-style:italic;font-size:clamp(12px,3.4vw,15px);color:#d8c69a}
-#bar{left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 10px}
-button,a.btn{font:inherit;font-size:14px;color:#f3e9d2;background:rgba(10,14,32,.72);border:1px solid rgba(216,198,154,.55);border-radius:999px;padding:9px 15px;text-decoration:none;cursor:pointer;backdrop-filter:blur(4px)}
-button:active,a.btn:active{background:rgba(80,62,20,.8)}
-#panel{left:12px;right:12px;bottom:64px;max-width:520px;margin:auto;background:linear-gradient(160deg,rgba(246,236,210,.97),rgba(226,205,160,.97));color:#241a08;border-radius:14px;padding:16px 18px;box-shadow:0 18px 60px rgba(0,0,0,.7);display:none}
+#title{top:calc(env(safe-area-inset-top) + 10px);left:0;right:0;text-align:center;pointer-events:none;text-shadow:0 2px 18px #000}
+#title h1{margin:0;font-size:clamp(17px,5vw,28px);letter-spacing:.24em;font-weight:500}
+#title p{margin:3px 0 0;font-style:italic;font-size:clamp(11px,3.2vw,14px);color:#d8c69a}
+#tabs{top:calc(env(safe-area-inset-top) + 64px);left:0;right:0;display:flex;gap:6px;justify-content:center}
+#bar{left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:0 8px;align-items:center}
+button,select,a.btn{font:inherit;font-size:12.5px;color:#f3e9d2;background:rgba(10,14,32,.74);border:1px solid rgba(216,198,154,.55);border-radius:999px;padding:7px 11px;text-decoration:none;cursor:pointer;backdrop-filter:blur(4px)}
+button.on{background:rgba(122,92,28,.88);border-color:#e8cf96}
+#clock{font-size:12px;color:#d8c69a;background:rgba(10,14,32,.6);padding:7px 11px;border-radius:999px;border:1px solid rgba(216,198,154,.35)}
+#panel{left:12px;right:12px;bottom:118px;max-width:520px;margin:auto;background:linear-gradient(160deg,rgba(246,236,210,.97),rgba(226,205,160,.97));color:#241a08;border-radius:14px;padding:16px 18px;box-shadow:0 18px 60px rgba(0,0,0,.7);display:none}
 #panel.open{display:block}
-#panel h2{margin:0;font-size:26px;letter-spacing:.08em}
+#panel h2{margin:0;font-size:25px;letter-spacing:.06em}
 #panel .sub{font-size:13px;color:#5b4a26;margin:2px 0 8px}
 #panel .omen{font-style:italic;font-size:16px;margin:8px 0}
-#panel .meta{font-size:13px;color:#5b4a26}
+#panel .meta{font-size:13px;color:#5b4a26;line-height:1.45}
 #panel .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 #panel a.btn{background:#241a08;color:#f3e9d2;border-color:#241a08}
 #panel button{background:transparent;color:#241a08;border-color:#8a7440}
-#hint{top:calc(env(safe-area-inset-top) + 86px);left:0;right:0;text-align:center;font-size:13px;color:rgba(243,233,210,.75);pointer-events:none;text-shadow:0 1px 8px #000}
-#err{inset:auto 12px 120px 12px;text-align:center;color:#ffb4a2;display:none}
+#hint{top:calc(env(safe-area-inset-top) + 108px);left:0;right:0;text-align:center;font-size:12.5px;color:rgba(243,233,210,.72);pointer-events:none;text-shadow:0 1px 8px #000}
+#credit{right:10px;bottom:calc(env(safe-area-inset-bottom) + 148px);font-size:10px;color:rgba(216,198,154,.62);text-align:right;pointer-events:none;text-shadow:0 1px 6px #000;max-width:62vw}
+#err{inset:auto 12px 150px 12px;text-align:center;color:#ffb4a2;display:none}
+input[type=range]{accent-color:#d8b96a;width:84px}select{max-width:158px}
 </style></head><body>
-<div id="stage"><canvas id="cv"></canvas></div>
-<header class="ui" id="title"><h1>THE OLYMPIAN PLANETS</h1><p id="subtitle">tonight's true sky over Bucksport — the weather around your question</p></header>
+<canvas id="sky"></canvas><canvas id="cv"></canvas>
+<header class="ui" id="title"><h1>THE OLYMPIAN PLANETS</h1><p id="subtitle">Gaia Planetarium — the real sky over Bucksport, wearing Olympian names</p></header>
+<nav class="ui" id="tabs">
+  <button data-view="horizon" class="on">Horizon</button>
+  <button data-view="dome">Dome Map</button>
+  <button data-view="orbits">Orbits</button>
+</nav>
 <div class="ui" id="hint">drag to look · tap a wanderer</div>
 <div class="ui" id="err"></div>
+<div class="ui" id="credit">Sky: NASA/Goddard SVS Deep Star Maps 2020 (public domain) · places: Astronomy Engine (MIT) · stars: HYG (CC BY-SA)</div>
 <section class="ui" id="panel" aria-live="polite"></section>
 <nav class="ui" id="bar">
-  <button id="omenBtn">Tonight's Omen</button>
-  <a class="btn" href="https://kairos-coder.github.io/divination/">Draw</a>
-  <a class="btn" href="../house-of-the-gods.html">House of the Gods</a>
+  <select id="showSel" aria-label="Programmed show">
+    <option value="orbits">Show: Orbits Reveal</option>
+    <option value="tonight">Show: Tonight Rise</option>
+    <option value="tour">Show: Olympian Tour</option>
+    <option value="dawn">Show: Dawn Ending</option>
+  </select>
+  <button id="playBtn">▶ Play show</button>
+  <button id="speedBtn">Time 1×</button>
+  <input id="scrub" type="range" min="-720" max="720" value="0" step="5" aria-label="Scrub time, minutes">
+  <button id="labelsBtn" class="on">Labels</button>
+  <button id="linesBtn">Lines</button>
   <button id="captureBtn">Capture</button>
+  <span id="clock"></span>
 </nav>
 <script src="../sky/vendor/astronomy.browser.min.js"></script>
 <script>
 'use strict';
-/* Gaia Planetarium Slice 1 — The Room.
-   Ephemeris: Astronomy Engine (Don Cross, MIT), vendored at ../sky/vendor/
-   with its license. Bright stars: HYG-derived sky-data (CC BY-SA lineage,
-   see gaia/sky). Olympian identities ratified by Matthew 2026-12-13;
-   Attested/Inherited/House labels shown on every panel. Positions are
-   ephemeris-true; Olympians name bodies, never move them. */
-const LAT=44.5733,LON=-68.7957; // Bucksport, Maine
+/* Gaia Planetarium v2 — real planetarium, no card (Matthew 2026-12-13 21:27).
+   Sky face: our celestial dome map — NASA/Goddard SVS Deep Star Maps 2020
+   (public domain, Gaia DR2/Hipparcos/Tycho; plate u=(180-ra)/360,
+   v=(90-dec)/180 from top, calibrated in gaia/sky) vendored at
+   ../sky/starmap.jpg, sampled on a WebGL dome turned by true sidereal
+   reckoning. Bodies: Astronomy Engine (MIT) topocentric; orbits from
+   HelioVector (ecliptic-rotated), log-radius scale labelled in view.
+   Olympian identities ratified by Matthew; Attested/Inherited/House on
+   every panel. Olympians name bodies, never move them. */
+const LAT=44.5733,LON=-68.7957,D2R=Math.PI/180;
 const q=new URLSearchParams(location.search);
 const FIXED=q.get('t')?new Date(q.get('t')):null;
 const GODS=[
- {body:'Sun',god:'Apollo',aka:'Sunne ᛋ',label:'Inherited — Helios older',glyph:'☉',color:'#ffd98a',r:15,omen:'Clarity weather: what is seen plainly tonight?',door:'Apollo Living Oracle'},
- {body:'Moon',god:'Artemis',aka:'Mōna',label:'Inherited — Selene older',glyph:'☽',color:'#e8ecf4',r:13,omen:'Threshold weather: what moves unseen?',door:'Artemis Wild Threshold'},
- {body:'Mercury',god:'Hermes',aka:'Wōden ᚹ',label:'Attested — Stilbōn',glyph:'☿',color:'#8fe3d4',r:6,omen:'Crossing weather: what message is trying to land?',door:'Hermes Crossroads'},
- {body:'Venus',god:'Aphrodite',aka:'Frige ᚠ',label:'Attested — Phosphoros',glyph:'♀',color:'#f2b8a0',r:9,omen:'Drawing weather: what is pulling at you?',door:'Aphrodite Chamber of Love'},
- {body:'Mars',god:'Ares',aka:'Tīw ᛏ',label:'Attested — Pyroeis',glyph:'♂',color:'#ff8a6b',r:7,omen:'Heat weather: what must be faced, not fed?',door:'Ares War Engine'},
- {body:'Jupiter',god:'Zeus',aka:'Þunor ᚦ',label:'Attested — Phaethōn',glyph:'♃',color:'#fff3cf',r:11,omen:'Authority weather: what looms large tonight?',door:'Zeus High Throne'},
- {body:'Saturn',god:'Hera',aka:'Sætere',label:'House — ancients gave it to Kronos',glyph:'♄',color:'#e6c87a',r:9,ring:true,omen:'Bond weather: what is ringed, vowed, and kept?',door:'Hera Registry of Bonds'},
- {body:'Uranus',god:'Hephaestus',aka:'Heofon ᚻ (coined)',label:'House — Matthew-ratified 2026-12-13',glyph:'♅',color:'#7fd8c9',r:7,ring:true,tilt:true,omen:'Forge weather: what are you making sideways, at the edge?',door:'Hephaestus Divine Forge'},
- {body:'Neptune',god:'Poseidon',aka:'Sǣcyning ᛚ (coined)',label:'Inherited — modern naming',glyph:'♆',color:'#7fa8ff',r:7,omen:'Depth weather: what moves under the surface?',door:'Poseidon Coral Throne'},
- {body:'Pluto',god:'Hades — power of the depths',aka:'—',label:'Inherited — modern naming',glyph:'♇',color:'#b9a7d9',r:5,omen:'Gate weather: what is buried, and asking?',door:'the Descent gate'},
+ {body:'Sun',god:'Apollo',aka:'Sunne ᛋ',label:'Inherited — Helios older',glyph:'☉',color:'#ffd98a',r:15,omen:'Clarity weather: what is seen plainly tonight?',door:'Apollo Living Oracle',au:0,period:0},
+ {body:'Moon',god:'Artemis',aka:'Mōna',label:'Inherited — Selene older',glyph:'☽',color:'#e8ecf4',r:13,omen:'Threshold weather: what moves unseen?',door:'Artemis Wild Threshold',au:0,period:0},
+ {body:'Mercury',god:'Hermes',aka:'Wōden ᚹ',label:'Attested — Stilbōn',glyph:'☿',color:'#8fe3d4',r:6,omen:'Crossing weather: what message is trying to land?',door:'Hermes Crossroads',au:0.387,period:88},
+ {body:'Venus',god:'Aphrodite',aka:'Frige ᚠ',label:'Attested — Phosphoros',glyph:'♀',color:'#f2b8a0',r:9,omen:'Drawing weather: what is pulling at you?',door:'Aphrodite Chamber of Love',au:0.723,period:225},
+ {body:'Earth',god:'Hestia',aka:'Eorþe ᛖ',label:'House — the hearth you stand on',glyph:'⊕',color:'#9fd48a',r:8,omen:'Hearth weather: what is home asking of you?',door:'House of the Gods',au:1,period:365.25},
+ {body:'Mars',god:'Ares',aka:'Tīw ᛏ',label:'Attested — Pyroeis',glyph:'♂',color:'#ff8a6b',r:7,omen:'Heat weather: what must be faced, not fed?',door:'Ares War Engine',au:1.524,period:687},
+ {body:'Jupiter',god:'Zeus',aka:'Þunor ᚦ',label:'Attested — Phaethōn',glyph:'♃',color:'#fff3cf',r:11,omen:'Authority weather: what looms large tonight?',door:'Zeus High Throne',au:5.203,period:4333},
+ {body:'Saturn',god:'Hera',aka:'Sætere',label:'House — ancients gave it to Kronos',glyph:'♄',color:'#e6c87a',r:9,ring:true,omen:'Bond weather: what is ringed, vowed, and kept?',door:'Hera Registry of Bonds',au:9.537,period:10759},
+ {body:'Uranus',god:'Hephaestus',aka:'Heofon ᚻ (coined)',label:'House — Matthew-ratified 2026-12-13',glyph:'♅',color:'#7fd8c9',r:7,ring:true,tilt:true,omen:'Forge weather: what are you making sideways, at the edge?',door:'Hephaestus Divine Forge',au:19.19,period:30687},
+ {body:'Neptune',god:'Poseidon',aka:'Sǣcyning ᛚ (coined)',label:'Inherited — modern naming',glyph:'♆',color:'#7fa8ff',r:7,omen:'Depth weather: what moves under the surface?',door:'Poseidon Coral Throne',au:30.07,period:60190},
+ {body:'Pluto',god:'Hades — power of the depths',aka:'—',label:'Inherited — modern naming',glyph:'♇',color:'#b9a7d9',r:5,omen:'Gate weather: what is buried, and asking?',door:'the Descent gate',au:39.48,period:90560},
 ];
 const STARS=[[101.29,-16.72,-1.44],[95.99,-52.7,-0.62],[213.92,19.18,-0.05],[219.9,-60.83,-0.01],[279.23,38.78,0.03],[79.17,46.0,0.08],[78.63,-8.2,0.18],[114.83,5.22,0.4],[24.43,-57.24,0.45],[88.79,7.41,0.45],[210.96,-60.37,0.61],[297.7,8.87,0.76],[186.65,-63.1,0.77],[68.98,16.51,0.87],[201.3,-11.16,0.98],[247.35,-26.43,1.06],[116.33,28.03,1.16],[344.41,-29.62,1.17],[191.93,-59.69,1.25],[310.36,45.28,1.25],[219.9,-60.84,1.35],[152.09,11.97,1.36],[104.66,-28.97,1.5],[113.65,31.89,1.58],[187.79,-57.11,1.59],[263.4,-37.1,1.62],[81.28,6.35,1.64],[81.57,28.61,1.65],[138.3,-69.72,1.67],[84.05,-1.2,1.69],[332.06,-46.96,1.73],[85.19,-1.94,1.74],[122.38,-47.34,1.75],[193.51,55.96,1.76],[51.08,49.86,1.79],[276.04,-34.38,1.79],[165.93,61.75,1.81],[107.1,-26.39,1.83],[206.89,49.31,1.85],[125.63,-59.51,1.86],[264.33,-43.0,1.86],[89.88,44.95,1.9],[252.17,-69.03,1.91],[99.43,16.4,1.93],[131.18,-54.71,1.93],[306.41,-56.74,1.94],[37.95,89.26,1.97],[95.67,-17.96,1.98],[141.9,-8.66,1.99],[31.79,23.46,2.01],[154.99,19.84,2.01],[10.9,-17.99,2.04],[283.82,-26.3,2.05],[211.67,-36.37,2.06],[2.1,29.09,2.07],[17.43,35.62,2.07],[86.94,-9.67,2.07],[222.68,74.16,2.07],[340.67,-46.88,2.07],[263.73,12.56,2.08],[47.04,40.96,2.09],[30.97,42.33,2.1],[177.26,14.57,2.14],[14.18,60.72,2.15],[190.38,-48.96,2.2],[120.9,-40.0,2.21],[139.27,-59.28,2.21],[233.67,26.71,2.22],[137.0,-43.43,2.23],[200.98,54.93,2.23],[305.56,40.26,2.23],[10.13,56.54,2.24],[269.15,51.49,2.24],[83.0,-0.3,2.25],[2.29,59.15,2.28],[204.97,-53.47,2.29],[240.08,-22.62,2.29],[252.54,-34.29,2.29],[220.48,-47.39,2.3],[218.88,-42.16,2.33],[165.46,56.38,2.34],[221.25,27.07,2.35],[326.05,9.88,2.38],[265.62,-39.03,2.39],[6.57,-42.31,2.4],[178.46,53.69,2.41],[257.59,-15.72,2.43],[345.94,28.08,2.44],[111.02,-29.3,2.45],[319.64,62.59,2.45],[140.53,-55.01,2.47],[311.55,33.97,2.48],[346.19,15.21,2.49],[45.57,4.09,2.54],[249.29,-10.57,2.54],[208.88,-47.29,2.55],[168.53,20.52,2.56],[241.36,-19.81,2.56],[83.18,-17.82,2.58],[182.09,-50.72,2.58],[183.95,-17.54,2.58],[285.65,-29.88,2.6],[229.25,-9.38,2.61],[236.07,6.43,2.63],[28.66,20.81,2.64],[84.91,-34.07,2.65],[89.93,37.21,2.65],[188.6,-23.4,2.65],[21.45,60.24,2.66],[208.67,18.4,2.68],[224.63,-43.13,2.68],[74.25,33.17,2.69],[161.69,-49.42,2.69],[189.3,-69.14,2.69],[262.69,-37.3,2.7],[109.29,-37.1,2.71],[275.25,-29.83,2.72],[296.56,10.61,2.72],[243.59,-3.69,2.73],[246.0,61.51,2.73],[160.74,-64.39,2.74],[190.42,-1.45,2.74],[83.86,-5.91,2.75],[200.15,-36.71,2.75],[222.72,-16.04,2.75],[265.87,4.57,2.76],[76.96,-5.09,2.78],[247.56,21.49,2.78],[258.66,14.39,2.78],[183.79,-58.75,2.79],[262.61,52.3,2.79],[233.79,-41.17,2.8],[82.06,-20.76,2.81],[250.32,31.6,2.81],[6.44,-77.25,2.82],[248.97,-28.22,2.82],[276.99,-25.42,2.82],[3.31,15.18,2.83],[121.89,-24.3,2.83],[238.79,-63.43,2.83],[58.53,31.88,2.84],[261.32,-55.53,2.84],[262.96,-49.88,2.84],[56.87,24.11,2.85],[195.54,10.96,2.85],[326.76,-16.13,2.85],[29.69,-61.57,2.86],[296.24,45.13,2.86],[95.74,22.51,2.87],[229.73,-68.68,2.87],[334.63,-60.26,2.87],[44.57,-40.3,2.88],[287.44,-21.02,2.88],[111.79,8.29,2.89],[194.01,38.32,2.89],[239.71,-26.11,2.89],[59.46,40.01,2.9],[245.3,-25.59,2.9],[322.89,-5.57,2.9],[46.2,53.51,2.91],[146.78,-65.07,2.92],[340.75,30.22,2.93],[102.48,-50.61,2.94],[187.47,-16.52,2.94],[331.45,-0.32,2.95],[59.51,-13.51,2.97],[84.41,21.14,2.97],[146.46,23.77,2.97],[271.45,-30.42,2.98],[199.73,-23.17,2.99],[266.9,-40.13,2.99],[286.35,13.86,2.99],[32.39,34.99,3],[167.42,44.5,3],[230.18,71.83,3],[252.97,-38.05,3],[328.48,-37.36,3],[55.73,47.79,3.01],[95.08,-30.06,3.02],[105.76,-23.83,3.02],[182.53,-22.62,3.02],[75.49,43.82,3.03],[191.57,-68.11,3.04],[218.02,38.31,3.04],[292.68,27.96,3.05],[305.25,-14.78,3.05],[100.98,25.13,3.06],[155.58,41.5,3.06],[288.14,67.66,3.07],[274.41,-36.76,3.1],[133.85,5.95,3.11],[162.41,-16.19,3.11],[173.95,-63.02,3.11],[309.39,-47.29,3.11],[87.74,-35.77,3.12],[134.8,48.04,3.12],[254.66,-55.99,3.12],[258.76,24.84,3.12],[224.79,-42.1,3.13],[140.26,34.39,3.14],[142.81,-57.03,3.16],[258.76,36.81,3.16],[99.44,-43.2,3.17],[143.21,51.68,3.17],[257.2,65.71,3.17],[281.41,-26.99,3.17],[76.63,41.23,3.18],[220.63,-64.98,3.18],[72.46,6.96,3.19],[76.37,-22.37,3.19],[254.42,9.38,3.19],[267.46,-37.04,3.19],[318.23,30.23,3.21],[354.84,77.63,3.21],[230.34,-40.65,3.22],[244.58,-4.69,3.23],[275.33,-2.9,3.23],[322.17,70.56,3.23],[102.05,-61.94,3.24],[302.83,-0.82,3.24],[112.31,-43.3,3.25],[211.59,-26.68,3.25],[226.02,-25.28,3.25],[284.74,32.69,3.25],[56.81,-74.24,3.26],[9.83,30.86,3.27],[260.5,-25.0,3.27],[343.66,-15.82,3.27],[78.23,-16.21,3.29],[153.43,-70.04,3.29],[231.23,58.97,3.29],[68.5,-55.05,3.3],[158.01,-61.69,3.3],[93.72,22.51,3.31],[261.35,-56.38,3.31],[16.52,-46.72,3.32],[46.29,38.84,3.32],[183.86,57.03,3.32],[258.04,-43.24,3.32],[269.76,-9.77,3.32],[286.74,-27.67,3.32],[63.61,-62.47,3.33],[168.56,15.43,3.33],[117.32,-24.86,3.34],[28.6,63.67,3.35],[81.12,-2.4,3.35],[101.32,12.9,3.35],[127.57,60.72,3.35],[291.37,3.11,3.36],[230.67,-44.69,3.37],[131.69,6.42,3.38],[203.67,-0.6,3.38],[83.78,9.93,3.39],[154.27,-61.33,3.39],[193.9,3.4,3.39],[332.71,58.2,3.39],[67.17,15.87,3.4],[22.09,-43.32,3.41],[60.17,12.49,3.41],[207.38,-41.69,3.41],[228.07,-52.1,3.41],[311.32,61.84,3.41],[340.37,10.83,3.41],[28.27,29.58,3.42],[240.03,-38.4,3.42],[266.61,27.72,3.42],[311.24,-66.2,3.42],[137.74,-58.97,3.43],[154.17,23.42,3.43],[286.56,-4.88,3.43],[154.27,42.91,3.45],[12.28,57.82,3.46],[17.15,-10.18,3.46],[119.19,-52.98,3.46],[228.88,33.31,3.46],[40.83,3.24,3.47],[207.4,-42.47,3.47],[151.83,16.76,3.48],[250.72,38.92,3.48],[26.02,-15.94,3.49],[105.43,-27.93,3.49],[169.62,33.09,3.49],[225.49,40.39,3.49],[276.74,-45.97,3.49],[342.14,-51.32,3.49],[102.46,-32.51,3.5],[110.03,21.98,3.5],[342.42,66.2,3.5],[299.69,19.49,3.51],[342.5,24.6,3.51],[55.81,-9.76,3.52],[145.29,9.89,3.52],[149.22,-54.57,3.52],[282.52,33.36,3.52],[284.43,-21.11,3.52],[332.55,6.2,3.52],[67.15,19.18,3.53],[124.13,9.19,3.53],[173.25,-31.86,3.54],[237.41,-3.43,3.54],[264.4,-15.4,3.54],[64.47,-33.8,3.55],[86.74,-14.82,3.55],[214.85,-46.06,3.55],[275.26,72.73,3.55],[302.18,-66.18,3.55],[4.86,-8.82,3.56],[34.13,-51.51,3.56],[169.84,-14.78,3.56],[253.08,-38.02,3.56],[116.11,24.4,3.57],[135.91,47.16,3.57],[217.96,30.37,3.57],[230.45,-36.26,3.57],[109.52,16.54,3.58],[304.51,-12.54,3.58],[24.5,48.63,3.59],[79.4,-6.84,3.59],[86.12,-22.45,3.59],[177.67,1.76,3.59],[185.34,-60.4,3.59],[21.01,-8.18,3.6],[103.2,33.96,3.6],[130.07,-52.92,3.6],[142.68,-40.47,3.6],[234.26,-28.14,3.6],[262.77,-60.68,3.6],[42.5,27.26,3.61],[51.2,9.03,3.61],[152.65,-12.35,3.61],[195.57,-71.55,3.61],[266.43,-64.72,3.61],[22.87,15.35,3.62],[57.29,24.05,3.62],[116.31,-37.97,3.62],[253.65,-42.36,3.62],[345.48,42.33,3.62],[176.4,-66.73,3.63],[309.39,14.6,3.64],[64.95,15.63,3.65],[142.88,63.06,3.65],[236.55,15.42,3.65],[271.66,-50.09,3.65],[337.21,-0.02,3.65],[231.96,29.11,3.66],[234.66,-29.78,3.66],[211.1,64.38,3.67],[313.7,-58.45,3.67],[72.8,5.61,3.68],[130.9,-33.19,3.68],[296.85,18.53,3.68],[347.36,-21.17,3.68],[9.24,53.9,3.69],[28.99,-51.61,3.69],[75.62,41.08,3.69],[146.31,-62.51,3.69],[176.51,47.78,3.69],[325.02,-16.66,3.69],[49.88,-21.76,3.7],[269.44,29.25,3.7],[349.29,3.28,3.7],[73.56,2.44,3.71],[89.1,-14.17,3.71],[118.05,-40.58,3.71],[237.7,4.48,3.71],[271.84,9.56,3.71],[298.83,6.41,3.71],[53.23,-9.46,3.72],[56.22,24.11,3.72],[89.88,54.28,3.72],[316.23,43.93,3.72],[51.79,9.73,3.73],[221.56,1.89,3.73],[268.38,56.87,3.73],[325.37,-77.39,3.73],[343.15,-7.58,3.73],[27.87,-10.34,3.74],[245.48,19.15,3.74],[318.7,38.05,3.74],[136.04,-47.1,3.75],[266.97,2.71,3.75],[83.41,-62.49,3.76],[87.83,-20.88,3.76],[97.2,-7.03,3.76],[286.17,-21.74,3.76],[292.43,51.73,3.76],[337.82,50.28,3.76],[42.67,55.9,3.77],[56.3,42.58,3.77],[65.73,17.54,3.77],[84.69,-2.6,3.77],[126.43,-66.14,3.77],[130.16,-46.65,3.77],[252.45,-59.04,3.77],[309.91,15.91,3.77],[321.67,-22.41,3.77],[331.75,25.35,3.77],[107.19,-70.5,3.78],[111.43,27.8,3.78],[147.75,59.04,3.78],[163.37,-58.85,3.78],[220.29,13.73,3.78],[311.92,-9.5,3.78],[47.37,44.86,3.79],[163.33,34.21,3.79],[169.55,31.53,3.79],[48.02,-28.99,3.8],[114.71,-26.8,3.8],[233.7,10.54,3.8],[289.28,53.37,3.8],[303.41,46.74,3.8],[68.89,-30.56,3.81],[156.97,-58.74,3.81],[235.69,26.3,3.81],[354.39,46.46,3.81],[30.51,2.76,3.82],[139.71,36.8,3.82],[172.85,69.33,3.82],[247.73,1.98,3.82],[264.87,46.01,3.82],[156.52,-16.84,3.83],[209.57,-42.1,3.83],[221.97,-79.04,3.83],[56.05,-64.81,3.84],[56.08,32.29,3.84],[67.14,15.96,3.84],[133.76,-60.64,3.84],[158.2,9.31,3.84],[159.33,-48.23,3.84],[188.12,-72.13,3.84],[271.89,28.76,3.84],[273.44,-21.06,3.84],[297.04,70.27,3.84],[63.5,-42.29,3.85],[86.82,-51.07,3.85],[95.53,-33.44,3.85],[153.68,-42.12,3.85],[188.37,69.79,3.85],[189.43,-48.54,3.85],[239.11,15.66,3.85],[275.92,21.77,3.85],[278.8,-8.24,3.85],[14.19,38.5,3.86],[69.55,-14.3,3.86],[82.8,-35.47,3.86],[243.86,-63.69,3.86],[248.36,-78.9,3.86],[269.06,37.25,3.86],[335.41,-1.39,3.86],[56.46,24.37,3.87],[131.51,-46.04,3.87],[209.67,-44.8,3.87],[220.77,-5.66,3.87],[239.22,-29.21,3.87],[298.12,1.01,3.87],[2.35,-45.75,3.88],[28.38,19.29,3.88],[148.19,26.01,3.88],[227.98,-48.74,3.88],[347.59,-45.25,3.88],[44.11,-8.9,3.89],[103.53,-24.18,3.89],[138.59,2.31,3.89],[184.98,-0.67,3.89],[299.08,35.08,3.89],[144.96,-1.14,3.9],[170.25,-54.49,3.9],[202.76,-39.41,3.9],[60.79,5.99,3.91],[126.42,-3.91,3.91],[187.01,-50.23,3.91],[226.28,-47.05,3.91],[233.88,-14.79,3.91],[244.94,46.31,3.91],[255.07,30.93,3.92],[290.42,-17.85,3.92],[318.96,5.25,3.92],[6.55,-43.68,3.93],[22.81,-49.07,3.93],[43.56,52.76,3.93],[69.08,-3.35,3.93],[115.46,-72.61,3.93],[167.15,-58.98,3.93],[241.7,-20.67,3.93],[270.16,2.93,3.93],[17.1,-55.25,3.94],[115.31,-9.55,3.94],[115.95,-28.95,3.94],[131.17,18.15,3.94],[314.29,41.17,3.94],[30.86,72.42,3.95],[99.17,-19.26,3.95],[62.17,47.71,3.96],[89.79,-42.82,3.96],[135.16,41.78,3.96],[137.82,-62.32,3.96],[290.66,-44.46,3.96],[290.97,-40.62,3.96],[303.87,47.71,3.96],[350.74,-20.1,3.96],[66.01,-34.02,3.97],[87.87,39.15,3.97],[109.21,-67.96,3.97],[130.03,-35.31,3.97],[182.91,-52.37,3.97],[237.74,-33.63,3.97],[300.15,-72.91,3.97],[337.32,-43.5,3.97],[341.63,23.57,3.97],[59.74,35.79,3.98],[323.5,45.59,3.98],[30.0,-21.08,3.99],[93.71,-6.27,3.99],[156.1,-74.03,3.99],[201.31,54.99,3.99],[349.36,-58.24,3.99],[135.61,-66.4,4],[170.98,10.53,4],[243.0,-19.46,4]];
+/* Constellation figures (lines OFF by default — Matthew's sky law).
+   Segments of real bright stars, RA/Dec J2000 degrees. */
+const FIGURES=[
+ {name:'ORION',seg:[[83.8,9.9,84.1,-1.2],[84.1,-1.2,85.2,-1.9],[85.2,-1.9,86.9,-9.7],[88.8,7.4,85.2,-1.9],[81.3,6.3,84.1,-1.2],[83.8,9.9,88.8,7.4],[81.3,6.3,78.6,-8.2],[86.9,-9.7,78.6,-8.2]]},
+ {name:'URSA MAJOR',seg:[[165.9,61.8,178.5,53.7],[178.5,53.7,183.9,57.0],[183.9,57.0,193.5,56.0],[193.5,56.0,200.98,54.9],[200.98,54.9,206.9,49.3],[206.9,49.3,193.5,56.0],[200.98,54.9,165.9,61.8]]},
+ {name:'CASSIOPEIA',seg:[[10.1,56.5,14.2,60.7],[14.2,60.7,27.8,63.7],[27.8,63.7,21.5,60.2],[21.5,60.2,28.6,63.7]]},
+ {name:'CYGNUS',seg:[[310.4,45.3,305.6,40.3],[305.6,40.3,292.7,28.0],[311.6,33.97,305.6,40.3],[305.6,40.3,296.2,10.6]]},
+ {name:'LYRA',seg:[[279.2,38.8,282.5,33.4],[282.5,33.4,284.7,32.7],[284.7,32.7,279.2,38.8]]},
+ {name:'TAURUS',seg:[[68.98,16.5,64.9,15.6],[64.9,15.6,67.1,19.2],[68.98,16.5,79.2,46.0],[68.98,16.5,84.4,21.1]]},
+ {name:'GEMINI',seg:[[113.7,31.9,116.3,28.0],[116.3,28.0,107.1,-26.4+52.8],[113.7,31.9,99.4,16.4],[116.3,28.0,95.7,23.0]]},
+ {name:'LEO',seg:[[152.1,12.0,154.99,19.8],[154.99,19.8,148.2,26.0],[152.1,12.0,177.3,14.6],[177.3,14.6,168.5,15.4],[168.5,15.4,152.1,12.0]]},
+ {name:'PEGASUS',seg:[[346.2,15.2,345.9,28.1],[345.9,28.1,2.1,29.1],[2.1,29.1,3.3,15.2],[3.3,15.2,346.2,15.2],[345.9,28.1,31.8,42.3]]},
+ {name:'SCORPIUS',seg:[[247.35,-26.4,241.4,-19.8],[247.35,-26.4,252.5,-34.3],[252.5,-34.3,258.7,-43.0],[258.7,-43.0,263.4,-37.1]]},
+];
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const glc=document.getElementById('sky');
 let W=0,H=0,DPR=1;
-function resize(){DPR=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);}
-addEventListener('resize',resize);resize();
-const D2R=Math.PI/180;
-let view={az:180,alt:32,fov:78}; // looking south, up
-let bodies=[],gc=null,moonFrac=null,skyDate=FIXED||new Date(),engineOK=typeof Astronomy!=='undefined';
-function altaz(raDeg,decDeg,date){
-  if(engineOK){const obs=new Astronomy.Observer(LAT,LON,10);
-    const h=Astronomy.Horizon(date,obs,raDeg/15,decDeg,'normal');
-    return{az:h.azimuth,alt:h.altitude};}
-  return{az:0,alt:-90};
-}
+function resize(){DPR=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;
+ for(const c of[cv,glc]){c.width=W*DPR;c.height=H*DPR;}
+ ctx.setTransform(DPR,0,0,DPR,0,0);glc.width=Math.ceil(W/2);glc.height=Math.ceil(H/2);}
+const engineOK=typeof Astronomy!=='undefined';
+let mode=q.get('view')||'horizon';           // horizon | dome | orbits
+let view={az:138,alt:22,fov:80};
+let labelsOn=true,linesOn=false;
+let timeOffsetMin=0,speedIdx=0;const SPEEDS=[1,60,3600,86400];
+let simBase=FIXED||new Date(),simStart=performance.now(),extraDays=0;
+let bodies=[],moonFrac=null,gc=null,orbitCache={};
+let show=null; // {name,t0} live; capture uses renderAt(t,name)
+let orbitFade=0,skyBright=0,showTitle='';
+function simDate(){return new Date(simBase.getTime()+(performance.now()-simStart)*SPEEDS[speedIdx]+timeOffsetMin*60000+extraDays*86400000);}
+function lstDeg(date){return ((Astronomy.SiderealTime(date)+LON/15)*15%360+360)%360;}
+function altazOf(raDeg,decDeg,date){
+ const lst=lstDeg(date),H=((lst-raDeg+540)%360-180)*D2R,dec=decDeg*D2R,lat=LAT*D2R;
+ const alt=Math.asin(Math.sin(dec)*Math.sin(lat)+Math.cos(dec)*Math.cos(lat)*Math.cos(H));
+ const az=Math.atan2(-Math.cos(dec)*Math.sin(H),Math.sin(dec)*Math.cos(lat)-Math.cos(dec)*Math.sin(lat)*Math.cos(H));
+ return{az:(az/D2R+360)%360,alt:alt/D2R};}
 function computeSky(date){
-  skyDate=date;bodies=[];
-  if(!engineOK){document.getElementById('err').style.display='block';
-    document.getElementById('err').textContent='Ephemeris failed to load — sky cannot be placed honestly tonight.';return;}
-  const obs=new Astronomy.Observer(LAT,LON,10);
-  for(const g of GODS){
-    try{const eq=Astronomy.Equator(Astronomy.Body[g.body],date,obs,true,true);
-      const h=Astronomy.Horizon(date,obs,eq.ra,eq.dec,'normal');
-      bodies.push({...g,az:h.azimuth,alt:h.altitude});}catch(e){/* body unplaced, omitted honestly */}
-  }
-  try{moonFrac=Astronomy.Illumination(Astronomy.Body.Moon,date).phase_fraction;}catch(e){}
-  gc=altaz(266.405,-28.936,date); // galactic center, Sagittarius — Dionysus, vine of stars
+ bodies=[];if(!engineOK)return;
+ const obs=new Astronomy.Observer(LAT,LON,10);
+ for(const g of GODS){if(g.body==='Earth')continue;
+  try{const eq=Astronomy.Equator(Astronomy.Body[g.body],date,obs,true,true);
+   const h=Astronomy.Horizon(date,obs,eq.ra,eq.dec,'normal');
+   bodies.push({...g,ra:eq.ra*15,dec:eq.dec,az:h.azimuth,alt:h.altitude});}catch(e){}}
+ try{moonFrac=Astronomy.Illumination(Astronomy.Body.Moon,date).phase_fraction;}catch(e){}
+ gc=altazOf(266.405,-28.936,date);
 }
-function project(az,alt){
-  let da=((az-view.az+540)%360)-180, dv=alt-view.alt;
-  const scale=H/(view.fov*1.15);
-  const x=W/2+da*scale*Math.cos(view.alt*D2R>1.2?1.2:view.alt*D2R), y=H*0.52-dv*scale;
-  return{x,y,da,dv,visible:Math.abs(da)<95&&dv>-70&&dv<75};
-}
+function helioEcl(body,date){const v=Astronomy.HelioVector(Astronomy.Body[body],date);
+ const e=23.4393*D2R;return{x:v.x,y:v.y*Math.cos(e)+v.z*Math.sin(e),z:-v.y*Math.sin(e)+v.z*Math.cos(e)};}
+function orbitPath(g,date){const key=g.body+date.toISOString().slice(0,10);
+ if(orbitCache[key])return orbitCache[key];
+ const pts=[],n=96;for(let i=0;i<=n;i++){const d=new Date(date.getTime()+g.period*86400000*i/n);
+  pts.push(helioEcl(g.body,d));}
+ return orbitCache[key]=pts;}
+
+/* ---------- celestial dome map, sampled on CPU ----------
+   Our dome map (NASA Deep Star Maps 2020, ../sky/starmap.jpg) sampled
+   per-pixel at half resolution and turned by true sidereal reckoning.
+   CPU, not WebGL: detailed sky on every phone and in the recorder. */
+const skyCtx=glc.getContext('2d');
+let mapData=null,mapW=0,mapH=0,texReady=false;
+const GAMMA=new Uint8ClampedArray(256);
+for(let i=0;i<256;i++)GAMMA[i]=Math.min(255,Math.pow(i/255,1.18)*0.92*255);
+function glInit(){
+ const img=new Image();
+ img.onload=()=>{const c=document.createElement('canvas');
+  c.width=2048;c.height=1024;const g=c.getContext('2d');
+  g.drawImage(img,0,0,2048,1024);
+  mapData=g.getImageData(0,0,2048,1024).data;mapW=2048;mapH=1024;texReady=true;};
+ img.src='../sky/starmap.jpg';}
+function enu(az,alt){const a=az*D2R,h=alt*D2R;
+ return[Math.cos(h)*Math.sin(a),Math.cos(h)*Math.cos(a),Math.sin(h)];}
+function drawDomeGL(date){
+ const w=glc.width,h=glc.height;
+ if(!mapData){const g=skyCtx.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,'#02030a');g.addColorStop(.7,'#0a1530');g.addColorStop(1,'#16264a');
+  skyCtx.fillStyle=g;skyCtx.fillRect(0,0,w,h);return;}
+ const out=skyCtx.createImageData(w,h),px=out.data;
+ const lst=engineOK?lstDeg(date):0,lat=LAT*D2R;
+ const sinLat=Math.sin(lat),cosLat=Math.cos(lat);
+ const f=enu(view.az,view.alt),r=enu(view.az+90,0);
+ const u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
+ const tanV=Math.tan(view.fov*D2R/2),aspect=W/H;
+ const domeR=Math.min(w,h)*0.47*(W/Math.min(W,H))*0.5+Math.min(w,h)*0.0;
+ const domeCx=w/2,domeCy=h*0.54,domeRad=Math.min(W,H)*0.44/2;
+ for(let y=0;y<h;y++){const ny=1-(y+0.5)/h*2;
+  for(let x=0;x<w;x++){const nx=(x+0.5)/w*2-1;
+   let alt,az;
+   if(mode==='dome'){const dx=(x-domeCx),dy=(y-domeCy);
+    const rr=Math.hypot(dx,dy)/domeRad;
+    if(rr>1){const i=(y*w+x)*4;px[i]=2;px[i+1]=3;px[i+2]=10;px[i+3]=255;continue;}
+    alt=90*(1-rr);az=Math.atan2(-dx,-dy)/D2R;}
+   else{let dx=f[0]+nx*aspect*tanV*r[0]+ny*tanV*u[0];
+    let dy=f[1]+nx*aspect*tanV*r[1]+ny*tanV*u[1];
+    let dz=f[2]+nx*aspect*tanV*r[2]+ny*tanV*u[2];
+    const inv=1/Math.hypot(dx,dy,dz);dx*=inv;dy*=inv;dz*=inv;
+    alt=Math.asin(Math.max(-1,Math.min(1,dz)))/D2R;az=Math.atan2(dx,dy)/D2R;}
+   const a=alt*D2R,z=az*D2R;
+   const sinDec=Math.sin(a)*sinLat+Math.cos(a)*cosLat*Math.cos(z);
+   const dec=Math.asin(Math.max(-1,Math.min(1,sinDec)));
+   const Hh=Math.atan2(-Math.cos(a)*Math.sin(z),
+     Math.sin(a)*cosLat-Math.cos(a)*sinLat*Math.cos(z));
+   let ra=(lst-Hh/D2R)%360;if(ra<0)ra+=360;
+   let uu=((180-ra)/360)%1;if(uu<0)uu+=1;
+   const vv=(90-dec/D2R)/180;
+   const sx=Math.min(mapW-1,(uu*mapW)|0),sy=Math.min(mapH-1,Math.max(0,(vv*mapH)|0));
+   const si=(sy*mapW+sx)*4,di=(y*w+x)*4;
+   let dim=alt<0?Math.max(0.06,1+alt/14):1;
+   px[di]=GAMMA[mapData[si]]*dim;px[di+1]=GAMMA[mapData[si+1]]*dim;
+   px[di+2]=GAMMA[mapData[si+2]]*dim;px[di+3]=255;
+   if(skyBright>0){const k=skyBright*Math.max(0,1-Math.abs(alt)/70)*0.75;
+    px[di]+= (140-px[di])*k;px[di+1]+=(158-px[di+1])*k;px[di+2]+=(199-px[di+2])*k;}
+  }}
+ skyCtx.putImageData(out,0,0);}
+/* ---------- projections for overlay ---------- */
+function projectH(az,alt){
+ let da=((az-view.az+540)%360)-180,dv=alt-view.alt;
+ const scale=H/(view.fov*1.12);
+ return{x:W/2+da*scale*Math.cos(Math.min(view.alt,70)*D2R),y:H*0.52-dv*scale,
+  visible:Math.abs(da)<100&&dv>-75&&dv<80};}
+function projectDome(az,alt){
+ const R=Math.min(W,H)*0.44,r=R*(90-alt)/90,a=az*D2R;
+ return{x:W/2-r*Math.sin(a),y:H*0.54-r*Math.cos(a),visible:alt>-4};}
+function project(az,alt){return mode==='dome'?projectDome(az,alt):projectH(az,alt);}
 function seeded(n){let s=n;return()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x7fffffff;};}
-const dust=(()=>{const r=seeded(20261213),a=[];for(let i=0;i<900;i++)a.push({az:r()*360,alt:Math.asin(r())/D2R*0.98,m:r()});return a;})();
 function pines(baseY,amp,color,seed){
-  const r=seeded(seed);ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(0,H);
-  let x=-20;ctx.lineTo(0,baseY);
-  while(x<W+20){const w=30+r()*44,h=amp*(0.45+r()*0.8);const cx=x+w/2;
-    ctx.lineTo(cx-w*0.42,baseY);ctx.lineTo(cx,baseY-h);ctx.lineTo(cx+w*0.42,baseY);
-    ctx.lineTo(x+w,baseY);x+=w*0.82;}
-  ctx.lineTo(W,H);ctx.closePath();ctx.fill();
-}
-let omen=null;
-function tonightOmen(){
-  const above=bodies.filter(b=>b.alt>2&&b.body!=='Sun');
-  const pick=above.sort((a,b)=>b.r-a.r)[0]||bodies.find(b=>b.body==='Moon')||GODS[1];
-  const day=skyDate.toISOString().slice(0,10);
-  omen={god:pick.god,glyph:pick.glyph,line:pick.omen,day,
-    sub:moonFrac!=null?`Moon ${Math.round(moonFrac*100)}% lit · ${day}`:day};
-  return omen;
-}
-function drawCard(cx,cy,w,h,alpha,flip){
-  ctx.save();ctx.globalAlpha=alpha;ctx.translate(cx,cy);ctx.scale(Math.max(0.02,Math.abs(flip)),1);
-  const g=ctx.createLinearGradient(-w/2,-h/2,w/2,h/2);
-  g.addColorStop(0,'#f7edd4');g.addColorStop(1,'#e2cd9f');
-  ctx.shadowColor='rgba(255,214,140,.85)';ctx.shadowBlur=42;
-  ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(-w/2,-h/2,w,h,14);ctx.fill();
-  ctx.shadowBlur=0;ctx.strokeStyle='#8a7440';ctx.lineWidth=2;ctx.stroke();
-  ctx.strokeStyle='rgba(138,116,64,.55)';ctx.beginPath();ctx.roundRect(-w/2+9,-h/2+9,w-18,h-18,9);ctx.stroke();
-  if(flip>0&&omen){ctx.fillStyle='#241a08';ctx.textAlign='center';
-    ctx.font=`${w*0.30}px Georgia`;ctx.fillText(omen.glyph,0,-h*0.10);
-    ctx.font=`600 ${Math.max(13,w*0.085)}px Georgia`;
-    ctx.fillText(omen.god.toUpperCase().slice(0,22),0,h*0.10);
-    ctx.font=`italic ${Math.max(11,w*0.062)}px Georgia`;ctx.fillStyle='#5b4a26';
-    wrap(omen.line,w*0.8,w*0.085).forEach((ln,i)=>ctx.fillText(ln,0,h*0.20+i*w*0.085));
-    ctx.font=`${Math.max(10,w*0.05)}px Georgia`;ctx.fillText(omen.sub,0,h*0.44);}
-  ctx.restore();
-}
-function wrap(text,maxW,lh){const words=text.split(' ');let lines=[],cur='';
-  for(const wd of words){if(ctx.measureText(cur+' '+wd).width>maxW&&cur){lines.push(cur);cur=wd;}else cur=cur?cur+' '+wd:wd;}
-  if(cur)lines.push(cur);return lines;}
+ const r=seeded(seed);ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(0,H);ctx.lineTo(0,baseY);
+ let x=-20;while(x<W+20){const w=30+r()*44,h=amp*(0.45+r()*0.8),cx=x+w/2;
+  ctx.lineTo(cx-w*0.42,baseY);ctx.lineTo(cx,baseY-h);ctx.lineTo(cx+w*0.42,baseY);ctx.lineTo(x+w,baseY);x+=w*0.82;}
+ ctx.lineTo(W,H);ctx.closePath();ctx.fill();}
+function bridge(baseY){
+ /* generic cable-stayed silhouette, right bank — caption carries Bucksport */
+ const x0=W*0.58,x1=W*1.02,deckY=baseY-H*0.055,p1=W*0.72,p2=W*0.90,topY=baseY-H*0.30;
+ ctx.strokeStyle='rgba(6,10,22,.96)';ctx.fillStyle='rgba(6,10,22,.96)';
+ ctx.lineWidth=Math.max(5,W*0.014);
+ for(const px of[p1,p2]){ctx.beginPath();ctx.moveTo(px,baseY+8);ctx.lineTo(px,topY);ctx.stroke();}
+ ctx.beginPath();ctx.arc(p1,topY-6,7,0,7);ctx.fill();
+ ctx.lineWidth=Math.max(4,W*0.011);
+ ctx.beginPath();ctx.moveTo(x0,deckY);ctx.lineTo(x1,deckY-H*0.012);ctx.stroke();
+ ctx.lineWidth=1.4;ctx.strokeStyle='rgba(10,16,34,.9)';
+ for(const px of[p1,p2])for(let i=-4;i<=4;i++){if(!i)continue;
+  ctx.beginPath();ctx.moveTo(px,topY+Math.abs(i)*7);ctx.lineTo(px+i*W*0.045,deckY);ctx.stroke();}
+ const g=ctx.createRadialGradient(p1,topY-6,0,p1,topY-6,42);
+ g.addColorStop(0,'rgba(255,214,140,.8)');g.addColorStop(1,'rgba(255,214,140,0)');
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(p1,topY-6,42,0,7);ctx.fill();}
+function drawHorizonGround(t){
+ const horizonY=H*0.86;
+ const river=ctx.createLinearGradient(0,horizonY,0,H);
+ river.addColorStop(0,'rgba(10,21,48,.88)');river.addColorStop(1,'rgba(3,5,14,.97)');
+ ctx.fillStyle=river;ctx.fillRect(0,horizonY,W,H-horizonY);
+ const r=seeded(77);ctx.strokeStyle='rgba(190,205,255,.4)';
+ for(let i=0;i<46;i++){const y=horizonY+4+r()*(H-horizonY-8),x=r()*W,len=8+r()*46;
+  ctx.globalAlpha=.12+r()*.3;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+len,y);ctx.stroke();}
+ ctx.globalAlpha=1;bridge(horizonY+4);
+ pines(horizonY+6,H*0.075,'rgba(5,10,22,.97)',41);
+ pines(horizonY+16,H*0.05,'rgba(2,4,10,.98)',97);
+ const lx=W*0.14,ly=horizonY+10,flick=t!=null?0.85+0.15*Math.sin(t*7):0.92;
+ const lg=ctx.createRadialGradient(lx,ly,0,lx,ly,90*flick);
+ lg.addColorStop(0,'rgba(255,196,96,.7)');lg.addColorStop(1,'rgba(255,196,96,0)');
+ ctx.fillStyle=lg;ctx.beginPath();ctx.arc(lx,ly,90*flick,0,7);ctx.fill();
+ ctx.fillStyle='#ffd98a';ctx.beginPath();ctx.arc(lx,ly,4.5,0,7);ctx.fill();
+ ctx.strokeStyle='rgba(255,217,138,.85)';ctx.lineWidth=1.6;ctx.strokeRect(lx-7,ly-11,14,20);
+ /* compass ticks */
+ ctx.fillStyle='rgba(243,233,210,.8)';ctx.textAlign='center';ctx.font='600 12px Georgia';
+ for(const[az,n]of[[0,'N'],[45,'NE'],[90,'E'],[135,'SE'],[180,'S'],[225,'SW'],[270,'W'],[315,'NW']]){
+  const p=projectH(az,0);if(p.visible)ctx.fillText(n,p.x,horizonY-8);}}
+function drawDomeOverlay(date){
+ const R=Math.min(W,H)*0.44,cx=W/2,cy=H*0.54;
+ ctx.strokeStyle='rgba(216,198,154,.75)';ctx.lineWidth=1.6;
+ ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.stroke();
+ ctx.strokeStyle='rgba(216,198,154,.28)';
+ for(const alt of[30,60]){ctx.beginPath();ctx.arc(cx,cy,R*(90-alt)/90,0,7);ctx.stroke();}
+ ctx.fillStyle='rgba(243,233,210,.9)';ctx.textAlign='center';ctx.font='600 13px Georgia';
+ ctx.fillText('N',cx,cy-R-8);ctx.fillText('S',cx,cy+R+20);
+ ctx.fillText('E',cx-R+14,cy+4);ctx.fillText('W',cx+R-14,cy+4);
+ ctx.fillText('✦ zenith',cx,cy-8);
+ ctx.font='italic 12px Georgia';ctx.fillStyle='rgba(216,198,154,.85)';
+ ctx.fillText('the whole dome, horizon to horizon — east left, as you look up',cx,cy+R+40);}
+function drawFigures(date){
+ if(!linesOn)return;
+ ctx.strokeStyle='rgba(150,180,255,.5)';ctx.lineWidth=1.1;
+ ctx.fillStyle='rgba(190,205,255,.85)';ctx.font='600 11px Georgia';ctx.textAlign='center';
+ for(const fig of FIGURES){let mx=0,my=0,n=0;
+  for(const s of fig.seg){const a=altazOf(s[0],s[1],date),b=altazOf(s[2],s[3],date);
+   if(mode!=='dome'&&(a.alt<-2||b.alt<-2))continue;
+   const pa=project(a.az,a.alt),pb=project(b.az,b.alt);
+   if(!pa.visible||!pb.visible)continue;
+   ctx.beginPath();ctx.moveTo(pa.x,pa.y);ctx.lineTo(pb.x,pb.y);ctx.stroke();
+   mx+=pa.x;my+=pa.y;n++;}
+  if(n>1&&labelsOn)ctx.fillText(fig.name,mx/n,my/n-10);}}
+function drawStars(date){
+ for(const s of STARS){const aa=altazOf(s[0],s[1],date);
+  if(mode!=='dome'&&aa.alt<-2)continue;
+  const p=project(aa.az,aa.alt);if(!p.visible)continue;
+  const r=Math.max(.8,3.2-s[2]*0.55);
+  ctx.globalAlpha=Math.max(.3,1-s[2]*0.15);ctx.fillStyle='#f7f2df';
+  ctx.beginPath();ctx.arc(p.x,p.y,r,0,7);ctx.fill();}
+ ctx.globalAlpha=1;}
+function drawBodies(){
+ for(const b of bodies){if(mode!=='dome'&&b.alt<-3)continue;
+  const p=project(b.az,b.alt);if(!p.visible)continue;
+  b._x=p.x;b._y=p.y;
+  const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,b.r*4.4);
+  glow.addColorStop(0,b.color+'cc');glow.addColorStop(1,b.color+'00');
+  ctx.fillStyle=glow;ctx.beginPath();ctx.arc(p.x,p.y,b.r*4.4,0,7);ctx.fill();
+  ctx.fillStyle=b.color;ctx.beginPath();ctx.arc(p.x,p.y,b.r,0,7);ctx.fill();
+  if(b.body==='Moon'&&moonFrac!=null){ctx.fillStyle='rgba(4,6,18,.88)';
+   ctx.beginPath();ctx.arc(p.x+b.r*(1-moonFrac)*1.15,p.y,b.r*0.94,0,7);ctx.fill();}
+  if(b.ring){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(b.tilt?-1.25:-0.32);
+   ctx.strokeStyle=b.color;ctx.globalAlpha=.9;ctx.lineWidth=2;
+   ctx.beginPath();ctx.ellipse(0,0,b.r*1.9,b.r*0.55,0,0,7);ctx.stroke();ctx.restore();ctx.globalAlpha=1;}
+  if(labelsOn){ctx.fillStyle='rgba(243,233,210,.96)';ctx.textAlign='center';
+   ctx.font='600 13px Georgia';ctx.shadowColor='#000';ctx.shadowBlur=6;
+   ctx.fillText(b.god.split(' — ')[0].toUpperCase(),p.x,p.y+b.r+18);ctx.shadowBlur=0;}}}
+/* ---------- Orbits view ---------- */
+const ORBIT_GODS=GODS.filter(g=>g.au>0);
+function orbitXY(v,cx,cy,scale){
+ const r=Math.hypot(v.x,v.y),lr=Math.log10(1+r)/Math.log10(1+42);
+ const a=Math.atan2(v.y,v.x);
+ return{x:cx+Math.cos(a)*lr*scale,y:cy-Math.sin(a)*lr*scale,r};}
+function drawOrbits(date,alpha,zoom){
+ ctx.save();ctx.globalAlpha=alpha;
+ const bg=ctx.createRadialGradient(W/2,H*0.52,40,W/2,H*0.52,H*0.75);
+ bg.addColorStop(0,'#0a1026');bg.addColorStop(1,'#02030a');
+ ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ const cx=W/2,cy=H*0.52,scale=Math.min(W,H)*0.46*(zoom||1);
+ /* Athena's belt */
+ const r=seeded(314);
+ for(let i=0;i<420;i++){const au=2.06+r()*1.24,a=r()*Math.PI*2;
+  const p=orbitXY({x:Math.cos(a)*au,y:Math.sin(a)*au},cx,cy,scale);
+  ctx.globalAlpha=alpha*(0.25+r()*0.6);ctx.fillStyle='#cbb98d';
+  ctx.fillRect(p.x,p.y,1.4,1.4);}
+ ctx.globalAlpha=alpha;
+ /* orbit paths — true heliocentric places sampled over one period */
+ for(const g of ORBIT_GODS){const pts=orbitPath(g,date);
+  ctx.strokeStyle=g.color+'55';ctx.lineWidth=1.1;ctx.beginPath();
+  pts.forEach((v,i)=>{const p=orbitXY(v,cx,cy,scale);
+   i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);});
+  ctx.closePath();ctx.stroke();}
+ /* Apollo at the center */
+ const sg=ctx.createRadialGradient(cx,cy,0,cx,cy,54);
+ sg.addColorStop(0,'rgba(255,217,138,.95)');sg.addColorStop(1,'rgba(255,217,138,0)');
+ ctx.fillStyle=sg;ctx.beginPath();ctx.arc(cx,cy,54,0,7);ctx.fill();
+ ctx.fillStyle='#ffd98a';ctx.beginPath();ctx.arc(cx,cy,11,0,7);ctx.fill();
+ if(labelsOn){ctx.fillStyle='#f3e9d2';ctx.textAlign='center';ctx.font='600 12px Georgia';
+  ctx.fillText('APOLLO',cx,cy+28);}
+ for(const g of ORBIT_GODS){const v=helioEcl(g.body,date),p=orbitXY(v,cx,cy,scale);
+  const b=bodies.find(x=>x.body===g.body)||{...g,az:0,alt:0};
+  b._x=p.x;b._y=p.y;b._orbit=true;
+  const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,g.r*3.6);
+  glow.addColorStop(0,g.color+'bb');glow.addColorStop(1,g.color+'00');
+  ctx.fillStyle=glow;ctx.beginPath();ctx.arc(p.x,p.y,g.r*3.6,0,7);ctx.fill();
+  ctx.fillStyle=g.color;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(4,g.r*0.72),0,7);ctx.fill();
+  if(g.ring){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(g.tilt?-1.25:-0.32);
+   ctx.strokeStyle=g.color;ctx.lineWidth=1.8;
+   ctx.beginPath();ctx.ellipse(0,0,g.r*1.5,g.r*0.45,0,0,7);ctx.stroke();ctx.restore();}
+  if(labelsOn){ctx.fillStyle='rgba(243,233,210,.96)';ctx.textAlign='center';
+   ctx.font='600 12px Georgia';ctx.shadowColor='#000';ctx.shadowBlur=6;
+   const la=Math.atan2(p.y-cy,p.x-cx);ctx.fillText(g.god.split(' — ')[0].toUpperCase(),p.x+Math.cos(la)*16,p.y+Math.sin(la)*16+g.r+8);ctx.shadowBlur=0;}}
+ ctx.fillStyle='rgba(216,198,154,.9)';ctx.textAlign='center';
+ ctx.font='italic 12.5px Georgia';
+ ctx.fillText('heliocentric · true places, log-radius scale (labelled, not to scale)',cx,H*0.855);
+ ctx.fillText('Athena keeps the belt · Hades walks the far dark',cx,H*0.855+18);
+ ctx.restore();}
+/* ---------- programmed shows (actions) ---------- */
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
 const clamp01=t=>Math.max(0,Math.min(1,t));
-let captureT=null; // null = live room; number = dramatic 10s camera
+const lerp=(a,b,k)=>a+(b-a)*k;
+function angLerp(a,b,k){let d=((b-a+540)%360)-180;return(a+d*k+360)%360;}
+function brightestAbove(){return bodies.filter(b=>b.alt>2&&b.body!=='Sun')
+ .sort((a,b)=>b.r-a.r)[0];}
+function applyShow(name,t){
+ /* t in [0,10). Deterministic: same t, same frame. Sets mode/camera/time. */
+ showTitle='';skyBright=0;orbitFade=0;extraDays=0;
+ const base=FIXED||simBase;
+ if(name==='tonight'){
+  mode='horizon';const target=brightestAbove();
+  const endAz=target?target.az:180,endAlt=target?Math.max(18,Math.min(46,target.alt+12)):34;
+  const k=ease(clamp01(t/8.5));
+  view.az=angLerp(endAz-48,endAz,k);view.alt=lerp(3,endAlt,k);view.fov=lerp(96,64,k);
+  extraDays=(t/10)*0.09; /* ~2.2h of wheeling across the show */
+  if(t>8.2)showTitle='THE OLYMPIAN PLANETS|tonight, rising over Bucksport';
+ }else if(name==='tour'){
+  mode='horizon';
+  const stops=bodies.filter(b=>b.alt>4&&b.body!=='Sun').sort((a,b)=>a.az-b.az);
+  if(stops.length){const seg=10/stops.length,i=Math.min(stops.length-1,Math.floor(t/seg));
+   const cur=stops[i],nxt=stops[Math.min(stops.length-1,i+1)];
+   const k=ease(clamp01(((t-i*seg)/seg-0.55)/0.45));
+   view.az=angLerp(cur.az,nxt.az,k);view.alt=lerp(Math.max(16,cur.alt+8),Math.max(16,nxt.alt+8),k);
+   view.fov=58;showTitle=cur.god.split(' — ')[0].toUpperCase()+'|'+cur.omen;}
+ }else if(name==='dawn'){
+  mode='horizon';view.az=118;view.alt=lerp(22,10,ease(clamp01(t/9)));view.fov=82;
+  let rise=null;try{rise=Astronomy.SearchRiseSet(Astronomy.Body.Sun,
+   new Astronomy.Observer(LAT,LON,10),+1,base,2);}catch(e){}
+  const totalMin=rise?Math.max(30,(rise.date-base)/60000):420;
+  extraDays=(ease(clamp01(t/9.4))*totalMin)/1440;
+  skyBright=ease(clamp01((t-4.5)/5));
+  if(t>8.2)showTitle='APOLLO RETURNS|the hearth wakes — Hestia keeps the ground';
+ }else{ /* orbits reveal */
+  const k1=ease(clamp01(t/3.2));
+  mode='horizon';view.az=lerp(105,150,k1);view.alt=lerp(4,30,k1);view.fov=lerp(96,72,k1);
+  if(t>3.2){orbitFade=ease(clamp01((t-3.2)/2.4));
+   extraDays=ease(clamp01((t-5.2)/4.8))*180; /* half a year of true motion */
+   if(orbitFade>=1)mode='orbits';}
+  if(t>8.4)showTitle='THE OLYMPIAN PLANETS|one sky, one system, one question';
+ }
+ computeSky(new Date(base.getTime()+extraDays*86400000+timeOffsetMin*60000));
+ return name;}
+let captureShow=null,captureT=null;
 function render(now){
-  const t=captureT;
-  if(t!=null){ // dramatic camera: low over the river, rise to tonight's omen wanderer
-    const target=bodies.find(b=>omen&&b.god===omen.god&&b.alt>0)||bodies.filter(b=>b.alt>5).sort((a,b)=>b.alt-a.alt)[0];
-    const endAz=target?target.az:180, endAlt=target?Math.max(16,Math.min(48,target.alt+10)):34;
-    const k=ease(clamp01(t/8.5));
-    view.az=endAz-42+42*k; view.alt=4+(endAlt-4)*k; view.fov=94-28*k;
-  }
-  const sky=ctx.createLinearGradient(0,0,0,H);
-  sky.addColorStop(0,'#02030a');sky.addColorStop(.55,'#071026');sky.addColorStop(.82,'#12203f');sky.addColorStop(1,'#1a2340');
-  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
-  // Milky Way — Dionysus, the vine of stars (galactic plane glow)
-  if(gc){for(let i=-26;i<=26;i++){const p=project(gc.az+i*2.6,gc.alt+i*1.15);
-    if(!p.visible)continue;const rad=H*0.16*(1-Math.abs(i)/34);
-    const g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,rad);
-    g.addColorStop(0,'rgba(196,178,255,.10)');g.addColorStop(1,'rgba(196,178,255,0)');
-    ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,rad,0,7);ctx.fill();}}
-  // dust stars
-  for(const s of dust){const p=project(s.az,s.alt);if(!p.visible)continue;
-    ctx.globalAlpha=.25+.6*s.m;ctx.fillStyle='#dfe8ff';
-    ctx.fillRect(p.x,p.y,s.m>0.92?2:1.2,s.m>0.92?2:1.2);}
-  ctx.globalAlpha=1;
-  // real bright stars (HYG-derived)
-  for(const s of STARS){const aa=altaz(s[0],s[1],skyDate);if(aa.alt<-2)continue;
-    const p=project(aa.az,aa.alt);if(!p.visible)continue;
-    const r=Math.max(1,3.4-s[2]*0.6);
-    ctx.globalAlpha=Math.max(.35,1-s[2]*0.16);ctx.fillStyle='#f4f0e2';
-    ctx.beginPath();ctx.arc(p.x,p.y,r,0,7);ctx.fill();}
-  ctx.globalAlpha=1;
-  // Olympian wanderers
-  for(const b of bodies){if(b.alt<-3)continue;const p=project(b.az,b.alt);if(!p.visible)continue;
-    b._x=p.x;b._y=p.y;
-    const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,b.r*4.2);
-    glow.addColorStop(0,b.color+'cc');glow.addColorStop(1,b.color+'00');
-    ctx.fillStyle=glow;ctx.beginPath();ctx.arc(p.x,p.y,b.r*4.2,0,7);ctx.fill();
-    ctx.fillStyle=b.color;ctx.beginPath();ctx.arc(p.x,p.y,b.r,0,7);ctx.fill();
-    if(b.body==='Moon'&&moonFrac!=null){ctx.fillStyle='rgba(4,6,18,.88)';
-      ctx.beginPath();ctx.arc(p.x+b.r*(1-moonFrac)*1.15,p.y,b.r*0.94,0,7);ctx.fill();}
-    if(b.ring){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(b.tilt?-1.25:-0.32);
-      ctx.strokeStyle=b.color;ctx.globalAlpha=.85;ctx.lineWidth=2;
-      ctx.beginPath();ctx.ellipse(0,0,b.r*1.9,b.r*0.55,0,0,7);ctx.stroke();ctx.restore();ctx.globalAlpha=1;}
-    ctx.fillStyle='rgba(243,233,210,.95)';ctx.textAlign='center';
-    ctx.font='600 13px Georgia';ctx.shadowColor='#000';ctx.shadowBlur=6;
-    ctx.fillText(b.god.split(' — ')[0].toUpperCase(),p.x,p.y+b.r+18);ctx.shadowBlur=0;}
-  // river + pine horizon (Hestia's hearth ground)
-  const horizonY=H*0.86;
-  const river=ctx.createLinearGradient(0,horizonY,0,H);
-  river.addColorStop(0,'#0a1530');river.addColorStop(1,'#03050e');
-  ctx.fillStyle=river;ctx.fillRect(0,horizonY,W,H-horizonY);
-  const r=seeded(77);ctx.strokeStyle='rgba(190,205,255,.35)';
-  for(let i=0;i<46;i++){const y=horizonY+4+r()*(H-horizonY-8),x=r()*W,len=8+r()*46;
-    ctx.globalAlpha=.12+r()*.3;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+len,y);ctx.stroke();}
-  ctx.globalAlpha=1;
-  pines(horizonY+6,H*0.075,'#050a16',41);
-  pines(horizonY+16,H*0.05,'#02040a',97);
-  // Charon lantern — the liked drama, kept: one light on the near bank
-  const lx=W*0.14,ly=horizonY+10,flick=t!=null?0.85+0.15*Math.sin(t*7):0.92;
-  const lg=ctx.createRadialGradient(lx,ly,0,lx,ly,90*flick);
-  lg.addColorStop(0,'rgba(255,196,96,.75)');lg.addColorStop(1,'rgba(255,196,96,0)');
-  ctx.fillStyle=lg;ctx.beginPath();ctx.arc(lx,ly,90*flick,0,7);ctx.fill();
-  ctx.fillStyle='#ffd98a';ctx.beginPath();ctx.arc(lx,ly,4.5,0,7);ctx.fill();
-  ctx.strokeStyle='rgba(255,217,138,.8)';ctx.lineWidth=1.6;
-  ctx.strokeRect(lx-7,ly-11,14,20);
-  // omen card foreground
-  if(omen){if(t==null){drawCard(W/2,H*0.70,Math.min(W*0.52,230),Math.min(W*0.52,230)*1.45,0.96,1);}
-    else{const k=clamp01((t-5.6)/2.6),rise=ease(k);
-      const w=Math.min(W*0.58,300)*(0.7+0.3*rise);
-      drawCard(W/2,H*1.08-rise*H*0.40,w,w*1.45,rise,Math.cos((1-rise)*Math.PI));}}
-  // capture title card, final beat
-  if(t!=null&&t>8.2){const a=clamp01((t-8.2)/1.1);ctx.globalAlpha=a;ctx.textAlign='center';
-    ctx.fillStyle='#f3e9d2';ctx.shadowColor='#000';ctx.shadowBlur=16;
-    ctx.font=`600 ${Math.min(W*0.062,30)}px Georgia`;
-    ctx.fillText('THE OLYMPIAN PLANETS',W/2,H*0.16);
-    ctx.font=`italic ${Math.min(W*0.04,19)}px Georgia`;ctx.fillStyle='#d8c69a';
-    ctx.fillText('what is the weather around your question?',W/2,H*0.16+34);
-    ctx.shadowBlur=0;ctx.globalAlpha=1;}
-  const vg=ctx.createRadialGradient(W/2,H/2,H*0.32,W/2,H/2,H*0.78);
-  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.55)');
-  ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+ const date=(captureT!=null&&captureShow)?applyShow(captureShow,captureT)&&
+   new Date((FIXED||simBase).getTime()+extraDays*86400000+timeOffsetMin*60000):simDate();
+ if(captureT==null)computeSky(date);
+ ctx.clearRect(0,0,W,H);
+ if(mode==='orbits'&&orbitFade>=1){glc.style.opacity=0;}
+ else{glc.style.opacity=1;drawDomeGL(date);}
+ if(mode!=='orbits'||orbitFade<1){
+  drawStars(date);drawFigures(date);drawBodies();
+  if(mode==='dome')drawDomeOverlay(date);else drawHorizonGround(captureT);}
+ if(orbitFade>0)drawOrbits(date,orbitFade,0.55+0.45*orbitFade);
+ else if(mode==='orbits')drawOrbits(date,1,1);
+ if(showTitle){const[big,small]=showTitle.split('|');
+  ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=16;
+  ctx.fillStyle='#f3e9d2';ctx.font=`600 ${Math.min(W*0.06,30)}px Georgia`;
+  ctx.fillText(big,W/2,H*0.15);
+  ctx.font=`italic ${Math.min(W*0.038,18)}px Georgia`;ctx.fillStyle='#d8c69a';
+  ctx.fillText(small||'',W/2,H*0.15+32);ctx.shadowBlur=0;}
+ const vg=ctx.createRadialGradient(W/2,H/2,H*0.34,W/2,H/2,H*0.8);
+ vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.5)');
+ ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+ const clock=document.getElementById('clock');
+ if(clock&&captureT==null)clock.textContent=date.toLocaleString('en-US',
+  {month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+' · Bucksport';
 }
-let lastCompute=0;
-function loop(now){
-  if(captureT==null&&now-lastCompute>30000){computeSky(FIXED||new Date());lastCompute=now;}
-  render(now);requestAnimationFrame(loop);
-}
-computeSky(skyDate);tonightOmen();
-if(q.has('capture')){document.body.classList.add('capture');captureT=0;if(!q.has('record')){
-  const t0=performance.now();
-  const tick=()=>{captureT=((performance.now()-t0)/1000)%10;requestAnimationFrame(tick);};tick();}}
-requestAnimationFrame(loop);
-// drag look + tap planet
-let drag=null,moved=0;
-cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,az:view.az,alt:view.alt};moved=0;cv.setPointerCapture(e.pointerId);});
-cv.addEventListener('pointermove',e=>{if(!drag)return;
-  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;moved=Math.max(moved,Math.abs(dx)+Math.abs(dy));
-  view.az=((drag.az-dx*0.14)%360+360)%360;
-  view.alt=Math.max(-4,Math.min(82,drag.alt+dy*0.12));});
-cv.addEventListener('pointerup',e=>{const wasDrag=moved>9;drag=null;
-  if(document.body.classList.contains('capture')){document.body.classList.remove('capture');captureT=null;return;}
-  if(wasDrag)return;
-  let best=null,bd=46;
-  for(const b of bodies){if(b._x==null)continue;const d=Math.hypot(b._x-e.clientX,b._y-e.clientY);
-    if(d<bd){bd=d;best=b;}}
-  if(best)showPanel(best);});
+let lastFrame=0;
+function loop(now){if(now-lastFrame>33){render(now);lastFrame=now;}
+ requestAnimationFrame(loop);}
+/* ---------- UI ---------- */
 const panel=document.getElementById('panel');
 function showPanel(b){
-  panel.innerHTML=`<h2>${b.glyph} ${b.god}</h2>
-   <div class="sub">${b.body} · ${b.label} · Saxon aka ${b.aka}</div>
-   <div class="omen">“${b.omen}”</div>
-   <div class="meta">True place tonight: altitude ${b.alt.toFixed(1)}°, azimuth ${b.az.toFixed(1)}° over Bucksport${b.alt<0?' — below the horizon, travelling under':''}.</div>
-   <div class="row"><a class="btn" href="../house-of-the-gods.html">Door: ${b.door}</a>
-   <button onclick="document.getElementById('panel').classList.remove('open')">Close</button></div>`;
-  panel.classList.add('open');
-}
-document.getElementById('omenBtn').onclick=()=>{tonightOmen();
-  const b=bodies.find(x=>x.god===omen.god);if(b)showPanel(b);};
-document.getElementById('captureBtn').onclick=()=>{document.body.classList.add('capture');
-  captureT=0;const t0=performance.now();
-  const tick=()=>{if(captureT==null)return;captureT=((performance.now()-t0)/1000)%10;requestAnimationFrame(tick);};tick();};
-addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('capture');captureT=null;panel.classList.remove('open');}});
-// recorder + verification handle (deterministic frames, like Reel Stage)
-window.Planetarium={renderAt:t=>{captureT=t;render(0);},bodies:()=>bodies,
-  omen:()=>omen,view:()=>view,engineOK:()=>engineOK,gc:()=>gc};
+ panel.innerHTML=`<h2>${b.glyph} ${b.god}</h2>
+  <div class="sub">${b.body} · ${b.label} · Saxon aka ${b.aka}</div>
+  <div class="omen">“${b.omen}”</div>
+  <div class="meta">${b._orbit?'True heliocentric place tonight; orbit path sampled over one full period.':
+   `True place: altitude ${b.alt.toFixed(1)}°, azimuth ${b.az.toFixed(1)}° over Bucksport${b.alt<0?' — below the horizon, travelling under':''}.`}</div>
+  <div class="row"><a class="btn" href="../house-of-the-gods.html">Door: ${b.door}</a>
+  <a class="btn" href="https://kairos-coder.github.io/divination/">Draw</a>
+  <button onclick="document.getElementById('panel').classList.remove('open')">Close</button></div>`;
+ panel.classList.add('open');}
+function setMode(m){mode=m;orbitFade=m==='orbits'?1:0;skyBright=0;showTitle='';
+ document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.view===m));
+ document.getElementById('credit').style.display=m==='horizon'?'block':'none';
+ document.getElementById('hint').textContent=m==='horizon'?'drag to look · tap a wanderer':
+  m==='dome'?'the whole dome at once · tap a wanderer':'tap a planet · time runs true';}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>setMode(b.dataset.view));
+document.getElementById('labelsBtn').onclick=e=>{labelsOn=!labelsOn;e.target.classList.toggle('on',labelsOn);};
+document.getElementById('linesBtn').onclick=e=>{linesOn=!linesOn;e.target.classList.toggle('on',linesOn);};
+document.getElementById('speedBtn').onclick=e=>{speedIdx=(speedIdx+1)%SPEEDS.length;
+ simBase=simDate();simStart=performance.now();
+ e.target.textContent='Time '+(SPEEDS[speedIdx]>=86400?'1 day/s':SPEEDS[speedIdx]+'×');};
+document.getElementById('scrub').oninput=e=>{timeOffsetMin=+e.target.value;};
+function playShow(name){captureShow=name;document.body.classList.add('capture');
+ const t0=performance.now();
+ const tick=()=>{if(captureShow!==name)return;
+  captureT=((performance.now()-t0)/1000)%10;requestAnimationFrame(tick);};tick();}
+document.getElementById('playBtn').onclick=()=>playShow(document.getElementById('showSel').value);
+document.getElementById('captureBtn').onclick=()=>playShow(document.getElementById('showSel').value);
+let drag=null,moved=0;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,az:view.az,alt:view.alt};moved=0;cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!drag||mode!=='horizon')return;
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y;moved=Math.max(moved,Math.abs(dx)+Math.abs(dy));
+ view.az=((drag.az-dx*0.14)%360+360)%360;
+ view.alt=Math.max(-2,Math.min(84,drag.alt+dy*0.12));});
+cv.addEventListener('pointerup',e=>{const wasDrag=moved>9;drag=null;
+ if(document.body.classList.contains('capture')){
+  document.body.classList.remove('capture');captureShow=null;captureT=null;
+  extraDays=0;orbitFade=mode==='orbits'?1:0;setMode(mode==='orbits'?'orbits':'horizon');return;}
+ if(wasDrag)return;
+ let best=null,bd=48;
+ const pool=mode==='orbits'?ORBIT_GODS.map(g=>bodies.find(b=>b.body===g.body)||g):bodies;
+ for(const b of pool){if(b._x==null)continue;
+  const d=Math.hypot(b._x-e.clientX,b._y-e.clientY);if(d<bd){bd=d;best=b;}}
+ if(best)showPanel(best);});
+addEventListener('keydown',e=>{if(e.key==='Escape'){
+ document.body.classList.remove('capture');captureShow=null;captureT=null;panel.classList.remove('open');}});
+addEventListener('resize',resize);
+/* ---------- boot ---------- */
+glInit();resize();computeSky(simDate());setMode(mode);
+if(!engineOK){const el=document.getElementById('err');el.style.display='block';
+ el.textContent='Ephemeris failed to load — sky cannot be placed honestly tonight.';}
+if(q.has('capture')||q.has('show')){const name=q.get('show')||'orbits';
+ if(q.has('record')){captureShow=name;captureT=0;document.body.classList.add('capture');}
+ else playShow(name);}
+requestAnimationFrame(loop);
+window.Planetarium={renderAt:(t,show)=>{captureShow=show||'orbits';captureT=t;render(0);},
+ setView:m=>{captureShow=null;captureT=null;setMode(m);render(0);},
+ bodies:()=>bodies,view:()=>view,mode:()=>mode,engineOK:()=>engineOK,
+ texReady:()=>texReady,gc:()=>gc};
 </script></body></html>
