@@ -139,7 +139,7 @@ function computeSky(date){
 }
 function helioEcl(body,date){const v=Astronomy.HelioVector(Astronomy.Body[body],date);
  const e=23.4393*D2R;return{x:v.x,y:v.y*Math.cos(e)+v.z*Math.sin(e),z:-v.y*Math.sin(e)+v.z*Math.cos(e)};}
-function orbitPath(g,date){const key=g.body+date.toISOString().slice(0,10);
+function orbitPath(g,date){const key=g.body; /* path shape is stable; phase comes from live place */
  if(orbitCache[key])return orbitCache[key];
  const pts=[],n=96;for(let i=0;i<=n;i++){const d=new Date(date.getTime()+g.period*86400000*i/n);
   pts.push(helioEcl(g.body,d));}
@@ -335,7 +335,7 @@ function drawOrbits(date,alpha,zoom){
  ctx.fillStyle=sg;ctx.beginPath();ctx.arc(cx,cy,54,0,7);ctx.fill();
  ctx.fillStyle='#ffd98a';ctx.beginPath();ctx.arc(cx,cy,11,0,7);ctx.fill();
  if(labelsOn){ctx.fillStyle='#f3e9d2';ctx.textAlign='center';ctx.font='600 12px Georgia';
-  ctx.fillText('APOLLO',cx,cy+28);}
+  ctx.fillText('APOLLO',cx,cy-24);}
  for(const g of ORBIT_GODS){const v=helioEcl(g.body,date),p=orbitXY(v,cx,cy,scale);
   const b=bodies.find(x=>x.body===g.body)||{...g,az:0,alt:0};
   b._x=p.x;b._y=p.y;b._orbit=true;
@@ -347,8 +347,10 @@ function drawOrbits(date,alpha,zoom){
    ctx.strokeStyle=g.color;ctx.lineWidth=1.8;
    ctx.beginPath();ctx.ellipse(0,0,g.r*1.5,g.r*0.45,0,0,7);ctx.stroke();ctx.restore();}
   if(labelsOn){ctx.fillStyle='rgba(243,233,210,.96)';ctx.textAlign='center';
-   ctx.font='600 12px Georgia';ctx.shadowColor='#000';ctx.shadowBlur=6;
-   const la=Math.atan2(p.y-cy,p.x-cx);ctx.fillText(g.god.split(' — ')[0].toUpperCase(),p.x+Math.cos(la)*16,p.y+Math.sin(la)*16+g.r+8);ctx.shadowBlur=0;}}
+   ctx.font='600 '+(g.au<2?11:12)+'px Georgia';ctx.shadowColor='#000';ctx.shadowBlur=6;
+   const la=Math.atan2(p.y-cy,p.x-cx),off=g.au<2?27:17;
+   const lx=Math.max(46,Math.min(W-46,p.x+Math.cos(la)*off));
+   ctx.fillText(g.god.split(' — ')[0].toUpperCase(),lx,p.y+Math.sin(la)*off+g.r+8);ctx.shadowBlur=0;}}
  ctx.fillStyle='rgba(216,198,154,.9)';ctx.textAlign='center';
  ctx.font='italic 12.5px Georgia';
  ctx.fillText('heliocentric · true places, log-radius scale (labelled, not to scale)',cx,H*0.855);
@@ -483,7 +485,7 @@ if(!engineOK){const el=document.getElementById('err');el.style.display='block';
 if(q.has('capture')||q.has('show')){const name=q.get('show')||'orbits';
  if(q.has('record')){captureShow=name;captureT=0;document.body.classList.add('capture');}
  else playShow(name);}
-requestAnimationFrame(loop);
+if(!q.has('record'))requestAnimationFrame(loop);
 window.Planetarium={renderAt:(t,show)=>{captureShow=show||'orbits';captureT=t;render(0);},
  setView:m=>{captureShow=null;captureT=null;setMode(m);render(0);},
  bodies:()=>bodies,view:()=>view,mode:()=>mode,engineOK:()=>engineOK,
