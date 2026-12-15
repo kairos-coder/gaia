@@ -1,0 +1,222 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ealdforn Studios — Fables World Map</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#f3e9d2;font-family:Georgia,serif}
+header{padding:14px 16px 6px;text-align:center}h1{margin:0;letter-spacing:.18em;font-size:22px;color:#ffd98a}
+.sub{opacity:.85;font-size:13px;margin-top:4px}.wrap{max-width:760px;margin:0 auto;padding:10px}
+canvas{width:100%;display:block;border:2px solid #6b5320;border-radius:12px;background:#10182e}
+h2{font-size:15px;letter-spacing:.12em;color:#ffd98a;margin:16px 2px 8px}
+.row{display:flex;flex-wrap:wrap;gap:8px}button{background:#1b2440;color:#f3e9d2;border:1px solid #8a6d2f;border-radius:999px;padding:10px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:44px}
+button.on{background:#ffd98a;color:#241a05;font-weight:bold}
+.card{background:#141c33;border:1px solid #3a4670;border-radius:12px;padding:12px;margin-top:10px;line-height:1.45}
+.small{font-size:13px;opacity:.88}a{color:#ffd98a}
+</style></head><body>
+<header><h1>FABLES WORLD MAP</h1><div class="sub">Ealdforn Studios · Reel Workshop · one world, every fable · Gaia dev</div></header>
+<div class="wrap">
+<div class="row" id="modes">
+<button data-m="map" class="on">🗺 Map</button><button data-m="visit">🌐 Visit in 3D</button><button data-m="scene">🎬 2D Template</button>
+</div>
+<canvas id="map" width="720" height="520" style="margin-top:10px" aria-label="Fables world map"></canvas>
+<canvas id="world3d" width="720" height="760" style="margin-top:10px;display:none" aria-label="3D fables world, 2D scenes projected as panels"></canvas>
+<div class="row" id="visitrow" style="margin-top:10px;display:none">
+<button id="visitbtn">▶ Visit selected place</button><button id="orbitbtn" class="on">Orbit: on</button>
+<span class="small" style="align-self:center">drag to look · 2D scenes stand as projected panels in the 3D world · visit = camera travels, then settles into the 2D template</span>
+</div>
+<div class="row" id="locs" style="margin-top:10px"></div>
+<h2 id="scenetitle">BACKGROUND TEMPLATES</h2>
+<div class="row" id="scenes"></div>
+<canvas id="stage" width="720" height="900" style="margin-top:10px;display:none" aria-label="Background template preview"></canvas>
+<div class="card" id="info"></div>
+<div class="card small"><b>Provenance:</b> Calliope (Gemini bench seat on the OptiPlex) actually consulted 2026-12-15 for location/scene/palette/anchor spec — hub-and-spoke map, vineyard press house, palettes adapted to house winter. Livia (ChatGPT) and Daedalus (DeepSeek) browser seats were <b>not</b> visited in this pass; no council unanimity claimed. Templates + 3D visit built by Clio from existing Reel Workshop landscapes. Matthew judges.
+<br><br><a href="../pixel-workshop/">← Reel Workshop</a> · <a href="../pixel-workshop-3d/">3D Workshop</a></div>
+</div>
+<script>
+const LOCATIONS=[
+{id:'snow',icon:'❄️',name:'Snowfield Hub',x:360,y:265,wx:0,wz:0,fable:'General · Fox & Crow · camp',desc:'The shared winter commons. Every fable road starts at the hearth.',scenes:[
+ {id:'hearth',name:'Hearth Camp',kind:'snow-hearth',anchors:'spawn: hearth · trigger: warm/rest · exits: all roads'},
+ {id:'branch',name:'Moon Branch',kind:'snow-branch',anchors:'spawn: branch · trigger: caw/drop cheese · exit: moon loop'},
+ {id:'stones',name:'Standing Stones',kind:'snow-stones',anchors:'spawn: stones · trigger: moon omen · exit: snowfield'}]},
+{id:'race',icon:'🏁',name:'Race Track',x:150,y:120,wx:-15,wz:-11,fable:'Tortoise & Hare',desc:'Start arch, long winding forest trail, finish arch. One continuous track.',scenes:[
+ {id:'start',name:'1 · Start Line',kind:'race-start',anchors:'spawn: behind line · trigger: challenge/boast · exit: trail'},
+ {id:'trail',name:'2 · Forest Trail',kind:'race-trail',anchors:'spawn: trail bend · trigger: nap/pass · exit: finish'},
+ {id:'finish',name:'3 · Finish Line',kind:'race-finish',anchors:'spawn: finish lane · trigger: trophy/confetti · exit: hub'}]},
+{id:'vineyard',icon:'🍇',name:'Vineyard',x:565,y:405,wx:14,wz:10,fable:'Fox & Grapes',desc:'Trellis rows, the high vine, press house, and the sour gate. Grapes stay a separate prop — never in the fox frame.',scenes:[
+ {id:'rows',name:'1 · Trellis Rows',kind:'vine-rows',anchors:'spawn: row end · trigger: thirsty walk-in · exit: high vine'},
+ {id:'highvine',name:'2 · The High Vine',kind:'vine-high',anchors:'spawn: under vine · trigger: jump ×3, grapes sway · exit: gate'},
+ {id:'press',name:'3 · Press House',kind:'vine-press',anchors:'spawn: press door · trigger: barrels/cellar · exit: rows'},
+ {id:'gate',name:'4 · Sour Gate',kind:'vine-gate',anchors:'spawn: gate · trigger: “sour anyway” walk-away · exit: hub'}]},
+{id:'farm',icon:'🏠',name:'Farmhouse',x:575,y:130,wx:15,wz:-10,fable:'Wolf & House Dog',desc:'Winter road, farmhouse yard with the collar, and the woods edge where freedom wins.',scenes:[
+ {id:'road',name:'1 · Winter Road',kind:'farm-road',anchors:'spawn: road · trigger: lean wolf meets fat dog · exit: yard'},
+ {id:'yard',name:'2 · Farmhouse Yard',kind:'farm-yard',anchors:'spawn: yard · trigger: collar reveal · exit: woods'},
+ {id:'woods',name:'3 · Woods Edge',kind:'farm-woods',anchors:'spawn: treeline · trigger: gallop home, howl · exit: hub'}]},
+];
+let curLoc=LOCATIONS[0],curScene=curLoc.scenes[0],mode='map';
+const $=id=>document.getElementById(id);
+function setMode(m){mode=m;$('map').style.display=m==='map'?'block':'none';
+ $('world3d').style.display=m==='visit'?'block':'none';$('visitrow').style.display=m==='visit'?'flex':'none';
+ $('stage').style.display=m==='scene'?'block':'none';
+ document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));}
+document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+function buttons(){ $('locs').innerHTML=LOCATIONS.map(l=>`<button data-l="${l.id}" class="${l===curLoc?'on':''}">${l.icon} ${l.name}</button>`).join('');
+ $('scenes').innerHTML=curLoc.scenes.map(s=>`<button data-s="${s.id}" class="${s===curScene?'on':''}">${s.name}</button>`).join('');
+ $('scenetitle').textContent=curLoc.icon+' '+curLoc.name.toUpperCase()+' — BACKGROUND TEMPLATES';
+ $('info').innerHTML=`<b>${curLoc.name}</b> · ${curLoc.fable}<br>${curLoc.desc}<br><span class="small">Scene: <b>${curScene.name}</b> · ${curScene.anchors}</span>`;
+ document.querySelectorAll('#locs button').forEach(b=>b.onclick=()=>selectLoc(b.dataset.l));
+ document.querySelectorAll('#scenes button').forEach(b=>b.onclick=()=>{curScene=curLoc.scenes.find(s=>s.id===b.dataset.s);buttons();if(mode==='map')setMode('scene');});}
+function selectLoc(id){curLoc=LOCATIONS.find(l=>l.id===id);curScene=curLoc.scenes[0];buttons();history.replaceState(null,'','?loc='+id+(mode==='visit'?'&mode=visit':''));}
+const q=new URLSearchParams(location.search);
+if(q.get('loc')&&LOCATIONS.some(l=>l.id===q.get('loc'))){curLoc=LOCATIONS.find(l=>l.id===q.get('loc'));curScene=curLoc.scenes[0];}
+buttons(); if(q.get('mode')==='visit')setMode('visit'); if(q.get('mode')==='scene')setMode('scene');
+// --- 2D background template kit (reusable) ---
+function sky(c,W,H,dawn){const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,dawn?'#2b2a4a':'#0d1530');g.addColorStop(.55,dawn?'#7a4a3a':'#1b2a4d');g.addColorStop(1,'#d9e4ee');c.fillStyle=g;c.fillRect(0,0,W,H);
+ c.fillStyle='#f6ecd2';c.beginPath();c.arc(W*.78,H*.16,H*.05,0,7);c.fill();c.fillStyle='rgba(246,236,210,.18)';c.beginPath();c.arc(W*.78,H*.16,H*.08,0,7);c.fill();
+ c.fillStyle='#fff';for(let i=0;i<70;i++){c.globalAlpha=.35+((i*37)%60)/100;c.fillRect((i*97)%W,(i*61)%(H*.45),2,2);}c.globalAlpha=1;}
+function pine(c,x,y,s,layer){const cols=[['#1e4d3f','#2e7d52'],['#175c34','#23804a'],['#0f4426','#1f7a42']][layer];
+ c.fillStyle='#3a2a1a';c.fillRect(x-4*s,y-26*s,8*s,26*s);
+ for(let i=0;i<5;i++){const w=(54-i*9)*s,yy=y-(22+i*24)*s;c.fillStyle=cols[0];c.beginPath();c.moveTo(x-w/2,yy);c.lineTo(x,yy-34*s);c.lineTo(x+w/2,yy);c.fill();
+ c.fillStyle=cols[1];c.beginPath();c.moveTo(x,yy-34*s);c.lineTo(x+w/2,yy);c.lineTo(x,yy);c.fill();
+ c.fillStyle='rgba(255,255,255,.85)';c.beginPath();c.moveTo(x-9*s,yy-24*s);c.lineTo(x,yy-34*s);c.lineTo(x+9*s,yy-24*s);c.fill();}}
+function treeline(c,W,y,s,layer,seed){for(let i=0;i<9;i++)pine(c,30+i*(W/8)+((i*seed)%23),y+((i*seed)%17),s*(0.85+((i*13)%30)/100),layer);}
+function ground(c,W,H,y,col){c.fillStyle=col||'#e8eef4';c.fillRect(0,y,W,H-y);c.fillStyle='rgba(160,180,205,.35)';for(let i=0;i<8;i++){c.beginPath();c.ellipse((i*131)%W,y+40+(i*47)%Math.max(20,H-y-50),90,14,0,0,7);c.fill();}}
+function trail(c,W,H){c.strokeStyle='#8a6a45';c.lineWidth=H*.038;c.lineCap='round';c.beginPath();c.moveTo(W*.15,H);c.bezierCurveTo(W*.8,H*.82,W*.15,H*.68,W*.55,H*.52);c.stroke();
+ c.strokeStyle='#a8845c';c.lineWidth=H*.025;c.beginPath();c.moveTo(W*.15,H);c.bezierCurveTo(W*.8,H*.82,W*.15,H*.68,W*.55,H*.52);c.stroke();}
+function arch(c,W,y,label,check){const u=y/700;c.fillStyle='#5a4028';c.fillRect(W*.16,y-190*u,16,190*u);c.fillRect(W*.84-16,y-190*u,16,190*u);
+ c.fillStyle=check?'#222':'#7a2e2e';c.fillRect(W*.13,y-228*u,W*.74,44*u);
+ if(check){for(let i=0;i<14;i++)for(let j=0;j<2;j++){c.fillStyle=(i+j)%2?'#fff':'#111';c.fillRect(W*.13+i*W*.74/14,y-228*u+j*22*u,W*.74/14,22*u);}}
+ c.fillStyle='#ffd98a';c.font='bold '+(30*u)+'px Georgia';c.textAlign='center';c.fillText(label,W/2,y-196*u);
+ for(let i=0;i<7;i++){c.fillStyle=['#c94f4f','#ffd98a','#4f8ac9'][i%3];const x=W*.18+i*W*.105;c.beginPath();c.moveTo(x,y-184*u);c.lineTo(x+16,y-184*u);c.lineTo(x+8,y-162*u);c.fill();}}
+function grapes(c,x,y,s){c.strokeStyle='#4a3520';c.lineWidth=5*s;c.beginPath();c.moveTo(x-70*s,y-60*s);c.quadraticCurveTo(x,y-85*s,x+70*s,y-60*s);c.stroke();
+ c.fillStyle='#2e7d52';for(const dx of[-38,0,38]){c.beginPath();c.ellipse(x+dx*s,y-52*s,20*s,11*s,dx/60,0,7);c.fill();}
+ for(let r=0;r<5;r++)for(let i=0;i<5-r;i++){c.fillStyle=r%2?'#6b3fa0':'#7d4fb5';c.beginPath();c.arc(x+(i-(4-r)/2)*17*s,y+(-28+r*17)*s,10*s,0,7);c.fill();
+ c.fillStyle='rgba(255,255,255,.5)';c.beginPath();c.arc(x+(i-(4-r)/2)*17*s-3*s,y+(-31+r*17)*s,3*s,0,7);c.fill();}}
+function vineRow(c,x,y,s){c.strokeStyle='#4a3520';c.lineWidth=7*s;c.beginPath();c.moveTo(x,y);c.lineTo(x,y-150*s);c.stroke();
+ c.lineWidth=4*s;c.beginPath();c.moveTo(x-55*s,y-140*s);c.lineTo(x+55*s,y-140*s);c.stroke();
+ c.fillStyle='#1f7a42';for(let i=0;i<7;i++){c.beginPath();c.ellipse(x-48*s+i*16*s,y-(128+((i*29)%26))*s,17*s,10*s,i,0,7);c.fill();}
+ grapes(c,x+28*s,y-78*s,.55*s);}
+function house(c,x,y,s){c.fillStyle='#8a4a3a';c.fillRect(x-110*s,y-130*s,220*s,130*s);c.fillStyle='#5a2e28';
+ c.beginPath();c.moveTo(x-130*s,y-130*s);c.lineTo(x,y-205*s);c.lineTo(x+130*s,y-130*s);c.fill();
+ c.fillStyle='#fff';c.beginPath();c.moveTo(x-130*s,y-130*s);c.lineTo(x,y-205*s);c.lineTo(x+130*s,y-130*s);c.lineTo(x+112*s,y-130*s);c.lineTo(x,y-190*s);c.lineTo(x-112*s,y-130*s);c.fill();
+ c.fillStyle='#ffd98a';c.fillRect(x-72*s,y-96*s,38*s,38*s);c.fillRect(x+36*s,y-96*s,38*s,38*s);
+ c.fillStyle='#3a2a1a';c.fillRect(x-20*s,y-84*s,40*s,84*s);c.fillStyle='#6b6b6b';c.fillRect(x+58*s,y-196*s,26*s,58*s);}
+function fence(c,W,y){c.strokeStyle='#6b4a2c';c.lineWidth=7;for(let x=20;x<W;x+=86){c.beginPath();c.moveTo(x,y);c.lineTo(x,y-62);c.stroke();}
+ c.lineWidth=5;c.beginPath();c.moveTo(0,y-48);c.lineTo(W,y-48);c.moveTo(0,y-22);c.lineTo(W,y-22);c.stroke();}
+function hearth(c,x,y,t){c.fillStyle='#7a7f88';for(let i=0;i<7;i++){c.beginPath();c.arc(x-52+i*17,y,13,0,7);c.fill();}
+ for(let i=0;i<3;i++){const f=1+Math.sin(t/130+i*2)*.16;c.fillStyle=['#e06a1f','#f59a2e','#ffd98a'][i];
+ c.beginPath();c.ellipse(x,y-22-i*17,26-i*6,(34-i*7)*f,0,0,7);c.fill();}}
+function stones(c,W,y){for(const [x,h] of [[.22,150],[.38,190],[.55,165],[.72,205]]){const u=y/800;c.fillStyle='#5d6672';c.beginPath();
+ c.moveTo(W*x-26,y);c.lineTo(W*x-18,y-h*u);c.lineTo(W*x+20,y-(h+14)*u);c.lineTo(W*x+28,y);c.fill();
+ c.fillStyle='rgba(255,255,255,.8)';c.fillRect(W*x-18,y-(h+4)*u,38,8);}}
+function drawKind(c,k,t,W,H){const dawn=k.startsWith('vine');sky(c,W,H,dawn);
+ treeline(c,W,H*.52,W/760,0,37);treeline(c,W,H*.60,W/600,1,53);ground(c,W,H,H*.58,dawn?'#dfe6d8':'#e8eef4');
+ const Y=H/900,X=W/720;
+ if(k==='race-start'){trail(c,W,H);arch(c,W,700*Y,'START',false);}
+ if(k==='race-trail'){trail(c,W,H);pine(c,80*X,760*Y,2.1*X,2);pine(c,650*X,720*Y,1.9*X,2);}
+ if(k==='race-finish'){trail(c,W,H);arch(c,W,700*Y,'FINISH',true);
+  c.fillStyle='#e8b93e';c.beginPath();c.moveTo(520*X,700*Y);c.lineTo(590*X,700*Y);c.lineTo(578*X,762*Y);c.lineTo(532*X,762*Y);c.fill();c.fillRect(548*X,762*Y,14*X,34*Y);c.fillRect(528*X,796*Y,54*X,10*Y);}
+ if(k==='vine-rows'){for(let i=0;i<4;i++){vineRow(c,(110+i*170)*X,700*Y,1.05*X);vineRow(c,(60+i*190)*X,840*Y,1.35*X);}}
+ if(k==='vine-high'){vineRow(c,150*X,760*Y,1.5*X);vineRow(c,590*X,760*Y,1.5*X);grapes(c,370*X,430*Y,1.7*X);
+  c.strokeStyle='#4a3520';c.lineWidth=9;c.beginPath();c.moveTo(120*X,330*Y);c.quadraticCurveTo(370*X,285*Y,620*X,330*Y);c.stroke();}
+ if(k==='vine-press'){house(c,360*X,720*Y,1.25*X);for(const x of[120,190,545,615]){c.fillStyle='#7a5230';c.beginPath();c.ellipse(x*X,790*Y,36*X,46*Y,0,0,7);c.fill();
+  c.strokeStyle='#3a2a1a';c.lineWidth=4;c.beginPath();c.ellipse(x*X,790*Y,36*X,46*Y,0,0,7);c.stroke();}vineRow(c,90*X,700*Y,.9*X);vineRow(c,640*X,700*Y,.9*X);}
+ if(k==='vine-gate'){fence(c,W,760*Y);vineRow(c,130*X,730*Y,1.2*X);vineRow(c,600*X,730*Y,1.2*X);
+  c.fillStyle='#5a4028';c.fillRect(300*X,560*Y,14,200*Y);c.fillRect(410*X,560*Y,14,200*Y);c.fillRect(292*X,548*Y,140*X,16);}
+ if(k==='farm-road'){trail(c,W,H);house(c,575*X,560*Y,.72*X);fence(c,W,820*Y);}
+ if(k==='farm-yard'){house(c,360*X,690*Y,1.35*X);fence(c,W,830*Y);
+  c.strokeStyle='#8a4a2a';c.lineWidth=15;c.beginPath();c.arc(360*X,800*Y,44*X,0,7);c.stroke();c.fillStyle='#e8b93e';c.fillRect(392*X,786*Y,22*X,26*Y);}
+ if(k==='farm-woods'){pine(c,90*X,820*Y,2.4*X,2);pine(c,200*X,780*Y,2*X,2);pine(c,540*X,790*Y,2.2*X,2);pine(c,650*X,830*Y,2.5*X,2);trail(c,W,H);}
+ if(k==='snow-hearth'){hearth(c,360*X,790*Y,t);stones(c,W,640*Y);}
+ if(k==='snow-branch'){c.strokeStyle='#2e2118';c.lineWidth=20;c.lineCap='round';c.beginPath();c.moveTo(60*X,430*Y);c.quadraticCurveTo(360*X,380*Y,660*X,415*Y);c.stroke();
+  c.lineWidth=9;c.beginPath();c.moveTo(300*X,402*Y);c.quadraticCurveTo(360*X,330*Y,450*X,320*Y);c.stroke();}
+ if(k==='snow-stones'){stones(c,W,800*Y);hearth(c,360*X,850*Y,t);}}
+let snow=[];for(let i=0;i<130;i++)snow.push({x:Math.random()*720,y:Math.random()*900,r:1+Math.random()*2.6,s:.35+Math.random()*.9,p:Math.random()*7});
+function drawStage(t){if(mode==='scene'){const c=$('stage').getContext('2d'),W=720,H=900;
+ drawKind(c,curScene.kind,t,W,H);
+ c.fillStyle='#fff';for(const f of snow){f.y+=f.s;f.x+=Math.sin(t/900+f.p)*.35;if(f.y>H){f.y=-4;f.x=Math.random()*W;}
+  c.globalAlpha=.45+f.r/6;c.beginPath();c.arc(f.x,f.y,f.r,0,7);c.fill();}c.globalAlpha=1;
+ c.fillStyle='rgba(10,14,28,.72)';c.fillRect(18,18,470,54);c.fillStyle='#ffd98a';c.font='bold 24px Georgia';c.textAlign='left';
+ c.fillText(curLoc.icon+' '+curLoc.name+' · '+curScene.name,34,53);}
+ requestAnimationFrame(drawStage);}
+requestAnimationFrame(drawStage);
+// --- map ---
+function drawMap(){const c=$('map').getContext('2d'),W=720,H=520;sky(c,W,H,false);ground(c,W,H,330);
+ treeline(c,W,415,.55,0,29);treeline(c,W,465,.7,1,41);
+ c.strokeStyle='rgba(255,217,138,.85)';c.lineWidth=4;c.setLineDash([10,9]);
+ const hub=LOCATIONS[0];for(const l of LOCATIONS.slice(1)){c.beginPath();c.moveTo(hub.x,hub.y);
+  c.quadraticCurveTo((hub.x+l.x)/2,Math.min(hub.y,l.y)-55,l.x,l.y);c.stroke();}
+ c.setLineDash([]);
+ for(const l of LOCATIONS){const on=l===curLoc;c.fillStyle=on?'#ffd98a':'#1b2440';c.strokeStyle='#ffd98a';c.lineWidth=3;
+  c.beginPath();c.arc(l.x,l.y,on?40:34,0,7);c.fill();c.stroke();c.font='30px serif';c.textAlign='center';c.fillText(l.icon,l.x,l.y+10);
+  c.fillStyle='#fff';c.font='bold 19px Georgia';c.shadowColor='#000';c.shadowBlur=6;c.fillText(l.name,l.x,l.y+62);c.shadowBlur=0;
+  c.font='14px Georgia';c.fillStyle='#ffd98a';c.fillText(l.fable,l.x,l.y+82);}
+ c.fillStyle='#ffd98a';c.font='bold 22px Georgia';c.textAlign='left';c.fillText('🗺 FABLES WORLD',22,36);}
+setInterval(()=>{if(mode==='map')drawMap();},400);drawMap();
+$('map').onclick=e=>{const r=$('map').getBoundingClientRect(),x=(e.clientX-r.left)*720/r.width,y=(e.clientY-r.top)*520/r.height;
+ const hit=LOCATIONS.find(l=>Math.hypot(l.x-x,l.y-y)<52);if(hit){selectLoc(hit.id);setMode('visit');visit();}};
+// --- 3D visit: 2D scenes embedded as projected panels in a perspective world ---
+const panels={};for(const l of LOCATIONS){const cv=document.createElement('canvas');cv.width=360;cv.height=450;
+ drawKind(cv.getContext('2d'),l.scenes[0].kind,0,360,450);panels[l.id]=cv;}
+let cam={ang:.35,rad:30,tx:0,tz:0,pitch:.42},orbit=true,visitAnim=null,drag=null;
+$('orbitbtn').onclick=()=>{orbit=!orbit;$('orbitbtn').textContent='Orbit: '+(orbit?'on':'off');$('orbitbtn').classList.toggle('on',orbit);};
+function visit(){const from={...cam},to={ang:Math.atan2(curLoc.wx-cam.tx,curLoc.wz-cam.tz)+Math.PI,rad:13,tx:curLoc.wx,tz:curLoc.wz,pitch:.30};
+ let da=to.ang-from.ang;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;to.ang=from.ang+da;
+ visitAnim={from,to,t0:performance.now(),dur:2600};}
+$('visitbtn').onclick=visit;
+const w3=$('world3d');
+w3.addEventListener('pointerdown',e=>{drag={x:e.clientX,ang:cam.ang};w3.setPointerCapture(e.pointerId);});
+w3.addEventListener('pointermove',e=>{if(drag){cam.ang=drag.ang+(e.clientX-drag.x)/160;orbit=false;$('orbitbtn').textContent='Orbit: off';$('orbitbtn').classList.remove('on');}});
+w3.addEventListener('pointerup',()=>drag=null);
+w3.onclick=e=>{if(Math.abs(e.movementX)>4)return;const r=w3.getBoundingClientRect(),x=(e.clientX-r.left)*720/r.width,y=(e.clientY-r.top)*760/r.height;
+ let best=null,bd=90;for(const l of LOCATIONS){const p=project(l.wx,3.4,l.wz);if(!p)continue;const d=Math.hypot(p.x-x,p.y-y);if(d<bd){bd=d;best=l;}}
+ if(best){selectLoc(best.id);visit();}};
+function project(x,y,z){const dx=x-cam.tx,dz=z-cam.tz,sa=Math.sin(cam.ang),ca=Math.cos(cam.ang);
+ const cx=dx*ca-dz*sa,cz=dx*sa+dz*ca+cam.rad;if(cz<1.2)return null;
+ const f=900/cz,horizon=760*.40;
+ return{x:360+cx*f,y:horizon-(y-cam.pitch*cam.rad*.55)*f+cam.rad*1.5,f,cz};}
+function drawPanel(c,l){const W2=4.3,H2=5.3,sa=Math.sin(cam.ang),ca=Math.cos(cam.ang);
+ // panel right-vector in world space (billboard facing camera), corners projected
+ const rx=ca,rz=-sa,img=panels[l.id],slices=28;let prev=null;
+ const pts=[];for(let i=0;i<=slices;i++){const u=i/slices-.5;
+  const bx=l.wx+rx*u*W2*2,bz=l.wz+rz*u*W2*2;
+  pts.push({bot:project(bx,0,bz),top:project(bx,H2*2,bz)});}
+ if(pts.some(p=>!p.bot||!p.top))return;
+ // frame glow for selected
+ if(l===curLoc){c.strokeStyle='rgba(255,217,138,.9)';c.lineWidth=4;c.beginPath();
+  c.moveTo(pts[0].bot.x,pts[0].bot.y);c.lineTo(pts[0].top.x,pts[0].top.y);
+  c.lineTo(pts[slices].top.x,pts[slices].top.y);c.lineTo(pts[slices].bot.x,pts[slices].bot.y);c.closePath();c.stroke();}
+ for(let i=0;i<slices;i++){const a=pts[i],b=pts[i+1],sx=i/slices*img.width,sw=img.width/slices;
+  // vertical slice warped between projected top/bottom edges (perspective embed)
+  const topY=(a.top.y+b.top.y)/2,botY=(a.bot.y+b.bot.y)/2,x0=(a.top.x+a.bot.x)/2,x1=(b.top.x+b.bot.x)/2;
+  c.save();c.beginPath();c.moveTo(a.top.x,a.top.y);c.lineTo(b.top.x,b.top.y);c.lineTo(b.bot.x,b.bot.y);c.lineTo(a.bot.x,a.bot.y);c.closePath();c.clip();
+  c.drawImage(img,sx,0,sw,img.height,Math.min(x0,x1)-1,topY,Math.abs(x1-x0)+2,botY-topY);c.restore();}
+ const p=project(l.wx,H2*2+.7,l.wz);if(p){c.fillStyle='#fff';c.font='bold '+Math.max(13,Math.min(26,p.f*.55))+'px Georgia';c.textAlign='center';
+  c.shadowColor='#000';c.shadowBlur=6;c.fillText(l.icon+' '+l.name,p.x,p.y);c.shadowBlur=0;}}
+const trees3d=[];for(let i=0;i<26;i++){const a=i*2.399,r=13+(i*7)%12;trees3d.push({x:Math.cos(a)*r,z:Math.sin(a)*r,s:.8+((i*13)%40)/60});}
+function draw3d(t){if(mode==='visit'){const c=w3.getContext('2d'),W=720,H=760;
+ if(visitAnim){const k=Math.min(1,(performance.now()-visitAnim.t0)/visitAnim.dur),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+  for(const key of['ang','rad','tx','tz','pitch'])cam[key]=visitAnim.from[key]+(visitAnim.to[key]-visitAnim.from[key])*e;
+  if(k>=1){visitAnim=null;setTimeout(()=>setMode('scene'),650);}} // settle into the 2D template
+ else if(orbit&&!drag)cam.ang+=.0016;
+ sky(c,W,H,false);
+ // projected snow ground plane + grid
+ const corners=[[-24,-24],[24,-24],[24,24],[-24,24]].map(([x,z])=>project(x,0,z));
+ if(corners.every(Boolean)){c.fillStyle='#dfe8f2';c.beginPath();corners.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.closePath();c.fill();
+  c.strokeStyle='rgba(120,150,190,.35)';c.lineWidth=1;
+  for(let g=-24;g<=24;g+=4){let a=project(g,0,-24),b=project(g,0,24);if(a&&b){c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}
+   a=project(-24,0,g);b=project(24,0,g);if(a&&b){c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}}}
+ // roads hub -> locations, projected
+ c.strokeStyle='rgba(160,120,70,.9)';c.lineWidth=5;c.lineCap='round';
+ for(const l of LOCATIONS.slice(1)){c.beginPath();let started=false;
+  for(let i=0;i<=20;i++){const u=i/20,p=project(l.wx*u,0,l.wz*u);if(!p)continue;started?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y);started=true;}c.stroke();}
+ // depth-sorted: trees + scene panels far -> near
+ const items=[...trees3d.map(tr=>({z:project(tr.x,0,tr.z)?.cz||0,draw:()=>{const p=project(tr.x,0,tr.z);if(p)pine(c,p.x,p.y,Math.min(1.5,p.f/42)*tr.s,p.cz>34?0:p.cz>22?1:2);}})),
+  ...LOCATIONS.map(l=>({z:project(l.wx,0,l.wz)?.cz||0,draw:()=>drawPanel(c,l)}))];
+ items.sort((a,b)=>b.z-a.z).forEach(i=>i.draw());
+ // soft round snow
+ c.fillStyle='#fff';for(const f of snow){c.globalAlpha=.4+f.r/7;c.beginPath();c.arc(f.x,f.y*.84,f.r,0,7);c.fill();}c.globalAlpha=1;
+ c.fillStyle='rgba(10,14,28,.72)';c.fillRect(18,18,520,54);c.fillStyle='#ffd98a';c.font='bold 23px Georgia';c.textAlign='left';
+ c.fillText(visitAnim?'🌐 Travelling to '+curLoc.name+'…':'🌐 Fables World — tap a place to visit',34,53);}
+ requestAnimationFrame(draw3d);}
+requestAnimationFrame(draw3d);
+window.__world={LOCATIONS,selectLoc,setMode,visit,get loc(){return curLoc;},get scene(){return curScene;},get mode(){return mode;},cam};
+</script></body></html>
