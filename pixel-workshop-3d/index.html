@@ -32,13 +32,13 @@ const camera=new THREE.PerspectiveCamera(52,1,0.1,200);
 function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
 
-scene.add(new THREE.AmbientLight(0x8899cc,.72));
-const moonLight=new THREE.DirectionalLight(0xdfe8ff,1.05);moonLight.position.set(-12,18,-10);scene.add(moonLight);
+scene.add(new THREE.AmbientLight(0x8899cc,1.1));
+const moonLight=new THREE.DirectionalLight(0xdfe8ff,1.6);moonLight.position.set(-12,18,-10);scene.add(moonLight);
 const hearthLight=new THREE.PointLight(0xff8c3a,18,14,1.8);hearthLight.position.set(3.4,1.2,2.5);scene.add(hearthLight);
 
 // moon + glow
 const moon=new THREE.Mesh(new THREE.CircleGeometry(5.2,48),new THREE.MeshBasicMaterial({color:0xf4ecd8,fog:false}));
-moon.position.set(-10,14,-38);scene.add(moon);
+moon.position.set(-13,13,-38);scene.add(moon);
 function glowTex(){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
  const g=x.createRadialGradient(64,64,4,64,64,64);g.addColorStop(0,'rgba(255,244,200,.85)');g.addColorStop(1,'rgba(255,244,200,0)');
  x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)}
@@ -56,11 +56,11 @@ glow.scale.set(26,26,1);glow.position.copy(moon.position);scene.add(glow);
  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i);
   p.setZ(i,Math.sin(x*.35)*Math.cos(y*.3)*.35+Math.random()*.08)}
  g.computeVertexNormals();
- const ground=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xa9bcd8,roughness:1,flatShading:true}));
+ const ground=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xdfe7f5,roughness:1,flatShading:true}));
  ground.rotation.x=-Math.PI/2;ground.position.z=-8;scene.add(ground)}
 
 // path
-{const path=new THREE.Mesh(new THREE.PlaneGeometry(30,2.6),new THREE.MeshStandardMaterial({color:0x8fa3c4,roughness:1}));
+{const path=new THREE.Mesh(new THREE.PlaneGeometry(30,2.6),new THREE.MeshStandardMaterial({color:0xb9c6de,roughness:1}));
  path.rotation.x=-Math.PI/2;path.position.set(0,.06,2.2);scene.add(path)}
 
 // pine trees in depth rows
@@ -79,9 +79,9 @@ for(let i=0;i<12;i++){const x=-20+i*3.8+Math.random();if(Math.abs(x)<6)continue;
 pine(-9.5,3.5,1.15,2);pine(10.5,4.5,1.3,2);pine(13,-2,1.0,1);pine(-13,-1,1.05,1);
 
 // crow branch tree (right) + branch
-pine(5.4,-3.5,1.25,2);
+pine(6.8,-3.5,1.35,2);
 {const branch=new THREE.Mesh(new THREE.CylinderGeometry(.09,.16,4.6,7),trunkMat);
- branch.rotation.z=Math.PI/2-.18;branch.position.set(3.7,4.55,-3.5);scene.add(branch)}
+ branch.rotation.z=Math.PI/2-.18;branch.position.set(4.9,4.55,-3.5);scene.add(branch)}
 
 // hearth + stones anchors
 {const stones=new THREE.Group();
@@ -94,7 +94,13 @@ pine(5.4,-3.5,1.25,2);
  fire.position.set(3.4,.75,2.5);fire.name='fire';scene.add(fire);
  for(let i=0;i<5;i++){const s=new THREE.Mesh(new THREE.DodecahedronGeometry(.5+Math.random()*.35),
   new THREE.MeshStandardMaterial({color:0x7b8194,roughness:1,flatShading:true}));
-  s.position.set(-5.2+i*1.05,.4,-4.6+Math.sin(i)*.5);s.scale.y=1.7;s.rotation.y=i;scene.add(s)}}
+  s.position.set(-6.5+i*1.05,.4,-4.6+Math.sin(i)*.5);s.scale.y=1.7;s.rotation.y=i;scene.add(s)}}
+
+// stepping stones marking the detour lane around the hearth
+{for(let i=0;i<=10;i++){const x=0.6+i*.56;const z=2.2+2.1*Math.exp(-Math.pow((x-3.4)/1.7,2));
+ const s=new THREE.Mesh(new THREE.CylinderGeometry(.34,.4,.09,7),
+  new THREE.MeshStandardMaterial({color:0x9aa4ba,roughness:1,flatShading:true}));
+ s.position.set(x,.1,z);scene.add(s)}}
 
 // sprite billboards
 function tex(url){const t=new THREE.TextureLoader().load(url);
@@ -107,8 +113,8 @@ const gaitTex=SPRITES.gait.map(tex),idleTex=SPRITES.idle.map(tex),restTex=SPRITE
 const fox=billboard(2.75,2.13);           // 88x68 gait aspect
 const crow=billboard(1.65,2.1);           // 59x75 perch
 const cheese=billboard(.62,.62);
-fox.position.set(-2.6,1.07,2.2);
-crow.position.set(3.35,5.55,-3.5);
+fox.position.set(-4.5,1.07,2.2);
+crow.position.set(4.55,5.55,-3.5);
 cheese.visible=false;
 
 // soft round snow (display-res points, round sprite texture)
@@ -124,7 +130,7 @@ snowGeo.setAttribute('position',new THREE.BufferAttribute(snowPos,3));
 scene.add(new THREE.Points(snowGeo,new THREE.PointsMaterial({map:snowTex(),size:.34,transparent:true,depthWrite:false})));
 
 // state
-let mode='idle',t0=performance.now()/1000,foxX=-2.6,foxDir=1,cheeseState='held',cheeseV=0;
+let mode='idle',t0=performance.now()/1000,foxX=-4.5,foxDir=1,cheeseState='held',cheeseV=0;
 const line=document.getElementById('line');
 function setMode(m,msg){mode=m;t0=performance.now()/1000;if(msg)line.textContent=msg}
 document.getElementById('bWalk').onclick=()=>setMode(mode==='walk'?'idle':'walk',
@@ -136,7 +142,7 @@ document.getElementById('bCaw').onclick=()=>{if(cheeseState==='held'){cheeseStat
 document.getElementById('bRest').onclick=()=>setMode('rest','The fox curls into the snow. 💤');
 
 // orbit drag + pinch/wheel zoom
-let yaw=.0,pitch=.24,dist=(innerWidth<innerHeight?24:17),drag=null,pinch=0;
+let yaw=.0,pitch=.32,dist=17,drag=null,pinch=0;
 canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)});
 canvas.addEventListener('pointermove',e=>{if(!drag)return;
  yaw-=(e.clientX-drag.x)*.005;pitch=Math.max(.06,Math.min(1.15,pitch+(e.clientY-drag.y)*.004));
@@ -149,23 +155,24 @@ canvas.addEventListener('touchmove',e=>{if(e.touches.length===2){
 canvas.addEventListener('touchend',()=>pinch=0);
 
 const clock=new THREE.Clock();
+const laneZ=x=>2.2+2.1*Math.exp(-Math.pow((x-3.4)/1.7,2)); // arc around hearth (3.4,2.5)
 function animate(){requestAnimationFrame(animate);
  const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime,mt=t-t0+ (performance.now()/1000-t0)*0; // mode time via wall
  const modeT=performance.now()/1000-t0;
  // camera orbit
  camera.position.set(Math.sin(yaw)*Math.cos(pitch)*dist,Math.sin(pitch)*dist+1.2,Math.cos(yaw)*Math.cos(pitch)*dist);
- camera.lookAt(0,3.0,-2);
+ camera.lookAt(0,2.6,-2);
  moon.lookAt(camera.position);
  // fox
  if(mode==='walk'){foxX+=foxDir*dt*2.1;
-   if(foxX>4.3)foxDir=-1;if(foxX<-4.6)foxDir=1;
+   if(foxX>5.6)foxDir=-1;if(foxX<-6.4)foxDir=1;
    fox.material.map=gaitTex[Math.floor(t*10)%8];
-   fox.scale.set(foxDir,1,1);fox.position.set(foxX,1.07+Math.abs(Math.sin(t*10))*.05,2.2);
+   fox.scale.set(foxDir,1,1);fox.position.set(foxX,1.07+Math.abs(Math.sin(t*10))*.05,laneZ(foxX));
  }else if(mode==='rest'){const f=modeT<2.4?Math.min(6,Math.floor(modeT*2.5)):5+(Math.floor(t*1.2)%2);
    fox.material.map=restTex[f];fox.scale.set(foxDir,1.18,1);
-   fox.position.set(foxX,1.18,2.2);
+   fox.position.set(foxX,1.18,laneZ(foxX));
  }else{fox.material.map=idleTex[Math.floor(t*2.2)%8];
-   fox.scale.set(foxDir*.92,1.08,1);fox.position.set(foxX,1.15,2.2)}
+   fox.scale.set(foxDir*.92,1.08,1);fox.position.set(foxX,1.15,laneZ(foxX))}
  fox.quaternion.copy(camera.quaternion);
  // crow
  if(mode==='flap'){const a=modeT*.55;
@@ -175,7 +182,7 @@ function animate(){requestAnimationFrame(animate);
    crow.quaternion.copy(camera.quaternion);
    if(modeT>11.4){setMode('idle','The crow returns to her branch.');crow.scale.set(1,1,1)}
  }else{crow.material.map=crowTex;crow.scale.set(1,1,1);
-   crow.position.set(3.35,5.55+Math.sin(t*2)*.04,-3.5);
+   crow.position.set(4.55,5.55+Math.sin(t*2)*.04,-3.5);
    crow.quaternion.copy(camera.quaternion)}
  // cheese
  if(cheeseState==='falling'){cheeseV+=dt*7;cheese.position.y-=cheeseV*dt;
