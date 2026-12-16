@@ -84,17 +84,17 @@ function earth(cx,cy,Rr,phase,az,sunLon){
   let base=la>66||la<-52?[235,242,250]:Math.abs(la)<24?[196,170,96]:[86,160,96];
   let f=.16+.84*lit;
   x.fillStyle="rgb("+base.map(c=>Math.round(c*f)).join(",")+")";
-  let s=1.1+2.6*v[2];x.beginPath();x.ellipse(px,py,s,s*.82,0,0,7);x.fill()}
+  let s=1.5+3.2*v[2];x.beginPath();x.ellipse(px,py,s,s*.82,0,0,7);x.fill()}
  // polar caps
  for(const la of[82,-80]){let p=p3(0,la,cx,cy,Rr,az);
   x.fillStyle="rgba(240,248,255,.9)";x.beginPath();
   x.ellipse(cx,p[1],Rr*.22,Rr*.07,0,0,7);x.fill()}
  // graticule, depth-faded
  x.lineWidth=1;
- for(let k=0;k<12;k++){x.strokeStyle="rgba(190,225,255,.30)";x.beginPath();let pen=false;
+ for(let k=0;k<12;k++){x.strokeStyle="rgba(190,225,255,.55)";x.beginPath();let pen=false;
   for(let la=-90;la<=90;la+=6){let v=v3(k*30+phase,la,az);
    if(v[2]>0){let px=cx+Rr*v[0],py=cy-Rr*v[1];pen?x.lineTo(px,py):x.moveTo(px,py);pen=true}else pen=false}x.stroke()}
- for(let la=-60;la<=60;la+=30){x.strokeStyle="rgba(190,225,255,.26)";x.beginPath();let pen=false;
+ for(let la=-60;la<=60;la+=30){x.strokeStyle="rgba(190,225,255,.45)";x.beginPath();let pen=false;
   for(let lo=0;lo<=360;lo+=6){let v=v3(lo+phase,la,az);
    if(v[2]>0){let px=cx+Rr*v[0],py=cy-Rr*v[1];pen?x.lineTo(px,py):x.moveTo(px,py);pen=true}else pen=false}x.stroke()}
  // night side terminator wash + specular glint
@@ -115,6 +115,16 @@ function earth(cx,cy,Rr,phase,az,sunLon){
  x.strokeStyle="#ffe6a0";x.lineWidth=3;x.beginPath();x.moveTo(cx-dx,cy+dy);x.lineTo(cx+dx,cy-dy);x.stroke();
  txt("N",cx+dx+8,cy-dy+4,15,"#ffe6a0","left","system-ui");
  txt("S",cx-dx-8,cy+dy+4,15,"#ffe6a0","right","system-ui");
+ // prime meridian (gold) + equator ticks — rotation made obvious
+ x.strokeStyle="#ffd250";x.lineWidth=3;x.beginPath();let pen2=false;
+ for(let la=-90;la<=90;la+=5){let v=v3(phase,la,az);
+  if(v[2]>0){let px=cx+Rr*v[0],py=cy-Rr*v[1];pen2?x.lineTo(px,py):x.moveTo(px,py);pen2=true}else pen2=false}x.stroke();
+ for(let k=0;k<12;k++){let v=v3(k*30+phase,0,az);if(v[2]<=0)continue;
+  x.fillStyle="#ffe6aa";x.beginPath();x.arc(cx+Rr*v[0],cy-Rr*v[1],3,0,7);x.fill()}
+ // Bucksport trail: where the observer just was
+ for(let d=12;d<=72;d+=12){let tv=v3(CONFIG.lon+phase-d*(mode==="dawn"?1:-1),CONFIG.lat,az);
+  if(tv[2]<=0)continue;x.globalAlpha=.55-d/160;x.fillStyle="#ffd250";
+  x.beginPath();x.arc(cx+Rr*tv[0],cy-Rr*tv[1],4.5-d/24,0,7);x.fill();x.globalAlpha=1}
  // Bucksport observer, carried around by rotation
  let ov=v3(CONFIG.lon+phase,CONFIG.lat,az);
  if(ov[2]>-0.05){let ox=cx+Rr*ov[0],oy=cy-Rr*ov[1];
@@ -123,7 +133,7 @@ function earth(cx,cy,Rr,phase,az,sunLon){
   x.strokeStyle="#fff";x.lineWidth=1.5;x.stroke();
   txt("Bucksport",ox-18,oy+28,12,"#ffe6aa","right","system-ui")}
  // rotation arrow around equator
- x.strokeStyle="#8cdcff";x.lineWidth=4;x.beginPath();x.arc(cx,cy,Rr+20,Math.PI*.72,Math.PI*1.32);x.stroke();
+ x.strokeStyle="#8cdcff";x.lineWidth=5;x.setLineDash([14,9]);x.lineDashOffset=-phase*1.4;x.beginPath();x.arc(cx,cy,Rr+20,Math.PI*.72,Math.PI*1.32);x.stroke();x.setLineDash([]);
  let ah=Math.PI*1.32,axp=cx+(Rr+20)*Math.cos(ah),ayp=cy+(Rr+20)*Math.sin(ah);
  x.fillStyle="#8cdcff";x.beginPath();x.moveTo(axp+13,ayp-3);x.lineTo(axp-5,ayp-11);x.lineTo(axp-3,ayp+9);x.fill();
  }
@@ -183,7 +193,7 @@ function chartWheel(sel){
 function sphere3d(sel,t){
  const cx=538,cy=430,Rr=116,lon=sel[2],sign=SIGNS[Math.floor(lon/30)],az=lon-90;
  const sunLon=CONFIG.bodies[0][2];
- const ease=Math.min(1,t/7),phase=(mode==="dawn"?-70:70)+95*ease*(mode==="dawn"?1:-1);
+ const phase=(mode==="dawn"?-70:70)+30*(t+(window.__segIdx||0)*14)*(mode==="dawn"?1:-1); // demo spin 30°/s, continuous
  txt("3D SPHERE · EARTH TURNS",cx,205,16,"#becdff","center","system-ui");
  txt(sign+" stars fixed · sphere does not move",cx,228,14,"#ffe6aa","center","system-ui");
  // sphere body: deep-space disc with limb shading
@@ -265,7 +275,7 @@ function sphere3d(sel,t){
  // sphere rim + equator/ecliptic legend
  x.strokeStyle="#6a84cc";x.lineWidth=2;x.beginPath();x.arc(cx,cy,Rr,0,7);x.stroke();
  txt("— ecliptic (signs)   - - celestial equator",cx,618,12,"#aebadd","center","system-ui");
- txt("globe rotating · sphere fixed · dot = Bucksport",cx,640,12,"#8fa3d8","center","system-ui");
+ txt("EARTH ROTATING (sped up) · planets + sphere fixed",cx,640,12,"#8cdcff","center","system-ui");
 }
 /* BELOW: horizon cardinal panorama */
 function horizon(b){
@@ -326,7 +336,7 @@ function draw(){
  txt("CHART LEFT · 3D SPHERE RIGHT · HORIZON BELOW",360,122,16,"#aadcff","center","system-ui");
  txt(CONFIG.date+" · "+CONFIG.place+" · "+(mode==="dawn"?"sunrise "+CONFIG.sunrise:"sunset "+CONFIG.sunset),360,150,17,"#ffd27a");
  x.strokeStyle="#5a78be";x.lineWidth=2;rr(14,168,336,500,18);x.stroke();rr(370,168,336,500,18);x.stroke();
- chartWheel(b);sphere3d(b,localT);horizon(b);
+ window.__segIdx=idx;chartWheel(b);sphere3d(b,localT);horizon(b);
  x.fillStyle="rgba(10,18,42,.92)";rr(50,1092,620,96,20);x.fill();x.strokeStyle="#788cc8";x.stroke();
  txt(b[9],360,1132,22);txt("Stars do not wheel around us — Earth turns beneath them",360,1164,16,"#c8dcff","center","system-ui");
  txt("Digital Divination · "+CONFIG.card,360,1212,16,"#aebadd","center","system-ui");
