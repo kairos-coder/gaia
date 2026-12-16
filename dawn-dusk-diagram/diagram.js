@@ -12,6 +12,7 @@ const CONFIG={date:"Wed Dec 16, 2026",place:"Bucksport, Maine",lat:44.57,lon:-68
  ["URANUS","Ouranos",62.8,"3° Gemini · retrograde",305,10,55,42,"#96e6dc","Northwest, setting around dawn"],
  ["NEPTUNE","Poseidon",1.6,"1° Aries",278,-16,82,26,"#78aaff","With Saturn in Aries"],
  ["PLUTO","Hades · power at the gate",303.9,"4° Aquarius",95,-24,265,20,"#c8aaff","Below eastern horizon at dawn"]]};
+CONFIG.move={SUN:1.02,MERCURY:1.55,VENUS:.84,"EARTH + MOON":12.43,MARS:.26,JUPITER:-.01,SATURN:.01,URANUS:-.04,NEPTUNE:0,PLUTO:.03};
 CONFIG.asc=3.0;CONFIG.mc=271.45;CONFIG.chartTime="noon EST";
 const BODY_GLYPH={SUN:"☉",MERCURY:"☿",VENUS:"♀","EARTH + MOON":"☽",MARS:"♂",JUPITER:"♃",SATURN:"♄",URANUS:"♅",NEPTUNE:"♆",PLUTO:"♇"};
 const SIGNS=["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"];
@@ -105,6 +106,10 @@ function chartWheel(sel){
  // bodies on ring, selected enlarged; de-overlap by radius stagger
  const sorted=[...CONFIG.bodies].sort((a,b)=>a[2]-b[2]);let lastLon=-99,level=0;
  const levels={};sorted.forEach(b=>{let gap=b[2]-lastLon;level=gap<9?(level+1)%3:0;levels[b[0]]=level;lastLon=b[2]});
+ CONFIG.bodies.forEach(b=>{let mv=CONFIG.move[b[0]]||0,from=b[2]-mv;
+  x.strokeStyle=b[8];x.lineWidth=b[0]===sel[0]?5:3;x.globalAlpha=.85;x.beginPath();
+  for(let k=0;k<=12;k++){let pp=P(from+mv*k/12,Rr-62-levels[b[0]]*20);k?x.lineTo(pp[0],pp[1]):x.moveTo(pp[0],pp[1])}x.stroke();x.globalAlpha=1;
+  let fp=P(from,Rr-62-levels[b[0]]*20);x.fillStyle=b[8];x.beginPath();x.arc(fp[0],fp[1],3,0,7);x.fill()});
  CONFIG.bodies.forEach(b=>{
   let r=Rr-62-levels[b[0]]*20,p=P(b[2],r),isSel=b[0]===sel[0];
   let tick=P(b[2],Rr-34);x.strokeStyle=b[8];x.lineWidth=isSel?3:1.5;
@@ -149,7 +154,7 @@ function sphere3d(sel,t){
 function horizon(b){
  const[name,greek,lon,label,dAz,dAlt,kAz,kAlt,col,note]=b;
  const az=mode==="dawn"?dAz:kAz,alt=mode==="dawn"?dAlt:kAlt,sign=SIGNS[Math.floor(lon/30)];
- txt("HORIZON · CARDINAL POSITIONS",360,688,16,"#becdff","center","system-ui");
+ txt("HORIZON · CARDINALS · COLORED TRACKS = EACH BODY RISE→SET RANGE",360,688,15,"#becdff","center","system-ui");
  let g=x.createLinearGradient(0,700,0,1010);
  g.addColorStop(0,mode==="dawn"?"#101a4d":"#0a1038");g.addColorStop(.55,mode==="dawn"?"#4a3a7d":"#3d2a66");
  g.addColorStop(.85,mode==="dawn"?"#c96a4a":"#a84a5e");g.addColorStop(1,mode==="dawn"?"#ffb45e":"#ff9a52");
@@ -170,12 +175,24 @@ function horizon(b){
  x.lineTo(696,1010);x.lineTo(24,1010);x.closePath();x.fill();
  let ng=x.createLinearGradient(0,horizonY+24,0,1010);ng.addColorStop(0,"#dfe8ff");ng.addColorStop(1,"#8fa3cc");
  x.fillStyle=ng;x.fillRect(24,horizonY+48,672,32);
- CONFIG.bodies.forEach(o=>{let oa=mode==="dawn"?o[4]:o[6],oalt=mode==="dawn"?o[5]:o[7];
-  let px=X(oa),py=horizonY-Math.max(-24,oalt)*4.6,sel=o[0]===name;
-  x.fillStyle=o[8];x.globalAlpha=sel?1:.55;x.beginPath();x.arc(px,py,sel?12:6,0,7);x.fill();x.globalAlpha=1;
-  if(sel){x.strokeStyle="#fff";x.lineWidth=3;x.stroke();
-   x.strokeStyle=col;x.setLineDash([6,6]);x.beginPath();x.moveTo(px,py);x.lineTo(px,horizonY+46);x.stroke();x.setLineDash([]);
-   txt(name+" az "+az+"° alt "+alt+"°",Math.min(620,Math.max(100,px)),py-24,17,col);}});
+ // colored movement tracks: full sunrise-view arc range per body (rise->peak->set), dot = now
+ CONFIG.bodies.forEach(o=>{let oa=mode==="dawn"?o[4]:o[6],oalt=mode==="dawn"?o[5]:o[7],sel=o[0]===name;
+  let peak=Math.max(18,Math.min(58,Math.abs(oalt)+26)),span=105;
+  x.strokeStyle=o[8];x.lineWidth=sel?5:2;x.globalAlpha=sel?.95:.45;x.setLineDash(sel?[]:[4,5]);x.beginPath();
+  for(let k=0;k<=40;k++){let f=k/40,aa=oa-span/2+span*f,al=-8+(peak+8)*Math.sin(Math.PI*f);
+   let px2=X(((aa%360)+360)%360),py2=horizonY-Math.max(-24,al)*4.6;
+   if(k&&Math.abs(px2-(X(((oa-span/2+span*(k-1)/40)%360+360)%360)))>300)x.moveTo(px2,py2);else k?x.lineTo(px2,py2):x.moveTo(px2,py2)}
+  x.stroke();x.setLineDash([]);x.globalAlpha=1;
+  // range endpoints
+  for(const f of[0,1]){let aa=((oa-span/2+span*f)%360+360)%360,px2=X(aa),py2=horizonY+37;
+   x.fillStyle=o[8];x.globalAlpha=sel?1:.5;x.beginPath();x.arc(px2,py2,sel?5:3,0,7);x.fill();x.globalAlpha=1}
+  let px=X(oa),py=horizonY-Math.max(-24,oalt)*4.6;
+  x.fillStyle=o[8];x.globalAlpha=sel?1:.9;x.beginPath();x.arc(px,py,sel?12:7,0,7);x.fill();x.globalAlpha=1;
+  x.strokeStyle="#fff";x.lineWidth=sel?3:1.5;x.stroke();
+  txt(BODY_GLYPH[o[0]]||"•",px,py+4,sel?14:10,"#101736");
+  if(!sel)txt(o[0].replace("EARTH + ",""),px,py-13,10,o[8],"center","system-ui");
+  if(sel){x.strokeStyle=col;x.setLineDash([6,6]);x.beginPath();x.moveTo(px,py);x.lineTo(px,horizonY+46);x.stroke();x.setLineDash([]);
+   txt(name+" az "+az+"° alt "+alt+"° · track = rise→set range",Math.min(600,Math.max(120,px)),py-26,16,col);}});
  x.restore();
  [[0,"N"],[45,"NE"],[90,"E"],[135,"SE"],[180,"S"],[225,"SW"],[270,"W"],[315,"NW"],[360,"N"]]
  .forEach(([a,s])=>{let px=24+(a/360)*672;x.strokeStyle="#ffd27a";x.beginPath();
