@@ -37,38 +37,96 @@ function radecEcl(ra,dec){let e=23.44*Math.PI/180,r=ra*15*Math.PI/180,d=dec*Math
  let lon=Math.atan2(Math.sin(r)*Math.cos(e)+Math.tan(d)*Math.sin(e),Math.cos(r));
  let lat=Math.asin(Math.sin(d)*Math.cos(e)-Math.cos(d)*Math.sin(e)*Math.sin(r));
  return[(lon*180/Math.PI+360)%360,lat*180/Math.PI]}
-function earth(cx,cy,Rr,phase){
- let g=x.createRadialGradient(cx-Rr*.4,cy-Rr*.4,4,cx,cy,Rr);g.addColorStop(0,"#3d8fd1");g.addColorStop(.7,"#14539e");g.addColorStop(1,"#0d2f66");
+/* ---- 3D helpers: fixed celestial sphere, Earth rotating inside ---- */
+const D2R=Math.PI/180;
+function v3(lon,lat,az){ // unit vector in view space: x right, y up, z toward viewer
+ let L=(lon-az)*D2R,la=lat*D2R,ti=62*D2R;
+ let X=Math.cos(la)*Math.sin(L),Y=Math.sin(la),Z=Math.cos(la)*Math.cos(L);
+ return[X,Y*Math.cos(ti)-Z*Math.sin(ti),Y*Math.sin(ti)+Z*Math.cos(ti)]}
+function p3(lon,lat,cx,cy,Rr,az){let v=v3(lon,lat,az);return[cx+Rr*v[0],cy-Rr*v[1],v[2],v]}
+function ring(cx,cy,Rr,az,latFn,lon0,lon1,front,col,wid,dash){
+ x.strokeStyle=col;x.lineWidth=wid;if(dash)x.setLineDash(dash);x.beginPath();let pen=false;
+ for(let k=0;k<=72;k++){let lon=lon0+(lon1-lon0)*k/72,p=p3(lon,latFn(lon),cx,cy,Rr,az);
+  if((p[2]>=0)===front){pen?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]);pen=true}else pen=false}
+ x.stroke();x.setLineDash([])}
+/* Rough continent outlines [lon,lat] — dot-matrix land, texture-ish, rotates true */
+const LAND=[
+ [[-168,66],[-140,70],[-125,71],[-110,68],[-95,69],[-85,66],[-80,62],[-78,58],[-65,50],[-60,46],[-70,42],[-74,39],[-76,35],[-80,32],[-81,26],[-84,30],[-89,30],[-94,29],[-97,26],[-97,22],[-94,18],[-90,21],[-87,16],[-83,9],[-79,9],[-83,15],[-88,14],[-92,15],[-97,16],[-102,18],[-105,20],[-110,24],[-114,29],[-117,33],[-122,37],[-124,42],[-124,47],[-130,54],[-140,60],[-152,60],[-162,61]],
+ [[-79,9],[-72,12],[-64,10],[-52,5],[-44,-3],[-35,-8],[-39,-15],[-40,-22],[-48,-27],[-52,-33],[-58,-39],[-65,-41],[-65,-45],[-68,-50],[-69,-54],[-71,-54],[-74,-50],[-73,-44],[-73,-37],[-71,-30],[-70,-20],[-70,-18],[-75,-15],[-79,-8],[-80,-4],[-77,4]],
+ [[-17,15],[-10,31],[0,36],[10,37],[20,32],[30,31],[35,28],[38,22],[43,12],[48,11],[51,12],[48,5],[42,-2],[40,-10],[36,-20],[33,-27],[28,-33],[20,-35],[17,-32],[14,-22],[13,-12],[9,-1],[9,4],[-8,5],[-13,8]],
+ [[-9,43],[-2,49],[0,51],[5,53],[8,55],[8,57],[18,56],[21,60],[25,66],[30,70],[45,68],[60,69],[75,72],[90,75],[105,77],[120,73],[140,72],[160,70],[178,66],[170,60],[158,52],[142,50],[140,40],[129,38],[122,38],[120,32],[122,28],[110,20],[108,12],[104,6],[100,6],[98,10],[94,17],[92,21],[88,22],[80,15],[77,8],[72,20],[66,25],[57,27],[52,28],[48,30],[44,29],[39,21],[35,28],[34,31],[27,37],[22,37],[19,42],[12,44],[7,44],[3,43],[-2,37],[-9,37]],
+ [[113,-22],[114,-28],[115,-34],[118,-35],[124,-33],[130,-32],[136,-35],[140,-38],[145,-38],[150,-37],[153,-30],[153,-25],[150,-22],[146,-19],[142,-11],[136,-12],[132,-11],[126,-14],[122,-17],[117,-20]],
+ [[-45,60],[-42,65],[-50,70],[-55,72],[-58,76],[-50,80],[-35,80],[-22,76],[-20,70],[-28,66],[-40,61]]];
+function inPoly(lon,lat,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+ let[xi,yi]=poly[i],[xj,yj]=poly[j];
+ if(((yi>lat)!==(yj>lat))&&(lon<(xj-xi)*(lat-yi)/(yj-yi)+xi))c=!c}return c}
+const LANDPTS=[];for(let la=-58;la<=84;la+=2.4)for(let lo=-180;lo<180;lo+=2.4)
+ if(LAND.some(p=>inPoly(lo,la,p)))LANDPTS.push([lo,la]);
+const SPHERESTARS=(()=>{let r=rng(4242),a=[];for(let i=0;i<340;i++)
+ a.push([r()*360,Math.asin(r()*2-1)/D2R*.92,r()]);return a})();
+function earth(cx,cy,Rr,phase,az,sunLon){
+ const light=v3(sunLon,0,az); // sunlight direction in view space, fixed in space
+ // atmosphere halo
+ let halo=x.createRadialGradient(cx,cy,Rr*.9,cx,cy,Rr*1.28);
+ halo.addColorStop(0,"rgba(110,190,255,.28)");halo.addColorStop(1,"rgba(110,190,255,0)");
+ x.fillStyle=halo;x.beginPath();x.arc(cx,cy,Rr*1.28,0,7);x.fill();
+ // ocean sphere, lit from sun side
+ let lx=cx+light[0]*Rr*.75,ly=cy-light[1]*Rr*.75;
+ let g=x.createRadialGradient(lx,ly,4,cx,cy,Rr*1.05);
+ g.addColorStop(0,"#5db3e8");g.addColorStop(.45,"#1d6fb8");g.addColorStop(.8,"#0e3d7d");g.addColorStop(1,"#071f45");
  x.fillStyle=g;x.beginPath();x.arc(cx,cy,Rr,0,7);x.fill();
  x.save();x.beginPath();x.arc(cx,cy,Rr,0,7);x.clip();
- // terminator shading right side
- let tg=x.createLinearGradient(cx-Rr,cy,cx+Rr,cy);tg.addColorStop(0,"rgba(0,0,20,0)");tg.addColorStop(.75,"rgba(0,0,20,.15)");tg.addColorStop(1,"rgba(0,0,30,.55)");
- for(const[lo,la,w,h]of[[-100,38,20,11],[-78,2,12,17],[-15,50,14,9],[18,2,16,19],[78,36,24,13],[118,-25,14,9],[48,56,16,8]]){
-  let lon=((lo+phase+180)%360+360)%360-180;if(Math.abs(lon)>90)continue;
-  let px=cx+Rr*Math.sin(lon*Math.PI/180)*Math.cos(la*Math.PI/180),py=cy-Rr*Math.sin(la*Math.PI/180)*.92;
-  x.fillStyle="#4da866";x.beginPath();x.ellipse(px,py,w*Math.cos(lon*Math.PI/180)+5,h,0,0,7);x.fill()}
+ // dot-matrix continents, brightness by sun angle (real terminator)
+ for(const[lo,la]of LANDPTS){
+  let lon=lo+phase,v=v3(lon,la,az);if(v[2]<=0.02)continue;
+  let px=cx+Rr*v[0],py=cy-Rr*v[1];
+  let lit=Math.max(0,v[0]*light[0]+v[1]*light[1]+v[2]*light[2]);
+  let base=la>66||la<-52?[235,242,250]:Math.abs(la)<24?[196,170,96]:[86,160,96];
+  let f=.16+.84*lit;
+  x.fillStyle="rgb("+base.map(c=>Math.round(c*f)).join(",")+")";
+  let s=1.1+2.6*v[2];x.beginPath();x.ellipse(px,py,s,s*.82,0,0,7);x.fill()}
+ // polar caps
+ for(const la of[82,-80]){let p=p3(0,la,cx,cy,Rr,az);
+  x.fillStyle="rgba(240,248,255,.9)";x.beginPath();
+  x.ellipse(cx,p[1],Rr*.22,Rr*.07,0,0,7);x.fill()}
+ // graticule, depth-faded
+ x.lineWidth=1;
+ for(let k=0;k<12;k++){x.strokeStyle="rgba(190,225,255,.30)";x.beginPath();let pen=false;
+  for(let la=-90;la<=90;la+=6){let v=v3(k*30+phase,la,az);
+   if(v[2]>0){let px=cx+Rr*v[0],py=cy-Rr*v[1];pen?x.lineTo(px,py):x.moveTo(px,py);pen=true}else pen=false}x.stroke()}
+ for(let la=-60;la<=60;la+=30){x.strokeStyle="rgba(190,225,255,.26)";x.beginPath();let pen=false;
+  for(let lo=0;lo<=360;lo+=6){let v=v3(lo+phase,la,az);
+   if(v[2]>0){let px=cx+Rr*v[0],py=cy-Rr*v[1];pen?x.lineTo(px,py):x.moveTo(px,py);pen=true}else pen=false}x.stroke()}
+ // night side terminator wash + specular glint
+ let tg=x.createLinearGradient(cx-light[0]*Rr,cy+light[1]*Rr,cx+light[0]*Rr,cy-light[1]*Rr);
+ tg.addColorStop(0,"rgba(2,4,24,.72)");tg.addColorStop(.48,"rgba(2,4,24,.28)");
+ tg.addColorStop(.62,"rgba(2,4,24,0)");tg.addColorStop(1,"rgba(255,240,200,.10)");
  x.fillStyle=tg;x.fillRect(cx-Rr,cy-Rr,Rr*2,Rr*2);
- x.strokeStyle="rgba(190,225,255,.4)";x.lineWidth=1;
- for(let k=0;k<12;k++){let lon=((k*30+phase+180)%360+360)%360-180;if(Math.abs(lon)>90)continue;
-  let xo=Rr*Math.sin(lon*Math.PI/180),w=Math.max(2,Math.abs(Rr*Math.cos(lon*Math.PI/180)));
-  x.beginPath();x.ellipse(cx+xo,cy,w,Rr,0,Math.PI/2,Math.PI*1.5);x.stroke()}
- for(let la=-60;la<=60;la+=30){let py=cy-Rr*Math.sin(la*Math.PI/180),w=Rr*Math.cos(la*Math.PI/180);
-  x.beginPath();x.ellipse(cx,py,w,Math.max(2,w*.18),0,0,7);x.stroke()}
- x.restore();x.strokeStyle="#9fd4ff";x.lineWidth=2;x.beginPath();x.arc(cx,cy,Rr,0,7);x.stroke();
- // atmosphere glow
- x.strokeStyle="rgba(120,200,255,.35)";x.lineWidth=6;x.beginPath();x.arc(cx,cy,Rr+4,0,7);x.stroke();
- let ax=23.44*Math.PI/180,dx=Math.sin(ax)*(Rr+14),dy=Math.cos(ax)*(Rr+14);
+ let sp=x.createRadialGradient(lx,ly,1,lx,ly,Rr*.55);
+ sp.addColorStop(0,"rgba(255,255,255,.35)");sp.addColorStop(1,"rgba(255,255,255,0)");
+ x.fillStyle=sp;x.fillRect(cx-Rr,cy-Rr,Rr*2,Rr*2);
+ x.restore();
+ // rim light on sun side, dark limb opposite
+ x.strokeStyle="rgba(170,220,255,.95)";x.lineWidth=2.5;x.beginPath();x.arc(cx,cy,Rr,0,7);x.stroke();
+ x.strokeStyle="rgba(255,226,160,.9)";x.lineWidth=4;x.beginPath();
+ let la2=Math.atan2(-light[1],light[0]);x.arc(cx,cy,Rr,la2-1.1,la2+1.1);x.stroke();
+ // tilted axis (fixed in space) + N label
+ let ax=23.44*D2R,dx=Math.sin(ax)*(Rr+16),dy=Math.cos(ax)*(Rr+16);
  x.strokeStyle="#ffe6a0";x.lineWidth=3;x.beginPath();x.moveTo(cx-dx,cy+dy);x.lineTo(cx+dx,cy-dy);x.stroke();
- txt("N",cx+dx+7,cy-dy,14,"#ffe6a0","left","system-ui");
- let olon=((CONFIG.lon+phase+180)%360+360)%360-180;
- if(Math.abs(olon)<92){let ox=cx+Rr*Math.sin(olon*Math.PI/180)*Math.cos(CONFIG.lat*Math.PI/180),
-  oy=cy-Rr*Math.sin(CONFIG.lat*Math.PI/180);
-  x.fillStyle="#ffd250";x.beginPath();x.arc(ox,oy,6,0,7);x.fill();x.strokeStyle="#fff";x.stroke();
-  txt("Bucksport",ox+9,oy+4,12,"#ffe6aa","left","system-ui")}
- x.strokeStyle="#8cdcff";x.lineWidth=4;x.beginPath();x.arc(cx,cy,Rr+18,Math.PI*.75,Math.PI*1.35);x.stroke();
- let ah=Math.PI*1.35,axp=cx+(Rr+18)*Math.cos(ah),ayp=cy+(Rr+18)*Math.sin(ah);
- x.fillStyle="#8cdcff";x.beginPath();x.moveTo(axp+12,ayp-2);x.lineTo(axp-4,ayp-10);x.lineTo(axp-2,ayp+8);x.fill();
-}
+ txt("N",cx+dx+8,cy-dy+4,15,"#ffe6a0","left","system-ui");
+ txt("S",cx-dx-8,cy+dy+4,15,"#ffe6a0","right","system-ui");
+ // Bucksport observer, carried around by rotation
+ let ov=v3(CONFIG.lon+phase,CONFIG.lat,az);
+ if(ov[2]>-0.05){let ox=cx+Rr*ov[0],oy=cy-Rr*ov[1];
+  x.strokeStyle="rgba(255,210,80,.85)";x.lineWidth=2;x.beginPath();x.arc(ox,oy,11,0,7);x.stroke();
+  x.fillStyle="#ffd250";x.beginPath();x.arc(ox,oy,5.5,0,7);x.fill();
+  x.strokeStyle="#fff";x.lineWidth=1.5;x.stroke();
+  txt("Bucksport",ox-18,oy+28,12,"#ffe6aa","right","system-ui")}
+ // rotation arrow around equator
+ x.strokeStyle="#8cdcff";x.lineWidth=4;x.beginPath();x.arc(cx,cy,Rr+20,Math.PI*.72,Math.PI*1.32);x.stroke();
+ let ah=Math.PI*1.32,axp=cx+(Rr+20)*Math.cos(ah),ayp=cy+(Rr+20)*Math.sin(ah);
+ x.fillStyle="#8cdcff";x.beginPath();x.moveTo(axp+13,ayp-3);x.lineTo(axp-5,ayp-11);x.lineTo(axp-3,ayp+9);x.fill();
+ }
 /* LEFT: daily astrological chart wheel. ASC left (east), MC top, whole-sign houses, aspects. */
 function chartWheel(sel){
  const cx=182,cy=430,Rr=150,asc=CONFIG.asc;
@@ -123,32 +181,91 @@ function chartWheel(sel){
 }
 /* RIGHT: 3D fixed celestial sphere, Earth globe rotating inside */
 function sphere3d(sel,t){
- const cx=538,cy=430,Rr=132,lon=sel[2],sign=SIGNS[Math.floor(lon/30)],az=lon-90;
+ const cx=538,cy=430,Rr=116,lon=sel[2],sign=SIGNS[Math.floor(lon/30)],az=lon-90;
+ const sunLon=CONFIG.bodies[0][2];
  const ease=Math.min(1,t/7),phase=(mode==="dawn"?-70:70)+95*ease*(mode==="dawn"?1:-1);
  txt("3D SPHERE · EARTH TURNS",cx,205,16,"#becdff","center","system-ui");
- txt(sign+" stars fixed",cx,228,14,"#ffe6aa","center","system-ui");
- x.strokeStyle="#5064aa";x.lineWidth=2;x.beginPath();x.arc(cx,cy,Rr,0,7);x.stroke();
- x.beginPath();x.ellipse(cx,cy,Rr,38,0,0,7);x.stroke();
- x.strokeStyle="rgba(80,100,170,.5)";
- for(let la=-60;la<=60;la+=30){x.beginPath();
-  for(let k=0;k<=36;k++){let p=proj(k*10,la,cx,cy,Rr,az);k?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1])}x.stroke()}
- SIGNS.forEach((s,i)=>{x.strokeStyle=s===sign?sel[8]:"rgba(120,140,200,.55)";x.lineWidth=s===sign?6:2;x.beginPath();
-  for(let k=0;k<=12;k++){let p=proj(i*30+k*2.5,0,cx,cy,Rr,az);k?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1])}x.stroke();
-  let p=proj(i*30+15,0,cx,cy,Rr+18,az);if(p[2]>-.25)txt(GLYPH[i],p[0],p[1]+6,15,s===sign?sel[8]:"#bec8eb")});
- let pts=[];for(const[nm,ra,dec,mag]of(STARS[sign]||[])){let[sl,sa]=radecEcl(ra,dec),p=proj(sl,sa,cx,cy,Rr,az);
-  pts.push(p);x.fillStyle="#fff0c8";x.beginPath();x.arc(p[0],p[1],Math.max(2,7-mag),0,7);x.fill();
-  txt(nm,p[0],p[1]+18,11,"#dce1ff","center","system-ui")}
- if(pts.length>1){x.strokeStyle="rgba(255,220,150,.8)";x.lineWidth=2;x.beginPath();
-  pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.stroke()}
- // all bodies faint on sphere, selected bright
- CONFIG.bodies.forEach(b=>{let p=proj(b[2],0,cx,cy,Rr,az);if(p[2]<-.1)return;
-  x.fillStyle=b[8];x.globalAlpha=b[0]===sel[0]?1:.6;
-  x.beginPath();x.arc(p[0],p[1],b[0]===sel[0]?13:6,0,7);x.fill();x.globalAlpha=1;
-  if(b[0]===sel[0]){x.strokeStyle="#fff";x.lineWidth=3;x.stroke();
-   txt(BODY_GLYPH[b[0]],p[0],p[1]+5,15,"#101736")}});
- earth(cx,cy,62,phase);
- txt("globe rotating · sphere fixed",cx,618,13,"#c8dcff","center","system-ui");
- txt("observer dot = Bucksport",cx,640,12,"#8fa3d8","center","system-ui");
+ txt(sign+" stars fixed · sphere does not move",cx,228,14,"#ffe6aa","center","system-ui");
+ // sphere body: deep-space disc with limb shading
+ let sg=x.createRadialGradient(cx-Rr*.35,cy-Rr*.4,10,cx,cy,Rr*1.05);
+ sg.addColorStop(0,"rgba(38,52,110,.55)");sg.addColorStop(.75,"rgba(16,24,64,.55)");sg.addColorStop(1,"rgba(6,10,36,.75)");
+ x.fillStyle=sg;x.beginPath();x.arc(cx,cy,Rr,0,7);x.fill();
+ // fixed starfield on sphere, back dim / front bright
+ for(const[lo,la,m]of SPHERESTARS){let p=p3(lo,la,cx,cy,Rr,az);
+  x.fillStyle="rgba(255,255,255,"+(p[2]>=0?.25+.65*m:.07)+")";
+  x.beginPath();x.arc(p[0],p[1],p[2]>=0?.8+1.5*m:.8,0,7);x.fill()}
+ // back hemisphere structure
+ ring(cx,cy,Rr,az,()=>0,0,360,false,"rgba(90,110,180,.35)",1.5,[4,6]);
+ ring(cx,cy,Rr,az,l=>-23.44*Math.sin(l*D2R),0,360,false,"rgba(110,200,190,.28)",1.5,[3,6]);
+ for(let la=-60;la<=60;la+=30)if(la)ring(cx,cy,Rr,az,()=>la,0,360,false,"rgba(80,100,170,.22)",1);
+ SIGNS.forEach((s,i)=>ring(cx,cy,Rr,az,()=>0,i*30,(i+1)*30,false,"rgba(120,140,200,.30)",3));
+ // horizon plane disc (observer plane) behind Earth
+ x.fillStyle="rgba(90,140,220,.10)";x.beginPath();x.ellipse(cx,cy,Rr,Rr*.42,0,0,7);x.fill();
+ x.strokeStyle="rgba(140,190,255,.45)";x.lineWidth=1.5;x.setLineDash([6,6]);
+ x.beginPath();x.ellipse(cx,cy,Rr,Rr*.42,0,Math.PI,0);x.stroke();x.setLineDash([]);
+ // Earth inside
+ earth(cx,cy,64,phase,az,sunLon);
+ // front hemisphere structure
+ ring(cx,cy,Rr,az,l=>-23.44*Math.sin(l*D2R),0,360,true,"rgba(110,220,205,.55)",2);
+ for(let la=-60;la<=60;la+=30)if(la)ring(cx,cy,Rr,az,()=>la,0,360,true,"rgba(110,140,220,.35)",1);
+ SIGNS.forEach((s,i)=>{let hot=s===sign;
+  ring(cx,cy,Rr,az,()=>0,i*30,(i+1)*30,true,hot?sel[8]:"rgba(150,170,230,.75)",hot?7:3);
+  let p=p3(i*30+15,0,cx,cy,Rr+17,az);
+  if(p[2]>-.15){x.fillStyle=hot?"rgba(60,44,8,.92)":"rgba(10,16,44,.85)";
+   x.beginPath();x.arc(p[0],p[1],hot?14:11,0,7);x.fill();
+   x.strokeStyle=hot?sel[8]:"#5a78be";x.lineWidth=hot?2.5:1;x.stroke();
+   txt(GLYPH[i],p[0],p[1]+6,hot?17:14,hot?sel[8]:"#dfe6ff")}});
+ // cardinal markers on horizon ring
+ [["E",90],["S",180],["W",270],["N",0]].forEach(([lab,a])=>{
+  let px=cx+Rr*Math.cos((a-90)*D2R),py=cy+Rr*.42*Math.sin((a-90)*D2R);
+  x.fillStyle="#ffd27a";x.beginPath();x.arc(px,py,3.5,0,7);x.fill();
+  txt(lab,px,py+(py>cy?20:-12),14,"#ffd27a","center","system-ui")});
+ x.strokeStyle="rgba(140,190,255,.7)";x.lineWidth=2;
+ x.beginPath();x.ellipse(cx,cy,Rr,Rr*.42,0,0,Math.PI);x.stroke();
+  // constellation of selected sign: glow stars, lines, labels
+ let pts=[];for(const[nm,ra,dec,mag]of(STARS[sign]||[])){
+  let[sl,sa]=radecEcl(ra,dec),p=p3(sl,sa,cx,cy,Rr,az);pts.push([p,nm,mag])}
+ if(pts.length>1){x.strokeStyle="rgba(255,220,150,.85)";x.lineWidth=2;x.beginPath();
+  pts.forEach(([p],i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.stroke()}
+ for(const[p,nm,mag]of pts){
+  let gl=x.createRadialGradient(p[0],p[1],0,p[0],p[1],13);
+  gl.addColorStop(0,"rgba(255,240,200,.95)");gl.addColorStop(1,"rgba(255,240,200,0)");
+  x.fillStyle=gl;x.beginPath();x.arc(p[0],p[1],13,0,7);x.fill();
+  x.fillStyle="#fff6dc";x.beginPath();x.arc(p[0],p[1],Math.max(2,6.5-mag),0,7);x.fill();
+  txt(nm,p[0],p[1]+20,11,"#e8ecff","center","system-ui")}
+ // selected body 24h movement trail on ecliptic
+ let mv=CONFIG.move[sel[0]]||0;
+ if(Math.abs(mv)>.005){ring(cx,cy,Rr,az,()=>0,Math.min(lon-mv,lon),Math.max(lon-mv,lon),true,sel[8],5);
+  let p0=p3(lon-mv,0,cx,cy,Rr,az);x.fillStyle=sel[8];
+  x.beginPath();x.arc(p0[0],p0[1],4.5,0,7);x.fill();
+  txt("24h trail",p0[0],p0[1]-14,11,sel[8],"center","system-ui")}
+ // all bodies: depth-sorted, back faint behind sphere rim, front labeled
+ const items=CONFIG.bodies.map(b=>({b,p:p3(b[2],0,cx,cy,Rr,az)})).sort((a,b2)=>a.p[2]-b2.p[2]);
+ for(const{b,p}of items){let isSel=b[0]===sel[0],front=p[2]>=-.05;
+  if(isSel){x.strokeStyle="rgba(255,255,255,.35)";x.setLineDash([4,6]);x.lineWidth=1.5;
+   x.beginPath();x.moveTo(cx,cy);x.lineTo(p[0],p[1]);x.stroke();x.setLineDash([])}
+  let r=isSel?14:front?8:5;
+  if(front){let gl=x.createRadialGradient(p[0],p[1],0,p[0],p[1],r*2.4);
+   gl.addColorStop(0,b[8]);gl.addColorStop(1,"rgba(0,0,0,0)");
+   x.globalAlpha=.55;x.fillStyle=gl;x.beginPath();x.arc(p[0],p[1],r*2.4,0,7);x.fill();x.globalAlpha=1}
+  x.globalAlpha=front?1:.35;x.fillStyle=b[8];
+  x.beginPath();x.arc(p[0],p[1],r,0,7);x.fill();x.globalAlpha=1;
+  x.strokeStyle="#fff";x.lineWidth=isSel?3:1.5;x.stroke();
+  txt(BODY_GLYPH[b[0]]||"•",p[0],p[1]+5,isSel?16:11,"#101736");
+  if(front&&!isSel&&(b[0]==="SUN"||b[0]==="EARTH + MOON"))txt(b[0].replace("EARTH + ",""),p[0],p[1]-16,10,b[8],"center","system-ui");
+  if(isSel){let lx2=cx,ly2=cy-Rr-34;
+   x.fillStyle="rgba(8,12,36,.92)";rr(lx2-72,ly2-20,144,30,9);x.fill();
+   x.strokeStyle=sel[8];x.lineWidth=2;x.stroke();
+   txt(sel[0]+" · "+sel[3],lx2,ly2+2,13,sel[8],"center","system-ui")}}
+ // sunlight direction arrow into sphere
+ let sv=v3(sunLon,0,az),sx2=cx+sv[0]*(Rr+26),sy2=cy-sv[1]*(Rr+26);
+ if(sv[2]>-.4){x.strokeStyle="#ffbe3c";x.lineWidth=3;x.beginPath();
+  x.moveTo(sx2,sy2);x.lineTo(cx+sv[0]*(Rr-6),cy-sv[1]*(Rr-6));x.stroke();
+  txt("☉ light",Math.min(680,sx2),sy2+26,12,"#ffbe3c","center","system-ui")}
+ // sphere rim + equator/ecliptic legend
+ x.strokeStyle="#6a84cc";x.lineWidth=2;x.beginPath();x.arc(cx,cy,Rr,0,7);x.stroke();
+ txt("— ecliptic (signs)   - - celestial equator",cx,618,12,"#aebadd","center","system-ui");
+ txt("globe rotating · sphere fixed · dot = Bucksport",cx,640,12,"#8fa3d8","center","system-ui");
 }
 /* BELOW: horizon cardinal panorama */
 function horizon(b){
