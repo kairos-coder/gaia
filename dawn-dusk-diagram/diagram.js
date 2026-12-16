@@ -116,7 +116,7 @@ function earth(cx,cy,Rr,phase,az,sunLon){
  txt("N",cx+dx+8,cy-dy+4,15,"#ffe6a0","left","system-ui");
  txt("S",cx-dx-8,cy+dy+4,15,"#ffe6a0","right","system-ui");
  // prime meridian (gold) + equator ticks — rotation made obvious
- x.strokeStyle="#ffd250";x.lineWidth=3;x.beginPath();let pen2=false;
+ x.strokeStyle="rgba(255,210,80,.65)";x.lineWidth=1.5;x.beginPath();let pen2=false;
  for(let la=-90;la<=90;la+=5){let v=v3(phase,la,az);
   if(v[2]>0){let px=cx+Rr*v[0],py=cy-Rr*v[1];pen2?x.lineTo(px,py):x.moveTo(px,py);pen2=true}else pen2=false}x.stroke();
  for(let k=0;k<12;k++){let v=v3(k*30+phase,0,az);if(v[2]<=0)continue;
@@ -191,9 +191,9 @@ function chartWheel(sel){
 }
 /* RIGHT: 3D fixed celestial sphere, Earth globe rotating inside */
 function sphere3d(sel,t){
- const cx=538,cy=430,Rr=116,lon=sel[2],sign=SIGNS[Math.floor(lon/30)],az=lon-90;
+ const cx=538,cy=438,Rr=124,lon=sel[2],sign=SIGNS[Math.floor(lon/30)],az=lon-90;
  const sunLon=CONFIG.bodies[0][2];
- const phase=(mode==="dawn"?-70:70)+30*(t+(window.__segIdx||0)*14)*(mode==="dawn"?1:-1); // demo spin 30°/s, continuous
+ const phase=(mode==="dawn"?-70:70)+18*(t+(window.__segIdx||0)*14)*(mode==="dawn"?1:-1); // demo spin 18°/s, continuous
  txt("3D SPHERE · EARTH TURNS",cx,205,16,"#becdff","center","system-ui");
  txt(sign+" stars fixed · sphere does not move",cx,228,14,"#ffe6aa","center","system-ui");
  // sphere body: deep-space disc with limb shading
@@ -214,7 +214,7 @@ function sphere3d(sel,t){
  x.strokeStyle="rgba(140,190,255,.45)";x.lineWidth=1.5;x.setLineDash([6,6]);
  x.beginPath();x.ellipse(cx,cy,Rr,Rr*.42,0,Math.PI,0);x.stroke();x.setLineDash([]);
  // Earth inside
- earth(cx,cy,64,phase,az,sunLon);
+ earth(cx,cy,84,phase,az,sunLon);
  // front hemisphere structure
  ring(cx,cy,Rr,az,l=>-23.44*Math.sin(l*D2R),0,360,true,"rgba(110,220,205,.55)",2);
  for(let la=-60;la<=60;la+=30)if(la)ring(cx,cy,Rr,az,()=>la,0,360,true,"rgba(110,140,220,.35)",1);
@@ -242,7 +242,7 @@ function sphere3d(sel,t){
   gl.addColorStop(0,"rgba(255,240,200,.95)");gl.addColorStop(1,"rgba(255,240,200,0)");
   x.fillStyle=gl;x.beginPath();x.arc(p[0],p[1],13,0,7);x.fill();
   x.fillStyle="#fff6dc";x.beginPath();x.arc(p[0],p[1],Math.max(2,6.5-mag),0,7);x.fill();
-  txt(nm,p[0],p[1]+20,11,"#e8ecff","center","system-ui")}
+  }
  // selected body 24h movement trail on ecliptic
  let mv=CONFIG.move[sel[0]]||0;
  if(Math.abs(mv)>.005){ring(cx,cy,Rr,az,()=>0,Math.min(lon-mv,lon),Math.max(lon-mv,lon),true,sel[8],5);
@@ -319,7 +319,7 @@ function horizon(b){
   txt(BODY_GLYPH[o[0]]||"•",px,py+4,sel?14:10,"#101736");
   if(!sel)txt(o[0].replace("EARTH + ",""),px,py-13,10,o[8],"center","system-ui");
   if(sel){x.strokeStyle=col;x.setLineDash([6,6]);x.beginPath();x.moveTo(px,py);x.lineTo(px,horizonY+46);x.stroke();x.setLineDash([]);
-   txt(name+" az "+az+"° alt "+alt+"° · track = rise→set range",Math.min(600,Math.max(120,px)),py-26,16,col);}});
+   txt(name+" az "+az+"° alt "+alt+"° · track = rise→set range",Math.min(600,Math.max(120,px)),Math.max(728,Math.min(py-26,horizonY-18)),16,col);}});
  x.restore();
  [[0,"N"],[45,"NE"],[90,"E"],[135,"SE"],[180,"S"],[225,"SW"],[270,"W"],[315,"NW"],[360,"N"]]
  .forEach(([a,s])=>{let px=24+(a/360)*672;x.strokeStyle="#ffd27a";x.beginPath();
