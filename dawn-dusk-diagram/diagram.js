@@ -137,7 +137,7 @@ function horizon(b){
   x.fillStyle=o[8];x.globalAlpha=sel?1:.55;x.beginPath();x.arc(px,py,sel?13:6,0,7);x.fill();x.globalAlpha=1;
   if(sel){x.strokeStyle="#fff";x.lineWidth=3;x.stroke();
    x.strokeStyle=col;x.setLineDash([6,6]);x.beginPath();x.moveTo(px,py);x.lineTo(px,horizonY+58);x.stroke();x.setLineDash([]);
-   txt(name,px,py-26,20,col);txt("az "+az+"° · alt "+alt+"°",px,horizonY+86,17,"#112233","center","system-ui")}});
+   txt(name,px,py-26,20,col);}});
  x.restore();
  [[0,"N"],[45,"NE"],[90,"E"],[135,"SE"],[180,"S"],[225,"SW"],[270,"W"],[315,"NW"],[360,"N"]]
  .forEach(([a,s])=>{let px=24+(a/360)*672;x.strokeStyle="#ffd27a";x.beginPath();
@@ -145,7 +145,7 @@ function horizon(b){
   txt(a+"°",px,832,13,"#aebadd","center","system-ui")});
  for(let a=0;a<=360;a+=15){let px=24+(a/360)*672;x.strokeStyle="#5a78be";x.beginPath();
   x.moveTo(px,765);x.lineTo(px,774);x.stroke()}
- txt(sign+" · "+note,360,875,22);footer(note);
+ txt(sign+" · az "+az+"° alt "+alt+"° · "+note,360,875,20);footer(note);
 }
 function draw(){
  x.fillStyle="#050818";x.fillRect(0,0,720,1280);
