@@ -141,6 +141,25 @@ button small{display:block;font-size:12px;opacity:.85;margin-top:4px}
 #charonGate .apiOpen{font-size:13px;font-style:italic;opacity:.9;margin-top:11px;line-height:1.5}
 #charonGate .apiOpen a{color:#ffd76a}
 #choose #routeDown.locked{background:linear-gradient(180deg,#ffe9a8,#e8a33a);color:#241a04;border-color:#ffe9a8;font-weight:bold;box-shadow:0 8px 24px #000c}
+/* top HUD declutter (Matthew 2026-12-17: too much going on at top) */
+#hud{padding:5px 10px 0}
+.label{font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:7px;margin-top:2px}
+body:not(.playing) #plabel,body:not(.playing) #elabel,body:not(.playing) #hud .bar{display:none}
+body.playing #title,body.playing #sub{display:none}
+#controls{display:none} /* instructions live in the choose message + menu hint */
+#sub{display:table;margin:1px auto 0;background:#0a0e1e80;border-radius:999px;padding:1px 10px}
+#menuBtn{position:absolute;left:10px;top:66px;z-index:6;width:38px;height:34px;padding:0;font-size:17px;border-radius:999px;background:#10162acc}
+body.playing #menuBtn{top:62px}
+#viewBtn{top:66px;padding:6px 10px;font-size:12px}
+body.playing #viewBtn{top:62px}
+body:not(.playing) #msg{top:112px}
+#timer{left:50%;right:auto;transform:translateX(-50%);top:62px;padding:5px 9px;font-size:11.5px;white-space:nowrap;background:#10162a99}
+#menuPanel{position:absolute;left:10px;top:106px;z-index:7;display:grid;gap:6px;background:#0a0e1ee8;border:1px solid #e8d5a366;border-radius:14px;padding:8px;box-shadow:0 10px 30px #000c}
+body.playing #menuPanel{top:102px}
+#menuPanel button{position:static;padding:7px 12px;font-size:13px;border-radius:999px;background:#10162acc;text-align:left}
+#menuPanel .menuHint{font-size:10.5px;line-height:1.35;color:#ffe9a8;max-width:190px;padding:2px 4px}
+body.playing #msg{top:104px;left:9%;right:9%;font-size:13.5px;padding:5px 9px;background:#0a0e1e80}
 </style></head><body><div id="wrap">
 <canvas id="cv" width="360" height="640"></canvas><div id="vig"></div><div id="hurt"></div>
 <div id="hud"><div id="title">PUGNA OLYMPI</div><div id="sub">Battle Olympus · Tuatha de Gwalenn · twelve altars · one hearth</div>
@@ -152,10 +171,14 @@ button small{display:block;font-size:12px;opacity:.85;margin-top:4px}
 <div id="joy" class="hidden"><div id="knob"></div></div>
 <div id="btns" class="hidden"><button id="guard">🛡️<small>GUARD</small></button><button id="fist">👊<small>STRIKE</small></button><button id="special">✨<small>SPECIAL</small></button></div>
 <button id="viewBtn" onclick="toggleView()">🗺️ MAP</button>
+<button id="menuBtn" onclick="toggleMenu()" aria-label="Menu">☰</button>
+<div id="menuPanel" class="hidden">
 <button id="soundBtn" onclick="toggleSound()">🔊 SOUND</button>
-<button id="scoreBtn" onclick="toggleBoard()">🏆 SCORE</button>
 <button id="musicBtn" onclick="toggleMusic()">🎵 MUSIC</button>
+<button id="scoreBtn" onclick="toggleBoard()">🏆 SCORE</button>
 <button id="cardsBtn" onclick="toggleCards()">🃏 CARDS</button>
+<div class="menuHint">Move: stick / WASD · Strike: Space · Special: E · Guard: Q · M: music · C: cards</div>
+</div>
 <div id="timer" class="hidden">⏱️ 0:00 · 🏺 0/12 · 0</div>
 <div id="board" class="hidden"></div>
 <div id="banner" class="hidden"></div><div id="throne" class="hidden"></div><div id="cards" class="hidden"></div>
@@ -302,7 +325,7 @@ function drawGateCard(){const id=(isDown()?TAROT_GATE_DOWN:TAROT_GATE_UP)[level]
 function cardTile(rc,big){const c=tarotById(rc.id);if(!c)return'';
  const img=c.sprite&&SPRITES[c.sprite]?`<div class="cardArt" style="background-image:url(${SPRITES[c.sprite]})"></div>`:`<div class="cardSym">${c.sym}</div>`;
  return `<div class="tarotCard ${rc.reversed?'rev':''} ${big?'big':''}">${img}<b>${c.kind==='major'?c.roman+' · ':''}${c.name}${rc.reversed?' ↺':''}</b><small>${c.title}${c.culture?' · '+c.culture:''}</small><small>${c.keys.join(' · ')}</small>${rc.how?`<small class="how">${rc.how}${rc.first?' · NEW':''}</small>`:''}</div>`}
-function toggleCards(){const b=$('cards');if(!b.classList.contains('hidden')){b.classList.add('hidden');return}
+function toggleCards(){$('menuPanel').classList.add('hidden');const b=$('cards');if(!b.classList.contains('hidden')){b.classList.add('hidden');return}
  const st=stats(),col=cardCollection(st),c=st.cards||{};
  const majorGrid=TAROT_MAJOR.map(m=>{const got=c[m[0]]>0;
   return `<div class="tarotCard mini ${got?'':'locked'}">${got&&m[6]&&SPRITES[m[6]]?`<div class="cardArt" style="background-image:url(${SPRITES[m[6]]})"></div>`:`<div class="cardSym">${got?m[4]:'🂠'}</div>`}<b>${m[1]} ${got?m[2]:'???'}</b><small>${got?m[3]+(c[m[0]]>1?' ×'+c[m[0]]:''):m[5]}</small></div>`}).join('');
@@ -420,7 +443,7 @@ function placeArtifacts(){artifacts=(isDown()?ARTIFACTS_DOWN:ARTIFACTS).map((a,i
      pos=at(rn,ang);tries++}
   while(tries<24&&((i===0&&Math.hypot(pos.x-px,pos.y-py)<70)||angDiff(polar(pos.x,pos.y).ang,gateAngle(i))<.3));
   return{ring:i,sym:a[0],name:a[1],x:pos.x,y:pos.y,found:false}})}
-function toggleBoard(){const b=$('board');if(!b.classList.contains('hidden')){b.classList.add('hidden');return}
+function toggleBoard(){$('menuPanel').classList.add('hidden');const b=$('board');if(!b.classList.contains('hidden')){b.classList.add('hidden');return}
   const st=stats(),live=hero&&!over?performance.now()-runStart:runMs;
   b.innerHTML=`<h2>🏆 SCOREBOARD</h2>
   <div class="row"><span>⚔️ Mode</span><b>${mode().label}</b></div>
@@ -640,6 +663,7 @@ function burst(wx,wy,n,col,spd=26,life=650,up=18){for(let i=0;i<n;i++){const a=M
   col:col[Math.floor(Math.random()*col.length)],until:performance.now()+life*(.5+Math.random()*.8),
   born:performance.now(),sz:1.5+Math.random()*2.5})}}
 function floaterBig(t,fx,fy,col){floaters.push({t,x:fx,y:fy,col,until:performance.now()+1250,big:true})}
+function toggleMenu(){$('menuPanel').classList.toggle('hidden');if(AC)sfx.ui()}
 function toggleView(){viewMode=viewMode==='3d'?'map':'3d';zoomAt=performance.now();$('viewBtn').textContent=viewMode==='3d'?'🗺️ MAP':'🏔️ 3D RING';if(hero)msg(viewMode==='3d'?`${isDown()?'🌑':'🏔️'} Zoomed into ${depthWord()} ${level+1} — fight inward${isDown()?' and DOWN, ring dropping below ring':''}, gate ahead.`:'🗺️ The twelve rings from above.')}
 function polar(pxx,pyy){const dx=(pxx-CX)/RX,dy=(pyy-CY)/RY;return{rn:Math.hypot(dx,dy),ang:Math.atan2(dy,dx)}}
 function at(rn,ang){return{x:CX+Math.cos(ang)*RX*rn,y:CY+Math.sin(ang)*RY*rn}}
@@ -647,7 +671,7 @@ function angDiff(a,b){let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+
 function msg(t){$('msg').textContent=t}
 function specialBlockReason(){if(!hero||over)return'—';if(gateOpen)return'GATE OPEN';if(level===0&&phase!=='battle'&&!isDown())return'AXE FIRST';if(energy<2)return'NEEDS 2 ⚡';if(dist()>(level===11?92:64))return'TOO FAR';return''}
 function hud(){if(!hero)return;const g=foe(),phpN=Math.max(0,Math.ceil(php)),ehpN=Math.max(0,Math.ceil(ehp)),blocked=specialBlockReason();
- $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · HP ${phpN}/${pmax} · ${mode().label} · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · Tier ${tier()} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
+ $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${phpN}/${pmax} HP · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name}${difficulty==='normal'?' · NORMAL':''} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
  $('special').classList.toggle('ready',!blocked);
  $('special').classList.toggle('blocked',!!blocked);
  $('special').setAttribute('aria-disabled',blocked?'true':'false');
@@ -655,8 +679,8 @@ function hud(){if(!hero)return;const g=foe(),phpN=Math.max(0,Math.ceil(php)),ehp
  $('special').querySelector('small').textContent=blocked||'SPECIAL';
  $('fist').classList.toggle('blocked',level===0&&phase!=='battle'&&!isDown());
  $('hurt').style.opacity=php/pmax<.3?.55:0;
- const enemyText=(level===0&&truce&&phase==='battle'&&!gateOpen)?`🕊️ Liminal truce — virtuous pagans camp ${isDown()?'the ferry':'the ford'} · talk, do dumb shit, strike ${g.name} when ready`:(level===0&&phase!=='battle'&&!isDown())?'🪽 Hermes tests the house — retrieve the golden axe from the river':gateOpen?level===11?(isDown()?'🌺 Persephone waits — walk inward and reunite':'⚡ The throne stands empty — walk inward and take it'):`⛩️ Gate ${level+1} open — walk inward${isDown()?' and down':''} through the spiral gate`:level===11?(banishWarnUntil?`🌀 DIMENSIONAL BANISHMENT — leave the portal or guard!`:`${g.sym} ${g.name}${isDown()?' · 🧵 the Moirae attend':''} — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} guards Gate ${level+1}`;
- $('elabel').textContent=`${enemyText} · HP ${ehpN}/${emax}`;
+ const enemyText=(level===0&&truce&&phase==='battle'&&!gateOpen)?`🕊️ Truce — talk, then strike ${g.name} when ready`:(level===0&&phase!=='battle'&&!isDown())?'🪽 Hermes — retrieve the golden axe':gateOpen?level===11?(isDown()?'🌺 Persephone waits — walk inward':'⚡ Throne empty — walk inward'):`⛩️ Gate ${level+1} open — walk inward${isDown()?' and down':''}`:level===11?(banishWarnUntil?`🌀 BANISHMENT — leave the portal or guard!`:`${g.sym} ${g.name} — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} · Gate ${level+1}`;
+ $('elabel').textContent=`${enemyText} · ${ehpN}/${emax} HP`;
  $('php').style.width=Math.max(0,php/pmax*100)+'%';$('ehp').style.width=Math.max(0,ehp/emax*100)+'%'}
 /* ---------- static pixel mountain: 12 concentric rings ---------- */
 const PAL=[ // per tier: [base, light, dark, path]
@@ -799,7 +823,7 @@ function start(k){if(isDown()&&!katabasisUnlocked()){openCharonGate();return}if(
  runStart=performance.now();runMs=0;score=0;foundCount=0;runFinished=false;banishCount=0;banishWarnUntil=0;zeusHpSaved=null;clearedOnce=Array(12).fill(false);truce=true;storiesHeard=0;dumbDone=0;limState={};propState={};runCards=[];openingCard=null;openingReversed=false;cardCritBonus=0;cardGateHeal=0;
  const _heroCard=collectCard(TAROT_HERO[hero.name],'the house you carry',false);const _draw=drawOpeningCard();setTimeout(()=>{if(hero&&!over)msg(`🃏 Opening draw — ${_draw.card.roman} ${_draw.card.name}${openingReversed?' ↺ reversed':''}, ${_draw.card.title}: ${_draw.card.keys.join(' · ')}. Weather: ${_draw.w.label}. ${_heroCard.card.roman} ${_heroCard.card.name} rides with ${hero.name}. The cards show the weather, not a verdict.`)},3400);
  if(!runCounted){runCounted=true;const st=stats();st.plays=(st.plays||0)+1;saveStats(st)}
- $('timer').classList.remove('hidden');$('board').classList.add('hidden');
+ $('timer').classList.remove('hidden');document.body.classList.add('playing');$('menuPanel').classList.add('hidden');$('board').classList.add('hidden');
  $('choose').classList.add('hidden');$('joy').classList.remove('hidden');$('btns').classList.remove('hidden');
  const p=at(isDown()?1.045:.965,Math.PI/2);px=p.x;py=p.y;camAng=Math.PI/2;zoomAt=performance.now();setupLevel();renderMountain();
  /* intro: Hermes waits on the river ring, golden axe in hand */
