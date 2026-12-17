@@ -39,6 +39,8 @@ button small{display:block;font-size:12px;opacity:.85;margin-top:4px}
 #btns button.ready{border-color:#ffe9a8;box-shadow:0 0 18px #ffb35ccc,0 6px 16px #000b;animation:pulseB 1s infinite alternate}
 @keyframes pulseB{from{box-shadow:0 0 8px #ffb35c88}to{box-shadow:0 0 22px #ffb35cee}}
 #btns button.cool{opacity:.55}
+#btns button.blocked{opacity:.48;filter:grayscale(.55)}
+#controls{text-align:center;font-size:11px;line-height:1.25;margin-top:4px;color:#ffe9a8;background:#0a0e1e99;border:1px solid #e8d5a344;border-radius:999px;padding:3px 7px}
 #knob{background:radial-gradient(circle at 35% 30%,#fff6d8,#e8d5a3 60%,#b98f3e)}
 #vig{position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at center,transparent 58%,#00000088 100%)}
 #hurt{position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at center,transparent 45%,#b3101088 100%);opacity:0;transition:opacity .15s}
@@ -54,8 +56,8 @@ button small{display:block;font-size:12px;opacity:.85;margin-top:4px}
 <canvas id="cv" width="360" height="640"></canvas><div id="vig"></div><div id="hurt"></div>
 <div id="hud"><div id="title">BATTLE OLYMPUS</div><div id="sub">Tuatha de Gwalenn · twelve altars · one hearth · fight inward to the summit</div>
 <div class="label" id="plabel">Choose the house</div><div class="bar"><i id="php" style="width:100%"></i></div>
-<div class="label" id="elabel"></div><div class="bar" id="enemyBar"><i id="ehp" style="width:100%"></i></div></div>
-<div id="msg">Tuatha de Gwalenn: twelve altars in the mist, one central hearth. Choose Easy or Normal, up Olympus or down the Underworld, then the house.</div>
+<div class="label" id="elabel"></div><div class="bar" id="enemyBar"><i id="ehp" style="width:100%"></i></div><div id="controls">Move: drag stick or WASD / arrow keys · Strike: Space · Special: E · Guard: Q</div></div>
+<div id="msg">Tuatha de Gwalenn: twelve altars in the mist, one central hearth. Choose Easy or Normal, up Olympus or down the Underworld, then the house. Move with the stick or WASD / arrow keys; Space strikes, E specials, Q guards.</div>
 <div id="choose"><button id="modeEasy" class="modeBtn selected" onclick="setMode('easy')">🌿 EASY<small>gentler journey · final power banishes only in Phase III</small></button><button id="modeNormal" class="modeBtn" onclick="setMode('normal')">⚡ NORMAL<small>harder powers · final power banishes from Phase II</small></button><button id="routeUp" class="modeBtn selected" onclick="setRoute('olympus')">🏔️ ASCEND<small>up Olympus · battle the Twelve · Zeus enthroned</small></button><button id="routeDown" class="modeBtn" onclick="setRoute('katabasis')">🌑 DESCEND<small>down the Underworld · Dante layers · reunite Persephone · the Moirae attend her</small></button><button onclick="start('hades')">🗝️ HADES<small>keeper of the gate · golden axe in hand</small></button>
 <button onclick="start('hestia')">🔥 HESTIA<small>keeper of the hearth · lamp in hand</small></button></div>
 <div id="joy" class="hidden"><div id="knob"></div></div>
@@ -268,11 +270,18 @@ function polar(pxx,pyy){const dx=(pxx-CX)/RX,dy=(pyy-CY)/RY;return{rn:Math.hypot
 function at(rn,ang){return{x:CX+Math.cos(ang)*RX*rn,y:CY+Math.sin(ang)*RY*rn}}
 function angDiff(a,b){let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return Math.abs(d)}
 function msg(t){$('msg').textContent=t}
-function hud(){if(!hero)return;const g=foe();
- $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${mode().label} · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · Tier ${tier()} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
- $('special').classList.toggle('ready',energy>=2&&!gateOpen);
+function specialBlockReason(){if(!hero||over)return'—';if(gateOpen)return'GATE OPEN';if(level===0&&phase!=='battle'&&!isDown())return'AXE FIRST';if(energy<2)return'NEEDS 2 ⚡';if(dist()>(level===11?92:64))return'TOO FAR';return''}
+function hud(){if(!hero)return;const g=foe(),phpN=Math.max(0,Math.ceil(php)),ehpN=Math.max(0,Math.ceil(ehp)),blocked=specialBlockReason();
+ $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · HP ${phpN}/${pmax} · ${mode().label} · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · Tier ${tier()} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
+ $('special').classList.toggle('ready',!blocked);
+ $('special').classList.toggle('blocked',!!blocked);
+ $('special').setAttribute('aria-disabled',blocked?'true':'false');
+ $('special').title=blocked?`Special unavailable: ${blocked.toLowerCase()}`:'Special ready';
+ $('special').querySelector('small').textContent=blocked||'SPECIAL';
+ $('fist').classList.toggle('blocked',level===0&&phase!=='battle'&&!isDown());
  $('hurt').style.opacity=php/pmax<.3?.55:0;
- $('elabel').textContent=(level===0&&truce&&phase==='battle'&&!gateOpen)?`🕊️ Liminal truce — virtuous pagans camp ${isDown()?'the ferry':'the ford'} · talk, do dumb shit, strike ${g.name} when ready`:(level===0&&phase!=='battle'&&!isDown())?'🪽 Hermes tests the house — retrieve the golden axe from the river':gateOpen?level===11?(isDown()?'🌺 Persephone waits — walk inward and reunite':'⚡ The throne stands empty — walk inward and take it'):`⛩️ Gate ${level+1} open — walk inward${isDown()?' and down':''} through the spiral gate`:level===11?(banishWarnUntil?`🌀 DIMENSIONAL BANISHMENT — leave the portal or guard!`:`${g.sym} ${g.name}${isDown()?' · 🧵 the Moirae attend':''} — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} guards Gate ${level+1}`;
+ const enemyText=(level===0&&truce&&phase==='battle'&&!gateOpen)?`🕊️ Liminal truce — virtuous pagans camp ${isDown()?'the ferry':'the ford'} · talk, do dumb shit, strike ${g.name} when ready`:(level===0&&phase!=='battle'&&!isDown())?'🪽 Hermes tests the house — retrieve the golden axe from the river':gateOpen?level===11?(isDown()?'🌺 Persephone waits — walk inward and reunite':'⚡ The throne stands empty — walk inward and take it'):`⛩️ Gate ${level+1} open — walk inward${isDown()?' and down':''} through the spiral gate`:level===11?(banishWarnUntil?`🌀 DIMENSIONAL BANISHMENT — leave the portal or guard!`:`${g.sym} ${g.name}${isDown()?' · 🧵 the Moirae attend':''} — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} guards Gate ${level+1}`;
+ $('elabel').textContent=`${enemyText} · HP ${ehpN}/${emax}`;
  $('php').style.width=Math.max(0,php/pmax*100)+'%';$('ehp').style.width=Math.max(0,ehp/emax*100)+'%'}
 /* ---------- static pixel mountain: 12 concentric rings ---------- */
 const PAL=[ // per tier: [base, light, dark, path]
@@ -404,7 +413,7 @@ function renderMountain(){
 }
 renderMountain();
 /* ---------- game flow ---------- */
-function start(k){audioInit();sfx.ui();hero=HEROES[k];pmax=php=hero.hp;level=0;energy=1;over=false;
+function start(k){if(document.activeElement)document.activeElement.blur();audioInit();sfx.ui();hero=HEROES[k];pmax=php=hero.hp;level=0;energy=1;over=false;
  runStart=performance.now();runMs=0;score=0;foundCount=0;runFinished=false;banishCount=0;banishWarnUntil=0;zeusHpSaved=null;clearedOnce=Array(12).fill(false);truce=true;storiesHeard=0;dumbDone=0;limState={};propState={};
  if(!runCounted){runCounted=true;const st=stats();st.plays=(st.plays||0)+1;saveStats(st)}
  $('timer').classList.remove('hidden');$('board').classList.add('hidden');
@@ -501,9 +510,11 @@ function banishTick(now){if(level!==11||gateOpen||over||ehp<=0)return false;
  const pts=Math.round(100*mode().score);score+=pts;energy=Math.min(4,energy+1);updateTimer();
  floaterBig('🌀 PORTAL COLLAPSES +'+pts,px,py-54,'#9fe8a8');burst(banishX,banishY-12,30,['#c9b8ff','#9fe8a8','#ffe9a8'],36,900,30);
  msg(isDown()?'🧵 You step out of the fold. Atropos lowers the shears — the thread holds, for now.':`🌀 You step out of the fold. The portal collapses — Zeus must gather the dimensions again.`);scheduleBanish(now);hud();return false}
-$('fist').onclick=strike;$('special').onclick=special;$('guard').onclick=guard;
-addEventListener('keydown',e=>{keys[e.key]=true;if(e.key===' ')strike();if(e.key==='e')special();if(e.key==='q')guard()});
-addEventListener('keyup',e=>keys[e.key]=false);
+$('fist').onclick=e=>{e.currentTarget.blur();strike()};$('special').onclick=e=>{e.currentTarget.blur();special()};$('guard').onclick=e=>{e.currentTarget.blur();guard()};
+const GAME_KEYS=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS','Space','KeyE','KeyQ','KeyJ','KeyK','KeyL']);
+addEventListener('keydown',e=>{if(!GAME_KEYS.has(e.code))return;e.preventDefault();keys[e.code]=true;if(e.repeat)return;if(e.code==='Space'||e.code==='KeyJ')strike();else if(e.code==='KeyE'||e.code==='KeyK')special();else if(e.code==='KeyQ'||e.code==='KeyL')guard()});
+addEventListener('keyup',e=>{if(GAME_KEYS.has(e.code))e.preventDefault();keys[e.code]=false});
+addEventListener('blur',()=>{keys={}});
 const joy=$('joy'),knob=$('knob');let joyId=null;
 function joyMove(e){const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
  let dx=e.clientX-cx,dy=e.clientY-cy;const m=Math.hypot(dx,dy),max=42;if(m>max){dx*=max/m;dy*=max/m}
@@ -542,7 +553,7 @@ function clampPlayer(){
 }
 function update(now,dt){if(!hero||over)return;
  let mx=jx,my=jy;
- if(keys.ArrowLeft)mx=-1;if(keys.ArrowRight)mx=1;if(keys.ArrowUp)my=-1;if(keys.ArrowDown)my=1;
+ if(keys.ArrowLeft||keys.KeyA)mx=-1;if(keys.ArrowRight||keys.KeyD)mx=1;if(keys.ArrowUp||keys.KeyW)my=-1;if(keys.ArrowDown||keys.KeyS)my=1;
  const m=Math.hypot(mx,my);if(m>1){mx/=m;my/=m}
  if(m>.35&&now-(update._step||0)>330){update._step=now;sfx.step();
   particles.push({x:px,y:py,vx:(Math.random()-.5)*6,vy:-4,col:'rgba(232,213,163,.7)',until:now+420,born:now,sz:1.6})}
@@ -1389,7 +1400,7 @@ function drawAxe3D(now){
 const clouds=Array.from({length:9},(_,i)=>({x:hash(i,7)*W,y:40+hash(i,13)*300,v:4+hash(i,21)*7,w:34+hash(i,31)*46}));
 function draw(now){requestAnimationFrame(draw);
  const dt=Math.min(.05,(now-lastT)/1000);lastT=now;frame=Math.floor(now/150)%8;update(now,dt);
- if(hero&&!over&&now-(draw._t||0)>250){draw._t=now;updateTimer()}
+ if(hero&&!over&&now-(draw._t||0)>150){draw._t=now;updateTimer();hud()}
  x.setTransform(1,0,0,1,0,0);x.imageSmoothingEnabled=false;
  if(hero&&viewMode==='3d'){if(shake>0){x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.82;if(shake<.4)shake=0}draw3D(now,dt);return}
  if(shake>0){x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.82;if(shake<.4)shake=0}
