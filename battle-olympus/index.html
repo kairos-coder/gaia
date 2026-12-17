@@ -13,7 +13,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 #enemyBar i{background:linear-gradient(90deg,#7a1a1a,#e85a3a,#ffd76a)}
 .label{font-size:12px;margin-top:3px}
 #msg{position:absolute;top:19%;left:5%;right:5%;text-align:center;font-style:italic;font-size:clamp(14px,4.2vw,19px);text-shadow:0 2px 8px #000;pointer-events:none;z-index:3}
-#choose{position:absolute;inset:auto 10px 16% 10px;display:grid;grid-template-columns:1fr 1fr;gap:12px;z-index:5}
+#choose{position:absolute;inset:auto 10px 11% 10px;display:grid;grid-template-columns:1fr 1fr;gap:10px;z-index:5}
+#choose .modeBtn{padding:10px 6px;font-size:17px;opacity:.72}
+#choose .modeBtn.selected{opacity:1;border-color:#ffe9a8;box-shadow:0 0 20px #ffb35ccc,inset 0 1px 0 #ffe9a866;background:linear-gradient(180deg,#4a3560e6,#241a38f2)}
 button{font-family:inherit;color:#e8d5a3;background:#232a45e6;border:2px solid #e8d5a3;border-radius:16px;padding:16px 8px;font-size:20px}
 button small{display:block;font-size:12px;opacity:.85;margin-top:4px}
 #joy{position:absolute;left:16px;bottom:22px;width:128px;height:128px;border:2px solid #e8d5a388;border-radius:50%;background:#10162a99;touch-action:none;z-index:4}
@@ -50,11 +52,11 @@ button small{display:block;font-size:12px;opacity:.85;margin-top:4px}
 #board button{width:100%;margin-top:12px;padding:10px;font-size:16px}
 </style></head><body><div id="wrap">
 <canvas id="cv" width="360" height="640"></canvas><div id="vig"></div><div id="hurt"></div>
-<div id="hud"><div id="title">BATTLE OLYMPUS</div><div id="sub">the river ring · Hermes' golden axe · fight inward to the summit</div>
+<div id="hud"><div id="title">BATTLE OLYMPUS</div><div id="sub">Tuatha de Gwalenn · twelve altars · one hearth · fight inward to the summit</div>
 <div class="label" id="plabel">Choose the house</div><div class="bar"><i id="php" style="width:100%"></i></div>
 <div class="label" id="elabel"></div><div class="bar" id="enemyBar"><i id="ehp" style="width:100%"></i></div></div>
-<div id="msg">Hades keeps the gate. Hestia keeps the hearth. The Twelve keep the mountain — for now.</div>
-<div id="choose"><button onclick="start('hades')">🗝️ HADES<small>keeper of the gate · golden axe in hand</small></button>
+<div id="msg">Tuatha de Gwalenn: twelve altars in the mist, one central hearth. Choose Easy or Normal, then the house.</div>
+<div id="choose"><button id="modeEasy" class="modeBtn selected" onclick="setMode('easy')">🌿 EASY<small>gentler climb · Zeus banishes only in Phase III</small></button><button id="modeNormal" class="modeBtn" onclick="setMode('normal')">⚡ NORMAL<small>harder Twelve · Zeus banishes from Phase II</small></button><button onclick="start('hades')">🗝️ HADES<small>keeper of the gate · golden axe in hand</small></button>
 <button onclick="start('hestia')">🔥 HESTIA<small>keeper of the hearth · lamp in hand</small></button></div>
 <div id="joy" class="hidden"><div id="knob"></div></div>
 <div id="btns" class="hidden"><button id="guard">🛡️<small>GUARD</small></button><button id="fist">👊<small>STRIKE</small></button><button id="special">✨<small>SPECIAL</small></button></div>
@@ -86,7 +88,14 @@ const W=360,H=640,CX=180,CY=330,RX=178,RY=300;
 const TIERS=['I · Foothills','II · Slopes','III · Clouds','IV · Summit'];
 const tier=()=>TIERS[Math.floor(level/3)];
 const gateAngle=i=>Math.PI/2+i*2.399963; // golden-angle spiral of gates
-const bound=i=>1-(i+1)/12;              // inner radius of ring i
+/* Slightly wider first rings, tapering upward (summit kept generous for the throne):
+   widths sum to 1; Ring 1 is ~18% wider than the old equal 1/12 band. */
+const RING_W=[.098,.094,.090,.086,.083,.081,.079,.077,.075,.073,.071,.093];
+const RING_BOUNDS=[1];for(const w of RING_W)RING_BOUNDS.push(Math.max(0,RING_BOUNDS[RING_BOUNDS.length-1]-w));
+const bound=i=>RING_BOUNDS[i+1];        // inner radius of ring i
+const outerBound=i=>RING_BOUNDS[i];     // outer radius of ring i
+const ringWidth=i=>RING_W[i];
+const ringAt=rn=>{for(let i=0;i<12;i++)if(rn>bound(i))return i;return 11};
 const imgs={};for(const k in SPRITES){imgs[k]=new Image();imgs[k].src=SPRITES[k]}
 let hero=null,level=0,php=1,pmax=1,ehp=1,emax=1,energy=1,gateOpen=false,over=false,frame=0;
 let px=CX,py=CY+RY*.95,ex=CX,ey=CY,face=1,guardUntil=0,lastHit=-1e9,enemyAtkAt=0,shake=0,heroActUntil=0;
@@ -95,6 +104,11 @@ let viewMode='3d',camAng=Math.PI/2,zoomAt=0;
 let particles=[],enemyFlash=0,heroFlash=0,combo=0,comboUntil=0,windupAt=0,shootStar=null;
 /* dimensional throne room (Ring 12) */
 let throneAt=0,zeusPhase=1,boltAt=0,boltX=0,boltY=0,boltWarnUntil=0;
+let banishAt=0,banishWarnUntil=0,banishX=0,banishY=0,banishCount=0,zeusHpSaved=null,clearedOnce=Array(12).fill(false);
+/* Easy preserves the original climb. Normal is the harder mountain: tougher gatekeepers, thinner healing, faster lightning, and Zeus banishes earlier/deeper. */
+const MODES={easy:{label:'EASY',hp:1,atk:1,speed:1,windup:420,cooldown:1500,gateHeal:.22,artifactHeal:12,score:1,boltEvery:[2700,1900],boltDmg:[12,16],banishPhase:3,banishEvery:14000,banishWarn:1450,banishRadius:44,banishMin:6,banishMax:9},normal:{label:'NORMAL',hp:1.38,atk:1.32,speed:1.18,windup:330,cooldown:1120,gateHeal:.14,artifactHeal:8,score:1.5,boltEvery:[2050,1450],boltDmg:[17,23],banishPhase:2,banishEvery:10500,banishWarn:1080,banishRadius:52,banishMin:0,banishMax:9}};
+let difficulty='easy';const mode=()=>MODES[difficulty];
+function setMode(k){difficulty=k;$('modeEasy').classList.toggle('selected',k==='easy');$('modeNormal').classList.toggle('selected',k==='normal');msg(k==='normal'?'⚡ NORMAL — the Twelve hit harder, healing is thinner, and Zeus can cast you back to a random ring.':'🌿 EASY — the original climb. Zeus only opens a banishment portal in Phase III.');if(AC)sfx.ui()}
 /* Hermes golden-axe intro (Aesop: Hermes and the Woodcutter) */
 let phase='choose',introAt=0,axeState='held',axeX=0,axeY=0,axeFrom=null,axeTo=null,hasAxe=false,introStage=0;
 /* anonymous playthrough count + time/artifact scoreboard: counts only, stored on this device, no names, no recording */
@@ -106,18 +120,20 @@ function fmtMs(ms){if(!ms&&ms!==0)return'—';const t=Math.round(ms/1000);return
 function placeArtifacts(){artifacts=ARTIFACTS.map((a,i)=>{
   let pos,tries=0;
   do{const ang=Math.random()*Math.PI*2;
-     const rn=i===11?.12+Math.random()*.18:bound(i)+.02+Math.random()*(1/12-.04);
+     const rn=i===11?.12+Math.random()*.18:bound(i)+.02+Math.random()*Math.max(.01,ringWidth(i)-.04);
      pos=at(rn,ang);tries++}
   while(tries<24&&((i===0&&Math.hypot(pos.x-px,pos.y-py)<70)||angDiff(polar(pos.x,pos.y).ang,gateAngle(i))<.3));
   return{ring:i,sym:a[0],name:a[1],x:pos.x,y:pos.y,found:false}})}
 function toggleBoard(){const b=$('board');if(!b.classList.contains('hidden')){b.classList.add('hidden');return}
   const st=stats(),live=hero&&!over?performance.now()-runStart:runMs;
   b.innerHTML=`<h2>🏆 SCOREBOARD</h2>
-  <div class="row"><span>⏱️ This climb</span><b>${hero?fmtMs(live):'—'}</b></div>
+  <div class="row"><span>⚔️ Mode</span><b>${mode().label}</b></div>
+   <div class="row"><span>⏱️ This climb</span><b>${hero?fmtMs(live):'—'}</b></div>
+  <div class="row"><span>🌀 Cast back by Zeus</span><b>${banishCount}×</b></div>
   <div class="row"><span>🏺 Artifacts hidden in the rings</span><b>${foundCount} / 12</b></div>
   <div class="row"><span>✨ Score</span><b>${score}</b></div>
   <div class="row"><span>👣 Anonymous playthroughs counted</span><b>${st.plays||0}</b></div>
-  <div class="row"><span>🏔️ Summits taken</span><b>${st.wins||0}</b></div>
+   <div class="row"><span>🏔️ Summits taken</span><b>${st.wins||0} · Easy ${st.winsEasy||0} · Normal ${st.winsNormal||0}</b></div>
   <div class="row"><span>⚡ Fastest summit</span><b>${st.bestMs?fmtMs(st.bestMs):'—'}</b></div>
   <div class="row"><span>🏺 Artifacts found, all climbs</span><b>${st.artifacts||0}</b></div>
   <div class="row"><span>🕯️ Last climb</span><b>${st.lastResult?st.lastResult+' · '+fmtMs(st.lastMs)+' · '+st.lastScore+' pts':'—'}</b></div>
@@ -125,20 +141,20 @@ function toggleBoard(){const b=$('board');if(!b.classList.contains('hidden')){b.
   <button onclick="toggleBoard()">Close</button>`;
   b.classList.remove('hidden')}
 function finishRun(won){if(runFinished||!hero)return;runFinished=true;runMs=performance.now()-runStart;
-  if(won)score+=1000+Math.max(0,600-Math.round(runMs/1000));
-  const st=stats();if(won){st.wins=(st.wins||0)+1;if(!st.bestMs||runMs<st.bestMs)st.bestMs=Math.round(runMs)}
+  if(won)score+=Math.round((1000+Math.max(0,600-Math.round(runMs/1000)))*mode().score);
+  const st=stats();if(won){st.wins=(st.wins||0)+1;const wk=difficulty==='normal'?'winsNormal':'winsEasy',bk=difficulty==='normal'?'bestNormalMs':'bestEasyMs';st[wk]=(st[wk]||0)+1;if(!st[bk]||runMs<st[bk])st[bk]=Math.round(runMs);if(!st.bestMs||runMs<st.bestMs)st.bestMs=Math.round(runMs)}
   st.lastMs=Math.round(runMs);st.lastScore=score;st.lastArtifacts=foundCount;
-  st.lastResult=won?'🏆 Summit':`Fell at Ring ${level+1}`;saveStats(st);updateTimer()}
-function runSummary(){return`<br><small style="font-size:15px">⏱️ ${fmtMs(runMs)} · 🏺 ${foundCount}/12 artifacts · ✨ ${score} pts</small>`}
+  st.lastMode=mode().label;st.lastBanishments=banishCount;st.lastResult=won?'🏆 Summit':`Fell at Ring ${level+1}`;saveStats(st);updateTimer()}
+function runSummary(){return`<br><small style="font-size:15px">${mode().label} · ⏱️ ${fmtMs(runMs)} · 🏺 ${foundCount}/12 artifacts · ✨ ${score} pts${banishCount?` · 🌀 cast back ${banishCount}×`:''}</small>`}
 function updateTimer(){if(!hero)return;const live=over?runMs:performance.now()-runStart;
   $('timer').textContent=`⏱️ ${fmtMs(live)} · 🏺 ${foundCount}/12 · ${score}`}
 function artifactTick(now){for(const a of artifacts){if(a.found)continue;
-  if(Math.hypot(px-a.x,py-a.y)<27){a.found=true;foundCount++;score+=150;
-    energy=Math.min(4,energy+1);php=Math.min(pmax,php+12);
+  if(Math.hypot(px-a.x,py-a.y)<27){a.found=true;foundCount++;const pts=Math.round(150*mode().score),healA=mode().artifactHeal;score+=pts;
+    energy=Math.min(4,energy+1);php=Math.min(pmax,php+healA);
     sfx.pickup();buzz([25,40,25]);
     burst(a.x,a.y-12,30,['#ffe9a8','#ffd76a','#c9b8ff'],36,1000,34);
-    floaterBig(a.sym+' '+a.name+' +150',px,py-54,'#ffe9a8');
-    msg(`🏺 Hidden artifact found in Ring ${a.ring+1}: ${a.sym} ${a.name} (+150, +12 HP, +1 ⚡). ${foundCount}/12 found.`);
+    floaterBig(a.sym+' '+a.name+' +'+pts,px,py-54,'#ffe9a8');
+    msg(`🏺 Hidden artifact found in Ring ${a.ring+1}: ${a.sym} ${a.name} (+${pts}, +${healA} HP, +1 ⚡). ${foundCount}/12 found.`);
     const st=stats();st.artifacts=(st.artifacts||0)+1;saveStats(st);hud();updateTimer()}}}
 function drawArtifacts3D(now){for(const a of artifacts){if(a.found||a.ring!==level)continue;
   const q=project(a.x,a.y,now);if(q.f<.04)continue;
@@ -188,6 +204,8 @@ const sfx={
  splash(){noiseBurst(.55,.34,650);noiseBurst(.8,.18,380,.08);tone(320,90,.5,'sine',.16)},
  pickup(){[784,988,1175,1568].forEach((f,i)=>tone(f,f,.55,'triangle',.24,i*.09))},
  thunder(){noiseBurst(.9,.5,160);noiseBurst(.5,.3,900,.05);tone(90,38,.9,'sine',.55)},
+ portal(){tone(160,980,1.05,'sine',.20);tone(980,220,1.05,'triangle',.13,.08);noiseBurst(.9,.10,1800)},
+ banish(){noiseBurst(1.1,.42,240);[880,659,440,220,110].forEach((f,i)=>tone(f,f*.72,.62,'sine',.24,i*.11))},
  ui(){tone(660,880,.09,'triangle',.15)}};
 function startAmbient(){if(!AC||ambNodes)return;
  const g=AC.createGain();g.gain.value=.045;g.connect(master);
@@ -219,10 +237,10 @@ function at(rn,ang){return{x:CX+Math.cos(ang)*RX*rn,y:CY+Math.sin(ang)*RY*rn}}
 function angDiff(a,b){let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return Math.abs(d)}
 function msg(t){$('msg').textContent=t}
 function hud(){if(!hero)return;const g=TWELVE[level];
- $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · Ring ${level+1}/12 · Tier ${tier()} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
+ $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${mode().label} · Ring ${level+1}/12 · ${ringDetail(level).name} · Tier ${tier()} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
  $('special').classList.toggle('ready',energy>=2&&!gateOpen);
  $('hurt').style.opacity=php/pmax<.3?.55:0;
- $('elabel').textContent=(level===0&&phase!=='battle')?'🪽 Hermes tests the house — retrieve the golden axe from the river':gateOpen?level===11?'⚡ The throne stands empty — walk inward and take it':`⛩️ Gate ${level+1} open — walk inward through the spiral gate`:level===11?`⚡ Zeus, enthroned — Phase ${['I','II','III'][zeusPhase-1]} of III`:`${g.sym} ${g.name} guards Gate ${level+1}`;
+ $('elabel').textContent=(level===0&&phase!=='battle')?'🪽 Hermes tests the house — retrieve the golden axe from the river':gateOpen?level===11?'⚡ The throne stands empty — walk inward and take it':`⛩️ Gate ${level+1} open — walk inward through the spiral gate`:level===11?(banishWarnUntil?'🌀 DIMENSIONAL BANISHMENT — leave the portal or guard!':`⚡ Zeus, enthroned — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} guards Gate ${level+1}`;
  $('php').style.width=Math.max(0,php/pmax*100)+'%';$('ehp').style.width=Math.max(0,ehp/emax*100)+'%'}
 /* ---------- static pixel mountain: 12 concentric rings ---------- */
 const PAL=[ // per tier: [base, light, dark, path]
@@ -232,6 +250,25 @@ const PAL=[ // per tier: [base, light, dark, path]
  [[122,106,74],[146,128,92],[96,82,56],[216,188,120]]];
 const POSEIDON_PAL=[[18,78,138],[38,132,196],[10,48,96],[126,216,255]]; // Ring 11: Poseidon's blue sea-ring
 const DEMETER_PAL=[[122,84,32],[198,150,54],[72,46,18],[236,196,96]]; // Ring 6: Demeter's brown-yellow wheat ring
+/* Tuatha de Gwalenn ring detail: Gwalenn de Olympia (twelve altars, central hearth,
+   Ouranos sky, gold + marble) crossed with the Tuatha otherworld — mist, standing
+   stones, ogham ticks, knotwork rims, silver-branch glints. Every ring keeps its
+   Olympian, but now wears its own altar, palette, sky and motif. */
+const GWALENN=[
+ {name:'the Mist Ford',altar:'caduceus',motif:'reeds',pal:[[72,94,114],[104,132,150],[44,64,84],[170,202,220]],sky:['#04101e','#0d2c46','#55758c'],accent:[190,226,240],css:'#bee2f0'},
+ {name:'the Vine Hollow',altar:'thyrsus',motif:'vines',pal:[[54,66,38],[86,104,50],[34,44,26],[150,104,170]],sky:['#0d081e','#2c1746','#5e3a6e'],accent:[178,132,220],css:'#b284dc'},
+ {name:'the Rose Shore',altar:'silver mirror',motif:'roses',pal:[[92,62,70],[132,88,96],[58,38,48],[232,170,178]],sky:['#180a1c','#46204a','#9a5a74'],accent:[255,183,197],css:'#ffb7c5'},
+ {name:'the Silverwood',altar:'silver bow',motif:'pines',pal:[[34,66,52],[56,102,76],[20,44,34],[196,224,214]],sky:['#04140f','#0d3328','#3f6e5e'],accent:[210,240,226],css:'#d2f0e2'},
+ {name:'the Laurel Steps',altar:'lyre',motif:'laurel',pal:[[112,96,52],[162,140,74],[74,62,34],[246,220,140]],sky:['#141006','#4a3410','#b07e2e'],accent:[255,226,140],css:'#ffe28c'},
+ {name:'the Wheat Mound',altar:'grain sheaf',motif:'wheat',pal:DEMETER_PAL,sky:['#241204','#5a3410','#b07e2e'],accent:[255,214,110],css:'#ffd66e'},
+ {name:'the Forge Cairn',altar:'anvil',motif:'forge',pal:[[58,48,46],[92,66,54],[34,28,28],[255,138,60]],sky:['#120806','#3a160c','#7a3418'],accent:[255,150,70],css:'#ff9646'},
+ {name:'the Spear Field',altar:'offering bowl',motif:'spears',pal:[[76,42,40],[112,58,50],[46,24,24],[210,120,96]],sky:['#160608','#401014','#7a2c24'],accent:[255,130,96],css:'#ff8260'},
+ {name:'the Owl Court',altar:'owl statue',motif:'olive',pal:[[66,76,72],[96,110,100],[42,50,48],[216,222,196]],sky:['#081014','#1e343c','#5e7a7c'],accent:[226,238,210],css:'#e2eed2'},
+ {name:'the Peacock Stair',altar:'offering bowl',motif:'peacock',pal:[[34,72,84],[52,116,126],[20,46,62],[240,204,110]],sky:['#04101e','#0d344e','#2c7a8a'],accent:[110,230,220],css:'#6ee6dc'},
+ {name:'the Sea Ring',altar:'trident',motif:'foam',pal:POSEIDON_PAL,sky:['#031b3d','#064a86','#0b7fbd'],accent:[150,230,255],css:'#96e6ff'},
+ {name:'the Throne of Storms',altar:'thunderbolt',motif:'storm',pal:[[96,82,110],[140,120,150],[58,48,76],[255,215,106]],sky:['#0a0618','#2c1c4e','#6e4a8a'],accent:[255,215,106],css:'#ffd76a'}];
+const ringPal=ring=>GWALENN[ring].pal;
+const ringDetail=ring=>GWALENN[ring];
 function hash(a,b){let n=Math.sin(a*127.1+b*311.7)*43758.5453;return n-Math.floor(n)}
 const mtn=document.createElement('canvas');mtn.width=W;mtn.height=H;
 function renderMountain(){
@@ -243,13 +280,13 @@ function renderMountain(){
    const t=yy/H;r=7+10*t;g=10+12*t;b=22+26*(1-t);
    if(hash(xx,yy)>.997){r=220;g=225;b=255}
    if(yy>CY+RY*.55&&hash(xx>>2,yy)>.93){r=40;g=70;b=110} // sea shimmer
-  }else if(rn<1/12){ // summit disc
+  }else if(rn<bound(11)){ // summit disc
    const n=hash(xx>>1,yy>>1);r=196+n*30;g=178+n*26;b=140+n*20;
    if(rn>.062){r=216;g=188;b=110} // gold rim
   }else{
-   const ring=Math.min(11,Math.floor((1-rn)*12));
-   const frac=((1-rn)*12)%1; // 0 outer edge .. 1 inner edge
-   const pal=ring===0?[[72,94,114],[94,120,140],[50,70,90],[152,178,198]]:ring===5?DEMETER_PAL:ring===10?POSEIDON_PAL:PAL[Math.floor(ring/3)]; // Ring 1 river; Ring 6 Demeter wheat; Ring 11 Poseidon blue
+   const ring=ringAt(rn);
+   const frac=(outerBound(ring)-rn)/ringWidth(ring); // 0 outer edge .. 1 inner edge
+   const pal=ringPal(ring),det=ringDetail(ring); // Tuatha de Gwalenn: every ring its own altar palette
    const n=hash(xx>>2,yy>>2),n2=hash(xx>>1,yy>>1);
    let col=n>.72?pal[1]:n<.24?pal[2]:pal[0];
    if(n2>.93)col=pal[3]; // worn path speckle
@@ -268,28 +305,50 @@ function renderMountain(){
    if(ring===0&&hash(xx>>3,yy)>.86){r=168;g=196;b=216}      // river shimmer bands
     if(ring===10&&hash(xx>>3,yy)>.82){r=150;g=225;b=255}    // Poseidon sea-foam shimmer
     if(ring===5&&hash(xx>>2,yy)>.78){r=240;g=204;b=104}     // Demeter golden grain heads
+   // Gwalenn detail: knotwork thread, ogham ticks, otherworld mist, altar glints
+   const knot=Math.sin(ang*(24+ring*2)+frac*9.4);
+   if(frac>.40&&frac<.60&&knot>.93){r=det.accent[0]*.82;g=det.accent[1]*.82;b=det.accent[2]*.82}
+   const oghamSeg=Math.floor((ang+Math.PI)/(Math.PI/30));
+   if(frac>.875&&frac<.965&&oghamSeg%3!==0&&hash(oghamSeg,ring*7)>.34){r=det.accent[0];g=det.accent[1];b=det.accent[2]}
+   const mist=.5+.5*Math.sin(ang*3+ring*1.7+frac*4);
+   if(mist>.86){const m=(mist-.86)*1.9;r+=(214-r)*m;g+=(226-g)*m;b+=(232-b)*m}
+   if(hash(xx,yy*3+ring)>.996){r=det.accent[0];g=det.accent[1];b=det.accent[2]} // silver-branch glint
   }
   const o=(yy*W+xx)*4;d[o]=r;d[o+1]=g;d[o+2]=b;d[o+3]=255;
  }
  c.putImageData(img,0,0);
  // pixel pines on lower rings, rocks mid, torches at gates
  for(let ring=0;ring<12;ring++){
-  const count=ring===0?0:ring===5?64:ring<6?26:ring<9?10:0; // no pines in the river; Demeter's ring thick with wheat
+  const count=[30,34,30,34,28,64,26,24,28,30,26,14][ring]; // each Gwalenn ring thick with its own motif
   for(let i=0;i<count;i++){
-   const a=hash(ring*91,i*17)*Math.PI*2,rn=bound(ring)+.012+hash(i,ring)*.058;
+   const a=hash(ring*91,i*17)*Math.PI*2,rn=bound(ring)+.012+hash(i,ring)*Math.max(.01,ringWidth(ring)-.024);
    const p=at(rn,a),s=ring<3?7:5;
    if(ring===5){c.fillStyle='#8a5f1e';c.fillRect(p.x,p.y-s,1,s); // wheat stalk
     c.fillStyle='#e8bc58';c.fillRect(p.x-1,p.y-s-3,3,2);c.fillRect(p.x-2,p.y-s-1,2,2);c.fillRect(p.x+1,p.y-s-1,2,2);c.fillStyle='#f4d67e';c.fillRect(p.x,p.y-s-5,1,2);}
-   else if(ring<6){c.fillStyle='#1d3a24';c.fillRect(p.x-1,p.y-s,2,s);
-    c.fillStyle='#2c5a34';c.fillRect(p.x-s/2,p.y-s,s,2);c.fillRect(p.x-s/3,p.y-s-3,s*.66,2);c.fillRect(p.x-1,p.y-s-5,2,2);}
-   else{c.fillStyle='#3c4356';c.fillRect(p.x-3,p.y-3,6,3);c.fillStyle='#565f78';c.fillRect(p.x-2,p.y-5,4,2);}
+   else{const det=ringDetail(ring);c.fillStyle=det.css;
+    if(det.motif==='reeds'||det.motif==='vines'||det.motif==='olive'||det.motif==='laurel'||det.motif==='pines'){
+      c.fillStyle='#203d28';c.fillRect(p.x-1,p.y-s,2,s);c.fillStyle=det.css;
+      c.fillRect(p.x-s/2,p.y-s,s,2);c.fillRect(p.x-s/3,p.y-s-3,s*.66,2);c.fillRect(p.x-1,p.y-s-5,2,2);}
+    else if(det.motif==='roses'||det.motif==='peacock'){c.fillRect(p.x-2,p.y-s,4,4);c.fillStyle='#ffe9a8';c.fillRect(p.x-1,p.y-s+1,2,2);c.fillStyle='#2c5a34';c.fillRect(p.x-1,p.y-s+4,2,s-4)}
+    else if(det.motif==='forge'||det.motif==='storm'){c.fillStyle='#2c2c34';c.fillRect(p.x-3,p.y-3,7,3);c.fillRect(p.x-1,p.y-6,3,3);c.fillStyle=det.css;c.fillRect(p.x,p.y-8,2,2)}
+    else if(det.motif==='spears'){c.fillStyle='#6a5c44';c.fillRect(p.x,p.y-s-3,1,s+3);c.fillStyle=det.css;c.fillRect(p.x-1,p.y-s-6,3,3)}
+    else if(det.motif==='foam'){c.globalAlpha=.75;c.fillRect(p.x-3,p.y-2,7,2);c.fillRect(p.x-1,p.y-4,3,2);c.globalAlpha=1}
+    else{c.fillStyle='#3c4356';c.fillRect(p.x-3,p.y-3,6,3);c.fillStyle='#565f78';c.fillRect(p.x-2,p.y-5,4,2);}}
   }
+  // Gwalenn standing stones: a small altar ring on every terrace
+  for(let i=0;i<7;i++){const a=hash(ring*131,i*29)*Math.PI*2,rn=bound(ring)+.018+hash(i*3,ring)*.05;
+   const p=at(rn,a),det=ringDetail(ring);
+   c.fillStyle='rgba(0,0,0,.35)';c.fillRect(p.x-3,p.y+3,8,2);
+   c.fillStyle='#8d929e';c.fillRect(p.x-2,p.y-7,4,10);c.fillStyle='#c8ccd4';c.fillRect(p.x-2,p.y-7,1,10);
+   c.fillStyle=det.css;c.fillRect(p.x-1,p.y-5,2,2);c.fillRect(p.x-1,p.y-2,2,1);}
  }
+ // twelve altar glints around the central hearth
+ for(let i=0;i<12;i++){const p=at(.072,i*Math.PI/6-Math.PI/2);c.fillStyle=ringDetail(i).css;c.fillRect(p.x-1,p.y-1,3,3)}
 }
 renderMountain();
 /* ---------- game flow ---------- */
 function start(k){audioInit();sfx.ui();hero=HEROES[k];pmax=php=hero.hp;level=0;energy=1;over=false;
- runStart=performance.now();runMs=0;score=0;foundCount=0;runFinished=false;
+ runStart=performance.now();runMs=0;score=0;foundCount=0;runFinished=false;banishCount=0;banishWarnUntil=0;zeusHpSaved=null;clearedOnce=Array(12).fill(false);
  if(!runCounted){runCounted=true;const st=stats();st.plays=(st.plays||0)+1;saveStats(st)}
  $('timer').classList.remove('hidden');$('board').classList.add('hidden');
  $('choose').classList.add('hidden');$('joy').classList.remove('hidden');$('btns').classList.remove('hidden');
@@ -300,13 +359,17 @@ function start(k){audioInit();sfx.ui();hero=HEROES[k];pmax=php=hero.hp;level=0;e
  const ap=at(.962,Math.PI/2-.22);axeTo=ap;axeFrom={x:ex,y:ey-20};
  enemyAtkAt=performance.now()+1e9;placeArtifacts();updateTimer();
  msg('🪽 Hermes blocks the river ring, a golden axe in his hand…');hud()}
-function setupLevel(){const g=TWELVE[level];emax=ehp=g.hp;gateOpen=false;windupAt=0;combo=0;ambientTier();
- if(level===11){throneAt=performance.now();zeusPhase=1;boltAt=performance.now()+2600;boltWarnUntil=0;
+function setupLevel(){const g=TWELVE[level],now=performance.now();emax=Math.round(g.hp*mode().hp);ehp=emax;gateOpen=false;windupAt=0;combo=0;ambientTier();
+ let returning=false;
+ if(level===11){throneAt=now;boltWarnUntil=0;banishWarnUntil=0;boltAt=now+(difficulty==='normal'?2100:2600);
+  if(zeusHpSaved&&zeusHpSaved>0){returning=true;ehp=Math.min(emax,zeusHpSaved);const frac=ehp/emax;zeusPhase=frac<=.33?3:frac<=.66?2:1}
+  else zeusPhase=1;
+  banishAt=zeusPhase>=mode().banishPhase?now+(returning?5600:9000):now+1e12;
   shake=14;sfx.thunder();buzz([80,60,120]);
   setTimeout(()=>{if(level===11&&!over){sfx.thunder();shake=8}},900)}
  const e=at(bound(level)+.04,gateAngle(level));ex=e.x;ey=e.y;
- enemyAtkAt=performance.now()+1700;zoomAt=performance.now();hud();renderMountain();
- msg(level===11?'⚡ THE THRONE ROOM OPENS — the summit unfolds into a hall bigger than the mountain. Zeus awaits, enormous.':`Ring ${level+1}/12 · Tier ${tier()} — ${g.sym} ${g.name}: “${g.taunt}”`)}
+ enemyAtkAt=now+1700;zoomAt=now;hud();renderMountain();
+ msg(level===11?(returning?`🌀 You climb back into the multidimensional throne room. Zeus remembers the wound — ${ehp}/${emax} HP remains. Phase ${['I','II','III'][zeusPhase-1]}.`:difficulty==='normal'?'⚡ THE MULTIDIMENSIONAL THRONE ROOM OPENS — Zeus is enormous, and from Phase II he can cast you back to a random ring.':'⚡ THE THRONE ROOM OPENS — the summit unfolds into a hall bigger than the mountain. Zeus awaits, enormous.'):`Ring ${level+1}/12 · ${ringDetail(level).name} · altar of the ${ringDetail(level).altar} — ${g.sym} ${g.name}: “${g.taunt}”`)}
 function dist(){return Math.hypot(px-ex,py-ey)}
 function floater(t,fx,fy,col){floaters.push({t,x:fx,y:fy,col,until:performance.now()+900})}
 function strike(){if(!hero||over||gateOpen)return;if(level===0&&phase!=='battle'){msg(phase==='retrieve'?'🪓 Retrieve the golden axe from the river first!':'🪽 Hermes: “Wait for it…”');return}const now=performance.now();if(now-lastHit<380)return;lastHit=now;heroActUntil=now+650;face=ex>=px?1:-1;
@@ -338,16 +401,48 @@ function thronePhaseCheck(){if(level!==11||ehp<=0)return;
  if(zeusPhase===1&&frac<=.66){zeusPhase=2;sfx.thunder();shake=12;buzz([60,50,90]);
   floaterBig('⚡ ZEUS RISES — PHASE II',ex,ey-70,'#ffe9a8');
   burst(ex,ey-30,50,['#ffe9a8','#c9b8ff','#fff6d8'],52,1300,40);
-  msg('⚡ Zeus rises from the throne! Lightning begins to hunt you — watch the gold circle, move or guard.')}
+  if(difficulty==='normal'){banishAt=performance.now()+4200;msg('⚡ Zeus rises! Lightning hunts you — and the throne room folds. A banishment portal is coming: leave its ring or guard.')}
+  else msg('⚡ Zeus rises from the throne! Lightning begins to hunt you — watch the gold circle, move or guard.')}
  else if(zeusPhase===2&&frac<=.33){zeusPhase=3;sfx.thunder();setTimeout(()=>sfx.thunder(),350);shake=16;buzz([90,60,140]);
   floaterBig('🌩️ THE SKY BREAKS — PHASE III',ex,ey-70,'#ff8a6a');
   burst(ex,ey-30,70,['#ffe9a8','#ff8a6a','#c9b8ff'],60,1500,46);
-  msg('🌩️ The throne room cracks open to the storm. Zeus is faster, and the bolts fall thicker. Finish it, housekeeper!')}}
-function checkWin(){thronePhaseCheck();if(ehp>0)return;const g=TWELVE[level];gateOpen=true;score+=250;updateTimer();const heal=Math.round(pmax*.22);php=Math.min(pmax,php+heal);
+  banishAt=performance.now()+(difficulty==='normal'?3600:5200);
+  msg('🌩️ The throne room cracks across dimensions. Zeus will open a banishment portal under you — move out of it or guard to stay on the summit!')}}
+function checkWin(){thronePhaseCheck();if(ehp>0)return;const g=TWELVE[level],firstClear=!clearedOnce[level];clearedOnce[level]=true;gateOpen=true;banishWarnUntil=0;boltWarnUntil=0;
+ if(firstClear)score+=Math.round(250*mode().score);updateTimer();
+ const heal=Math.round(pmax*(firstClear?mode().gateHeal:.05));php=Math.min(pmax,php+heal);
+ if(level===11)zeusHpSaved=0;
  sfx.fall();setTimeout(()=>sfx.gate(),420);buzz([40,60,40]);
  burst(ex,ey-14,42,['#ffe9a8','#ffd76a','#9fe8a8','#fff6d8'],46,1200,30);
- floaterBig(g.sym+' FALLS',ex,ey-46,'#ffe9a8');floater('+'+heal+' HP',px,py-40,'#9fe8a8');
- msg(level===11?`⚡ Zeus yields! The throne stands empty — walk inward and take it.`:`${g.sym} ${g.name} falls! Gate ${level+1} opens — walk inward ⛩️`);hud();renderMountain()}
+ floaterBig(g.sym+' FALLS',ex,ey-46,'#ffe9a8');if(heal)floater('+'+heal+' HP',px,py-40,'#9fe8a8');
+ msg(level===11?`⚡ Zeus yields! The throne stands empty — walk inward and take it.`:`${g.sym} ${g.name} falls${firstClear?'':' again'}! Gate ${level+1} opens — walk inward ⛩️`);hud();renderMountain()}
+function scheduleBanish(now,delay){banishAt=zeusPhase>=mode().banishPhase?now+(delay||mode().banishEvery*(zeusPhase===3?.78:1)+Math.random()*1800):now+1e12}
+function castBack(now){zeusHpSaved=ehp;banishCount++;score=Math.max(0,score-(difficulty==='normal'?200:100));updateTimer();
+ const oldX=px,oldY=py,target=mode().banishMin+Math.floor(Math.random()*(mode().banishMax-mode().banishMin+1));
+ sfx.banish();sfx.thunder();shake=20;buzz([90,60,140,60,180]);
+ burst(oldX,oldY-18,70,['#c9b8ff','#ffe9a8','#8f7cc9','#fff6d8'],58,1500,48);
+ level=target;phase='battle';gateOpen=false;windupAt=0;boltWarnUntil=0;banishWarnUntil=0;combo=0;
+ const ang=gateAngle(level)+2.35,pos=at(bound(level)+.055,ang);px=pos.x;py=pos.y;camAng=ang;zoomAt=now;
+ setupLevel();enemyAtkAt=now+2000;
+ burst(px,py-18,54,['#c9b8ff','#ffe9a8','#fff6d8'],48,1300,42);
+ floaterBig('🌀 CAST BACK — RING '+(level+1),px,py-58,'#c9b8ff');
+ msg(`🌀 Zeus casts you through the folded throne room to Ring ${level+1}! Climb again — his wound remains (${zeusHpSaved}/${Math.round(TWELVE[11].hp*mode().hp)} HP).`);
+ hud();renderMountain();return true}
+function banishTick(now){if(level!==11||gateOpen||over||ehp<=0)return false;
+ if(!banishWarnUntil){if(zeusPhase>=mode().banishPhase&&now>banishAt){banishX=px;banishY=py;banishWarnUntil=now+mode().banishWarn;
+   sfx.portal();buzz([45,45,90]);floaterBig('🌀 BANISHMENT',banishX,banishY-62,'#c9b8ff');
+   burst(banishX,banishY-10,34,['#c9b8ff','#ffe9a8','#8f7cc9'],38,1000,30);
+   msg('🌀 Zeus folds the throne room under you! Leave the violet portal ring — or guard to anchor yourself!');hud()}return false}
+ if(now<banishWarnUntil)return false;
+ banishWarnUntil=0;const inside=Math.hypot(px-banishX,py-banishY)<mode().banishRadius;
+ if(inside&&now<guardUntil){const dmg=difficulty==='normal'?18:12;php=Math.max(1,php-dmg);energy=Math.max(0,energy-1);heroFlash=now+200;combo=0;
+  sfx.guard();sfx.thunder();shake=10;buzz(70);floaterBig('🛡️ ANCHORED -'+dmg+' HP',px,py-54,'#ffe9a8');
+  burst(px,py-16,38,['#ffe9a8','#c9b8ff','#fff6d8'],44,1100,34);
+  msg('🛡️ You anchor against the fold and stay in the throne room — but the dimension tears at you.');scheduleBanish(now,difficulty==='normal'?9000:12000);hud();return false}
+ if(inside)return castBack(now);
+ const pts=Math.round(100*mode().score);score+=pts;energy=Math.min(4,energy+1);updateTimer();
+ floaterBig('🌀 PORTAL COLLAPSES +'+pts,px,py-54,'#9fe8a8');burst(banishX,banishY-12,30,['#c9b8ff','#9fe8a8','#ffe9a8'],36,900,30);
+ msg('🌀 You step out of the fold. The portal collapses — Zeus must gather the dimensions again.');scheduleBanish(now);hud();return false}
 $('fist').onclick=strike;$('special').onclick=special;$('guard').onclick=guard;
 addEventListener('keydown',e=>{keys[e.key]=true;if(e.key===' ')strike();if(e.key==='e')special();if(e.key==='q')guard()});
 addEventListener('keyup',e=>keys[e.key]=false);
@@ -413,11 +508,11 @@ function update(now,dt){if(!hero||over)return;
    if(!boltWarnUntil&&now>boltAt){boltX=px;boltY=py;boltWarnUntil=now+680;
      floater('⚡',boltX,boltY-30,'#ffe9a8');tone(900,1500,.25,'triangle',.10)}
    else if(boltWarnUntil&&now>=boltWarnUntil){boltWarnUntil=0;
-     boltAt=now+(zeusPhase===3?1900:2700)+Math.random()*700;
+     boltAt=now+mode().boltEvery[zeusPhase-2]+Math.random()*700;
      sfx.thunder();shake=Math.max(shake,7);
      burst(boltX,boltY-8,34,['#ffe9a8','#fff6d8','#c9b8ff'],46,900,52);
      floaterBig('⚡',boltX,boltY-44,'#ffe9a8');
-     if(Math.hypot(px-boltX,py-boltY)<34){let dmg=zeusPhase===3?16:12;
+     if(Math.hypot(px-boltX,py-boltY)<34){let dmg=mode().boltDmg[zeusPhase-2];
        const guarded=now<guardUntil;if(guarded)dmg=Math.round(dmg/3);
        php-=dmg;heroFlash=now+180;combo=0;
        floater((guarded?'🛡️ ⚡ -':'⚡ -')+dmg+' HP',px,py-40,'#ff8a6a');
@@ -425,19 +520,20 @@ function update(now,dt){if(!hero||over)return;
        buzz(guarded?25:70);hud();
        if(php<=0){over=true;finishRun(false);sfx.lose();$('banner').classList.remove('hidden');
          $('banner').innerHTML=`The storm takes the house at the throne.<br><small style="font-size:15px">Zeus keeps Olympus — this time.</small>${runSummary()}<br><button onclick="location.reload()">Climb again</button>`}}}}
+ if(banishTick(now))return;
  if(!gateOpen&&(level>0||phase==='battle')){
-   const ep=polar(ex,ey),sameRing=p.rn<bound(level)+1/12+.02;
+   const ep=polar(ex,ey),sameRing=p.rn<outerBound(level)+.02;
    const tx=sameRing?px:at(bound(level)+.04,gateAngle(level)).x;
    const ty=sameRing?py:at(bound(level)+.04,gateAngle(level)).y;
-   const d=Math.hypot(tx-ex,ty-ey),sp=(30+level*2.2+(level===11?(zeusPhase-1)*13:0))*dt;
+   const d=Math.hypot(tx-ex,ty-ey),sp=(30+level*2.2+(level===11?(zeusPhase-1)*13:0))*mode().speed*dt;
    if(d>30){ex+=(tx-ex)/d*sp;ey+=(ty-ey)/d*sp}
    // keep gatekeeper on its ring
-   let q=polar(ex,ey);const lo=bound(level)+.016,hi=level===11?.34:bound(level)+1/12-.012;
+   let q=polar(ex,ey);const lo=bound(level)+.016,hi=level===11?.34:outerBound(level)-.012;
    if(q.rn<lo||q.rn>hi){const s=Math.max(lo,Math.min(hi,q.rn))/Math.max(q.rn,.001);ex=CX+(ex-CX)*s;ey=CY+(ey-CY)*s}
-   if(dist()<(level===11?70:44)&&now>enemyAtkAt&&!windupAt){windupAt=now+420; // telegraph: gatekeeper rears back
+   if(dist()<(level===11?70:44)&&now>enemyAtkAt&&!windupAt){windupAt=now+mode().windup; // telegraph: gatekeeper rears back
      floater('❗',ex,ey-48,'#ff8a6a');tone(520,760,.16,'triangle',.10)}
-   if(windupAt&&now>=windupAt){windupAt=0;enemyAtkAt=now+1500+Math.random()*700;
-     if(dist()<(level===11?82:52)){let dmg=Math.round((g.atk+(level===11?(zeusPhase-1)*3:0))*(.75+Math.random()*.5));
+   if(windupAt&&now>=windupAt){windupAt=0;enemyAtkAt=now+mode().cooldown+Math.random()*(difficulty==='normal'?500:700);
+     if(dist()<(level===11?82:52)){let dmg=Math.round((g.atk*mode().atk+(level===11?(zeusPhase-1)*3:0))*(.75+Math.random()*.5));
      const guarded=now<guardUntil;if(guarded)dmg=Math.round(dmg/2);
      php-=dmg;shake=guarded?3:7;heroFlash=now+160;combo=0;
      if(guarded){sfx.guard();floater('🛡️ -'+dmg+' HP',px,py-36,'#ffe9a8');burst(px,py-14,10,['#ffe9a8'],24,500)}
@@ -458,6 +554,8 @@ function drawGate(ring,now){
  x.fillStyle=open?'#d8bc78':'#4a4033';
  x.fillRect(-13,-30,5,30);x.fillRect(8,-30,5,30);x.fillRect(-16,-36,32,6);
  x.fillStyle=open?'#ffe9a8':'#6a5c44';x.fillRect(-16,-38,32,3);
+ x.fillStyle=ringDetail(ring).css;for(let t=0;t<4;t++){x.fillRect(-11,-27+t*6,3,1.6);x.fillRect(8,-27+t*6,3,1.6)} // ogham ticks
+ x.font='11px Georgia';x.textAlign='center';x.fillText('☘',0,-40); // Gwalenn triskele over the gate
  if(!open){x.strokeStyle='#222';x.lineWidth=2;x.beginPath();
    x.moveTo(-11,-26);x.lineTo(11,-8);x.moveTo(11,-26);x.lineTo(-11,-8);x.stroke();
    x.fillStyle='#999';x.fillRect(-3,-19,6,7);}
@@ -472,6 +570,8 @@ function drawTemple(now){
  x.fillStyle='#d8bc78';x.beginPath();x.moveTo(-24,-16);x.lineTo(0,-30);x.lineTo(24,-16);x.closePath();x.fill();
  x.fillRect(-24,2,48,4);
  const fl=3+Math.sin(now/110)*1.4;
+ x.strokeStyle='rgba(255,190,90,.55)';x.lineWidth=1.4;x.beginPath();x.ellipse(0,0,30,10,0,0,7);x.stroke(); // hearth ring
+ for(let i=0;i<12;i++){const a=i*Math.PI/6;x.fillStyle=ringDetail(i).css;x.fillRect(Math.cos(a)*30-1,Math.sin(a)*10-1,2.4,2.4)}
  x.fillStyle='#ffb35c';x.fillRect(-2,-12-fl,4,6+fl);
  x.fillStyle='#fff2c9';x.fillRect(-1,-10-fl,2,4+fl);
  x.restore();
@@ -514,7 +614,7 @@ function drawEnemy(now){
 }
 
 /* ---------- zoomed 3D ring view: camera behind the hero, looking inward ---------- */
-function terraceElev(rn){if(rn<1/12)return .52;const ring=Math.max(0,Math.min(11,Math.floor((1-rn)*12)));return ring*.042}
+function terraceElev(rn){if(rn<bound(11))return .52;return ringAt(rn)*.042}
 function project(wx,wy,now,elev){
  const pp=polar(px,py),wp=polar(wx,wy);
  const camRn=Math.min(1.17,pp.rn+.20);
@@ -538,6 +638,8 @@ function drawGate3D(ring,now){
  x.fillStyle=open?'#d8bc78':'#4a4033';
  x.fillRect(q.x-w,q.y-h,w*.34,h);x.fillRect(q.x+w*.66,q.y-h,w*.34,h);x.fillRect(q.x-w*1.18,q.y-h*1.12,w*2.36,h*.16);
  x.fillStyle=open?'#ffe9a8':'#6a5c44';x.fillRect(q.x-w*1.18,q.y-h*1.2,w*2.36,h*.07);
+ x.fillStyle=ringDetail(ring).css;for(let t=0;t<4;t++){x.fillRect(q.x-w*.82,q.y-h*(.82-t*.18),w*.22,Math.max(1.4,h*.025));x.fillRect(q.x+w*.6,q.y-h*(.82-t*.18),w*.22,Math.max(1.4,h*.025))}
+ x.font=`${Math.max(12,.042*q.s)}px Georgia`;x.textAlign='center';x.fillText('☘',q.x,q.y-h*1.24);
  if(!open){x.strokeStyle='#1c1c22';x.lineWidth=Math.max(2,w*.09);x.beginPath();
    x.moveTo(q.x-w*.8,q.y-h*.92);x.lineTo(q.x+w*.8,q.y-h*.2);x.moveTo(q.x+w*.8,q.y-h*.92);x.lineTo(q.x-w*.8,q.y-h*.2);x.stroke();
    x.fillStyle='#b8b8c4';x.fillRect(q.x-w*.16,q.y-h*.62,w*.32,h*.2);}
@@ -613,9 +715,9 @@ function drawThroneRoom(now,dt){
    x.globalAlpha=.45+.55*Math.abs(Math.sin(now/900+i));x.fillRect(sx,sy,tw,tw);x.globalAlpha=1}
  // colossal concentric portal rings behind the throne, unfolding as it opens
  const pcx=W/2-Math.sin(camAng)*10,pcy=238;
- for(let rI=0;rI<5;rI++){
+ for(let rI=0;rI<(difficulty==='normal'||storm===3?8:5);rI++){
    const rr=(46+rI*44)*ease*(1+.012*Math.sin(now/700+rI));
-   x.save();x.translate(pcx,pcy);x.rotate(now/(9000+rI*2600)*(rI%2?-1:1)+rI*.7);
+   x.save();x.translate(pcx+(rI>4?Math.sin(now/1300+rI)*18:0),pcy+(rI>4?Math.cos(now/1500+rI)*12:0));x.rotate(now/(9000+rI*2600)*(rI%2?-1:1)+rI*.7);
    x.strokeStyle=rI%2?'rgba(201,184,255,.55)':'rgba(255,215,106,.65)';
    x.lineWidth=rI===0?3.4:2.2;
    x.setLineDash([rr*.55,rr*.16]);x.beginPath();x.arc(0,0,rr,0,7);x.stroke();
@@ -696,6 +798,23 @@ function drawThroneRoom(now,dt){
      x.font='bold 20px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
      x.fillText('⚡',q.x,q.y-30-k*8)}}
  drawArtifacts3D(now);drawAxe3D(now);
+ // dimensional banishment portal: concentric folding rings under the hero
+ if(banishWarnUntil){const q=project(banishX,banishY,now);
+  if(q.f>.04){const k=Math.min(1,Math.max(0,1-(banishWarnUntil-now)/mode().banishWarn));
+   x.save();x.translate(q.x,q.y);
+   const beam=x.createLinearGradient(0,-190,0,0);beam.addColorStop(0,'rgba(201,184,255,0)');beam.addColorStop(1,'rgba(143,124,201,.34)');
+   x.fillStyle=beam;x.fillRect(-34+k*10,-190,68-k*20,190);
+   for(let rI=0;rI<4;rI++){const rr=(62-rI*11)*(1-k*.28);
+    x.save();x.scale(1,.34);x.rotate(now/(rI%2?-420:520)+rI*.8);
+    x.strokeStyle=rI%2?'rgba(255,233,168,.92)':'rgba(201,184,255,.95)';x.lineWidth=3-rI*.35;
+    x.setLineDash([rr*.62,rr*.20]);x.beginPath();x.arc(0,0,rr,0,7);x.stroke();x.setLineDash([]);
+    for(let gI=0;gI<12;gI++){const a=gI/12*Math.PI*2;x.fillStyle=gI%3?'#c9b8ff':'#ffe9a8';x.fillRect(Math.cos(a)*rr-2,Math.sin(a)*rr-2,4,4)}
+    x.restore()}
+   x.font='bold 15px Georgia';x.textAlign='center';x.fillStyle='#000a';x.fillText('🌀 BANISHMENT',1,-76-k*10+1);
+   x.fillStyle='#e6dcff';x.fillText('🌀 BANISHMENT',0,-76-k*10);
+   x.font='bold 12px Georgia';x.fillStyle='#ffe9a8';x.fillText('MOVE OUT · OR GUARD',0,-58-k*10);
+   const dest=1+Math.floor(now/90)%11;x.font='bold 20px Georgia';x.fillStyle='#c9b8ff';x.fillText('RING '+dest+'?',0,-34-k*8);
+   x.restore()}}
  // altitude rail + minimap (mountain far below now)
  x.font='bold 10px monospace';x.textAlign='center';
  for(let i=0;i<12;i++){const yy=452-i*21;
@@ -734,10 +853,9 @@ function draw3D(now,dt){
  while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
  camAng+=da*Math.min(1,dt*4.5);
  // sky
- const SKIES=[['#05081a','#16224a','#3a3a5e'],['#0a0a20','#1e2048','#4a3a5e'],['#0a1226','#24365e','#5e6a8a'],['#140f24','#3a2a4e','#8a5a3a']];
- const sk=level===10?['#031b3d','#064a86','#0b7fbd']:level===5?['#241204','#5a3410','#b07e2e']:SKIES[Math.floor(level/3)]; // Poseidon blue; Demeter brown-yellow harvest dusk
+ const sk=ringDetail(level).sky; // Tuatha de Gwalenn: each altar ring under its own sky
  const sky=x.createLinearGradient(0,0,0,H);
- sky.addColorStop(0,sk[0]);sky.addColorStop(.34,sk[1]);sky.addColorStop(.55,sk[2]);sky.addColorStop(.62,level===10?'#063d73':level===5?'#4a2a0e':'#10162a');sky.addColorStop(1,level===10?'#021a38':level===5?'#1c0e04':'#070a16');
+ sky.addColorStop(0,sk[0]);sky.addColorStop(.34,sk[1]);sky.addColorStop(.55,sk[2]);sky.addColorStop(.62,sk[1]);sky.addColorStop(1,sk[0]);
  x.fillStyle=sky;x.fillRect(0,0,W,H);
  for(let i=0;i<70;i++){const sx=((hash(i,3)*W-camAng*46)%W+W)%W,sy=hash(i,9)*190;
    x.fillStyle=hash(i,5)>.9?'#fff2c9':'#aebadd';x.fillRect(sx,sy,2,2)}
@@ -748,7 +866,7 @@ function draw3D(now,dt){
    if(now>shootStar.until)shootStar=null}
  const moonX=((W*.78-camAng*30)%W+W)%W;
  x.fillStyle='#e8e4cf';x.beginPath();x.arc(moonX,64,17,0,7);x.fill();
- x.fillStyle=level===10?'#064a86':level===5?'#5a3410':'#16224a';x.beginPath();x.arc(moonX+8,58,15,0,7);x.fill();
+ x.fillStyle=sk[1];x.beginPath();x.arc(moonX+8,58,15,0,7);x.fill();
  // terraced ring bands, far (summit) to near (foreground)
  const outer=Math.min(1,pp.rn+.11);
  const cuts=[outer];for(let i=0;i<12;i++){const b=bound(i);if(b<outer-.001)cuts.push(b)}cuts.push(0);
@@ -756,8 +874,8 @@ function draw3D(now,dt){
  const bands=[];
  for(let i=0;i<cuts.length-1;i++)bands.push({rnO:cuts[i],rnI:cuts[i+1]});
  bands.slice().reverse().forEach(band=>{
-  const mid=(band.rnO+band.rnI)/2,ring=Math.max(0,Math.min(11,Math.floor((1-mid)*12)));
-  const pal=ring===0?[[72,94,114],[94,120,140],[50,70,90],[152,178,198]]:ring===5?DEMETER_PAL:ring===10?POSEIDON_PAL:PAL[Math.floor(ring/3)],elev=terraceElev(mid); // river / Demeter wheat / Poseidon blue
+  const mid=(band.rnO+band.rnI)/2,ring=ringAt(mid);
+  const pal=ringPal(ring),elev=terraceElev(mid); // Tuatha de Gwalenn altar palette
   const inner=[],outerP=[];
   for(let k=0;k<=44;k++){const a=camAng-1.28+2.56*k/44;
    const pi=at(Math.max(band.rnI,.001),a),po=at(band.rnO,a);
@@ -773,6 +891,14 @@ function draw3D(now,dt){
    for(let k=8;k>=0;k--){const a=ga-.09+.18*k/8,p2=at(band.rnO,a);seg.push(project(p2.x,p2.y,now,elev))}
    const pc=pal[3].map(v=>Math.min(255,Math.round(v*light)));
    poly(seg,`rgba(${pc[0]},${pc[1]},${pc[2]},.55)`);}
+  // knotwork thread + silver glints woven across the terrace
+  const det=ringDetail(ring);
+  for(let k=0;k<=44;k+=2){const a=camAng-1.28+2.56*k/44;
+   const rn=band.rnI+(band.rnO-band.rnI)*(.5+.18*Math.sin(a*(18+ring)+ring));
+   const p2=at(Math.max(rn,.001),a),q=project(p2.x,p2.y,now,elev);
+   if(q.f<.05||q.x<-20||q.x>W+20)continue;
+   x.globalAlpha=ring===level?.9:.45;x.fillStyle=det.css;
+   const ds=Math.max(1.4,Math.min(5,.006*q.s));x.fillRect(q.x-ds/2,q.y-ds/2,ds,ds);x.globalAlpha=1;}
  });
  // cliff walls at each ring boundary: the vertical face you climb
  for(let ring=11;ring>=0;ring--){
@@ -781,12 +907,16 @@ function draw3D(now,dt){
   const top=[],bot=[];
   for(let k=0;k<=44;k++){const a=camAng-1.28+2.56*k/44,p2=at(b,a);
    top.push(project(p2.x,p2.y,now,eUp));bot.push(project(p2.x,p2.y,now,eLo));}
-  const pal=ring===5?DEMETER_PAL:ring===10?POSEIDON_PAL:PAL[Math.floor(ring/3)],light=ring===level?.62:.45;
+  const pal=ringPal(ring),light=ring===level?.62:.45;
   const col=pal[2].map(v=>Math.round(v*light));
   poly(top.concat(bot.reverse()),`rgb(${col[0]},${col[1]},${col[2]})`);
   // bright rim along the cliff top
   x.beginPath();top.forEach((q,i)=>i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y));
-  x.strokeStyle=ring===10&&ring===level?'rgba(150,230,255,.95)':ring===5&&ring===level?'rgba(255,214,110,.95)':ring===level?'rgba(255,233,168,.85)':'rgba(216,188,120,.35)';x.lineWidth=ring===level?2.4:1.2;x.stroke();
+  x.strokeStyle=ring===level?ringDetail(ring).css:'rgba(216,188,120,.35)';x.lineWidth=ring===level?2.4:1.2;x.stroke();
+  // ogham ticks cut into the cliff rim
+  x.fillStyle=ringDetail(ring).css;
+  for(let k=2;k<44;k+=3){const q=top[k];if(q.f<.05||q.x<-10||q.x>W+10)continue;
+   x.globalAlpha=ring===level?.95:.4;x.fillRect(q.x-1,q.y+2,2,Math.max(3,.012*q.s));x.globalAlpha=1;}
  }
  // summit temple on the horizon axis
  const tq=project(CX,CY,now,.52);
@@ -798,9 +928,9 @@ function draw3D(now,dt){
   x.fillStyle='#ffb35c';x.fillRect(tq.x-2,tq.y-th*.55-fl,4,7+fl);}
  // pines / rocks on this ring and the ones above
  for(let ring=level;ring<Math.min(12,level+4);ring++){
-  const count=ring===0||ring===10?0:ring===5?72:ring<6?24:ring<9?10:4; // Poseidon open water; Demeter wheat field
+  const count=[34,38,34,38,32,72,30,28,32,34,30,16][ring]; // Gwalenn motif props on every ring
   for(let i=0;i<count;i++){
-   const a=hash(ring*91,i*17)*Math.PI*2,rn=bound(ring)+.014+hash(i,ring)*.055;
+   const a=hash(ring*91,i*17)*Math.PI*2,rn=bound(ring)+.014+hash(i,ring)*Math.max(.01,ringWidth(ring)-.028);
    const p2=at(rn,a),q=project(p2.x,p2.y,now);
    if(q.f<.09||q.x<-30||q.x>W+30)continue;
    const s=.040*q.s;if(s<3||s>90)continue;
@@ -809,9 +939,28 @@ function draw3D(now,dt){
     x.fillStyle='#eec25e';for(let gi=0;gi<4;gi++){const gy=q.y-s*(.82+gi*.13),gx=q.x+sway*(.8+gi*.07);
      x.fillRect(gx-s*.09,gy,s*.09,s*.16);x.fillRect(gx+s*.02,gy-s*.05,s*.09,s*.16)}
     x.fillStyle='#f6dc8a';x.fillRect(q.x+sway-1,q.y-s*1.28,2,s*.2);}
-   else if(ring<6){x.fillStyle='#1d3a24';x.fillRect(q.x-1,q.y-s*.55,2,s*.55);
-    x.fillStyle='#2c5a34';x.fillRect(q.x-s/2,q.y-s*.8,s,s*.24);x.fillRect(q.x-s/3,q.y-s,s*.66,s*.24);x.fillRect(q.x-1,q.y-s*1.18,2,s*.2);}
-   else{x.fillStyle='#3c4356';x.fillRect(q.x-s*.4,q.y-s*.32,s*.8,s*.32);x.fillStyle='#565f78';x.fillRect(q.x-s*.26,q.y-s*.52,s*.52,s*.22);}
+   else{const det=ringDetail(ring);
+    if(det.motif==='reeds'||det.motif==='vines'||det.motif==='olive'||det.motif==='laurel'||det.motif==='pines'){
+      x.fillStyle='#1d3a24';x.fillRect(q.x-1,q.y-s*.55,2,s*.55);x.fillStyle=det.css;
+      x.globalAlpha=.88;x.fillRect(q.x-s/2,q.y-s*.8,s,s*.24);x.fillRect(q.x-s/3,q.y-s,s*.66,s*.24);x.fillRect(q.x-1,q.y-s*1.18,2,s*.2);x.globalAlpha=1;}
+    else if(det.motif==='roses'||det.motif==='peacock'){
+      x.fillStyle='#2c5a34';x.fillRect(q.x-1,q.y-s*.6,2,s*.6);x.fillStyle=det.css;
+      x.beginPath();x.arc(q.x,q.y-s*.78,s*.3,0,7);x.fill();x.fillStyle='#ffe9a8';x.fillRect(q.x-1,q.y-s*.82,2,2);}
+    else if(det.motif==='forge'||det.motif==='storm'){
+      x.fillStyle='#24242c';x.fillRect(q.x-s*.42,q.y-s*.3,s*.84,s*.3);x.fillRect(q.x-s*.2,q.y-s*.52,s*.4,s*.24);
+      x.fillStyle=det.css;x.globalAlpha=.65+.35*Math.sin(now/140+i);x.fillRect(q.x-1,q.y-s*.72,2,2);x.globalAlpha=1;}
+    else if(det.motif==='spears'){
+      x.strokeStyle='#8a6c44';x.lineWidth=Math.max(1,s*.05);x.beginPath();x.moveTo(q.x,q.y);x.lineTo(q.x+s*.12,q.y-s*1.15);x.stroke();
+      x.fillStyle=det.css;x.beginPath();x.moveTo(q.x+s*.12,q.y-s*1.32);x.lineTo(q.x+s*.24,q.y-s*1.05);x.lineTo(q.x,q.y-s*1.05);x.closePath();x.fill();}
+    else if(det.motif==='foam'){
+      x.strokeStyle=det.css;x.globalAlpha=.55+.3*Math.sin(now/420+a*9);x.lineWidth=Math.max(1,s*.05);
+      x.beginPath();x.ellipse(q.x,q.y,s*.55,s*.14,0,0,7);x.stroke();x.globalAlpha=1;}
+    else{x.fillStyle='#3c4356';x.fillRect(q.x-s*.4,q.y-s*.32,s*.8,s*.32);x.fillStyle='#565f78';x.fillRect(q.x-s*.26,q.y-s*.52,s*.52,s*.22);}
+    // standing altar stone beside some props
+    if(i%5===0){x.fillStyle='rgba(0,0,0,.35)';x.beginPath();x.ellipse(q.x+s*.55,q.y,s*.3,s*.08,0,0,7);x.fill();
+      x.fillStyle='#8d929e';x.fillRect(q.x+s*.42,q.y-s*.92,s*.26,s*.92);
+      x.fillStyle='#c8ccd4';x.fillRect(q.x+s*.42,q.y-s*.92,Math.max(1,s*.05),s*.92);
+      x.fillStyle=det.css;x.fillRect(q.x+s*.5,q.y-s*.68,s*.1,s*.08);x.fillRect(q.x+s*.5,q.y-s*.44,s*.1,s*.06);}}
   }
  }
  // gates: next ones up the spiral, then this ring's gate
@@ -823,6 +972,13 @@ function draw3D(now,dt){
  x.fillStyle='rgba(220,228,245,.26)';
  clouds.forEach(c=>{c.x+=c.v*dt;if(c.x>W+80)c.x=-80;
    const cx2=c.x-Math.sin(camAng)*14;x.fillRect(cx2,c.y*.72,c.w,7);x.fillRect(cx2+8,c.y*.72-5,c.w*.55,5)});
+ // Tuatha mist veil: the otherworld thickens as you climb
+ for(let mI=0;mI<4;mI++){const my=250+mI*72+Math.sin(now/900+mI*2)*8;
+   const mg=x.createLinearGradient(0,my-26,0,my+26);
+   mg.addColorStop(0,'rgba(214,230,238,0)');mg.addColorStop(.5,`rgba(214,230,238,${.05+level*.008})`);mg.addColorStop(1,'rgba(214,230,238,0)');
+   x.fillStyle=mg;x.fillRect(0,my-26,W,52);}
+ x.font='italic 13px Georgia';x.textAlign='center';x.fillStyle=ringDetail(level).css;
+ x.fillText(`☘ ${ringDetail(level).name} · altar of the ${ringDetail(level).altar}`,W/2,118);
  // altitude rail: twelve rings up the left edge
  x.font='bold 10px monospace';x.textAlign='center';
  for(let i=0;i<12;i++){const yy=452-i*21;
@@ -888,7 +1044,7 @@ function draw(now){requestAnimationFrame(draw);
  x.drawImage(mtn,0,0);
  // ring numbers down the west rim
  x.font='bold 10px monospace';x.textAlign='center';
- for(let i=0;i<12;i++){const p=at(bound(i)+1/24,Math.PI);
+ for(let i=0;i<12;i++){const p=at(bound(i)+ringWidth(i)/2,Math.PI);
    x.fillStyle=i<level?'#9fe8a8':i===level?'#ffe9a8':'#8a93b8';
    x.fillText(i<level?'✓':String(i+1),p.x,p.y+3)}
   if(level===11){for(let rI=0;rI<4;rI++){x.strokeStyle=rI%2?'rgba(201,184,255,.6)':'rgba(255,215,106,.7)';
@@ -897,6 +1053,8 @@ function draw(now){requestAnimationFrame(draw);
    x.font='bold 13px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
    x.fillText('⚡ DIMENSIONAL THRONE ROOM',CX,CY-118)}
   drawTemple(now);
+  x.font='italic 14px Georgia';x.textAlign='center';x.fillStyle=ringDetail(level).css;
+  x.fillText(`☘ Tuatha de Gwalenn · ${ringDetail(level).name}`,CX,34);
  const drawables=[];
  for(let i=0;i<12;i++)drawables.push({y:at(bound(i),gateAngle(i)).y,fn:()=>drawGate(i,now)});
  if(hero){drawables.push({y:ey,fn:()=>drawEnemy(now)});drawables.push({y:py,fn:()=>drawHero(now)})}
@@ -905,6 +1063,7 @@ function draw(now){requestAnimationFrame(draw);
   x.shadowColor='#ffd76a';x.shadowBlur=14;x.fillText('🪓',axeX,axeY-8);x.shadowBlur=0;
   if(axeState==='river'){x.strokeStyle='rgba(255,220,140,.8)';x.beginPath();x.ellipse(axeX,axeY,20,7,0,0,7);x.stroke()}}
  if(level===0&&hero&&!gateOpen){x.font='16px serif';x.textAlign='center';x.fillText('☤',ex+16,ey-30)}
+  if(banishWarnUntil){x.save();x.translate(banishX,banishY);for(let rI=0;rI<3;rI++){x.save();x.scale(1,RY/RX);x.rotate(now/(rI%2?-500:620));x.strokeStyle=rI%2?'#ffe9a8':'#c9b8ff';x.lineWidth=2.4;x.setLineDash([16,7]);x.beginPath();x.arc(0,0,mode().banishRadius-rI*9,0,7);x.stroke();x.restore()}x.font='bold 13px Georgia';x.textAlign='center';x.fillStyle='#e6dcff';x.fillText('🌀 BANISHMENT',0,-mode().banishRadius-8);x.restore()}
  // drifting pixel clouds over the high rings
  x.fillStyle='rgba(220,228,245,.30)';
  clouds.forEach(c=>{c.x+=c.v*dt;if(c.x>W+60)c.x=-60;
