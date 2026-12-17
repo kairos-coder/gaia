@@ -16,3 +16,6 @@ Left virtual joystick (analog move, facing flips), right 👊 Strike / ✨ Speci
 
 ## Sprite specs
 8-frame grids, 4x2 sheet, side profile facing right, same scale/ground line, plain dark background, no text/moon/temple, dark storybook engraving. Real grids live: Aphrodite, Artemis, Apollo, Ares, Athena. Placeholder statues (GRID PENDING): Hermes, Dionysus, Demeter, Hephaestus, Hera, Poseidon, Zeus — swap in as pack grids land. Hades/Hestia user templates last.
+
+## Map (Matthew ruling 2026-12-17)
+Full pixel map: 12 concentric layered vertical rings fill the screen (360x640 pixel buffer, nearest-neighbor). Outer ring = Hermes, inner ring = Zeus, summit temple at center. Each ring is a walkable terrace band (joystick roams the ring); cliff wall at each ring's inner edge blocks inward movement except through that ring's gate. Gates spiral by golden angle (137.5° per ring) so the climb winds around the mountain. Current ring lit, cleared dimmed, locked dark. Tier palettes: foothills green, slopes rock brown, clouds blue-grey + snow, summit gold. Gatekeeper chases on its ring; defeat opens gate, walk inward.
