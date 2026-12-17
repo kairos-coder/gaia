@@ -165,6 +165,7 @@ const PAL=[ // per tier: [base, light, dark, path]
  [[74,66,56],[92,82,68],[56,49,41],[120,104,76]],
  [[90,98,116],[112,122,142],[68,76,94],[196,206,224]],
  [[122,106,74],[146,128,92],[96,82,56],[216,188,120]]];
+const POSEIDON_PAL=[[18,78,138],[38,132,196],[10,48,96],[126,216,255]]; // Ring 11: Poseidon's blue sea-ring
 function hash(a,b){let n=Math.sin(a*127.1+b*311.7)*43758.5453;return n-Math.floor(n)}
 const mtn=document.createElement('canvas');mtn.width=W;mtn.height=H;
 function renderMountain(){
@@ -182,7 +183,7 @@ function renderMountain(){
   }else{
    const ring=Math.min(11,Math.floor((1-rn)*12));
    const frac=((1-rn)*12)%1; // 0 outer edge .. 1 inner edge
-   const pal=ring===0?[[72,94,114],[94,120,140],[50,70,90],[152,178,198]]:PAL[Math.floor(ring/3)]; // Ring 1 = blue-grey river around Olympus
+   const pal=ring===0?[[72,94,114],[94,120,140],[50,70,90],[152,178,198]]:ring===10?POSEIDON_PAL:PAL[Math.floor(ring/3)]; // Ring 1 river; Ring 11 Poseidon blue
    const n=hash(xx>>2,yy>>2),n2=hash(xx>>1,yy>>1);
    let col=n>.72?pal[1]:n<.24?pal[2]:pal[0];
    if(n2>.93)col=pal[3]; // worn path speckle
@@ -199,6 +200,7 @@ function renderMountain(){
    r=col[0]*light;g=col[1]*light;b=col[2]*light;
    if(ring>=8&&hash(xx,yy)>.972){r=210;g=218;b=235}        // snow flecks high up
    if(ring===0&&hash(xx>>3,yy)>.86){r=168;g=196;b=216}      // river shimmer bands
+    if(ring===10&&hash(xx>>3,yy)>.82){r=150;g=225;b=255}    // Poseidon sea-foam shimmer
   }
   const o=(yy*W+xx)*4;d[o]=r;d[o+1]=g;d[o+2]=b;d[o+3]=255;
  }
@@ -661,9 +663,9 @@ function draw3D(now,dt){
  camAng+=da*Math.min(1,dt*4.5);
  // sky
  const SKIES=[['#05081a','#16224a','#3a3a5e'],['#0a0a20','#1e2048','#4a3a5e'],['#0a1226','#24365e','#5e6a8a'],['#140f24','#3a2a4e','#8a5a3a']];
- const sk=SKIES[Math.floor(level/3)];
+ const sk=level===10?['#031b3d','#064a86','#0b7fbd']:SKIES[Math.floor(level/3)]; // Poseidon: blue background
  const sky=x.createLinearGradient(0,0,0,H);
- sky.addColorStop(0,sk[0]);sky.addColorStop(.34,sk[1]);sky.addColorStop(.55,sk[2]);sky.addColorStop(.62,'#10162a');sky.addColorStop(1,'#070a16');
+ sky.addColorStop(0,sk[0]);sky.addColorStop(.34,sk[1]);sky.addColorStop(.55,sk[2]);sky.addColorStop(.62,level===10?'#063d73':'#10162a');sky.addColorStop(1,level===10?'#021a38':'#070a16');
  x.fillStyle=sky;x.fillRect(0,0,W,H);
  for(let i=0;i<70;i++){const sx=((hash(i,3)*W-camAng*46)%W+W)%W,sy=hash(i,9)*190;
    x.fillStyle=hash(i,5)>.9?'#fff2c9':'#aebadd';x.fillRect(sx,sy,2,2)}
@@ -674,7 +676,7 @@ function draw3D(now,dt){
    if(now>shootStar.until)shootStar=null}
  const moonX=((W*.78-camAng*30)%W+W)%W;
  x.fillStyle='#e8e4cf';x.beginPath();x.arc(moonX,64,17,0,7);x.fill();
- x.fillStyle='#16224a';x.beginPath();x.arc(moonX+8,58,15,0,7);x.fill();
+ x.fillStyle=level===10?'#064a86':'#16224a';x.beginPath();x.arc(moonX+8,58,15,0,7);x.fill();
  // terraced ring bands, far (summit) to near (foreground)
  const outer=Math.min(1,pp.rn+.11);
  const cuts=[outer];for(let i=0;i<12;i++){const b=bound(i);if(b<outer-.001)cuts.push(b)}cuts.push(0);
@@ -683,7 +685,7 @@ function draw3D(now,dt){
  for(let i=0;i<cuts.length-1;i++)bands.push({rnO:cuts[i],rnI:cuts[i+1]});
  bands.slice().reverse().forEach(band=>{
   const mid=(band.rnO+band.rnI)/2,ring=Math.max(0,Math.min(11,Math.floor((1-mid)*12)));
-  const pal=ring===0?[[72,94,114],[94,120,140],[50,70,90],[152,178,198]]:PAL[Math.floor(ring/3)],elev=terraceElev(mid); // river ring
+  const pal=ring===0?[[72,94,114],[94,120,140],[50,70,90],[152,178,198]]:ring===10?POSEIDON_PAL:PAL[Math.floor(ring/3)],elev=terraceElev(mid); // river ring / Poseidon blue ring
   const inner=[],outerP=[];
   for(let k=0;k<=44;k++){const a=camAng-1.28+2.56*k/44;
    const pi=at(Math.max(band.rnI,.001),a),po=at(band.rnO,a);
@@ -707,12 +709,12 @@ function draw3D(now,dt){
   const top=[],bot=[];
   for(let k=0;k<=44;k++){const a=camAng-1.28+2.56*k/44,p2=at(b,a);
    top.push(project(p2.x,p2.y,now,eUp));bot.push(project(p2.x,p2.y,now,eLo));}
-  const pal=PAL[Math.floor(ring/3)],light=ring===level?.62:.45;
+  const pal=ring===10?POSEIDON_PAL:PAL[Math.floor(ring/3)],light=ring===level?.62:.45;
   const col=pal[2].map(v=>Math.round(v*light));
   poly(top.concat(bot.reverse()),`rgb(${col[0]},${col[1]},${col[2]})`);
   // bright rim along the cliff top
   x.beginPath();top.forEach((q,i)=>i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y));
-  x.strokeStyle=ring===level?'rgba(255,233,168,.85)':'rgba(216,188,120,.35)';x.lineWidth=ring===level?2.4:1.2;x.stroke();
+  x.strokeStyle=ring===10&&ring===level?'rgba(150,230,255,.95)':ring===level?'rgba(255,233,168,.85)':'rgba(216,188,120,.35)';x.lineWidth=ring===level?2.4:1.2;x.stroke();
  }
  // summit temple on the horizon axis
  const tq=project(CX,CY,now,.52);
@@ -724,7 +726,7 @@ function draw3D(now,dt){
   x.fillStyle='#ffb35c';x.fillRect(tq.x-2,tq.y-th*.55-fl,4,7+fl);}
  // pines / rocks on this ring and the ones above
  for(let ring=level;ring<Math.min(12,level+4);ring++){
-  const count=ring===0?0:ring<6?24:ring<9?10:4;
+  const count=ring===0||ring===10?0:ring<6?24:ring<9?10:4; // Poseidon's ring stays open water
   for(let i=0;i<count;i++){
    const a=hash(ring*91,i*17)*Math.PI*2,rn=bound(ring)+.014+hash(i,ring)*.055;
    const p2=at(rn,a),q=project(p2.x,p2.y,now);
