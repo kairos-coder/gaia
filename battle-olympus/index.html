@@ -99,7 +99,7 @@ const ladder=()=>isDown()?CHTHONIC:TWELVE;const foe=()=>ladder()[level];
 const depthWord=()=>isDown()?'Depth':'Ring';
 function setRoute(k){route=k;$('routeUp').classList.toggle('selected',k==='olympus');$('routeDown').classList.toggle('selected',k==='katabasis');
  $('sub').textContent=isDown()?'Katabasis · Dante layers in a Greek Underworld · fight inward and down to Persephone':'Tuatha de Gwalenn · twelve altars · one hearth · fight inward to the summit';
- msg(isDown()?'🌑 DESCEND — the rings sink like a pit, each depth dropping below the last: Charon at the Acheron, Dante-layered depths, the Erinyes in judgement, and at the bottom Persephone — attended by the Moirae, who spin, measure, and cut the thread.':'🏔️ ASCEND — Hermes at the river, twelve altars, Zeus enthroned above.');
+ msg(isDown()?'🌑 DESCEND — the rings sink like a pit, each depth dropping below the last: Charon at the Acheron, Dante-layered depths, the Erinyes in judgement, shades of the common dead wandering every depth, and at the bottom Persephone — attended by the Moirae, who spin, measure, and cut the thread.':'🏔️ ASCEND — Hermes at the river, twelve altars, Zeus enthroned above.');
  renderMountain();if(AC)sfx.ui()}
 const HEROES={hades:{name:"HADES",sym:"🗝️",hp:170,atk:16,special:"Gate of the Dead",spec:36,cloak:"#232038",trim:"#8f7cc9",sprite:"hades-axe-walk",actSprite:"hades-axe-swing"},
 hestia:{name:"HESTIA",sym:"🔥",hp:160,atk:15,special:"Hearthfire",spec:32,heal:28,cloak:"#3a2418",trim:"#ffb35c",sprite:"hestia-walk",actSprite:"hestia-tend"}};
@@ -112,10 +112,18 @@ const gateAngle=i=>Math.PI/2+i*2.399963; // golden-angle spiral of gates
 /* Slightly wider first rings, tapering upward (summit kept generous for the throne):
    widths sum to 1; Ring 1 is ~18% wider than the old equal 1/12 band. */
 const RING_W=[.098,.094,.090,.086,.083,.081,.079,.077,.075,.073,.071,.093];
-const RING_BOUNDS=[1];for(const w of RING_W)RING_BOUNDS.push(Math.max(0,RING_BOUNDS[RING_BOUNDS.length-1]-w));
-const bound=i=>RING_BOUNDS[i+1];        // inner radius of ring i
-const outerBound=i=>RING_BOUNDS[i];     // outer radius of ring i
-const ringWidth=i=>RING_W[i];
+/* DESCENT rings are WIDER (Matthew 2026-12-17: "widen the rings for descent,
+   its much harder to see"): the pit world is bigger (radius 1.10) and every
+   depth band is ~15-25% wider than its ascent twin, so there is room to
+   read the gatekeeper, the gate, and the shades wandering the terrace. */
+const RING_W_DOWN=[.112,.110,.106,.102,.098,.094,.090,.086,.082,.078,.074,.068];
+const mkBounds=w=>{const b=[w.reduce((a,c)=>a+c,0)];for(const v of w)b.push(Math.max(0,b[b.length-1]-v));return b};
+const RING_BOUNDS=mkBounds(RING_W),RING_BOUNDS_DOWN=mkBounds(RING_W_DOWN);
+const ringW=()=>isDown()?RING_W_DOWN:RING_W;
+const ringB=()=>isDown()?RING_BOUNDS_DOWN:RING_BOUNDS;
+const bound=i=>ringB()[i+1];            // inner radius of ring i
+const outerBound=i=>ringB()[i];         // outer radius of ring i
+const ringWidth=i=>ringW()[i];
 const ringAt=rn=>{for(let i=0;i<12;i++)if(rn>bound(i))return i;return 11};
 const imgs={};for(const k in SPRITES){imgs[k]=new Image();imgs[k].src=SPRITES[k]}
 let hero=null,level=0,php=1,pmax=1,ehp=1,emax=1,energy=1,gateOpen=false,over=false,frame=0;
@@ -311,7 +319,7 @@ function renderMountain(){
  for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){
   const dx=(xx-CX)/RX,dy=(yy-CY)/RY,rn=Math.hypot(dx,dy),ang=Math.atan2(dy,dx);
   let r,g,b;
-  if(rn>1){ // beyond the rings: night sea above, cavern rock below
+  if(rn>outerBound(0)){ // beyond the rings: night sea above, cavern rock below
    const t=yy/H;
    if(isDown()){const n=hash(xx>>2,yy>>2);r=16+n*14;g=11+n*9;b=18+n*14;
     if(hash(xx,yy)>.994){r=90;g=70;b=100} // mineral glint in the rock
@@ -337,7 +345,7 @@ function renderMountain(){
    if(angDiff(ang,gateAngle(ring))<.10&&frac>.55)col=pal[3];
    let light=isDown()?1.02-.30*Math.max(0,Math.sin(ang)):.82+.34*Math.max(0,Math.sin(ang)); // pit wall lit from the far side
    light*=.9+.2*n2;
-   if(isDown()){light*=1-ring*.038;              // deeper rings darker: the funnel sinks
+   if(isDown()){light*=1-ring*.022;              // deeper rings darker: the funnel sinks
     if(frac<.16)light*=.42+.16*Math.sin(ang*90); // cliff face just inside the lip, strata dropping away
     if(frac<.025)light*=1.65;                    // bright lip line you drop from
     if(frac>.97)light*=.55}                      // shadow at the foot of the next drop
@@ -390,7 +398,7 @@ function renderMountain(){
    c.fillStyle=det.css;c.fillRect(p.x-1,p.y-5,2,2);c.fillRect(p.x-1,p.y-2,2,1);}
  }
  // twelve altar glints around the central hearth
- for(let i=0;i<12;i++){const p=at(.072,i*Math.PI/6-Math.PI/2);c.fillStyle=ringDetail(i).css;c.fillRect(p.x-1,p.y-1,3,3)}
+ for(let i=0;i<12;i++){const p=at(isDown()*.05+.022,i*Math.PI/6-Math.PI/2);c.fillStyle=ringDetail(i).css;c.fillRect(p.x-1,p.y-1,3,3)}
 }
 renderMountain();
 /* ---------- game flow ---------- */
@@ -399,7 +407,7 @@ function start(k){audioInit();sfx.ui();hero=HEROES[k];pmax=php=hero.hp;level=0;e
  if(!runCounted){runCounted=true;const st=stats();st.plays=(st.plays||0)+1;saveStats(st)}
  $('timer').classList.remove('hidden');$('board').classList.add('hidden');
  $('choose').classList.add('hidden');$('joy').classList.remove('hidden');$('btns').classList.remove('hidden');
- const p=at(.965,Math.PI/2);px=p.x;py=p.y;camAng=Math.PI/2;zoomAt=performance.now();setupLevel();renderMountain();
+ const p=at(isDown()?1.045:.965,Math.PI/2);px=p.x;py=p.y;camAng=Math.PI/2;zoomAt=performance.now();setupLevel();renderMountain();
  /* intro: Hermes waits on the river ring, golden axe in hand */
  phase='intro';introAt=performance.now();introStage=0;hasAxe=false;axeState='held';
  const hp=at(.955,Math.PI/2+.30);ex=hp.x;ey=hp.y;axeX=ex;axeY=ey-20;
@@ -523,7 +531,7 @@ function introTick(now){
 }
 function clampPlayer(){
  let p=polar(px,py);
- const arenaMax=level===11?.36:.995; // throne room unfolds wider than the summit ring
+ const arenaMax=level===11?.36:(isDown()?1.085:.995); // throne room unfolds wider than the summit ring
  if(p.rn>arenaMax){const s=arenaMax/p.rn;px=CX+(px-CX)*s;py=CY+(py-CY)*s;p=polar(px,py)}
  const inner=bound(level)+.014;
  const atGate=gateOpen&&angDiff(p.ang,gateAngle(level))<.22;
@@ -670,27 +678,27 @@ function drawEnemy(now){
 }
 
 /* ---------- zoomed 3D ring view: camera behind the hero, looking inward ---------- */
-function terraceElev(rn){if(isDown()){if(rn<bound(11))return -1.06;return -ringAt(rn)*.085} // DESCENT: each ring drops below the last, centre is the pit floor
+function terraceElev(rn){if(isDown()){if(rn<bound(11))return -.80;return -ringAt(rn)*.062} // DESCENT: each ring drops below the last, centre is the pit floor
  if(rn<bound(11))return .52;return ringAt(rn)*.042}
 function project(wx,wy,now,elev){
  const pp=polar(px,py),wp=polar(wx,wy);
- const camRn=Math.min(1.17,pp.rn+.20);
+ const camRn=Math.min(isDown()?1.38:1.17,pp.rn+(isDown()?.27:.20)); // descent: camera pulled further back
  const ccx=Math.cos(camAng)*camRn,ccy=Math.sin(camAng)*camRn;
  const fx=-Math.cos(camAng),fy=-Math.sin(camAng);       // forward: inward
  const rx=Math.sin(camAng),ry=-Math.cos(camAng);        // right around the ring
  const u=(wx-CX)/RX,v=(wy-CY)/RY,du=u-ccx,dv=v-ccy;
  const f=du*fx+dv*fy,r=du*rx+dv*ry;
  const intro=.70+.30*Math.min(1,(now-zoomAt)/650);
- const scale=128*intro/Math.max(f,.035);
- const camElev=terraceElev(pp.rn)+.34;
+ const scale=(isDown()?112:128)*intro/Math.max(f,.035); // descent: wider FOV, more terrace in frame
+ const camElev=terraceElev(pp.rn)+(isDown()?.54:.34); // descent: camera higher, looking down into the pit
  const e=elev===undefined?terraceElev(wp.rn):elev;
- return{x:CX+r*scale,y:(isDown()?172:208)+(camElev-e)*scale,s:scale,f:f,r:r,rn:wp.rn,ang:wp.ang};
+ return{x:CX+r*scale,y:(isDown()?150:208)+(camElev-e)*scale,s:scale,f:f,r:r,rn:wp.rn,ang:wp.ang};
 }
 function poly(pts,fill){x.beginPath();pts.forEach((q,i)=>{const px2=Math.max(-260,Math.min(620,q.x)),py2=Math.max(-160,Math.min(980,q.y));i?x.lineTo(px2,py2):x.moveTo(px2,py2)});x.closePath();x.fillStyle=fill;x.fill()}
 function drawGate3D(ring,now){
  const a=gateAngle(ring),gp=at(bound(ring)+.004,a),q=project(gp.x,gp.y,now,terraceElev(isDown()?Math.max(0,bound(ring)-.02):bound(ring)+.02)); // descent gate stands on the dropped terrace below
  if(q.f<.05||q.x<-90||q.x>W+90)return;
- const open=ring<level||(ring===level&&gateOpen),w=.052*q.s,h=.145*q.s;
+ const open=ring<level||(ring===level&&gateOpen),w=(isDown()?.060:.052)*q.s,h=(isDown()?.160:.145)*q.s;
  x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(q.x,q.y,w*.75,w*.16,0,0,7);x.fill();
  x.fillStyle=open?'#d8bc78':'#4a4033';
  x.fillRect(q.x-w,q.y-h,w*.34,h);x.fillRect(q.x+w*.66,q.y-h,w*.34,h);x.fillRect(q.x-w*1.18,q.y-h*1.12,w*2.36,h*.16);
@@ -724,7 +732,7 @@ function drawFigure3D(now){
  items.forEach(it=>it.q=project(it.wx,it.wy,now));
  items.sort((a,b)=>b.q.f-a.q.f).forEach(it=>{
   const q=it.q;if(q.f<.04)return;
-  const hs=.118*q.s*(it.enemy&&level===11?1.9:1); // Zeus enthroned, enormous
+  const hs=(isDown()?.134:.118)*q.s*(it.enemy&&level===11?1.9:1); // Zeus enthroned, enormous
   // ground ring: gold for the house, red for the gatekeeper, pulsing on windup
   const wind=it.enemy&&windupAt;
   x.strokeStyle=it.enemy?(wind?'rgba(255,90,60,.95)':'rgba(255,120,90,.55)'):'rgba(255,220,140,.6)';
@@ -946,6 +954,9 @@ function drawThroneRoom(now,dt){
    x.fillStyle='#0a0e1e';x.fillText(i<11?'✓':'12',14,yy+3.5)}
  x.save();x.globalAlpha=.92;x.fillStyle='#0a0e1eee';x.fillRect(272,132,80,142);
  x.drawImage(mtn,272,132,80,142);x.strokeStyle='#ffe9a8';x.lineWidth=1.6;x.strokeRect(272,132,80,142);
+ if(isDown()){x.fillStyle='rgba(220,228,245,.8)';
+   for(const sh of SHADES){const sp=shadePos(sh,now).pos;
+    x.fillRect(272+sp.x/W*80-1,132+sp.y/H*142-1,2,2)}}
  x.fillStyle='#ff8a6a';x.beginPath();x.arc(272+ex/W*80,132+ey/H*142,3,0,7);x.fill();
  x.fillStyle='#ffe9a8';x.beginPath();x.arc(272+px/W*80,132+py/H*142,3.6,0,7);x.fill();x.restore();
  x.font='bold 10px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
@@ -968,6 +979,75 @@ function drawThroneRoom(now,dt){
    x.fillStyle='#000a';x.fillText(f.t,q.x+1,q.y-.16*q.s-age*26+1);
    x.fillStyle=f.col;x.fillText(f.t,q.x,q.y-.16*q.s-age*26)});
 }
+
+
+/* ---------- descent scenery + wandering shades (moving NPCs) ----------
+   Easy scenery for depth cues: braziers with living flame along the
+   terrace, chains hanging from the cavern ceiling, asphodel tufts.
+   Shades of the common dead drift around the current depth and the one
+   below — translucent, harmless, they part around the hero. */
+const SHADES=Array.from({length:9},(_,i)=>({a0:hash(i,71)*Math.PI*2,dir:i%3?1:-1,
+ sp:.018+hash(i,73)*.030,frac:.25+hash(i,79)*.55,below:i>5,ph:hash(i,83)*7,
+ hue:['#cfd8e8','#e8d5c0','#b8c8e0','#e0c8d8'][i%4]}));
+function shadePos(sh,now){const ring=Math.min(11,level+(sh.below?1:0));
+ const ang=sh.a0+sh.dir*sh.sp*now/1000;
+ const rn=bound(ring)+ringWidth(ring)*(sh.frac+.10*Math.sin(now/2600+sh.ph));
+ return{pos:at(rn,ang),ring,ang}}
+function drawShades3D(now){if(!isDown())return;
+ const items=SHADES.map(sh=>{const s=shadePos(sh,now);return{sh,q:project(s.pos.x,s.pos.y,now)}})
+  .filter(it=>it.q.f>.07&&it.q.x>-40&&it.q.x<W+40).sort((a,b)=>b.q.f-a.q.f);
+ for(const{sh,q}of items){const hs=.105*q.s;if(hs<7||hs>120)continue;
+  const bob=Math.sin(now/620+sh.ph)*hs*.035;
+  const near=Math.hypot(q.x-W/2,q.y-430)<70; // part around the hero: fade close
+  x.save();x.translate(q.x,q.y+bob);x.globalAlpha=near?.18:.5;
+  x.fillStyle='rgba(0,0,0,.35)';x.beginPath();x.ellipse(0,-bob,hs*.3,hs*.08,0,0,7);x.fill();
+  x.fillStyle=sh.hue;
+  for(let i=0;i<8;i++){const w=hs*(.20+i*.055);x.globalAlpha=(near?.10:.30)+i*.022;
+   x.fillRect(-w/2,-hs+i*hs/8,w,hs/8+1)}
+  x.globalAlpha=near?.25:.75;x.fillStyle='#f2ead8';
+  x.fillRect(-hs*.085,-hs*.99,hs*.17,hs*.17); // pale face
+  x.fillStyle='#14101f';x.fillRect(-hs*.05,-hs*.92,hs*.032,hs*.032);
+  x.fillRect(hs*.02,-hs*.92,hs*.032,hs*.032); // hollow eyes
+  x.restore()}}
+function drawShadesMap(now){if(!isDown()||!hero)return;
+ for(const sh of SHADES){const s=shadePos(sh,now);
+  x.save();x.globalAlpha=.55;x.fillStyle=sh.hue;
+  x.beginPath();x.arc(s.pos.x,s.pos.y-4,3.4,0,7);x.fill();
+  x.globalAlpha=.3;x.beginPath();x.ellipse(s.pos.x,s.pos.y+2,4.6,2.2,0,0,7);x.fill();x.restore()}}
+function drawDescentScenery(now){if(!isDown())return;
+ // braziers: iron bowls with flickering flame + glow, spaced around the
+ // current depth and the next, so the terrace edge reads at a glance
+ for(let ring=level;ring<Math.min(12,level+2);ring++)
+  for(let i=0;i<10;i++){const a=i/10*Math.PI*2+ring*.31;
+   const rn=bound(ring)+ringWidth(ring)*.16,p2=at(rn,a),q=project(p2.x,p2.y,now);
+   if(q.f<.08||q.x<-30||q.x>W+30)continue;const s=.052*q.s;if(s<4||s>80)continue;
+   const fl=.75+.25*Math.sin(now/90+i*2.7+ring);
+   const glow=x.createRadialGradient(q.x,q.y-s,1,q.x,q.y-s,s*2.6);
+   glow.addColorStop(0,`rgba(255,170,80,${.34*fl})`);glow.addColorStop(1,'rgba(255,170,80,0)');
+   x.fillStyle=glow;x.beginPath();x.arc(q.x,q.y-s,s*2.6,0,7);x.fill();
+   x.fillStyle='#1c1c24';x.fillRect(q.x-s*.07,q.y-s*.62,s*.14,s*.62); // stem
+   x.fillRect(q.x-s*.34,q.y-s*.78,s*.68,s*.18);                     // bowl
+   x.fillStyle='#ffb35c';x.fillRect(q.x-s*.11,q.y-s*(.78+.42*fl),s*.22,s*.42*fl);
+   x.fillStyle='#fff2c9';x.fillRect(q.x-s*.05,q.y-s*(.78+.26*fl),s*.10,s*.26*fl)}
+ // chains hanging from the ceiling, parallax against the camera
+ for(let i=0;i<7;i++){const cx2=((hash(i,97)*W-camAng*(46+hash(i,101)*70))%(W+80)+(W+80))%(W+80)-40;
+  const len=90+hash(i,103)*(150+level*8),sway=Math.sin(now/1400+i*1.9)*7;
+  x.strokeStyle='rgba(120,128,150,.5)';x.lineWidth=2;x.beginPath();
+  x.moveTo(cx2,-4);x.quadraticCurveTo(cx2+sway*.4,len*.55,cx2+sway,len);x.stroke();
+  x.fillStyle='rgba(160,168,190,.65)';
+  for(let ly=12;ly<len;ly+=13)x.fillRect(cx2+sway*(ly/len)-2,ly,4,3);
+  x.fillStyle=ringDetail(level).css;x.globalAlpha=.8;
+  x.fillRect(cx2+sway-2,len,4,6);x.globalAlpha=1} // hook glint in ring colour
+ // asphodel tufts: pale flower heads nodding on the terrace
+ for(let i=0;i<26;i++){const a=hash(level*57,i*19)*Math.PI*2;
+  const rn=bound(level)+.02+hash(i,level*3)*Math.max(.02,ringWidth(level)-.04);
+  const p2=at(rn,a),q=project(p2.x,p2.y,now);
+  if(q.f<.08||q.x<-20||q.x>W+20)continue;const s=.030*q.s;if(s<2.5||s>46)continue;
+  const nod=Math.sin(now/700+a*9)*s*.14;
+  x.strokeStyle='#5a6a58';x.lineWidth=Math.max(1,s*.06);x.beginPath();
+  x.moveTo(q.x,q.y);x.quadraticCurveTo(q.x+nod*.4,q.y-s*.6,q.x+nod,q.y-s);x.stroke();
+  x.fillStyle='#e8e0d0';x.fillRect(q.x+nod-s*.13,q.y-s*1.14,s*.26,s*.2);
+  x.fillStyle=ringDetail(level).css;x.fillRect(q.x+nod-1,q.y-s*1.08,2,2)}}
 
 function draw3D(now,dt){
  if(level===11){drawThroneRoom(now,dt);return}
@@ -999,7 +1079,7 @@ function draw3D(now,dt){
   x.fillStyle='#e8e4cf';x.beginPath();x.arc(moonX,64,17,0,7);x.fill();
   x.fillStyle=sk[1];x.beginPath();x.arc(moonX+8,58,15,0,7);x.fill()}
  // terraced ring bands, far (summit) to near (foreground)
- const outer=Math.min(1,pp.rn+.11);
+ const outer=Math.min(outerBound(0),pp.rn+(isDown() ? .16 : .11));
  const cuts=[outer];for(let i=0;i<12;i++){const b=bound(i);if(b<outer-.001)cuts.push(b)}cuts.push(0);
  cuts.sort((a,b)=>b-a);
  const bands=[];
@@ -1011,7 +1091,7 @@ function draw3D(now,dt){
   for(let k=0;k<=44;k++){const a=camAng-1.28+2.56*k/44;
    const pi=at(Math.max(band.rnI,.001),a),po=at(band.rnO,a);
    inner.push(project(pi.x,pi.y,now,elev));outerP.push(project(po.x,po.y,now,elev));}
-  let light=ring===level?1.22:ring<level?.9:.68;if(isDown())light*=Math.max(.34,1-Math.max(0,ring-level)*.13-ring*.018); // sink into dark
+  let light=ring===level?(isDown()?1.38:1.22):ring<level?.9:.68;if(isDown())light*=Math.max(.55,1-Math.max(0,ring-level)*.09-ring*.010); // sink, but stay readable
   const col=pal[0].map(v=>Math.min(255,Math.round(v*light)));
   poly(inner.concat(outerP.reverse()),`rgb(${col[0]},${col[1]},${col[2]})`);
   // worn spiral path wedge toward this ring's gate
@@ -1104,6 +1184,8 @@ function draw3D(now,dt){
       x.fillStyle=det.css;x.fillRect(q.x+s*.5,q.y-s*.68,s*.1,s*.08);x.fillRect(q.x+s*.5,q.y-s*.44,s*.1,s*.06);}}
   }
  }
+ drawDescentScenery(now); // braziers, chains, asphodel (descent only)
+ drawShades3D(now);       // the common dead, wandering (descent only)
  // gates: next ones up the spiral, then this ring's gate
  for(let ring=Math.min(11,level+2);ring>level;ring--)drawGate3D(ring,now);
  drawGate3D(level,now);
@@ -1131,6 +1213,9 @@ function draw3D(now,dt){
  x.fillStyle='#0a0e1eee';x.fillRect(272,132,80,142);
  x.drawImage(mtn,272,132,80,142);
  x.strokeStyle='#e8d5a3';x.lineWidth=1.4;x.strokeRect(272,132,80,142);
+ if(isDown()){x.fillStyle='rgba(220,228,245,.8)';
+   for(const sh of SHADES){const sp=shadePos(sh,now).pos;
+    x.fillRect(272+sp.x/W*80-1,132+sp.y/H*142-1,2,2)}}
  x.fillStyle='#ff8a6a';x.beginPath();x.arc(272+ex/W*80,132+ey/H*142,3,0,7);x.fill();
  x.fillStyle='#ffe9a8';x.beginPath();x.arc(272+px/W*80,132+py/H*142,3.6,0,7);x.fill();
  if(axeState==='river'||axeState==='flying'){x.fillStyle='#ffd76a';x.beginPath();x.arc(272+axeX/W*80,132+axeY/H*142,3.2+Math.sin(now/200),0,7);x.fill()}
@@ -1200,7 +1285,7 @@ function draw(now){requestAnimationFrame(draw);
  const drawables=[];
  for(let i=0;i<12;i++)drawables.push({y:at(bound(i),gateAngle(i)).y,fn:()=>drawGate(i,now)});
  if(hero){drawables.push({y:ey,fn:()=>drawEnemy(now)});drawables.push({y:py,fn:()=>drawHero(now)})}
- drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.fn());drawArtifactsMap(now);
+ drawShadesMap(now);drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.fn());drawArtifactsMap(now);
  if(axeState==='flying'||axeState==='river'){x.font='22px serif';x.textAlign='center';
   x.shadowColor='#ffd76a';x.shadowBlur=14;x.fillText('🪓',axeX,axeY-8);x.shadowBlur=0;
   if(axeState==='river'){x.strokeStyle='rgba(255,220,140,.8)';x.beginPath();x.ellipse(axeX,axeY,20,7,0,0,7);x.stroke()}}
