@@ -749,7 +749,13 @@ function renderMountain(){
    const oghamSeg=Math.floor((ang+Math.PI)/(Math.PI/30));
    if(frac>.875&&frac<.965&&oghamSeg%3!==0&&hash(oghamSeg,ring*7)>.34){r=det.accent[0];g=det.accent[1];b=det.accent[2]}
    const mist=.5+.5*Math.sin(ang*3+ring*1.7+frac*4);
-   if(mist>.86){const m=(mist-.86)*1.9;r+=(214-r)*m;g+=(226-g)*m;b+=(232-b)*m}
+   if(mist>.82){const m=Math.min(.62,(mist-.82)*2.4);
+    // Hermes: plain river-grey fog. Poseidon: sea fog shifting blue -> brown-grey -> grey.
+    let fc=[214,226,232];
+    if(!isDown()&&ring===0)fc=[172,180,188];
+    else if(!isDown()&&ring===10){const q=.5+.5*Math.sin(ang*2+frac*5);
+      fc=q<.5?[86+q*2*62,138+q*2*18,184-q*2*54]:[148-(q-.5)*2*18,156-(q-.5)*2*22,130+(q-.5)*2*34];}
+    r+=(fc[0]-r)*m;g+=(fc[1]-g)*m;b+=(fc[2]-b)*m}
    if(hash(xx,yy*3+ring)>.996){r=det.accent[0];g=det.accent[1];b=det.accent[2]} // silver-branch glint
   }
   const o=(yy*W+xx)*4;d[o]=r;d[o+1]=g;d[o+2]=b;d[o+3]=255;
@@ -1560,6 +1566,66 @@ function drawDescentScenery(now){if(!isDown())return;
   x.fillStyle='#e8e0d0';x.fillRect(q.x+nod-s*.13,q.y-s*1.14,s*.26,s*.2);
   x.fillStyle=ringDetail(level).css;x.fillRect(q.x+nod-1,q.y-s*1.08,2,2)}}
 
+
+/* Ring fog — Hermes' grey river fog (Ring 1) and Poseidon's blue/brown/grey sea fog (Ring 11).
+   Back layer sits behind props/figures for depth; front wisps drift low over the terrace.
+   Pure decoration: no gameplay, collision, or save changes. */
+function ringFogSpec(){
+ if(isDown())return null;
+ if(level===0)return{name:'hermes',cols:[[176,184,192],[138,148,158],[208,214,220],[112,122,134]],bands:.24,puffs:.30,speed:7};
+ if(level===10)return{name:'poseidon',cols:[[84,146,196],[126,108,88],[148,164,174],[52,98,140],[104,116,112]],bands:.27,puffs:.34,speed:10};
+ return null;
+}
+function fogPuff(cx,cy,rx,ry,col,alpha){
+ x.save();x.translate(cx,cy);x.scale(1,ry/rx);
+ const g=x.createRadialGradient(0,0,0,0,0,rx);
+ g.addColorStop(0,`rgba(${col[0]},${col[1]},${col[2]},${alpha})`);
+ g.addColorStop(.55,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.55})`);
+ g.addColorStop(1,`rgba(${col[0]},${col[1]},${col[2]},0)`);
+ x.fillStyle=g;x.beginPath();x.arc(0,0,rx,0,7);x.fill();x.restore();
+}
+function drawRingFog(now,front){
+ const spec=ringFogSpec();if(!spec)return;
+ const t=now/1000;
+ const banks=front?3:5;
+ for(let i=0;i<banks;i++){
+  const baseY=front?430+i*58:218+i*54;
+  const yy=baseY+Math.sin(t*.22+i*1.7)*7;
+  const col=spec.cols[i%spec.cols.length];
+  const a=spec.bands*(front?.55:1)*(0.75+0.25*Math.sin(t*.3+i*2.1));
+  const g=x.createLinearGradient(0,yy-30,0,yy+30);
+  g.addColorStop(0,`rgba(${col[0]},${col[1]},${col[2]},0)`);
+  g.addColorStop(.5,`rgba(${col[0]},${col[1]},${col[2]},${a})`);
+  g.addColorStop(1,`rgba(${col[0]},${col[1]},${col[2]},0)`);
+  x.fillStyle=g;x.fillRect(0,yy-30,W,60);
+ }
+ const n=front?12:20;
+ for(let i=0;i<n;i++){
+  const seed=front?i+40:i;
+  const depth=.35+hash(seed,17)*.65;
+  const span=W+260;
+  const drift=(t*spec.speed*(0.5+depth)*(i%3===0?-0.55:1));
+  let cx=(hash(seed,3)*span+drift-camAng*(front?52:30)*depth)%span;
+  if(cx<0)cx+=span;cx-=130;
+  const cy=(front?400+hash(seed,5)*190:205+hash(seed,5)*255)+Math.sin(t*(.25+depth*.2)+seed)*6;
+  const rx=(front?70:48)+hash(seed,7)*(front?95:78);
+  const ry=rx*(.16+hash(seed,11)*.10);
+  const col=spec.cols[(i+(front?1:0))%spec.cols.length];
+  const pulse=.72+.28*Math.sin(t*.45+seed*1.93);
+  fogPuff(cx,cy,rx,ry,col,spec.puffs*(front?.60:1)*depth*pulse);
+ }
+}
+function drawRingFogMap(now){
+ const spec=ringFogSpec();if(!spec)return;
+ const t=now/1000,rn=bound(level)+ringWidth(level)/2;
+ for(let i=0;i<18;i++){
+  const a=hash(i,23)*Math.PI*2+t*(spec.name==='poseidon'?.018:.012)*(i%3===0?-1:1);
+  const p=at(rn+(hash(i,29)-.5)*ringWidth(level)*.7,a);
+  const col=spec.cols[i%spec.cols.length];
+  fogPuff(p.x,p.y,26+hash(i,31)*34,7+hash(i,37)*8,col,spec.puffs*.90*(.7+.3*Math.sin(t*.5+i)));
+ }
+}
+
 function draw3D(now,dt){
  if(level===11){drawThroneRoom(now,dt);return}
  // smooth camera around the ring
@@ -1658,6 +1724,7 @@ function draw3D(now,dt){
   x.fillRect(tq.x-tw/2,tq.y-th*.08,tw,th*.08);
   const fl=3+Math.sin(now/110)*1.4;
   x.fillStyle='#ffb35c';x.fillRect(tq.x-2,tq.y-th*.55-fl,4,7+fl);}
+ drawRingFog(now,false); // Hermes grey / Poseidon sea fog behind the figures
  // pines / rocks on this ring and the ones above
  for(let ring=level;ring<Math.min(12,level+4);ring++){
   const count=[34,38,34,38,32,72,30,28,32,34,30,16][ring]; // Gwalenn motif props on every ring
@@ -1707,6 +1774,7 @@ function draw3D(now,dt){
  x.fillStyle='rgba(220,228,245,.26)';
  if(!isDown())clouds.forEach(c=>{c.x+=c.v*dt;if(c.x>W+80)c.x=-80;
    const cx2=c.x-Math.sin(camAng)*14;x.fillRect(cx2,c.y*.72,c.w,7);x.fillRect(cx2+8,c.y*.72-5,c.w*.55,5)});
+ drawRingFog(now,true); // low front wisps over the terrace
  // Tuatha mist veil: the otherworld thickens as you climb
  for(let mI=0;mI<4;mI++){const my=250+mI*72+Math.sin(now/900+mI*2)*8;
    const mg=x.createLinearGradient(0,my-26,0,my+26);
@@ -1807,6 +1875,7 @@ function draw(now){requestAnimationFrame(draw);
  x.fillStyle='rgba(220,228,245,.30)';
  if(!isDown())clouds.forEach(c=>{c.x+=c.v*dt;if(c.x>W+60)c.x=-60;
    x.fillRect(c.x,c.y,c.w,7);x.fillRect(c.x+8,c.y-5,c.w*.55,5);x.fillRect(c.x+14,c.y+7,c.w*.4,4)});
+ drawRingFogMap(now); // same fog on the whole-mountain map
  floaters=floaters.filter(f=>now<f.until);
  x.textAlign='center';
  floaters.forEach(f=>{x.font=`bold ${f.big?18:13}px Georgia`;x.fillStyle=f.col;
