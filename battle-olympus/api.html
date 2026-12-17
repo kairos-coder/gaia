@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pugna Olympi API — Battle Olympus Rings</title>
+<meta name="description" content="Machine-readable API for Pugna Olympi (Battle Olympus): the twelve rings of Olympus, the twelve depths of the Katabasis, gatekeepers, altars, artifacts, heroes, modes, throne room and Charon-locked next worlds. One page, static, free.">
+<link rel="canonical" href="https://kairos-coder.github.io/gaia/battle-olympus/api.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pugna Olympi API — the Rings">
+<meta property="og:description" content="Twelve rings up Olympus. Twelve depths down to Persephone. Every gatekeeper, altar and artifact, queryable from one page.">
+<meta property="og:url" content="https://kairos-coder.github.io/gaia/battle-olympus/api.html">
+<meta property="og:image" content="https://kairos-coder.github.io/gaia/battle-olympus/og-image.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="gaia-anchor" content="pugna-olympi, battle-olympus, api, rings, monolith">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#070a16;--surface:#10162a;--surface2:#161e38;--text:#e8dfc8;--dim:#9a927c;--gold:#ffd76a;--gold-dim:#8a6d2f;--border:rgba(255,215,106,.22)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:radial-gradient(120% 70% at 50% 0%,#1a1440 0%,var(--bg) 60%);color:var(--text);font-family:Georgia,'Times New Roman',serif;padding:1rem;min-height:100vh;max-width:1100px;margin:0 auto}
+h1{color:var(--gold);letter-spacing:.18em;font-size:clamp(1.3rem,5vw,2rem);text-align:center}
+.sub{text-align:center;color:var(--dim);font-style:italic;margin:.35rem 0 1rem;font-size:.95rem}
+a{color:var(--gold)}
+.grid{display:grid;grid-template-columns:1fr;gap:1rem}
+@media(min-width:820px){.grid{grid-template-columns:420px 1fr}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:1rem}
+.card h2{font-size:.85rem;letter-spacing:.14em;color:var(--gold);margin-bottom:.6rem}
+.rings{display:block;width:100%;height:auto;touch-action:manipulation}
+.rings .band{cursor:pointer;stroke:rgba(0,0,0,.55);stroke-width:1}
+.rings .band:hover,.rings .band.sel{stroke:var(--gold);stroke-width:2.5}
+.rings text{fill:#fff8e6;font-size:11px;text-anchor:middle;pointer-events:none}
+.toggle{display:flex;gap:.5rem;margin-bottom:.6rem}
+button{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:.5rem .9rem;font-family:inherit;cursor:pointer;font-size:.9rem}
+button.on{background:var(--gold);color:#241a04;font-weight:bold}
+.endpoint{font-family:'Courier New',monospace;font-size:.78rem;color:var(--dim);padding:.32rem .5rem;background:var(--surface2);border-left:2px solid var(--gold-dim);margin-bottom:.3rem;word-break:break-all}
+.endpoint a{text-decoration:none}
+pre{background:#05070f;border:1px solid var(--border);border-radius:10px;padding:.9rem;font-size:.74rem;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:62vh;overflow:auto;color:#cfd8c8}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}
+.note{color:var(--dim);font-size:.85rem;font-style:italic;line-height:1.5}
+.play{display:block;text-align:center;background:var(--gold);color:#241a04;font-weight:bold;text-decoration:none;border-radius:999px;padding:.8rem;margin:1rem 0;font-size:1.05rem}
+footer{text-align:center;color:var(--dim);font-size:.8rem;margin:1.2rem 0 .4rem;line-height:1.6}
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebAPI","name":"Pugna Olympi API","alternateName":"Battle Olympus Rings API","description":"Static one-page API for the twelve rings of Olympus and twelve depths of the Katabasis in Pugna Olympi.","url":"https://kairos-coder.github.io/gaia/battle-olympus/api.html","provider":{"@type":"Organization","name":"Ealdforn Studios"}}
+</script>
+</head>
+<body>
+<h1>PUGNA OLYMPI · API</h1>
+<p class="sub">Battle Olympus · the monolith, opened up — twelve rings up, twelve depths down, one page.<br>
+Tap a ring. Or query it: <code>?view=ring&amp;route=ascent&amp;n=11</code></p>
+<a class="play" href="./">▶ PLAY PUGNA OLYMPI — free in your browser</a>
+<div class="grid">
+  <section class="card">
+    <h2>◎ THE RINGS</h2>
+    <div class="toggle">
+      <button id="btnUp" class="on" onclick="setRoute('ascent')">🏔️ ASCEND</button>
+      <button id="btnDown" onclick="setRoute('descent')">🌑 DESCEND</button>
+    </div>
+    <svg class="rings" id="rings" viewBox="0 0 400 400" role="img" aria-label="Concentric rings of Pugna Olympi"></svg>
+    <p class="note" id="ringNote"></p>
+  </section>
+  <section class="card">
+    <h2>⌘ ENDPOINTS — append to api.html</h2>
+    <div id="endpoints"></div>
+    <div class="row">
+      <button onclick="copyJSON()">📋 Copy JSON</button>
+      <button onclick="downloadJSON()">⬇ Download JSON</button>
+      <button onclick="show('world')">🌍 World config</button>
+    </div>
+    <pre id="output">loading the rings…</pre>
+    <p class="note">Static API: no key, no server, no tracking of seekers. The same data the game
+    runs on, lifted out of the monolith so other worlds, reels, decks and LLMs can build on it.
+    Next worlds are <b>Charon-locked</b> — they do not open unless the Stripe Charon is paid, like the index.</p>
+  </section>
+</div>
+<footer>
+  Pugna Olympi · Battle Olympus · Ealdforn Studios<br>
+  <a href="./">Play</a> · <a href="../">Pixel Workshop</a> · <a href="../../">Gaia</a> · <a href="../../api.html?view=index">Gaia System API</a><br>
+  The cards show the weather around a question, not a verdict. The rings show the way in.
+</footer>
+<script>
+/* PUGNA OLYMPI API — one page, static, $0.
+   Data lifted verbatim from the game monolith (index.html):
+   TWELVE / CHTHONIC / GWALENN / UNDERWORLD / ARTIFACTS /
+   HEROES / MODES / RING_W / RING_W_DOWN / gateAngle.
+   If the game changes, change it here too — this is the contract
+   other worlds plug into (world.json shape, served as a page). */
+const GATE_GOLDEN_ANGLE = 2.399963;
+const RING_W      = [.098,.094,.090,.086,.083,.081,.079,.077,.075,.073,.071,.093];
+const RING_W_DOWN = [.112,.110,.106,.102,.098,.094,.090,.086,.082,.078,.074,.068];
+const TIERS      = ['I · Foothills','II · Slopes','III · Clouds','IV · Summit'];
+const TIERS_DOWN = ['I · Rivers','II · Circles','III · Deep Places','IV · Judgement'];
+const ASCENT = [
+ {gatekeeper:'Hermes',sym:'🪽',hp:70,atk:9,sprite:'hermes-caduceus',place:'the Mist Ford',altar:'caduceus',motif:'reeds',css:'#bee2f0',artifact:['🪽','Winged Sandal Relic'],taunt:'Axe against caduceus, housekeeper. Catch me if you can.',note:'Blue-grey river ring. Hermes throws the golden axe in; retrieve it before he will fight. Liminal commons under truce — Bellerophon and the virtuous pagans camp here.'},
+ {gatekeeper:'Dionysus',sym:'🍇',hp:80,atk:10,sprite:'dionysus-thyrsus',place:'the Vine Hollow',altar:'thyrsus',motif:'vines',css:'#b284dc',artifact:['🍇','Thyrsus Cup'],taunt:'Drink first. Fight after.'},
+ {gatekeeper:'Aphrodite',sym:'🌹',hp:85,atk:11,sprite:'aphrodite-roses',place:'the Rose Shore',altar:'silver mirror',motif:'roses',css:'#ffb7c5',artifact:['🌹','Rose of Aphrodite'],taunt:'Love is a battlefield, darling.'},
+ {gatekeeper:'Artemis',sym:'🏹',hp:90,atk:13,sprite:'artemis-loose',place:'the Silverwood',altar:'silver bow',motif:'pines',css:'#d2f0e2',artifact:['🏹','Silver Arrow'],taunt:'The hunt begins.'},
+ {gatekeeper:'Apollo',sym:'☀️',hp:95,atk:13,sprite:'apollo-shoot',place:'the Laurel Steps',altar:'lyre',motif:'laurel',css:'#ffe28c',artifact:['☀️','Lyre String'],taunt:'The sun does not blink.'},
+ {gatekeeper:'Demeter',sym:'🌾',hp:105,atk:12,sprite:'demeter-scatter',place:'the Wheat Mound',altar:'grain sheaf',motif:'wheat',css:'#ffd66e',artifact:['🌾','Golden Sheaf'],taunt:'The earth provides. And takes.',note:'Brown-yellow wheat ring, swaying grain.'},
+ {gatekeeper:'Hephaestus',sym:'🔨',hp:115,atk:13,sprite:'hephaestus-hammer',place:'the Forge Cairn',altar:'anvil',motif:'forge',css:'#ff9646',artifact:['🔨','Forge Spark'],taunt:'I forged better than you.'},
+ {gatekeeper:'Ares',sym:'🩸',hp:110,atk:16,sprite:'ares-attack',place:'the Spear Field',altar:'offering bowl',motif:'spears',css:'#ff8260',artifact:['🩸','War Helm Shard'],taunt:'WAR!'},
+ {gatekeeper:'Athena',sym:'🦉',hp:115,atk:15,sprite:'athena-thrust',place:'the Owl Court',altar:'owl statue',motif:'olive',css:'#e2eed2',artifact:['🦉','Owl Feather'],taunt:'Wisdom cuts deepest.'},
+ {gatekeeper:'Hera',sym:'👑',hp:125,atk:16,sprite:'hera-decree',place:'the Peacock Stair',altar:'offering bowl',motif:'peacock',css:'#6ee6dc',artifact:['👑','Peacock Eye'],taunt:'Kneel before the queen.'},
+ {gatekeeper:'Poseidon',sym:'🔱',hp:135,atk:18,sprite:'poseidon-strike',place:'the Sea Ring',altar:'trident',motif:'foam',css:'#96e6ff',artifact:['🔱','Trident Pearl'],taunt:'The sea claims this mountain too.',note:'Blue ring, blue background, foam shimmer.'},
+ {gatekeeper:'Zeus',sym:'⚡',hp:260,atk:20,sprite:'zeus-bolt',place:'the Throne of Storms',altar:'thunderbolt',motif:'storm',css:'#ffd76a',artifact:['⚡','Sky Shard'],taunt:'You climbed my mountain. Now enter my throne room — if the sky lets you.',note:'Dimensional throne room, bigger than the mountain. Three phases; banishment portal casts you back to a random ring. He keeps his wounds.'}
+];
+const DESCENT = [
+ {gatekeeper:'Charon',sym:'⛵',hp:72,atk:9,sprite:'charon-ferry',place:'the Vestibule · Acheron',altar:'ferry oar',motif:'foam',css:'#96dceb',artifact:['🪙','Charon Obol'],taunt:'No coin, no crossing. Pay the toll in courage.',note:'Liminal commons at the ferry under truce — Virgil, Homer, Socrates and the virtuous pagans repeat their stories.'},
+ {gatekeeper:'Hypnos',sym:'💤',hp:80,atk:10,sprite:'hypnos-poppy',place:'Limbo · Asphodel Fields',altar:'poppy',motif:'roses',css:'#dcc8f0',artifact:['🌺','Poppy of Hypnos'],taunt:'Sleep here. The poppies remember you.'},
+ {gatekeeper:'Eris',sym:'🍎',hp:88,atk:12,sprite:'eris-apple',place:'the Storm of Desire',altar:'golden apple',motif:'vines',css:'#ffaa8c',artifact:['🍎','Apple of Eris'],taunt:'One golden apple. Watch them tear each other apart.'},
+ {gatekeeper:'Moros',sym:'⛓️',hp:96,atk:13,sprite:'moros-doom',place:'the Mire of Hunger',altar:'iron chain',motif:'reeds',css:'#c8dc96',artifact:['⛓️','Link of Moros'],taunt:'Doom is only a door that opens inward.'},
+ {gatekeeper:'Nemesis',sym:'⚖️',hp:104,atk:14,sprite:'nemesis-sword',place:'the Hoard of the Dead',altar:'scales',motif:'forge',css:'#ffe196',artifact:['⚖️','Scale of Nemesis'],taunt:'Every debt below is weighed. Yours is due.'},
+ {gatekeeper:'Thanatos',sym:'🦋',hp:112,atk:16,sprite:'thanatos-sword',place:'the Styx of Wrath',altar:'black butterfly',motif:'foam',css:'#96d2ff',artifact:['🦋','Wing of Thanatos'],taunt:'I am not cruel. I am punctual.'},
+ {gatekeeper:'Hecate',sym:'🗝️',hp:118,atk:15,sprite:'hecate-torches',place:'the Burning Tombs · Crossroads',altar:'twin torches',motif:'forge',css:'#ffa05a',artifact:['🔦','Torch of Hecate'],taunt:'Three roads. Three torches. Choose wrong and burn.'},
+ {gatekeeper:'Melinoë',sym:'🌒',hp:124,atk:17,sprite:'melinoe-nightmare',place:'the Phlegethon',altar:'nightmare moon',motif:'storm',css:'#e1afff',artifact:['🌒','Moonshard of Melinoë'],taunt:'Your nightmares came down to meet you.'},
+ {gatekeeper:'Zagreus',sym:'🍷',hp:130,atk:17,sprite:'zagreus-pomegranate',place:'the Malebolge · Masks',altar:'reborn cup',motif:'vines',css:'#ffc3e1',artifact:['🍷','Cup of Zagreus'],taunt:'I died into wine and rose laughing. Try it.'},
+ {gatekeeper:'Nyx',sym:'🌌',hp:150,atk:19,sprite:'nyx-veil',place:'Cocytus · House of Night',altar:'starless star',motif:'foam',css:'#b4d2ff',artifact:['⭐','Star of Nyx'],taunt:'Even Zeus fears to follow me here.'},
+ {gatekeeper:'The Erinyes',sym:'🐍',hp:170,atk:20,sprite:'erinyes-whip',place:'Judgement of the Erinyes',altar:'serpent whip',motif:'spears',css:'#ff876e',artifact:['🐍','Serpent of Judgement'],taunt:'Alecto, Tisiphone, Megaera: judgement is now in session.',note:'Guard the blow to earn JUDGEMENT ENDURED.'},
+ {gatekeeper:'Persephone',sym:'🌺',hp:260,atk:20,sprite:'persephone-pomegranate',place:'the Pomegranate Court',altar:'pomegranate',motif:'roses',css:'#ffc8b4',artifact:['🍎','Pomegranate Seed'],taunt:'You came all the way down. Prove you came for me — not the crown.',note:'Attended by the Moirae — Clotho spins, Lachesis measures, Atropos raises the shears. She yields; she does not fall. Win as Hades to unlock his throne room.'}
+];
+const HEROES = {
+  hades:{name:'HADES',sym:'🗝️',hp:170,atk:16,special:'Gate of the Dead',specialDmg:36,sprite:'hades-axe-walk',actSprite:'hades-axe-swing',role:'keeper of the gate — the house, back door to the pantheon'},
+  hestia:{name:'HESTIA',sym:'🔥',hp:160,atk:15,special:'Hearthfire',specialDmg:32,specialHeal:28,sprite:'hestia-walk',actSprite:'hestia-tend',role:'keeper of the hearth — the house, back door to the pantheon'}
+};
+const MODES = {
+  easy:{label:'EASY',enemyHp:1,enemyAtk:1,enemySpeed:1,telegraphMs:420,cooldownMs:1500,gateHeal:.22,artifactHeal:12,score:1,banishFromPhase:3,banishWarnMs:1450,banishToRings:[7,10]},
+  normal:{label:'NORMAL',enemyHp:1.38,enemyAtk:1.32,enemySpeed:1.18,telegraphMs:330,cooldownMs:1120,gateHeal:.14,artifactHeal:8,score:1.5,banishFromPhase:2,banishWarnMs:1080,banishToRings:[1,10]}
+};
+function bounds(widths){const b=[widths.reduce((a,c)=>a+c,0)];for(const v of widths)b.push(Math.max(0,b[b.length-1]-v));return b}
+function ring(route,i){
+  const down=route==='descent', src=(down?DESCENT:ASCENT)[i];
+  const w=down?RING_W_DOWN:RING_W, b=bounds(w);
+  const out={route,tier:(down?TIERS_DOWN:TIERS)[Math.floor(i/3)],
+    place:src.place,altar:src.altar,motif:src.motif,accent:src.css,
+    gatekeeper:{name:src.gatekeeper,sym:src.sym,hp:src.hp,atk:src.atk,sprite:src.sprite,taunt:src.taunt},
+    hiddenArtifact:{sym:src.artifact[0],name:src.artifact[1],points:150,note:'hidden at a random angle each run; watch for a faint ✦ glint'},
+    geometry:{width:w[i],outerRadius:+b[i].toFixed(4),innerRadius:+b[i+1].toFixed(4),
+      gateAngleRad:+(Math.PI/2+i*GATE_GOLDEN_ANGLE).toFixed(4),
+      gateAngleDeg:+(((Math.PI/2+i*GATE_GOLDEN_ANGLE)*180/Math.PI)%360).toFixed(1),
+      gateRule:'golden-angle spiral, 137.5° per ring; cliff wall blocks inward movement except through the gate'}};
+  out[down?'depth':'ring']=i+1;
+  if(src.note)out.note=src.note;
+  return out;
+}
+const rings=route=>Array.from({length:12},(_,i)=>ring(route,i));
+const WORLD={
+  name:'Pugna Olympi',alternateName:'Battle Olympus',slug:'battle-olympus',
+  play:'https://kairos-coder.github.io/gaia/battle-olympus/',
+  api:'https://kairos-coder.github.io/gaia/battle-olympus/api.html',
+  preview:'https://kairos-coder.github.io/gaia/battle-olympus/og-image.jpg',
+  form:'one-page browser game — the monolith. Twelve concentric rings, two directions.',
+  geometry:{rings:12,gateSpiral:'golden angle 137.5°',ascentWidths:RING_W,descentWidths:RING_W_DOWN,
+    ascent:'rings taper upward, summit kept generous for the dimensional throne room',
+    descent:'rings wider, pit radius larger, terraces drop ring below ring into a funnel'},
+  routes:{ascent:{word:'Ring',tiers:TIERS,final:'Zeus, dimensional throne room'},
+          descent:{word:'Depth',tiers:TIERS_DOWN,final:'Persephone, Pomegranate Court, Moirae attending'}},
+  heroes:HEROES,modes:MODES,
+  scoring:{artifact:150,gatekeeper:250,summit:1000,note:'plus time bonus; Normal ×1.5. Anonymous playthrough count only — no names, no recording.'},
+  throneRoom:{unlock:'win the DESCENT as Hades (reunite with Persephone)',
+    build:'4 styles, 8 decor pieces, 8 pedestals, 24-artifact vault (12 ascent + 12 descent)',
+    blessing:'placed artifacts carry up the ascent: +6 HP each (max +48), +1 attack per pair (max +4), +1 starting ⚡ at 4+ placed'},
+  charonLock:{nextWorlds:'locked',rule:'the next world does not open unless the Stripe Charon is paid — like the index',
+    candidates:['The Duat — Twelve Gates of Night','Zodiac Procession — planets where they actually are today','Yggdrasil — Nine Worlds']},
+  cast:{spriteGrids:48,frames:384,note:'real Meta sprite grids; the art is the moat. Moirae and liminal NPCs still placeholder powers.'},
+  controls:'left joystick / WASD / arrows · Strike Space · Special E · Guard Q · MAP/3D toggle'
+};
+const ROUTES={
+  index:'this index + world summary',status:'health + counts',world:'full world config (plug-in shape for next worlds)',
+  rings:'all 24 rings, both routes',ascent:'12 rings of Olympus',descent:'12 depths of the Katabasis',
+  'ring&route=ascent&n=11':'one ring (route=ascent|descent, n=1–12)',
+  heroes:'Hades + Hestia, the house',modes:'Easy / Normal',artifacts:'24 hidden artifacts + vault',
+  throne:'Hades throne room + blessing',charon:'Charon lock on next worlds',
+  me:'your on-device scoreboard (localStorage, same origin only — never sent anywhere)'
+};
+function handle(view,p){
+  p=p||new URLSearchParams('');
+  switch(view){
+    case 'status': return {ok:true,name:WORLD.name,alternateName:WORLD.alternateName,play:WORLD.play,
+      rings:24,gatekeepers:24,artifacts:24,heroes:Object.keys(HEROES),modes:Object.keys(MODES),
+      spriteGrids:WORLD.cast.spriteGrids,frames:WORLD.cast.frames,cost:'$0 static GitHub Pages'};
+    case 'world': return Object.assign({},WORLD,{ascent:rings('ascent'),descent:rings('descent')});
+    case 'rings': return {ascent:rings('ascent'),descent:rings('descent')};
+    case 'ascent': return rings('ascent');
+    case 'descent': return rings('descent');
+    case 'ring': {const route=p.get('route')==='descent'?'descent':'ascent';
+      const n=Math.min(12,Math.max(1,parseInt(p.get('n')||'1',10)||1));return ring(route,n-1);}
+    case 'heroes': return HEROES;
+    case 'modes': return MODES;
+    case 'artifacts': return {total:24,
+      ascent:ASCENT.map((r,i)=>({ring:i+1,sym:r.artifact[0],name:r.artifact[1]})),
+      descent:DESCENT.map((r,i)=>({depth:i+1,sym:r.artifact[0],name:r.artifact[1]})),
+      vault:'collect into Hades throne room; 8 pedestals; blessing carries up against Zeus'};
+    case 'throne': return WORLD.throneRoom;
+    case 'charon': return WORLD.charonLock;
+    case 'me': {let st={};try{st=JSON.parse(localStorage.getItem('battleOlympusStats')||'{}')}catch(e){}
+      return {source:'this device only (localStorage battleOlympusStats)',stats:st,
+        note:Object.keys(st).length?'':'no runs recorded on this device yet — go play'};}
+    case 'routes': return ROUTES;
+    default: return {name:WORLD.name,alternateName:WORLD.alternateName,play:WORLD.play,form:WORLD.form,
+      query:'append ?view=… — see routes',routes:ROUTES,
+      ascent:rings('ascent').map(r=>r.ring+'. '+r.gatekeeper.sym+' '+r.gatekeeper.name+' — '+r.place),
+      descent:rings('descent').map(r=>r.depth+'. '+r.gatekeeper.sym+' '+r.gatekeeper.name+' — '+r.place)};
+  }
+}
+let route='ascent',selected=11,current=null;
+const $=id=>document.getElementById(id);
+function drawRings(){
+  const src=route==='descent'?DESCENT:ASCENT,w=route==='descent'?RING_W_DOWN:RING_W,b=bounds(w);
+  const R=192,c=200;let s='';
+  for(let i=11;i>=0;i--){
+    const ro=b[i]/b[0]*R,ri=b[i+1]/b[0]*R;
+    s+='<path class="band '+(i===selected?'sel':'')+'" data-i="'+i+'" fill="'+src[i].css+'" fill-opacity="'+(route==='descent'?0.32+(11-i)*0.045:0.30+i*0.05)+'" fill-rule="evenodd" d="M '+(c-ro)+' '+c+' a '+ro+' '+ro+' 0 1 0 '+(2*ro)+' 0 a '+ro+' '+ro+' 0 1 0 '+(-2*ro)+' 0 M '+(c-ri)+' '+c+' a '+ri+' '+ri+' 0 1 1 '+(2*ri)+' 0 a '+ri+' '+ri+' 0 1 1 '+(-2*ri)+' 0"><title>'+(route==='descent'?'Depth':'Ring')+' '+(i+1)+' — '+src[i].gatekeeper+', '+src[i].place+'</title></path>';
+    const ga=Math.PI/2+i*GATE_GOLDEN_ANGLE,gr=(ro+ri)/2;
+    s+='<circle cx="'+(c+Math.cos(ga)*gr).toFixed(1)+'" cy="'+(c+Math.sin(ga)*gr).toFixed(1)+'" r="3.2" fill="#ffd76a" stroke="#241a04"/>';
+    if(i%3===0||i===11)s+='<text x="'+c+'" y="'+(c-gr+4).toFixed(1)+'">'+(i+1)+'</text>';
+  }
+  s+='<circle cx="'+c+'" cy="'+c+'" r="'+Math.max(10,b[12]/b[0]*R)+'" fill="'+(route==='descent'?'#7a1f33':'#ffd76a')+'"/><text x="'+c+'" y="'+(c+4)+'" font-size="13">'+(route==='descent'?'🌺':'⚡')+'</text>';
+  $('rings').innerHTML=s;
+  document.querySelectorAll('.band').forEach(el=>el.addEventListener('click',()=>select(+el.dataset.i)));
+  const r=ring(route,selected);
+  $('ringNote').textContent=(route==='descent'?'Depth':'Ring')+' '+(selected+1)+' · '+r.place+' · '+r.gatekeeper.sym+' '+r.gatekeeper.name+' guards the gate · altar of the '+r.altar+' · hidden: '+r.hiddenArtifact.sym+' '+r.hiddenArtifact.name+'. Gold dot = the spiral gate.';
+}
+function select(i){selected=i;drawRings();show('ring',new URLSearchParams({route:route,n:String(i+1)}));
+  history.replaceState(null,'','?view=ring&route='+route+'&n='+(i+1));}
+function setRoute(r){route=r;$('btnUp').classList.toggle('on',r==='ascent');$('btnDown').classList.toggle('on',r==='descent');drawRings();show(r);}
+function show(view,p){p=p||new URLSearchParams(location.search);current=handle(view,p);
+  $('output').textContent=JSON.stringify(current,null,2);}
+function copyJSON(){if(navigator.clipboard)navigator.clipboard.writeText(JSON.stringify(current,null,2));}
+function downloadJSON(){const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(current,null,2)],{type:'application/json'}));
+  a.download='pugna-olympi-api.json';a.click();URL.revokeObjectURL(a.href);}
+window.PUGNA_API={handle:handle,rings:rings,ring:ring,WORLD:WORLD,HEROES:HEROES,MODES:MODES,ROUTES:ROUTES};
+$('endpoints').innerHTML=Object.entries(ROUTES).map(([k,v])=>'<div class="endpoint"><a href="?view='+k+'">?view='+k+'</a> — '+v+'</div>').join('');
+(function init(){
+  const p=new URLSearchParams(location.search),view=p.get('view')||'index';
+  if(p.get('route')==='descent'||view==='descent'){route='descent';$('btnUp').classList.remove('on');$('btnDown').classList.add('on');}
+  if(view==='ring')selected=Math.min(12,Math.max(1,parseInt(p.get('n')||'12',10)||12))-1;
+  drawRings();show(view,p);
+})();
+</script>
+<script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>
