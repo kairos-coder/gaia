@@ -1629,6 +1629,177 @@ function drawRingFogMap(now){
  }
 }
 
+/* ===== RING LAYER DETAIL (additive decoration) =====
+   ?detail=1 turns ring detail off; default on.
+   Pure decoration: no gameplay, collision, stats, or save changes. */
+const DETAIL2 = new URLSearchParams(location.search).get('detail') !== '1';
+function detailArc(ring, frac, now, style, width, dash){
+  const rn = bound(ring) + ringWidth(ring)*frac;
+  const elev = terraceElev(rn);
+  x.save(); x.strokeStyle=style; x.lineWidth=width; x.setLineDash(dash||[]);
+  x.beginPath(); let started=false;
+  for(let k=0;k<=44;k++){
+    const a=camAng-1.28+2.56*k/44, p2=at(Math.max(rn,.001),a), q=project(p2.x,p2.y,now,elev);
+    if(q.f<.05||q.x<-40||q.x>W+40){started=false;continue}
+    if(!started){x.moveTo(q.x,q.y);started=true}else x.lineTo(q.x,q.y);
+  }
+  x.stroke(); x.restore();
+}
+function drawLayerDetail3D(now){
+  if(!DETAIL2) return;
+  for(let ring=level; ring<Math.min(12,level+4); ring++){
+    const det=ringDetail(ring), near = ring===level;
+    const a = near?1:.55;
+    // 1) terrace contour threads: three inlaid arcs following the ring
+    detailArc(ring,.24,now,`rgba(0,0,0,${.20*a})`,near?2.2:1.2,[10,7]);
+    detailArc(ring,.50,now,det.css,near?1.6:1,[2,9]);
+    detailArc(ring,.76,now,`rgba(255,244,214,${.20*a})`,near?1.8:1,[14,10]);
+    // 2) radial paving seams across the terrace
+    for(let i=0;i<36;i++){
+      const ang=i/36*Math.PI*2 + ring*.17;
+      let gd=ang-camAng; while(gd>Math.PI)gd-=2*Math.PI; while(gd<-Math.PI)gd+=2*Math.PI;
+      if(Math.abs(gd)>1.25) continue;
+      const r0=bound(ring)+ringWidth(ring)*.08, r1=bound(ring)+ringWidth(ring)*.92;
+      const p0=at(r0,ang), p1=at(r1,ang);
+      const q0=project(p0.x,p0.y,now,terraceElev(r0)), q1=project(p1.x,p1.y,now,terraceElev(r1));
+      if(q0.f<.05||q1.f<.05) continue;
+      x.strokeStyle=i%3?`rgba(0,0,0,${.16*a})`:`rgba(255,244,214,${.14*a})`;
+      x.lineWidth=near?1.4:1; x.beginPath(); x.moveTo(q0.x,q0.y); x.lineTo(q1.x,q1.y); x.stroke();
+    }
+    // 3) stepping stones + ground glyph diamonds, deterministic per ring
+    for(let i=0;i<30;i++){
+      const ang=hash(ring*131,i*29)*Math.PI*2;
+      let gd=ang-camAng; while(gd>Math.PI)gd-=2*Math.PI; while(gd<-Math.PI)gd+=2*Math.PI;
+      if(Math.abs(gd)>1.25) continue;
+      if(angDiff(ang,gateAngle(ring))<.14) continue; // keep gate path clear
+      const rn=bound(ring)+ringWidth(ring)*(.18+.64*hash(i,ring*7));
+      const p2=at(rn,ang), q=project(p2.x,p2.y,now,terraceElev(rn));
+      if(q.f<.08||q.x<-20||q.x>W+20) continue;
+      const s=Math.max(2,Math.min(16,.018*q.s));
+      x.fillStyle=`rgba(0,0,0,${.28*a})`; x.beginPath(); x.ellipse(q.x,q.y+s*.18,s,s*.34,0,0,7); x.fill();
+      x.fillStyle=i%4===0?det.css:`rgba(196,164,118,${.42*a})`;
+      x.beginPath(); x.ellipse(q.x,q.y,s*.82,s*.28,0,0,7); x.fill();
+      if(i%5===0){ // small altar diamond inlay
+        x.fillStyle=det.css; x.globalAlpha=.75*a;
+        x.beginPath(); x.moveTo(q.x,q.y-s*.85); x.lineTo(q.x+s*.42,q.y-s*.35);
+        x.lineTo(q.x,q.y+s*.15); x.lineTo(q.x-s*.42,q.y-s*.35); x.closePath(); x.fill();
+        x.globalAlpha=1;
+      }
+    }
+
+    // 3b) per-motif ground detail: each ring's floor tells its story
+    for(let i=0;i<22;i++){
+      const ang=hash(ring*271,i*41)*Math.PI*2;
+      let gd2=ang-camAng; while(gd2>Math.PI)gd2-=2*Math.PI; while(gd2<-Math.PI)gd2+=2*Math.PI;
+      if(Math.abs(gd2)>1.25||angDiff(ang,gateAngle(ring))<.12) continue;
+      const rn=bound(ring)+ringWidth(ring)*(.14+.72*hash(i*3,ring*11));
+      const p2=at(rn,ang), q=project(p2.x,p2.y,now,terraceElev(rn));
+      if(q.f<.08||q.x<-24||q.x>W+24) continue;
+      const s=Math.max(2,Math.min(20,.024*q.s)), m=det.motif, tw=.7+.3*Math.sin(now/500+i*2.3);
+      x.save(); x.globalAlpha=a;
+      if(m==='foam'){ // foam lace: broken white arcs on the water/ford floor
+        x.strokeStyle=`rgba(230,248,255,${.55*tw})`; x.lineWidth=Math.max(1,s*.09);
+        x.beginPath(); x.ellipse(q.x,q.y,s,s*.30,0,hash(i,ring)*3,hash(i,ring)*3+3.6); x.stroke();
+        x.beginPath(); x.ellipse(q.x,q.y,s*.55,s*.17,0,1,4.6); x.stroke();
+      }else if(m==='roses'){ // rose drifts: fallen petals pooled on the terrace
+        for(let k=0;k<5;k++){x.fillStyle=k?'rgba(255,150,170,.75)':det.css;
+          x.beginPath(); x.ellipse(q.x+(hash(i,k)-.5)*s*1.7,q.y+(hash(k,i)-.5)*s*.5,s*.22,s*.10,hash(k,ring)*3,0,7); x.fill();}
+      }else if(m==='forge'){ // forge cracks: dark split with ember glow breathing
+        x.strokeStyle='rgba(10,6,4,.85)'; x.lineWidth=Math.max(1.4,s*.13);
+        x.beginPath(); x.moveTo(q.x-s,q.y); x.lineTo(q.x-s*.3,q.y+s*.16); x.lineTo(q.x+s*.35,q.y-s*.1); x.lineTo(q.x+s,q.y+s*.12); x.stroke();
+        x.strokeStyle=`rgba(255,${120+Math.round(60*tw)},50,${.75*tw})`; x.lineWidth=Math.max(1,s*.06);
+        x.beginPath(); x.moveTo(q.x-s*.8,q.y); x.lineTo(q.x,q.y+s*.05); x.lineTo(q.x+s*.8,q.y+s*.08); x.stroke();
+      }else if(m==='wheat'){ // stubble rows + fallen grain
+        x.strokeStyle='rgba(150,104,34,.8)'; x.lineWidth=1;
+        for(let k=-2;k<=2;k++){x.beginPath(); x.moveTo(q.x+k*s*.34,q.y); x.lineTo(q.x+k*s*.34+s*.08,q.y-s*.42); x.stroke();}
+        x.fillStyle='rgba(240,204,104,.9)'; x.fillRect(q.x-1,q.y-s*.5,2,2);
+      }else if(m==='storm'){ // scorch star where lightning kissed the stone
+        x.strokeStyle=`rgba(255,215,106,${.5*tw})`; x.lineWidth=1;
+        for(let k=0;k<5;k++){const aa=k/5*Math.PI*2+hash(i,ring); x.beginPath(); x.moveTo(q.x,q.y);
+          x.lineTo(q.x+Math.cos(aa)*s,q.y+Math.sin(aa)*s*.34); x.stroke();}
+        x.fillStyle='rgba(20,14,30,.7)'; x.beginPath(); x.ellipse(q.x,q.y,s*.34,s*.13,0,0,7); x.fill();
+      }else if(m==='peacock'){ // eye-spots inlaid in the stair
+        x.fillStyle='rgba(16,90,96,.85)'; x.beginPath(); x.ellipse(q.x,q.y,s*.55,s*.24,0,0,7); x.fill();
+        x.fillStyle=det.css; x.beginPath(); x.ellipse(q.x,q.y,s*.30,s*.14,0,0,7); x.fill();
+        x.fillStyle='#123a6e'; x.beginPath(); x.ellipse(q.x,q.y,s*.15,s*.08,0,0,7); x.fill();
+      }else if(m==='spears'){ // long spear shadows + dropped offering ash
+        x.strokeStyle='rgba(0,0,0,.45)'; x.lineWidth=Math.max(1,s*.08);
+        x.beginPath(); x.moveTo(q.x-s,q.y+s*.2); x.lineTo(q.x+s,q.y-s*.28); x.stroke();
+        x.fillStyle='rgba(210,200,190,.5)'; x.beginPath(); x.ellipse(q.x,q.y,s*.4,s*.13,0,0,7); x.fill();
+      }else if(m==='vines'){ // vine curls creeping across the paving
+        x.strokeStyle='rgba(70,110,60,.85)'; x.lineWidth=Math.max(1,s*.07);
+        x.beginPath(); x.arc(q.x,q.y-s*.12,s*.42,hash(i,ring)*3,hash(i,ring)*3+4.4); x.stroke();
+        x.fillStyle=det.css; x.fillRect(q.x+s*.3,q.y-s*.3,2,2);
+      }else{ // reeds/laurel/olive/pines: leaf scatter + ripple ticks
+        for(let k=0;k<4;k++){x.fillStyle=k?det.css:'rgba(90,140,90,.8)'; x.globalAlpha=a*.75;
+          x.beginPath(); x.ellipse(q.x+(hash(i,k*7)-.5)*s*1.8,q.y+(hash(k,i*5)-.5)*s*.5,s*.26,s*.09,hash(k,ring*3)*3,0,7); x.fill();}
+      }
+      x.restore();
+    }
+    // 4) altar approach: twin guide-lines converging on this ring's gate
+    if(near){
+      const ga=gateAngle(ring);
+      [-.055,.055].forEach(off=>{
+        x.strokeStyle=det.css; x.globalAlpha=.5; x.lineWidth=1.6; x.setLineDash([6,6]);
+        x.beginPath(); let started=false;
+        for(let k=0;k<=10;k++){
+          const rn=bound(ring)+ringWidth(ring)*(0.06+0.88*k/10);
+          const p2=at(rn,ga+off), q=project(p2.x,p2.y,now,terraceElev(rn));
+          if(q.f<.05){started=false;continue}
+          if(!started){x.moveTo(q.x,q.y);started=true}else x.lineTo(q.x,q.y);
+        }
+        x.stroke(); x.setLineDash([]); x.globalAlpha=1;
+      });
+    }
+  }
+}
+function drawCliffDetail3D(now){
+  if(!DETAIL2) return;
+  // strata lines + hanging root/vine ticks on the current cliff face
+  const ring=level, b=bound(ring), det=ringDetail(ring);
+  for(let t=.28;t<.95;t+=.22){
+    const e=terraceElev(b-.004)+(terraceElev(b+.004)-terraceElev(b-.004))*t;
+    x.strokeStyle=`rgba(0,0,0,${.30-t*.12})`; x.lineWidth=1.3;
+    x.beginPath(); let started=false;
+    for(let k=0;k<=44;k++){
+      const a=camAng-1.28+2.56*k/44, p2=at(b,a), q=project(p2.x,p2.y,now,e);
+      if(q.f<.05||q.x<-40||q.x>W+40){started=false;continue}
+      if(!started){x.moveTo(q.x,q.y);started=true}else x.lineTo(q.x,q.y);
+    }
+    x.stroke();
+  }
+  for(let i=0;i<26;i++){
+    const a=camAng-1.2+2.4*hash(i,ring*13);
+    const p2=at(b,a), top=project(p2.x,p2.y,now,terraceElev(b-.004));
+    const bot=project(p2.x,p2.y,now,terraceElev(b+.004));
+    if(top.f<.06||top.x<-10||top.x>W+10) continue;
+    const len=Math.max(4,(bot.y-top.y)*(.35+.5*hash(ring,i*3)));
+    x.strokeStyle=isDown()?'rgba(150,170,190,.45)':'rgba(70,110,70,.55)';
+    x.lineWidth=1.4; x.beginPath(); x.moveTo(top.x,top.y+2);
+    x.quadraticCurveTo(top.x+Math.sin(now/900+i)*3, top.y+len*.6, top.x, top.y+len); x.stroke();
+    x.fillStyle=det.css; x.globalAlpha=.8; x.fillRect(top.x-1,top.y+len,2,3); x.globalAlpha=1;
+  }
+}
+function drawLayerDetailMap(now){
+  if(!DETAIL2) return;
+  // map/minimap-scale detail: inlaid contour ellipse + glyph ticks per ring
+  for(let ring=0;ring<12;ring++){
+    const det=ringDetail(ring), rn=bound(ring)+ringWidth(ring)*.5;
+    x.save();
+    x.strokeStyle=det.css; x.globalAlpha=ring===level?.55:.22;
+    x.lineWidth=ring===level?1.8:1; x.setLineDash([3,7]);
+    x.beginPath(); x.ellipse(CX,CY,rn*RX,rn*RY,0,0,7); x.stroke();
+    x.setLineDash([]);
+    for(let i=0;i<24;i++){
+      const a=i/24*Math.PI*2+ring*.21, p2=at(rn,a);
+      x.globalAlpha=ring===level?.8:.3; x.fillStyle=det.css;
+      x.fillRect(p2.x-1,p2.y-1,2,2);
+    }
+    x.restore();
+  }
+}
+/* ===== /V2 LAYER-DETAIL TEST ===== */
+
 function draw3D(now,dt){
  if(level===11){drawThroneRoom(now,dt);return}
  // smooth camera around the ring
@@ -1691,6 +1862,7 @@ function draw3D(now,dt){
    x.globalAlpha=ring===level?.9:.45;x.fillStyle=det.css;
    const ds=Math.max(1.4,Math.min(5,.006*q.s));x.fillRect(q.x-ds/2,q.y-ds/2,ds,ds);x.globalAlpha=1;}
  });
+ drawLayerDetail3D(now); // ring contour/seams/stones/motif ground
  // cliff walls at each ring boundary: the vertical face you climb
  for(let ring=11;ring>=0;ring--){
   const b=bound(ring);if(b>outer)continue;
@@ -1710,6 +1882,7 @@ function draw3D(now,dt){
   for(let k=2;k<44;k+=3){const q=rim[k];if(!q||q.f<.05||q.x<-10||q.x>W+10)continue;
    x.globalAlpha=ring===level?.95:.4;x.fillRect(q.x-1,q.y+2,2,Math.max(3,.012*q.s));x.globalAlpha=1;}
  }
+ drawCliffDetail3D(now); // cliff strata + hanging roots
  // centre on the axis: summit temple above, pomegranate court at the pit bottom below
  if(isDown()){const cq=project(CX,CY,now,terraceElev(0));
   if(cq.f>.05){const cw=.34*cq.s,ch=.30*cq.s,pl=.65+.35*Math.sin(now/420);
@@ -1851,6 +2024,7 @@ function draw(now){requestAnimationFrame(draw);
  if(hero&&viewMode==='3d'){if(shake>0){x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.82;if(shake<.4)shake=0}draw3D(now,dt);return}
  if(shake>0){x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.82;if(shake<.4)shake=0}
  x.drawImage(mtn,0,0);
+ drawLayerDetailMap(now); // map contour inlay per ring
  // ring numbers down the west rim
  x.font='bold 10px monospace';x.textAlign='center';
  for(let i=0;i<12;i++){const p=at(bound(i)+ringWidth(i)/2,Math.PI);
