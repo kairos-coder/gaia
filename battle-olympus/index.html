@@ -99,7 +99,7 @@ const ladder=()=>isDown()?CHTHONIC:TWELVE;const foe=()=>ladder()[level];
 const depthWord=()=>isDown()?'Depth':'Ring';
 function setRoute(k){route=k;$('routeUp').classList.toggle('selected',k==='olympus');$('routeDown').classList.toggle('selected',k==='katabasis');
  $('sub').textContent=isDown()?'Katabasis · Dante layers in a Greek Underworld · fight inward and down to Persephone':'Tuatha de Gwalenn · twelve altars · one hearth · fight inward to the summit';
- msg(isDown()?'🌑 DESCEND — the rings sink like a pit, each depth dropping below the last: Charon at the Acheron, Dante-layered depths, the Erinyes in judgement, shades of the common dead wandering every depth, and at the bottom Persephone — attended by the Moirae, who spin, measure, and cut the thread.':'🏔️ ASCEND — Hermes at the river, twelve altars, Zeus enthroned above.');
+ msg(isDown()?'🌑 DESCEND — the rings sink like a pit, each depth dropping below the last: Charon at the Acheron, Dante-layered depths, the Erinyes in judgement, shades of the common dead wandering every depth, virtuous pagans camped under truce at the ferry, and at the bottom Persephone — attended by the Moirae, who spin, measure, and cut the thread.':'🏔️ ASCEND — Hermes at the river, twelve altars, Zeus enthroned above. Ring 1 is the liminal commons: Bellerophon and the virtuous pagans, not admitted — talk and do dumb shit under truce.');
  renderMountain();if(AC)sfx.ui()}
 const HEROES={hades:{name:"HADES",sym:"🗝️",hp:170,atk:16,special:"Gate of the Dead",spec:36,cloak:"#232038",trim:"#8f7cc9",sprite:"hades-axe-walk",actSprite:"hades-axe-swing"},
 hestia:{name:"HESTIA",sym:"🔥",hp:160,atk:15,special:"Hearthfire",spec:32,heal:28,cloak:"#3a2418",trim:"#ffb35c",sprite:"hestia-walk",actSprite:"hestia-tend"}};
@@ -162,6 +162,8 @@ function toggleBoard(){const b=$('board');if(!b.classList.contains('hidden')){b.
   <div class="row"><span>🌀 Cast back by ${isDown()?'Persephone':'Zeus'}</span><b>${banishCount}×</b></div>
   <div class="row"><span>🏺 Artifacts hidden in the rings</span><b>${foundCount} / 12</b></div>
   <div class="row"><span>✨ Score</span><b>${score}</b></div>
+   <div class="row"><span>💬 Stories heard (they repeat)</span><b>${storiesHeard}</b></div>
+   <div class="row"><span>🤪 Dumb shit done, first ring</span><b>${dumbDone}</b></div>
   <div class="row"><span>👣 Anonymous playthroughs counted</span><b>${st.plays||0}</b></div>
    <div class="row"><span>🏔️ Summits / 🌺 Reunions</span><b>${st.wins||0} summits · ${st.reunions||0} reunions</b></div>
   <div class="row"><span>⚡ Fastest summit / reunion</span><b>${st.bestMs?fmtMs(st.bestMs):'—'}</b></div>
@@ -270,7 +272,7 @@ function hud(){if(!hero)return;const g=foe();
  $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${mode().label} · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · Tier ${tier()} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
  $('special').classList.toggle('ready',energy>=2&&!gateOpen);
  $('hurt').style.opacity=php/pmax<.3?.55:0;
- $('elabel').textContent=(level===0&&phase!=='battle'&&!isDown())?'🪽 Hermes tests the house — retrieve the golden axe from the river':gateOpen?level===11?(isDown()?'🌺 Persephone waits — walk inward and reunite':'⚡ The throne stands empty — walk inward and take it'):`⛩️ Gate ${level+1} open — walk inward${isDown()?' and down':''} through the spiral gate`:level===11?(banishWarnUntil?`🌀 DIMENSIONAL BANISHMENT — leave the portal or guard!`:`${g.sym} ${g.name}${isDown()?' · 🧵 the Moirae attend':''} — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} guards Gate ${level+1}`;
+ $('elabel').textContent=(level===0&&truce&&phase==='battle'&&!gateOpen)?`🕊️ Liminal truce — virtuous pagans camp ${isDown()?'the ferry':'the ford'} · talk, do dumb shit, strike ${g.name} when ready`:(level===0&&phase!=='battle'&&!isDown())?'🪽 Hermes tests the house — retrieve the golden axe from the river':gateOpen?level===11?(isDown()?'🌺 Persephone waits — walk inward and reunite':'⚡ The throne stands empty — walk inward and take it'):`⛩️ Gate ${level+1} open — walk inward${isDown()?' and down':''} through the spiral gate`:level===11?(banishWarnUntil?`🌀 DIMENSIONAL BANISHMENT — leave the portal or guard!`:`${g.sym} ${g.name}${isDown()?' · 🧵 the Moirae attend':''} — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} guards Gate ${level+1}`;
  $('php').style.width=Math.max(0,php/pmax*100)+'%';$('ehp').style.width=Math.max(0,ehp/emax*100)+'%'}
 /* ---------- static pixel mountain: 12 concentric rings ---------- */
 const PAL=[ // per tier: [base, light, dark, path]
@@ -403,7 +405,7 @@ function renderMountain(){
 renderMountain();
 /* ---------- game flow ---------- */
 function start(k){audioInit();sfx.ui();hero=HEROES[k];pmax=php=hero.hp;level=0;energy=1;over=false;
- runStart=performance.now();runMs=0;score=0;foundCount=0;runFinished=false;banishCount=0;banishWarnUntil=0;zeusHpSaved=null;clearedOnce=Array(12).fill(false);
+ runStart=performance.now();runMs=0;score=0;foundCount=0;runFinished=false;banishCount=0;banishWarnUntil=0;zeusHpSaved=null;clearedOnce=Array(12).fill(false);truce=true;storiesHeard=0;dumbDone=0;limState={};propState={};
  if(!runCounted){runCounted=true;const st=stats();st.plays=(st.plays||0)+1;saveStats(st)}
  $('timer').classList.remove('hidden');$('board').classList.add('hidden');
  $('choose').classList.add('hidden');$('joy').classList.remove('hidden');$('btns').classList.remove('hidden');
@@ -413,8 +415,8 @@ function start(k){audioInit();sfx.ui();hero=HEROES[k];pmax=php=hero.hp;level=0;e
  const hp=at(.955,Math.PI/2+.30);ex=hp.x;ey=hp.y;axeX=ex;axeY=ey-20;
  const ap=at(.962,Math.PI/2-.22);axeTo=ap;axeFrom={x:ex,y:ey-20};
  enemyAtkAt=performance.now()+1e9;placeArtifacts();updateTimer();
- if(isDown()){phase='battle';hasAxe=true;axeState='taken';$('fist').innerHTML='🪓<small>AXE</small>';enemyAtkAt=performance.now()+1700;msg('⛵ Charon poles out of the Acheron mist: “No coin, no crossing. Pay the toll in courage.”')}else msg('🪽 Hermes blocks the river ring, a golden axe in his hand…');hud()}
-function setupLevel(){const g=foe(),now=performance.now();emax=Math.round(g.hp*mode().hp);ehp=emax;gateOpen=false;windupAt=0;combo=0;ambientTier();
+ if(isDown()){phase='battle';hasAxe=true;axeState='taken';$('fist').innerHTML='🪓<small>AXE</small>';enemyAtkAt=performance.now()+1700;msg('⛵ Charon poles out of the Acheron mist: “No coin, no crossing.” 🕊️ Liminal truce at the ferry — the virtuous pagans are camped here. Talk, toss coins, do dumb shit; strike Charon when ready.')}else msg('🪽 Hermes blocks the river ring, a golden axe in his hand… 🕊️ The liminal commons camps the ford — Bellerophon and the virtuous pagans, not admitted above.');hud()}
+function setupLevel(){if(level>0)truce=false;const g=foe(),now=performance.now();emax=Math.round(g.hp*mode().hp);ehp=emax;gateOpen=false;windupAt=0;combo=0;ambientTier();
  let returning=false;
  if(level===11){throneAt=now;boltWarnUntil=0;banishWarnUntil=0;boltAt=now+(difficulty==='normal'?2100:2600);
   if(zeusHpSaved&&zeusHpSaved>0){returning=true;ehp=Math.min(emax,zeusHpSaved);const frac=ehp/emax;zeusPhase=frac<=.33?3:frac<=.66?2:1}
@@ -430,7 +432,8 @@ function floater(t,fx,fy,col){floaters.push({t,x:fx,y:fy,col,until:performance.n
 function strike(){if(!hero||over||gateOpen)return;if(level===0&&phase!=='battle'){msg(phase==='retrieve'?'🪓 Retrieve the golden axe from the river first!':'🪽 Hermes: “Wait for it…”');return}const now=performance.now();if(now-lastHit<380)return;lastHit=now;heroActUntil=now+650;face=ex>=px?1:-1;
  sfx.swing();$('fist').classList.add('cool');setTimeout(()=>$('fist').classList.remove('cool'),380);
  if(dist()>(level===11?72:46)){msg(level===11?`Too far — ${foe().name} fills the hall. Close in under their guard.`:'Too far — close the distance on the ring.');return}
- const crit=Math.random()<.15;
+ if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}
+  const crit=Math.random()<.15;
  const d=Math.round((hero.atk+(hasAxe?4:0))*(.8+Math.random()*.5)*(crit?1.6:1)); // golden axe +4
  ehp-=d;energy=Math.min(4,energy+1);
  shake=crit?9:5;enemyFlash=now+130;combo=now<comboUntil?combo+1:1;comboUntil=now+2600;
@@ -440,7 +443,7 @@ function strike(){if(!hero||over||gateOpen)return;if(level===0&&phase!=='battle'
  buzz(crit?45:18);
  ex+=(ex-px)*(crit?.11:.06);ey+=(ey-py)*(crit?.11:.06);hud();checkWin()}
 function special(){if(!hero||over||gateOpen)return;if(level===0&&phase!=='battle'){msg('🪓 Retrieve the golden axe first!');return}if(energy<2){msg('Special needs 2 ⚡ — strike and guard to build it.');return}
- if(dist()>(level===11?92:64)){msg('Special needs you closer.');return}energy-=2;heroActUntil=performance.now()+1100;const d=Math.round(hero.spec*(.85+Math.random()*.4));ehp-=d;shake=11;
+ if(dist()>(level===11?92:64)){msg('Special needs you closer.');return}if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}energy-=2;heroActUntil=performance.now()+1100;const d=Math.round(hero.spec*(.85+Math.random()*.4));ehp-=d;shake=11;
  enemyFlash=performance.now()+220;
  if(hero.heal){sfx.specialHestia();burst(ex,ey-12,34,['#ffb35c','#ff8a3a','#ffe9a8'],44,950,34);
   burst(px,py-10,16,['#9fe8a8','#ffe9a8'],22,900,40)}
@@ -551,7 +554,7 @@ function update(now,dt){if(!hero||over)return;
    px+=vx/vm*sp*dt;py+=vy/vm*sp*dt;
  }else{px+=mx*105*dt;py+=my*105*dt}
  clampPlayer();
- const p=polar(px,py),g=foe();artifactTick(now);
+ const p=polar(px,py),g=foe();artifactTick(now);liminalTick(now);
  if(level===0&&phase!=='battle'){introTick(now);return}
  if(gateOpen&&p.rn<Math.max(.02,bound(level)-.012)){
    if(level===11){over=true;finishRun(true);sfx.win();buzz([60,80,60,80,140]);$('banner').classList.remove('hidden');
@@ -576,7 +579,8 @@ function update(now,dt){if(!hero||over)return;
        if(php<=0){over=true;finishRun(false);sfx.lose();$('banner').classList.remove('hidden');
          $('banner').innerHTML=(isDown()?`The seeds take the house in the Pomegranate Court.<br><small style="font-size:15px">Persephone keeps the Underworld — this time.</small>`:`The storm takes the house at the throne.<br><small style="font-size:15px">Zeus keeps Olympus — this time.</small>`)+runSummary()+`<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`}}}}
  if(banishTick(now))return;
- if(!gateOpen&&(level>0||phase==='battle')){
+ if(level===0&&truce&&!gateOpen){const hp2=at(bound(0)+.04,gateAngle(0));ex+=(hp2.x-ex)*dt*1.4;ey+=(hp2.y-ey)*dt*1.4;windupAt=0;enemyAtkAt=now+900}
+  else if(!gateOpen&&(level>0||phase==='battle')){
    const ep=polar(ex,ey),sameRing=p.rn<outerBound(level)+.02;
    const tx=sameRing?px:at(bound(level)+.04,gateAngle(level)).x;
    const ty=sameRing?py:at(bound(level)+.04,gateAngle(level)).y;
@@ -957,6 +961,9 @@ function drawThroneRoom(now,dt){
  if(isDown()){x.fillStyle='rgba(220,228,245,.8)';
    for(const sh of SHADES){const sp=shadePos(sh,now).pos;
     x.fillRect(272+sp.x/W*80-1,132+sp.y/H*142-1,2,2)}}
+  if(level===0){x.fillStyle='rgba(255,226,168,.9)';
+   for(let li=0;li<liminals().length;li++){const lp=liminalPos(liminals()[li],li,now);
+    x.fillRect(272+lp.x/W*80-1,132+lp.y/H*142-1,2.4,2.4)}}
  x.fillStyle='#ff8a6a';x.beginPath();x.arc(272+ex/W*80,132+ey/H*142,3,0,7);x.fill();
  x.fillStyle='#ffe9a8';x.beginPath();x.arc(272+px/W*80,132+py/H*142,3.6,0,7);x.fill();x.restore();
  x.font='bold 10px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
@@ -993,6 +1000,124 @@ function shadePos(sh,now){const ring=Math.min(11,level+(sh.below?1:0));
  const ang=sh.a0+sh.dir*sh.sp*now/1000;
  const rn=bound(ring)+ringWidth(ring)*(sh.frac+.10*Math.sin(now/2600+sh.ph));
  return{pos:at(rn,ang),ring,ang}}
+
+/* ---------- first-ring liminal commons: virtuous pagans + the not-admitted ----------
+   Matthew 2026-12-17: "do dumb shit in the first ring of each world and see the
+   virtuous pagans and other liminal gods on the ascent that aren't allowed into
+   Olympus like Bellerophon." Ring 1 / Depth 1 is a commons under truce: the
+   gatekeeper holds off until the hero strikes first. NPCs wander, and when you
+   walk up they tell their story — then tell it again. NPCs repeat stories. */
+const LIMINAL_UP=[
+ ['Bellerophon','🪽','#4a3a5e','#c9b8ff',.58,.42,["I rode Pegasus at Olympus. Zeus sent one gadfly.","One gadfly. The whole mountain said no.","Pegasus still visits. I just can't ride up."]],
+ ['Virgil','🌿','#3a4a3a','#b8d8a8',-.58,.45,["I guided a poet through Hell once.","Limbo is quiet. The company is excellent.","We virtuous pagans keep the ford."]],
+ ['Homer','📜','#5e4a2e','#ffe2a8',1.15,.55,["I sang of wrath, and a man of twists.","Blind, they say. I saw the wine-dark sea.","Every hero here is quoting me."]],
+ ['Socrates','❓','#4e4e5e','#d8dcf0',-1.15,.55,["I know that I know nothing. Still true.","The unexamined climb is not worth climbing.","Ask me anything. I will ask back."]],
+ ['Orpheus','🎵','#5e2e4a','#ffb7d8',1.75,.40,["I sang the stones soft. Then I looked back.","Eurydice was right behind me. Right there.","Play it again? I always play it again."]],
+ ['Icarus','🪶','#2e4a5e','#a8dcff',-1.75,.40,["Wax wings. Dad said: middle height.","The sun was closer than it looked.","I'd fly the middle part forever."]],
+ ['Phaethon','☀️','#5e3a1e','#ffd76a',2.35,.58,["I borrowed the sun chariot. One day.","The horses knew the road. I didn't.","Scorched earth is still my signature."]],
+ ['Prometheus','🔥','#4a2e2e','#ff9a6a',-2.35,.58,["I gave fire away. Olympus kept the receipt.","The eagle comes at dawn. We have a routine.","Worth it. Ask anyone warm."]],
+ ['Euclid','📐','#2e3a4a','#a8c8e8',2.95,.45,["There is no royal road to geometry.","Your rings? Circles. I approve.","Point, line, ring, mountain. QED."]]];
+const LIMINAL_DOWN=[
+ ['Virgil','🌿','#3a4a3a','#b8d8a8',.58,.42,["I guided a poet through Hell once.","Limbo is down one depth. We wait here first.","The ferry is slow. The stories are good."]],
+ ['Homer','📜','#5e4a2e','#ffe2a8',-.58,.45,["I sang of wrath, and a man of twists.","Even Charon hums the catalogue of ships.","Every shade here is quoting me."]],
+ ['Socrates','❓','#4e4e5e','#d8dcf0',1.15,.55,["I drank the hemlock asking questions.","Death is either sleep, or a conversation.","So far: conversation."]],
+ ['Plato','🏛️','#3a3a5e','#c8c8ff',-1.15,.55,["The cave wall had better shadows than this.","The forms are above. We are the copies.","Allegory aside, the ferry is late."]],
+ ['Aristotle','📚','#4a3a2e','#e8d0a8',1.75,.40,["Man is a political animal. Even dead.","I tutored Alexander. He conquered this too.","Virtue is a habit. So is waiting."]],
+ ['Euclid','📐','#2e3a4a','#a8c8e8',-1.75,.40,["There is no royal road to geometry.","Your depths? Circles. I approve.","Point, line, ring, pit. QED."]],
+ ['Hippocrates','⚕️','#2e4a42','#a8e8d0',2.35,.58,["First, do no harm. Then, pay the ferryman.","Life is short, the art long, the queue longer.","I prescribed rest. Eternity of it."]],
+ ['Orpheus','🎵','#5e2e4a','#ffb7d8',-2.35,.58,["I sang my way down here once.","Eurydice was right behind me. Right there.","Play it again? I always play it again."]],
+ ['Icarus','🪶','#2e4a5e','#a8dcff',2.95,.45,["Wax wings. Dad said: middle height.","The sea kept the feathers. I kept falling.","I'd fly the middle part forever."]]];
+const PROPS_UP=[
+ ['Skip stones','🪨',-.95,.80,"You skip a stone across the river: {n} skips. Bellerophon applauds politely."],
+ ['Liminal campfire','🔥',1.55,.30,"You warm your hands at the pagans' fire. +4 HP. Nobody asks for a coin."],
+ ['Picnic grapes','🍇',-1.62,.30,"Dumb picnic grapes. Euclid counts them. There are exactly enough."],
+ ['Pegasus feather','🪶',2.62,.72,"A Pegasus feather. It still wants to go up. +1 ⚡."],
+ ['Echo conch','🐚',-2.62,.72,"You shout into the conch. Olympus shouts back, faintly: '...no.'"]];
+const PROPS_DOWN=[
+ ['Coin toss','🪙',-.95,.80,"You toss a coin for the shades: {n}. Charon pretends not to watch."],
+ ['Votive candle','🕯️',1.55,.30,"You light a candle for the unbaptized queue. +4 HP. Virgil nods."],
+ ['Asphodel','🌸',-1.62,.30,"You pick an asphodel. It is already a ghost of a flower."],
+ ['Dice with pagans','🎲',2.62,.72,"Dice with the virtuous pagans: you roll {n}. Socrates asks what winning is. +1 ⚡."],
+ ['Echo well','🕳️',-2.62,.72,"You shout down the echo well. Something below shouts back, later."]];
+let truce=false,storiesHeard=0,dumbDone=0,limState={},propState={};
+const liminals=()=>isDown()?LIMINAL_DOWN:LIMINAL_UP;
+const limProps=()=>isDown()?PROPS_DOWN:PROPS_UP;
+function liminalPos(n,i,now){const ang=Math.PI/2+n[4]+Math.sin(now/9000+i*1.7)*.07;
+ const rn=bound(0)+ringWidth(0)*(n[5]+.06*Math.sin(now/7000+i*2.3));return at(rn,ang)}
+function propPos(pr){return at(bound(0)+ringWidth(0)*pr[3],Math.PI/2+pr[2])}
+function liminalTick(now){if(level!==0||over)return;
+ liminals().forEach((n,i)=>{const st=limState[i]||(limState[i]={idx:0,next:0,bubbleUntil:0,line:'',talks:0});
+  const pos=liminalPos(n,i,now);
+  if(now>st.next&&Math.hypot(px-pos.x,py-pos.y)<44){st.next=now+5200;st.bubbleUntil=now+4400;
+   st.line=n[6][st.idx%n[6].length];const first=st.talks===0;st.idx++;st.talks++;storiesHeard++;
+   const pts=first?15:2;score+=pts;updateTimer();
+   floater((first?'💬 ':'↻ ')+n[0]+' +'+pts,pos.x,pos.y-52,n[3]);
+   burst(pos.x,pos.y-16,8,[n[3],'#fff6d8'],16,600,24);sfx.ui();
+   if(phase==='battle'||gateOpen)msg(`💬 ${n[0]}: “${st.line}”${st.talks>n[6].length?' (again — NPCs repeat stories)':''}`)}});
+ limProps().forEach((pr,i)=>{const st=propState[i]||(propState[i]={next:0});
+  const pos=propPos(pr);
+  if(now>st.next&&Math.hypot(px-pos.x,py-pos.y)<34){st.next=now+6500;dumbDone++;
+   const roll=1+Math.floor(Math.random()*6),skips=2+Math.floor(Math.random()*7);
+   const txt=pr[4].replace('{n}',pr[0].includes('Skip')?skips:roll);
+   score+=5;if(txt.includes('+4 HP'))php=Math.min(pmax,php+4);
+   if(txt.includes('+1 ⚡'))energy=Math.min(4,energy+1);
+   updateTimer();hud();sfx.pickup();buzz(15);
+   burst(pos.x,pos.y-12,16,['#ffe9a8','#fff6d8',ringDetail(0).css],26,800,30);
+   floaterBig(pr[1]+' '+pr[0]+' +5',pos.x,pos.y-46,'#ffe9a8');
+   if(phase==='battle'||gateOpen)msg(pr[1]+' '+txt)}})}
+function wrapLines(t,max){const words=t.split(' '),out=[];let cur='';
+ for(const w of words){if((cur+' '+w).trim().length>max){out.push(cur.trim());cur=w}else cur+=' '+w}
+ if(cur.trim())out.push(cur.trim());return out}
+function drawBubble(bx,by,name,line,trim){const lines=wrapLines(line,26);
+ x.font='11px Georgia';const w=Math.max(...lines.map(l=>x.measureText(l).width),x.measureText(name).width)+18;
+ const h=20+lines.length*13;x.save();
+ x.fillStyle='rgba(8,10,24,.88)';x.strokeStyle=trim;x.lineWidth=1.4;
+ x.beginPath();x.roundRect(bx-w/2,by-h,w,h,8);x.fill();x.stroke();
+ x.beginPath();x.moveTo(bx-5,by);x.lineTo(bx+5,by);x.lineTo(bx,by+7);x.closePath();x.fill();
+ x.textAlign='center';x.font='bold 10px Georgia';x.fillStyle=trim;x.fillText(name.toUpperCase(),bx,by-h+13);
+ x.font='italic 11px Georgia';x.fillStyle='#f2ead8';
+ lines.forEach((l,i)=>x.fillText(l,bx,by-h+27+i*13));x.restore()}
+function drawLiminalFigure(qx,qy,hs,n,now,i,near){const bob=Math.sin(now/650+i*1.9)*hs*.03;
+ x.save();x.translate(qx,qy+bob);
+ x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(0,-bob,hs*.32,hs*.09,0,0,7);x.fill();
+ x.fillStyle=n[2];for(let k=0;k<9;k++){const w=hs*(.20+k*.055);x.fillRect(-w/2,-hs+k*hs/9,w,hs/9+1)}
+ x.fillStyle=n[3];x.fillRect(-hs*.28,-hs*.16,hs*.56,hs*.05);x.fillRect(-hs*.14,-hs*.98,hs*.28,hs*.06);
+ x.fillStyle='#e8d5c0';x.fillRect(-hs*.085,-hs*.94,hs*.17,hs*.16);
+ x.fillStyle='#14101f';x.fillRect(-hs*.05,-hs*.87,hs*.032,hs*.032);x.fillRect(hs*.02,-hs*.87,hs*.032,hs*.032);
+ x.font=`${Math.max(12,hs*.30)}px serif`;x.textAlign='center';
+ x.fillText(n[1],hs*.32,-hs*.44+Math.sin(now/480+i)*2);
+ if(near){x.font=`bold ${Math.max(9,hs*.15)}px Georgia`;
+  x.fillStyle='#000a';x.fillText(n[0],1,hs*.18+1);x.fillStyle='#ffe9a8';x.fillText(n[0],0,hs*.18)}
+ x.restore()}
+function drawLiminals3D(now){if(level!==0)return;
+ const items=liminals().map((n,i)=>{const pos=liminalPos(n,i,now);return{n,i,pos,q:project(pos.x,pos.y,now)}})
+  .filter(it=>it.q.f>.06&&it.q.x>-50&&it.q.x<W+50).sort((a,b)=>b.q.f-a.q.f);
+ for(const{n,i,pos,q}of items){const hs=.112*q.s;if(hs<8||hs>130)continue;
+  const near=hero&&Math.hypot(px-pos.x,py-pos.y)<90;
+  drawLiminalFigure(q.x,q.y,hs,n,now,i,near);
+  const st=limState[i];if(st&&now<st.bubbleUntil)drawBubble(q.x,q.y-hs-8,n[0],st.line,n[3])}
+ for(const pr of limProps()){const pos=propPos(pr),q=project(pos.x,pos.y,now);
+  if(q.f<.06||q.x<-40||q.x>W+40)continue;const s=.055*q.s;if(s<5||s>90)continue;
+  x.save();x.translate(q.x,q.y);
+  x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(0,0,s*.55,s*.14,0,0,7);x.fill();
+  if(pr[0].includes('campfire')||pr[0].includes('candle')){const fl=.8+.25*Math.sin(now/90);
+   const glow=x.createRadialGradient(0,-s*.4,1,0,-s*.4,s*1.9);
+   glow.addColorStop(0,'rgba(255,170,80,.4)');glow.addColorStop(1,'rgba(255,170,80,0)');
+   x.fillStyle=glow;x.beginPath();x.arc(0,-s*.4,s*1.9,0,7);x.fill();
+   x.fillStyle='#3a2a1a';x.fillRect(-s*.4,-s*.12,s*.8,s*.12);
+   x.fillStyle='#ffb35c';x.fillRect(-s*.13,-s*(.12+.55*fl),s*.26,s*.55*fl);
+   x.fillStyle='#fff2c9';x.fillRect(-s*.06,-s*(.12+.34*fl),s*.12,s*.34*fl)}
+  x.font=`${Math.max(14,s*.85)}px serif`;x.textAlign='center';
+  x.fillText(pr[1],0,-s*.55+Math.sin(now/520+pr[2]*7)*2);
+  if(hero&&Math.hypot(px-pos.x,py-pos.y)<90){x.font='bold 10px Georgia';
+   x.fillStyle='#000a';x.fillText(pr[0],1,s*.34+1);x.fillStyle='#ffe9a8';x.fillText(pr[0],0,s*.34)}
+  x.restore()}}
+function drawLiminalsMap(now){if(level!==0)return;
+ for(const pr of limProps()){const pos=propPos(pr);
+  x.font='15px serif';x.textAlign='center';x.fillText(pr[1],pos.x,pos.y-4)}
+ liminals().forEach((n,i)=>{const pos=liminalPos(n,i,now);
+  drawLiminalFigure(pos.x,pos.y,34,n,now,i,true);
+  const st=limState[i];if(st&&now<st.bubbleUntil)drawBubble(pos.x,pos.y-42,n[0],st.line,n[3])})}
 function drawShades3D(now){if(!isDown())return;
  const items=SHADES.map(sh=>{const s=shadePos(sh,now);return{sh,q:project(s.pos.x,s.pos.y,now)}})
   .filter(it=>it.q.f>.07&&it.q.x>-40&&it.q.x<W+40).sort((a,b)=>b.q.f-a.q.f);
@@ -1186,6 +1311,7 @@ function draw3D(now,dt){
  }
  drawDescentScenery(now); // braziers, chains, asphodel (descent only)
  drawShades3D(now);       // the common dead, wandering (descent only)
+ drawLiminals3D(now);     // first-ring commons: pagans, liminal gods, dumb props
  // gates: next ones up the spiral, then this ring's gate
  for(let ring=Math.min(11,level+2);ring>level;ring--)drawGate3D(ring,now);
  drawGate3D(level,now);
@@ -1285,7 +1411,7 @@ function draw(now){requestAnimationFrame(draw);
  const drawables=[];
  for(let i=0;i<12;i++)drawables.push({y:at(bound(i),gateAngle(i)).y,fn:()=>drawGate(i,now)});
  if(hero){drawables.push({y:ey,fn:()=>drawEnemy(now)});drawables.push({y:py,fn:()=>drawHero(now)})}
- drawShadesMap(now);drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.fn());drawArtifactsMap(now);
+ drawShadesMap(now);drawLiminalsMap(now);drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.fn());drawArtifactsMap(now);
  if(axeState==='flying'||axeState==='river'){x.font='22px serif';x.textAlign='center';
   x.shadowColor='#ffd76a';x.shadowBlur=14;x.fillText('🪓',axeX,axeY-8);x.shadowBlur=0;
   if(axeState==='river'){x.strokeStyle='rgba(255,220,140,.8)';x.beginPath();x.ellipse(axeX,axeY,20,7,0,0,7);x.stroke()}}
