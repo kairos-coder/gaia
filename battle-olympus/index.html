@@ -99,7 +99,7 @@ const ladder=()=>isDown()?CHTHONIC:TWELVE;const foe=()=>ladder()[level];
 const depthWord=()=>isDown()?'Depth':'Ring';
 function setRoute(k){route=k;$('routeUp').classList.toggle('selected',k==='olympus');$('routeDown').classList.toggle('selected',k==='katabasis');
  $('sub').textContent=isDown()?'Katabasis · Dante layers in a Greek Underworld · fight inward and down to Persephone':'Tuatha de Gwalenn · twelve altars · one hearth · fight inward to the summit';
- msg(isDown()?'🌑 DESCEND — Charon at the Acheron, Dante-layered depths, the Erinyes in judgement, Persephone waiting in the Pomegranate Court.':'🏔️ ASCEND — Hermes at the river, twelve altars, Zeus enthroned above.');
+ msg(isDown()?'🌑 DESCEND — the rings sink like a pit, each depth dropping below the last: Charon at the Acheron, Dante-layered depths, the Erinyes in judgement, Persephone at the bottom.':'🏔️ ASCEND — Hermes at the river, twelve altars, Zeus enthroned above.');
  renderMountain();if(AC)sfx.ui()}
 const HEROES={hades:{name:"HADES",sym:"🗝️",hp:170,atk:16,special:"Gate of the Dead",spec:36,cloak:"#232038",trim:"#8f7cc9",sprite:"hades-axe-walk",actSprite:"hades-axe-swing"},
 hestia:{name:"HESTIA",sym:"🔥",hp:160,atk:15,special:"Hearthfire",spec:32,heal:28,cloak:"#3a2418",trim:"#ffb35c",sprite:"hestia-walk",actSprite:"hestia-tend"}};
@@ -253,7 +253,7 @@ function burst(wx,wy,n,col,spd=26,life=650,up=18){for(let i=0;i<n;i++){const a=M
   col:col[Math.floor(Math.random()*col.length)],until:performance.now()+life*(.5+Math.random()*.8),
   born:performance.now(),sz:1.5+Math.random()*2.5})}}
 function floaterBig(t,fx,fy,col){floaters.push({t,x:fx,y:fy,col,until:performance.now()+1250,big:true})}
-function toggleView(){viewMode=viewMode==='3d'?'map':'3d';zoomAt=performance.now();$('viewBtn').textContent=viewMode==='3d'?'🗺️ MAP':'🏔️ 3D RING';if(hero)msg(viewMode==='3d'?`${isDown()?'🌑':'🏔️'} Zoomed into ${depthWord()} ${level+1} — fight inward${isDown()?' and down':''}, gate ahead.`:'🗺️ The twelve rings from above.')}
+function toggleView(){viewMode=viewMode==='3d'?'map':'3d';zoomAt=performance.now();$('viewBtn').textContent=viewMode==='3d'?'🗺️ MAP':'🏔️ 3D RING';if(hero)msg(viewMode==='3d'?`${isDown()?'🌑':'🏔️'} Zoomed into ${depthWord()} ${level+1} — fight inward${isDown()?' and DOWN, ring dropping below ring':''}, gate ahead.`:'🗺️ The twelve rings from above.')}
 function polar(pxx,pyy){const dx=(pxx-CX)/RX,dy=(pyy-CY)/RY;return{rn:Math.hypot(dx,dy),ang:Math.atan2(dy,dx)}}
 function at(rn,ang){return{x:CX+Math.cos(ang)*RX*rn,y:CY+Math.sin(ang)*RY*rn}}
 function angDiff(a,b){let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return Math.abs(d)}
@@ -311,13 +311,21 @@ function renderMountain(){
  for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){
   const dx=(xx-CX)/RX,dy=(yy-CY)/RY,rn=Math.hypot(dx,dy),ang=Math.atan2(dy,dx);
   let r,g,b;
-  if(rn>1){ // night sea / sky beyond the mountain
-   const t=yy/H;r=7+10*t;g=10+12*t;b=22+26*(1-t);
-   if(hash(xx,yy)>.997){r=220;g=225;b=255}
-   if(yy>CY+RY*.55&&hash(xx>>2,yy)>.93){r=40;g=70;b=110} // sea shimmer
-  }else if(rn<bound(11)){ // summit disc
-   const n=hash(xx>>1,yy>>1);r=196+n*30;g=178+n*26;b=140+n*20;
-   if(rn>.062){r=216;g=188;b=110} // gold rim
+  if(rn>1){ // beyond the rings: night sea above, cavern rock below
+   const t=yy/H;
+   if(isDown()){const n=hash(xx>>2,yy>>2);r=16+n*14;g=11+n*9;b=18+n*14;
+    if(hash(xx,yy)>.994){r=90;g=70;b=100} // mineral glint in the rock
+    if(yy<70){r+=26*(1-yy/70);g+=20*(1-yy/70);b+=14*(1-yy/70)}} // daylight dying at the cave mouth
+   else{r=7+10*t;g=10+12*t;b=22+26*(1-t);
+    if(hash(xx,yy)>.997){r=220;g=225;b=255}
+    if(yy>CY+RY*.55&&hash(xx>>2,yy)>.93){r=40;g=70;b=110}} // sea shimmer
+  }else if(rn<bound(11)){ // centre disc: summit gold above, pit floor below
+   const n=hash(xx>>1,yy>>1);
+   if(isDown()){const deep=1-rn/Math.max(bound(11),.001);r=52-30*deep+n*10;g=18-8*deep+n*6;b=34-14*deep+n*10;
+    if(rn>.062){r=150;g=52;b=66} // pomegranate rim of the pit
+    if(hash(xx,yy)>.985){r=255;g=170;b=150}} // seed glints in the deep
+   else{r=196+n*30;g=178+n*26;b=140+n*20;
+    if(rn>.062){r=216;g=188;b=110}} // gold rim
   }else{
    const ring=ringAt(rn);
    const frac=(outerBound(ring)-rn)/ringWidth(ring); // 0 outer edge .. 1 inner edge
@@ -327,11 +335,15 @@ function renderMountain(){
    if(n2>.93)col=pal[3]; // worn path speckle
    // spiral path wedge toward this ring's gate
    if(angDiff(ang,gateAngle(ring))<.10&&frac>.55)col=pal[3];
-   let light=.82+.34*Math.max(0,Math.sin(ang)); // south face lit
+   let light=isDown()?1.02-.30*Math.max(0,Math.sin(ang)):.82+.34*Math.max(0,Math.sin(ang)); // pit wall lit from the far side
    light*=.9+.2*n2;
-   if(frac>.86)light*=.5+.18*Math.sin(ang*90); // cliff wall at inner edge, strata
-   if(frac>.985)light*=1.5;                     // bright rim line
-   if(frac<.03)light*=.62;                      // shadow under cliff above
+   if(isDown()){light*=1-ring*.038;              // deeper rings darker: the funnel sinks
+    if(frac<.16)light*=.42+.16*Math.sin(ang*90); // cliff face just inside the lip, strata dropping away
+    if(frac<.025)light*=1.65;                    // bright lip line you drop from
+    if(frac>.97)light*=.55}                      // shadow at the foot of the next drop
+   else{if(frac>.86)light*=.5+.18*Math.sin(ang*90); // cliff wall at inner edge, strata
+    if(frac>.985)light*=1.5;                     // bright rim line
+    if(frac<.03)light*=.62}                      // shadow under cliff above
    if(ring===level&&hero)light*=1.28;           // current ring lit
    else if(ring<level)light*=.82;               // cleared
    else if(hero)light*=.58;                     // locked above
@@ -590,7 +602,7 @@ function drawGate(ring,now){
  x.fillRect(-13,-30,5,30);x.fillRect(8,-30,5,30);x.fillRect(-16,-36,32,6);
  x.fillStyle=open?'#ffe9a8':'#6a5c44';x.fillRect(-16,-38,32,3);
  x.fillStyle=ringDetail(ring).css;for(let t=0;t<4;t++){x.fillRect(-11,-27+t*6,3,1.6);x.fillRect(8,-27+t*6,3,1.6)} // ogham ticks
- x.font='11px Georgia';x.textAlign='center';x.fillText('☘',0,-40); // Gwalenn triskele over the gate
+ x.font='11px Georgia';x.textAlign='center';x.fillText(isDown()?'▼':'☘',0,-40); // triskele above, drop-arrow below
  if(!open){x.strokeStyle='#222';x.lineWidth=2;x.beginPath();
    x.moveTo(-11,-26);x.lineTo(11,-8);x.moveTo(11,-26);x.lineTo(-11,-8);x.stroke();
    x.fillStyle='#999';x.fillRect(-3,-19,6,7);}
@@ -600,6 +612,15 @@ function drawGate(ring,now){
  if(cur){x.font='13px Georgia';x.textAlign='center';x.fillText(ladder()[ring].sym,p.x,p.y-44*s)}
 }
 function drawTemple(now){
+ if(isDown()){x.save();x.translate(CX,CY); // the pit mouth: court far below, seen from above
+  x.fillStyle='#0a0512';x.beginPath();x.ellipse(0,2,26,40,0,0,7);x.fill();
+  x.strokeStyle='rgba(255,140,130,.65)';x.lineWidth=1.6;x.beginPath();x.ellipse(0,2,26,40,0,0,7);x.stroke();
+  x.strokeStyle='rgba(201,120,180,.4)';x.beginPath();x.ellipse(0,2,17,27,0,0,7);x.stroke();
+  const pl=.6+.4*Math.sin(now/420);x.fillStyle=`rgba(255,120,110,${.35*pl})`;
+  x.beginPath();x.ellipse(0,4,10,16,0,0,7);x.fill();
+  x.font='15px Georgia';x.textAlign='center';x.fillText('🌺',0,9);
+  for(let i=0;i<12;i++){const a=i*Math.PI/6;x.fillStyle=ringDetail(i).css;x.fillRect(Math.cos(a)*30-1,Math.sin(a)*46-1,2.4,2.4)}
+  x.restore();return}
  x.save();x.translate(CX,CY);
  x.fillStyle='#e6d9b8';[-16,-8,0,8,16].forEach(o=>x.fillRect(o-2,-16,4,18));
  x.fillStyle='#d8bc78';x.beginPath();x.moveTo(-24,-16);x.lineTo(0,-30);x.lineTo(24,-16);x.closePath();x.fill();
@@ -649,7 +670,8 @@ function drawEnemy(now){
 }
 
 /* ---------- zoomed 3D ring view: camera behind the hero, looking inward ---------- */
-function terraceElev(rn){if(rn<bound(11))return .52;return ringAt(rn)*.042}
+function terraceElev(rn){if(isDown()){if(rn<bound(11))return -1.06;return -ringAt(rn)*.085} // DESCENT: each ring drops below the last, centre is the pit floor
+ if(rn<bound(11))return .52;return ringAt(rn)*.042}
 function project(wx,wy,now,elev){
  const pp=polar(px,py),wp=polar(wx,wy);
  const camRn=Math.min(1.17,pp.rn+.20);
@@ -662,11 +684,11 @@ function project(wx,wy,now,elev){
  const scale=128*intro/Math.max(f,.035);
  const camElev=terraceElev(pp.rn)+.34;
  const e=elev===undefined?terraceElev(wp.rn):elev;
- return{x:CX+r*scale,y:208+(camElev-e)*scale,s:scale,f:f,r:r,rn:wp.rn,ang:wp.ang};
+ return{x:CX+r*scale,y:(isDown()?172:208)+(camElev-e)*scale,s:scale,f:f,r:r,rn:wp.rn,ang:wp.ang};
 }
 function poly(pts,fill){x.beginPath();pts.forEach((q,i)=>{const px2=Math.max(-260,Math.min(620,q.x)),py2=Math.max(-160,Math.min(980,q.y));i?x.lineTo(px2,py2):x.moveTo(px2,py2)});x.closePath();x.fillStyle=fill;x.fill()}
 function drawGate3D(ring,now){
- const a=gateAngle(ring),gp=at(bound(ring)+.004,a),q=project(gp.x,gp.y,now,terraceElev(bound(ring)+.02));
+ const a=gateAngle(ring),gp=at(bound(ring)+.004,a),q=project(gp.x,gp.y,now,terraceElev(isDown()?Math.max(0,bound(ring)-.02):bound(ring)+.02)); // descent gate stands on the dropped terrace below
  if(q.f<.05||q.x<-90||q.x>W+90)return;
  const open=ring<level||(ring===level&&gateOpen),w=.052*q.s,h=.145*q.s;
  x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(q.x,q.y,w*.75,w*.16,0,0,7);x.fill();
@@ -674,14 +696,21 @@ function drawGate3D(ring,now){
  x.fillRect(q.x-w,q.y-h,w*.34,h);x.fillRect(q.x+w*.66,q.y-h,w*.34,h);x.fillRect(q.x-w*1.18,q.y-h*1.12,w*2.36,h*.16);
  x.fillStyle=open?'#ffe9a8':'#6a5c44';x.fillRect(q.x-w*1.18,q.y-h*1.2,w*2.36,h*.07);
  x.fillStyle=ringDetail(ring).css;for(let t=0;t<4;t++){x.fillRect(q.x-w*.82,q.y-h*(.82-t*.18),w*.22,Math.max(1.4,h*.025));x.fillRect(q.x+w*.6,q.y-h*(.82-t*.18),w*.22,Math.max(1.4,h*.025))}
- x.font=`${Math.max(12,.042*q.s)}px Georgia`;x.textAlign='center';x.fillText('☘',q.x,q.y-h*1.24);
+ x.font=`${Math.max(12,.042*q.s)}px Georgia`;x.textAlign='center';x.fillText(isDown()?'▼':'☘',q.x,q.y-h*1.24);
  if(!open){x.strokeStyle='#1c1c22';x.lineWidth=Math.max(2,w*.09);x.beginPath();
    x.moveTo(q.x-w*.8,q.y-h*.92);x.lineTo(q.x+w*.8,q.y-h*.2);x.moveTo(q.x+w*.8,q.y-h*.92);x.lineTo(q.x-w*.8,q.y-h*.2);x.stroke();
    x.fillStyle='#b8b8c4';x.fillRect(q.x-w*.16,q.y-h*.62,w*.32,h*.2);}
- else{ // light beacon so the open gate calls you inward
-   const bg=x.createLinearGradient(0,q.y-h*3.4,0,q.y);
-   bg.addColorStop(0,'rgba(255,220,140,0)');bg.addColorStop(1,'rgba(255,220,140,.30)');
-   x.fillStyle=bg;x.fillRect(q.x-w*.55,q.y-h*3.4,w*1.1,h*3.4);
+ else{ // light beacon: rises from the summit gate, pours down through the descent gate
+   if(isDown()){const bg=x.createLinearGradient(0,q.y,0,q.y+h*2.6);
+    bg.addColorStop(0,'rgba(255,170,150,.34)');bg.addColorStop(1,'rgba(255,170,150,0)');
+    x.fillStyle=bg;x.fillRect(q.x-w*.55,q.y,w*1.1,h*2.6);
+    x.fillStyle='rgba(20,12,26,.85)'; // steps dropping away beyond the gate
+    for(let st=0;st<3;st++)x.fillRect(q.x-w*(.8+st*.22),q.y+h*(.16+st*.3),w*(1.6+st*.44),h*.13);
+    x.fillStyle='rgba(255,190,170,.8)';
+    for(let st=0;st<3;st++)x.fillRect(q.x-w*(.8+st*.22),q.y+h*(.16+st*.3),w*(1.6+st*.44),2);}
+   else{const bg=x.createLinearGradient(0,q.y-h*3.4,0,q.y);
+    bg.addColorStop(0,'rgba(255,220,140,0)');bg.addColorStop(1,'rgba(255,220,140,.30)');
+    x.fillStyle=bg;x.fillRect(q.x-w*.55,q.y-h*3.4,w*1.1,h*3.4);}
    const fl=(2+Math.sin(now/90+ring)*1.2)*q.s/300;
    x.fillStyle='rgba(255,190,90,.9)';x.fillRect(q.x-w-.02*q.s,q.y-h*1.2-fl,.028*q.s,.028*q.s+fl);
    x.fillRect(q.x+w*.72,q.y-h*1.2-fl,.028*q.s,.028*q.s+fl);}
@@ -852,7 +881,7 @@ function drawThroneRoom(now,dt){
    x.restore()}}
  // altitude rail + minimap (mountain far below now)
  x.font='bold 10px monospace';x.textAlign='center';
- for(let i=0;i<12;i++){const yy=452-i*21;
+ for(let i=0;i<12;i++){const yy=isDown()?221+i*21:452-i*21; // rail climbs above, sinks below
    x.fillStyle=i<11?'#9fe8a8':'#ffe9a8';
    x.beginPath();x.arc(14,yy,i===11?8:5,0,7);x.fill();
    x.fillStyle='#0a0e1e';x.fillText(i<11?'✓':'12',14,yy+3.5)}
@@ -888,20 +917,28 @@ function draw3D(now,dt){
  while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
  camAng+=da*Math.min(1,dt*4.5);
  // sky
- const sk=ringDetail(level).sky; // Tuatha de Gwalenn: each altar ring under its own sky
+ const sk=ringDetail(level).sky; // each ring under its own sky above / cavern glow below
  const sky=x.createLinearGradient(0,0,0,H);
- sky.addColorStop(0,sk[0]);sky.addColorStop(.34,sk[1]);sky.addColorStop(.55,sk[2]);sky.addColorStop(.62,sk[1]);sky.addColorStop(1,sk[0]);
+ if(isDown()){sky.addColorStop(0,'#030208');sky.addColorStop(.30,sk[0]);sky.addColorStop(.52,sk[1]);sky.addColorStop(.60,sk[2]);sky.addColorStop(1,'#050310')}
+ else{sky.addColorStop(0,sk[0]);sky.addColorStop(.34,sk[1]);sky.addColorStop(.55,sk[2]);sky.addColorStop(.62,sk[1]);sky.addColorStop(1,sk[0])}
  x.fillStyle=sky;x.fillRect(0,0,W,H);
- for(let i=0;i<70;i++){const sx=((hash(i,3)*W-camAng*46)%W+W)%W,sy=hash(i,9)*190;
+ if(isDown()){ // stalactite ceiling: the world is overhead now, and it closes as you sink
+   for(let i=0;i<26;i++){const sx=((hash(i,3)*W-camAng*(30+hash(i,5)*50))%(W+90)+(W+90))%(W+90)-45;
+     const sw=10+hash(i,7)*30,sl=(46+hash(i,9)*(120+level*9))*(0.7+hash(i,11)*.6);
+     x.fillStyle=i%3?'#14101f':'#1d1628';x.beginPath();
+     x.moveTo(sx-sw/2,-4);x.lineTo(sx+sw/2,-4);x.lineTo(sx+(hash(i,13)-.5)*8,sl);x.closePath();x.fill();
+     x.fillStyle=ringDetail(level).css;x.globalAlpha=.28;x.fillRect(sx-1,sl-7,2,5);x.globalAlpha=1}
+   x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,0,W,10+level*1.6)} // ceiling presses down with depth
+ else for(let i=0;i<70;i++){const sx=((hash(i,3)*W-camAng*46)%W+W)%W,sy=hash(i,9)*190;
    x.fillStyle=hash(i,5)>.9?'#fff2c9':'#aebadd';x.fillRect(sx,sy,2,2)}
- if(!shootStar&&Math.random()<.003)shootStar={x:Math.random()*W*.7+40,y:30+Math.random()*90,until:now+700};
+ if(!isDown()&&!shootStar&&Math.random()<.003)shootStar={x:Math.random()*W*.7+40,y:30+Math.random()*90,until:now+700};
  if(shootStar){const k=1-(shootStar.until-now)/700;
    x.strokeStyle=`rgba(255,246,216,${.9*(1-k)})`;x.lineWidth=2;x.beginPath();
    x.moveTo(shootStar.x+k*90,shootStar.y+k*46);x.lineTo(shootStar.x+k*90-34,shootStar.y+k*46-17);x.stroke();
    if(now>shootStar.until)shootStar=null}
- const moonX=((W*.78-camAng*30)%W+W)%W;
- x.fillStyle='#e8e4cf';x.beginPath();x.arc(moonX,64,17,0,7);x.fill();
- x.fillStyle=sk[1];x.beginPath();x.arc(moonX+8,58,15,0,7);x.fill();
+ if(!isDown()){const moonX=((W*.78-camAng*30)%W+W)%W;
+  x.fillStyle='#e8e4cf';x.beginPath();x.arc(moonX,64,17,0,7);x.fill();
+  x.fillStyle=sk[1];x.beginPath();x.arc(moonX+8,58,15,0,7);x.fill()}
  // terraced ring bands, far (summit) to near (foreground)
  const outer=Math.min(1,pp.rn+.11);
  const cuts=[outer];for(let i=0;i<12;i++){const b=bound(i);if(b<outer-.001)cuts.push(b)}cuts.push(0);
@@ -915,7 +952,7 @@ function draw3D(now,dt){
   for(let k=0;k<=44;k++){const a=camAng-1.28+2.56*k/44;
    const pi=at(Math.max(band.rnI,.001),a),po=at(band.rnO,a);
    inner.push(project(pi.x,pi.y,now,elev));outerP.push(project(po.x,po.y,now,elev));}
-  let light=ring===level?1.22:ring<level?.9:.68;
+  let light=ring===level?1.22:ring<level?.9:.68;if(isDown())light*=Math.max(.34,1-Math.max(0,ring-level)*.13-ring*.018); // sink into dark
   const col=pal[0].map(v=>Math.min(255,Math.round(v*light)));
   poly(inner.concat(outerP.reverse()),`rgb(${col[0]},${col[1]},${col[2]})`);
   // worn spiral path wedge toward this ring's gate
@@ -943,18 +980,28 @@ function draw3D(now,dt){
   for(let k=0;k<=44;k++){const a=camAng-1.28+2.56*k/44,p2=at(b,a);
    top.push(project(p2.x,p2.y,now,eUp));bot.push(project(p2.x,p2.y,now,eLo));}
   const pal=ringPal(ring),light=ring===level?.62:.45;
-  const col=pal[2].map(v=>Math.round(v*light));
+  const col=pal[2].map(v=>Math.round(v*(isDown()?light*.72:light)));
   poly(top.concat(bot.reverse()),`rgb(${col[0]},${col[1]},${col[2]})`);
-  // bright rim along the cliff top
-  x.beginPath();top.forEach((q,i)=>i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y));
+  // bright rim: cliff top above, the lip you drop from below
+  const rim=isDown()?bot.slice().reverse():top;
+  x.beginPath();rim.forEach((q,i)=>i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y));
   x.strokeStyle=ring===level?ringDetail(ring).css:'rgba(216,188,120,.35)';x.lineWidth=ring===level?2.4:1.2;x.stroke();
-  // ogham ticks cut into the cliff rim
+  // ogham ticks cut into the cliff face
   x.fillStyle=ringDetail(ring).css;
-  for(let k=2;k<44;k+=3){const q=top[k];if(q.f<.05||q.x<-10||q.x>W+10)continue;
+  for(let k=2;k<44;k+=3){const q=rim[k];if(!q||q.f<.05||q.x<-10||q.x>W+10)continue;
    x.globalAlpha=ring===level?.95:.4;x.fillRect(q.x-1,q.y+2,2,Math.max(3,.012*q.s));x.globalAlpha=1;}
  }
- // summit temple on the horizon axis
- const tq=project(CX,CY,now,.52);
+ // centre on the axis: summit temple above, pomegranate court at the pit bottom below
+ if(isDown()){const cq=project(CX,CY,now,terraceElev(0));
+  if(cq.f>.05){const cw=.34*cq.s,ch=.30*cq.s,pl=.65+.35*Math.sin(now/420);
+   const glow=x.createRadialGradient(cq.x,cq.y,2,cq.x,cq.y,cw*1.5);
+   glow.addColorStop(0,`rgba(255,130,115,${.5*pl})`);glow.addColorStop(1,'rgba(255,130,115,0)');
+   x.fillStyle=glow;x.beginPath();x.ellipse(cq.x,cq.y,cw*1.5,ch*.8,0,0,7);x.fill();
+   x.fillStyle='#160a1c';x.beginPath();x.ellipse(cq.x,cq.y,cw*.62,ch*.34,0,0,7);x.fill();
+   x.strokeStyle='rgba(255,150,135,.8)';x.lineWidth=2;x.beginPath();x.ellipse(cq.x,cq.y,cw*.62,ch*.34,0,0,7);x.stroke();
+   x.fillStyle='#2c1830';[-.8,-.4,0,.4,.8].forEach(o=>x.fillRect(cq.x+o*cw/2-cw*.035,cq.y-ch*.72,cw*.07,ch*.72));
+   x.font=`${Math.max(15,ch*.5)}px Georgia`;x.textAlign='center';x.fillText('🌺',cq.x,cq.y-ch*.78)}}
+ const tq=isDown()?{f:0}:project(CX,CY,now,.52);
  if(tq.f>.05){const tw=.30*tq.s,th=.20*tq.s;
   x.fillStyle='#e6d9b8';[-.8,-.4,0,.4,.8].forEach(o=>x.fillRect(tq.x+o*tw/2-tw*.035,tq.y-th*.72,tw*.07,th*.72));
   x.fillStyle='#d8bc78';x.beginPath();x.moveTo(tq.x-tw/2,tq.y-th*.72);x.lineTo(tq.x,tq.y-th*1.25);x.lineTo(tq.x+tw/2,tq.y-th*.72);x.closePath();x.fill();
@@ -1003,9 +1050,9 @@ function draw3D(now,dt){
  drawGate3D(level,now);
  drawFigure3D(now);
  drawArtifacts3D(now);drawAxe3D(now);
- // drifting clouds, parallax against the camera
+ // drifting clouds above only — no sky down here
  x.fillStyle='rgba(220,228,245,.26)';
- clouds.forEach(c=>{c.x+=c.v*dt;if(c.x>W+80)c.x=-80;
+ if(!isDown())clouds.forEach(c=>{c.x+=c.v*dt;if(c.x>W+80)c.x=-80;
    const cx2=c.x-Math.sin(camAng)*14;x.fillRect(cx2,c.y*.72,c.w,7);x.fillRect(cx2+8,c.y*.72-5,c.w*.55,5)});
  // Tuatha mist veil: the otherworld thickens as you climb
  for(let mI=0;mI<4;mI++){const my=250+mI*72+Math.sin(now/900+mI*2)*8;
@@ -1016,7 +1063,7 @@ function draw3D(now,dt){
  x.fillText(`${isDown()?'🌑':'☘'} ${ringDetail(level).name} · altar of the ${ringDetail(level).altar}`,W/2,118);
  // altitude rail: twelve rings up the left edge
  x.font='bold 10px monospace';x.textAlign='center';
- for(let i=0;i<12;i++){const yy=452-i*21;
+ for(let i=0;i<12;i++){const yy=isDown()?221+i*21:452-i*21; // rail climbs above, sinks below
    x.fillStyle=i<level?'#9fe8a8':i===level?'#ffe9a8':'#5a6488';
    x.beginPath();x.arc(14,yy,i===level?8:5,0,7);x.fill();
    x.fillStyle='#0a0e1e';x.fillText(i<level?'✓':String(i+1),14,yy+3.5);}
@@ -1033,7 +1080,7 @@ function draw3D(now,dt){
  x.fillText(`${depthWord().toUpperCase()} ${level+1} / 12`,312,288);
  // ambient embers drifting off the terraces
  if(Math.random()<.35){const a=camAng+(Math.random()-.5)*1.6,rn=Math.max(.03,pp.rn-Math.random()*.16);
-   const ep=at(rn,a);particles.push({x:ep.x,y:ep.y,vx:(Math.random()-.5)*5,vy:-7-Math.random()*8,
+   const ep=at(rn,a);particles.push({x:ep.x,y:ep.y,vx:(Math.random()-.5)*5,vy:isDown()?8+Math.random()*9:-7-Math.random()*8, // motes sink below
     col:level>=9?'rgba(255,190,90,.85)':'rgba(200,215,255,.6)',until:now+1600,born:now,sz:1.4})}
  // particles in world space
  particles=particles.filter(pt=>now<pt.until);
@@ -1099,9 +1146,9 @@ function draw(now){requestAnimationFrame(draw);
   if(axeState==='river'){x.strokeStyle='rgba(255,220,140,.8)';x.beginPath();x.ellipse(axeX,axeY,20,7,0,0,7);x.stroke()}}
  if(!isDown()&&level===0&&hero&&!gateOpen){x.font='16px serif';x.textAlign='center';x.fillText('☤',ex+16,ey-30)}
   if(banishWarnUntil){x.save();x.translate(banishX,banishY);for(let rI=0;rI<3;rI++){x.save();x.scale(1,RY/RX);x.rotate(now/(rI%2?-500:620));x.strokeStyle=rI%2?'#ffe9a8':'#c9b8ff';x.lineWidth=2.4;x.setLineDash([16,7]);x.beginPath();x.arc(0,0,mode().banishRadius-rI*9,0,7);x.stroke();x.restore()}x.font='bold 13px Georgia';x.textAlign='center';x.fillStyle='#e6dcff';x.fillText('🌀 BANISHMENT',0,-mode().banishRadius-8);x.restore()}
- // drifting pixel clouds over the high rings
+ // drifting pixel clouds over the high rings (none in the pit)
  x.fillStyle='rgba(220,228,245,.30)';
- clouds.forEach(c=>{c.x+=c.v*dt;if(c.x>W+60)c.x=-60;
+ if(!isDown())clouds.forEach(c=>{c.x+=c.v*dt;if(c.x>W+60)c.x=-60;
    x.fillRect(c.x,c.y,c.w,7);x.fillRect(c.x+8,c.y-5,c.w*.55,5);x.fillRect(c.x+14,c.y+7,c.w*.4,4)});
  floaters=floaters.filter(f=>now<f.until);
  x.textAlign='center';
