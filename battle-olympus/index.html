@@ -55,8 +55,8 @@ button small{display:block;font-size:12px;opacity:.85;margin-top:4px}
 <div id="hud"><div id="title">BATTLE OLYMPUS</div><div id="sub">Tuatha de Gwalenn · twelve altars · one hearth · fight inward to the summit</div>
 <div class="label" id="plabel">Choose the house</div><div class="bar"><i id="php" style="width:100%"></i></div>
 <div class="label" id="elabel"></div><div class="bar" id="enemyBar"><i id="ehp" style="width:100%"></i></div></div>
-<div id="msg">Tuatha de Gwalenn: twelve altars in the mist, one central hearth. Choose Easy or Normal, then the house.</div>
-<div id="choose"><button id="modeEasy" class="modeBtn selected" onclick="setMode('easy')">🌿 EASY<small>gentler climb · Zeus banishes only in Phase III</small></button><button id="modeNormal" class="modeBtn" onclick="setMode('normal')">⚡ NORMAL<small>harder Twelve · Zeus banishes from Phase II</small></button><button onclick="start('hades')">🗝️ HADES<small>keeper of the gate · golden axe in hand</small></button>
+<div id="msg">Tuatha de Gwalenn: twelve altars in the mist, one central hearth. Choose Easy or Normal, up Olympus or down the Underworld, then the house.</div>
+<div id="choose"><button id="modeEasy" class="modeBtn selected" onclick="setMode('easy')">🌿 EASY<small>gentler journey · final power banishes only in Phase III</small></button><button id="modeNormal" class="modeBtn" onclick="setMode('normal')">⚡ NORMAL<small>harder powers · final power banishes from Phase II</small></button><button id="routeUp" class="modeBtn selected" onclick="setRoute('olympus')">🏔️ ASCEND<small>up Olympus · battle the Twelve · Zeus enthroned</small></button><button id="routeDown" class="modeBtn" onclick="setRoute('katabasis')">🌑 DESCEND<small>down the Underworld · Dante layers · reunite Persephone</small></button><button onclick="start('hades')">🗝️ HADES<small>keeper of the gate · golden axe in hand</small></button>
 <button onclick="start('hestia')">🔥 HESTIA<small>keeper of the hearth · lamp in hand</small></button></div>
 <div id="joy" class="hidden"><div id="knob"></div></div>
 <div id="btns" class="hidden"><button id="guard">🛡️<small>GUARD</small></button><button id="fist">👊<small>STRIKE</small></button><button id="special">✨<small>SPECIAL</small></button></div>
@@ -81,12 +81,33 @@ const TWELVE=[
 {name:"Hera",sym:"👑",hp:125,atk:16,sprite:"hera-decree",taunt:"Kneel before the queen."},
 {name:"Poseidon",sym:"🔱",hp:135,atk:18,sprite:"poseidon-strike",taunt:"The sea claims this mountain too."},
 {name:"Zeus",sym:"⚡",hp:260,atk:20,sprite:"zeus-bolt",taunt:"You climbed my mountain. Now enter my throne room — if the sky lets you."}];
+const CHTHONIC=[
+{name:"Charon",sym:"⛵",hp:72,atk:9,taunt:"No coin, no crossing. Pay the toll in courage."},
+{name:"Hypnos",sym:"💤",hp:80,atk:10,taunt:"Sleep here. The poppies remember you."},
+{name:"Eris",sym:"🍎",hp:88,atk:12,taunt:"One golden apple. Watch them tear each other apart."},
+{name:"Moros",sym:"⛓️",hp:96,atk:13,taunt:"Doom is only a door that opens inward."},
+{name:"Nemesis",sym:"⚖️",hp:104,atk:14,taunt:"Every debt below is weighed. Yours is due."},
+{name:"Thanatos",sym:"🦋",hp:112,atk:16,taunt:"I am not cruel. I am punctual."},
+{name:"Hecate",sym:"🗝️",hp:118,atk:15,taunt:"Three roads. Three torches. Choose wrong and burn."},
+{name:"Melinoë",sym:"🌒",hp:124,atk:17,taunt:"Your nightmares came down to meet you."},
+{name:"Zagreus",sym:"🍷",hp:130,atk:17,taunt:"I died into wine and rose laughing. Try it."},
+{name:"Nyx",sym:"🌌",hp:150,atk:19,taunt:"Even Zeus fears to follow me here."},
+{name:"The Erinyes",sym:"🐍",hp:170,atk:20,taunt:"Alecto, Tisiphone, Megaera: judgement is now in session."},
+{name:"Persephone",sym:"🌺",hp:260,atk:20,taunt:"You came all the way down. Prove you came for me — not the crown."}];
+let route='olympus';const isDown=()=>route==='katabasis';
+const ladder=()=>isDown()?CHTHONIC:TWELVE;const foe=()=>ladder()[level];
+const depthWord=()=>isDown()?'Depth':'Ring';
+function setRoute(k){route=k;$('routeUp').classList.toggle('selected',k==='olympus');$('routeDown').classList.toggle('selected',k==='katabasis');
+ $('sub').textContent=isDown()?'Katabasis · Dante layers in a Greek Underworld · fight inward and down to Persephone':'Tuatha de Gwalenn · twelve altars · one hearth · fight inward to the summit';
+ msg(isDown()?'🌑 DESCEND — Charon at the Acheron, Dante-layered depths, the Erinyes in judgement, Persephone waiting in the Pomegranate Court.':'🏔️ ASCEND — Hermes at the river, twelve altars, Zeus enthroned above.');
+ renderMountain();if(AC)sfx.ui()}
 const HEROES={hades:{name:"HADES",sym:"🗝️",hp:170,atk:16,special:"Gate of the Dead",spec:36,cloak:"#232038",trim:"#8f7cc9",sprite:"hades-axe-walk",actSprite:"hades-axe-swing"},
 hestia:{name:"HESTIA",sym:"🔥",hp:160,atk:15,special:"Hearthfire",spec:32,heal:28,cloak:"#3a2418",trim:"#ffb35c",sprite:"hestia-walk",actSprite:"hestia-tend"}};
 const cv=document.getElementById('cv'),x=cv.getContext('2d'),$=id=>document.getElementById(id);
 const W=360,H=640,CX=180,CY=330,RX=178,RY=300;
 const TIERS=['I · Foothills','II · Slopes','III · Clouds','IV · Summit'];
-const tier=()=>TIERS[Math.floor(level/3)];
+const TIERS_DOWN=['I · Rivers','II · Circles','III · Deep Places','IV · Judgement'];
+const tier=()=>(isDown()?TIERS_DOWN:TIERS)[Math.floor(level/3)];
 const gateAngle=i=>Math.PI/2+i*2.399963; // golden-angle spiral of gates
 /* Slightly wider first rings, tapering upward (summit kept generous for the throne):
    widths sum to 1; Ring 1 is ~18% wider than the old equal 1/12 band. */
@@ -113,11 +134,12 @@ function setMode(k){difficulty=k;$('modeEasy').classList.toggle('selected',k==='
 let phase='choose',introAt=0,axeState='held',axeX=0,axeY=0,axeFrom=null,axeTo=null,hasAxe=false,introStage=0;
 /* anonymous playthrough count + time/artifact scoreboard: counts only, stored on this device, no names, no recording */
 const ARTIFACTS=[['🪽','Winged Sandal Relic'],['🍇','Thyrsus Cup'],['🌹','Rose of Aphrodite'],['🏹','Silver Arrow'],['☀️','Lyre String'],['🌾','Golden Sheaf'],['🔨','Forge Spark'],['🩸','War Helm Shard'],['🦉','Owl Feather'],['👑','Peacock Eye'],['🔱','Trident Pearl'],['⚡','Sky Shard']];
+const ARTIFACTS_DOWN=[['🪙','Charon Obol'],['🌺','Poppy of Hypnos'],['🍎','Apple of Eris'],['⛓️','Link of Moros'],['⚖️','Scale of Nemesis'],['🦋','Wing of Thanatos'],['🔦','Torch of Hecate'],['🌒','Moonshard of Melinoë'],['🍷','Cup of Zagreus'],['⭐','Star of Nyx'],['🐍','Serpent of Judgement'],['🍎','Pomegranate Seed']];
 let runStart=0,runMs=0,score=0,artifacts=[],foundCount=0,runCounted=false,runFinished=false;
 function stats(){try{return JSON.parse(localStorage.getItem('battleOlympusStats')||'{}')}catch(e){return{}}}
 function saveStats(st){try{localStorage.setItem('battleOlympusStats',JSON.stringify(st))}catch(e){}}
 function fmtMs(ms){if(!ms&&ms!==0)return'—';const t=Math.round(ms/1000);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
-function placeArtifacts(){artifacts=ARTIFACTS.map((a,i)=>{
+function placeArtifacts(){artifacts=(isDown()?ARTIFACTS_DOWN:ARTIFACTS).map((a,i)=>{
   let pos,tries=0;
   do{const ang=Math.random()*Math.PI*2;
      const rn=i===11?.12+Math.random()*.18:bound(i)+.02+Math.random()*Math.max(.01,ringWidth(i)-.04);
@@ -128,15 +150,15 @@ function toggleBoard(){const b=$('board');if(!b.classList.contains('hidden')){b.
   const st=stats(),live=hero&&!over?performance.now()-runStart:runMs;
   b.innerHTML=`<h2>🏆 SCOREBOARD</h2>
   <div class="row"><span>⚔️ Mode</span><b>${mode().label}</b></div>
-   <div class="row"><span>⏱️ This climb</span><b>${hero?fmtMs(live):'—'}</b></div>
-  <div class="row"><span>🌀 Cast back by Zeus</span><b>${banishCount}×</b></div>
+   <div class="row"><span>⏱️ This ${isDown()?'descent':'climb'}</span><b>${hero?fmtMs(live):'—'}</b></div>
+  <div class="row"><span>🌀 Cast back by ${isDown()?'Persephone':'Zeus'}</span><b>${banishCount}×</b></div>
   <div class="row"><span>🏺 Artifacts hidden in the rings</span><b>${foundCount} / 12</b></div>
   <div class="row"><span>✨ Score</span><b>${score}</b></div>
   <div class="row"><span>👣 Anonymous playthroughs counted</span><b>${st.plays||0}</b></div>
-   <div class="row"><span>🏔️ Summits taken</span><b>${st.wins||0} · Easy ${st.winsEasy||0} · Normal ${st.winsNormal||0}</b></div>
-  <div class="row"><span>⚡ Fastest summit</span><b>${st.bestMs?fmtMs(st.bestMs):'—'}</b></div>
-  <div class="row"><span>🏺 Artifacts found, all climbs</span><b>${st.artifacts||0}</b></div>
-  <div class="row"><span>🕯️ Last climb</span><b>${st.lastResult?st.lastResult+' · '+fmtMs(st.lastMs)+' · '+st.lastScore+' pts':'—'}</b></div>
+   <div class="row"><span>🏔️ Summits / 🌺 Reunions</span><b>${st.wins||0} summits · ${st.reunions||0} reunions</b></div>
+  <div class="row"><span>⚡ Fastest summit / reunion</span><b>${st.bestMs?fmtMs(st.bestMs):'—'}</b></div>
+  <div class="row"><span>🏺 Artifacts found, all journeys</span><b>${st.artifacts||0}</b></div>
+  <div class="row"><span>🕯️ Last journey</span><b>${st.lastResult?st.lastResult+' · '+fmtMs(st.lastMs)+' · '+st.lastScore+' pts':'—'}</b></div>
   <div class="note">Anonymous count only — no names, no recording. One artifact hides somewhere in every ring; watch for a faint glint.</div>
   <button onclick="toggleBoard()">Close</button>`;
   b.classList.remove('hidden')}
@@ -144,7 +166,7 @@ function finishRun(won){if(runFinished||!hero)return;runFinished=true;runMs=perf
   if(won)score+=Math.round((1000+Math.max(0,600-Math.round(runMs/1000)))*mode().score);
   const st=stats();if(won){st.wins=(st.wins||0)+1;const wk=difficulty==='normal'?'winsNormal':'winsEasy',bk=difficulty==='normal'?'bestNormalMs':'bestEasyMs';st[wk]=(st[wk]||0)+1;if(!st[bk]||runMs<st[bk])st[bk]=Math.round(runMs);if(!st.bestMs||runMs<st.bestMs)st.bestMs=Math.round(runMs)}
   st.lastMs=Math.round(runMs);st.lastScore=score;st.lastArtifacts=foundCount;
-  st.lastMode=mode().label;st.lastBanishments=banishCount;st.lastResult=won?'🏆 Summit':`Fell at Ring ${level+1}`;saveStats(st);updateTimer()}
+  st.lastMode=mode().label;st.lastBanishments=banishCount;if(won&&isDown())st.reunions=(st.reunions||0)+1;st.lastResult=won?(isDown()?'🌺 Persephone reunited':'🏆 Summit'):`Fell at ${depthWord()} ${level+1}`;saveStats(st);updateTimer()}
 function runSummary(){return`<br><small style="font-size:15px">${mode().label} · ⏱️ ${fmtMs(runMs)} · 🏺 ${foundCount}/12 artifacts · ✨ ${score} pts${banishCount?` · 🌀 cast back ${banishCount}×`:''}</small>`}
 function updateTimer(){if(!hero)return;const live=over?runMs:performance.now()-runStart;
   $('timer').textContent=`⏱️ ${fmtMs(live)} · 🏺 ${foundCount}/12 · ${score}`}
@@ -154,7 +176,7 @@ function artifactTick(now){for(const a of artifacts){if(a.found)continue;
     sfx.pickup();buzz([25,40,25]);
     burst(a.x,a.y-12,30,['#ffe9a8','#ffd76a','#c9b8ff'],36,1000,34);
     floaterBig(a.sym+' '+a.name+' +'+pts,px,py-54,'#ffe9a8');
-    msg(`🏺 Hidden artifact found in Ring ${a.ring+1}: ${a.sym} ${a.name} (+${pts}, +${healA} HP, +1 ⚡). ${foundCount}/12 found.`);
+    msg(`🏺 Hidden artifact found in ${depthWord()} ${a.ring+1}: ${a.sym} ${a.name} (+${pts}, +${healA} HP, +1 ⚡). ${foundCount}/12 found.`);
     const st=stats();st.artifacts=(st.artifacts||0)+1;saveStats(st);hud();updateTimer()}}}
 function drawArtifacts3D(now){for(const a of artifacts){if(a.found||a.ring!==level)continue;
   const q=project(a.x,a.y,now);if(q.f<.04)continue;
@@ -222,7 +244,7 @@ function startAmbient(){if(!AC||ambNodes)return;
  const wlfo=AC.createOscillator(),wlg=AC.createGain();wlfo.frequency.value=.05;wlg.gain.value=.025;
  wlfo.connect(wlg);wlg.connect(wg.gain);src.connect(fl);fl.connect(wg);wg.connect(master);
  src.start();wlfo.start();ambNodes={o1,o2,g}}
-function ambientTier(){if(ambNodes){const base=110*Math.pow(2,Math.floor(level/3)*2/12);
+function ambientTier(){if(ambNodes){const base=110*Math.pow(2,(isDown()?-Math.floor(level/3)*2:Math.floor(level/3)*2)/12);
  ambNodes.o1.frequency.linearRampToValueAtTime(base,AC.currentTime+2);
  ambNodes.o2.frequency.linearRampToValueAtTime(base*1.5,AC.currentTime+2)}}
 function buzz(ms){if(navigator.vibrate)navigator.vibrate(ms)}
@@ -231,16 +253,16 @@ function burst(wx,wy,n,col,spd=26,life=650,up=18){for(let i=0;i<n;i++){const a=M
   col:col[Math.floor(Math.random()*col.length)],until:performance.now()+life*(.5+Math.random()*.8),
   born:performance.now(),sz:1.5+Math.random()*2.5})}}
 function floaterBig(t,fx,fy,col){floaters.push({t,x:fx,y:fy,col,until:performance.now()+1250,big:true})}
-function toggleView(){viewMode=viewMode==='3d'?'map':'3d';zoomAt=performance.now();$('viewBtn').textContent=viewMode==='3d'?'🗺️ MAP':'🏔️ 3D RING';if(hero)msg(viewMode==='3d'?`🏔️ Zoomed into Ring ${level+1} — fight inward, gate ahead.`:'🗺️ The twelve rings from above.')}
+function toggleView(){viewMode=viewMode==='3d'?'map':'3d';zoomAt=performance.now();$('viewBtn').textContent=viewMode==='3d'?'🗺️ MAP':'🏔️ 3D RING';if(hero)msg(viewMode==='3d'?`${isDown()?'🌑':'🏔️'} Zoomed into ${depthWord()} ${level+1} — fight inward${isDown()?' and down':''}, gate ahead.`:'🗺️ The twelve rings from above.')}
 function polar(pxx,pyy){const dx=(pxx-CX)/RX,dy=(pyy-CY)/RY;return{rn:Math.hypot(dx,dy),ang:Math.atan2(dy,dx)}}
 function at(rn,ang){return{x:CX+Math.cos(ang)*RX*rn,y:CY+Math.sin(ang)*RY*rn}}
 function angDiff(a,b){let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return Math.abs(d)}
 function msg(t){$('msg').textContent=t}
-function hud(){if(!hero)return;const g=TWELVE[level];
- $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${mode().label} · Ring ${level+1}/12 · ${ringDetail(level).name} · Tier ${tier()} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
+function hud(){if(!hero)return;const g=foe();
+ $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${mode().label} · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · Tier ${tier()} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
  $('special').classList.toggle('ready',energy>=2&&!gateOpen);
  $('hurt').style.opacity=php/pmax<.3?.55:0;
- $('elabel').textContent=(level===0&&phase!=='battle')?'🪽 Hermes tests the house — retrieve the golden axe from the river':gateOpen?level===11?'⚡ The throne stands empty — walk inward and take it':`⛩️ Gate ${level+1} open — walk inward through the spiral gate`:level===11?(banishWarnUntil?'🌀 DIMENSIONAL BANISHMENT — leave the portal or guard!':`⚡ Zeus, enthroned — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} guards Gate ${level+1}`;
+ $('elabel').textContent=(level===0&&phase!=='battle'&&!isDown())?'🪽 Hermes tests the house — retrieve the golden axe from the river':gateOpen?level===11?(isDown()?'🌺 Persephone waits — walk inward and reunite':'⚡ The throne stands empty — walk inward and take it'):`⛩️ Gate ${level+1} open — walk inward${isDown()?' and down':''} through the spiral gate`:level===11?(banishWarnUntil?`🌀 DIMENSIONAL BANISHMENT — leave the portal or guard!`:`${g.sym} ${g.name} — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} guards Gate ${level+1}`;
  $('php').style.width=Math.max(0,php/pmax*100)+'%';$('ehp').style.width=Math.max(0,ehp/emax*100)+'%'}
 /* ---------- static pixel mountain: 12 concentric rings ---------- */
 const PAL=[ // per tier: [base, light, dark, path]
@@ -267,8 +289,21 @@ const GWALENN=[
  {name:'the Peacock Stair',altar:'offering bowl',motif:'peacock',pal:[[34,72,84],[52,116,126],[20,46,62],[240,204,110]],sky:['#04101e','#0d344e','#2c7a8a'],accent:[110,230,220],css:'#6ee6dc'},
  {name:'the Sea Ring',altar:'trident',motif:'foam',pal:POSEIDON_PAL,sky:['#031b3d','#064a86','#0b7fbd'],accent:[150,230,255],css:'#96e6ff'},
  {name:'the Throne of Storms',altar:'thunderbolt',motif:'storm',pal:[[96,82,110],[140,120,150],[58,48,76],[255,215,106]],sky:['#0a0618','#2c1c4e','#6e4a8a'],accent:[255,215,106],css:'#ffd76a'}];
-const ringPal=ring=>GWALENN[ring].pal;
-const ringDetail=ring=>GWALENN[ring];
+const UNDERWORLD=[
+ {name:'the Vestibule · Acheron',altar:'ferry oar',motif:'foam',pal:[[24,44,58],[40,74,92],[12,26,38],[150,210,220]],sky:['#02060e','#081c2c','#1c4258'],accent:[150,220,235],css:'#96dce b'.replace(' ','')},
+ {name:'Limbo · Asphodel Fields',altar:'poppy',motif:'roses',pal:[[52,50,66],[82,78,98],[30,28,44],[220,200,230]],sky:['#080614','#1c1838','#4a4266'],accent:[220,200,240],css:'#dcc8f0'},
+ {name:'the Storm of Desire',altar:'golden apple',motif:'vines',pal:[[58,34,44],[92,52,66],[34,18,28],[255,170,120]],sky:['#12040e','#38102c','#6e2c4a'],accent:[255,170,140],css:'#ffaa8c'},
+ {name:'the Mire of Hunger',altar:'iron chain',motif:'reeds',pal:[[44,48,34],[70,78,50],[24,28,18],[190,200,130]],sky:['#060a04','#18240e','#3c4c24'],accent:[200,220,150],css:'#c8dc96'},
+ {name:'the Hoard of the Dead',altar:'scales',motif:'forge',pal:[[62,52,30],[98,82,46],[36,28,16],[255,220,130]],sky:['#0e0802','#2e2008','#5e4614'],accent:[255,225,150],css:'#ffe196'},
+ {name:'the Styx of Wrath',altar:'black butterfly',motif:'foam',pal:[[20,34,52],[34,62,92],[10,18,34],[140,200,255]],sky:['#020814','#0a2444','#1c4c7a'],accent:[150,210,255],css:'#96d2ff'},
+ {name:'the Burning Tombs · Crossroads',altar:'twin torches',motif:'forge',pal:[[66,36,28],[104,56,38],[38,18,14],[255,150,80]],sky:['#100402','#381006','#702c12'],accent:[255,160,90],css:'#ffa05a'},
+ {name:'the Phlegethon',altar:'nightmare moon',motif:'storm',pal:[[54,26,58],[86,42,92],[30,14,36],[220,160,255]],sky:['#0a0214','#260a3c','#4c1c66'],accent:[225,175,255],css:'#e1afff'},
+ {name:'the Malebolge · Masks',altar:'reborn cup',motif:'vines',pal:[[48,30,62],[78,50,98],[26,16,38],[255,190,220]],sky:['#0c0418','#2a1244','#52266e'],accent:[255,195,225],css:'#ffc3e1'},
+ {name:'Cocytus · House of Night',altar:'starless star',motif:'foam',pal:[[18,24,58],[30,42,96],[8,12,34],[170,200,255]],sky:['#01030c','#060e2c','#14265c'],accent:[180,210,255],css:'#b4d2ff'},
+ {name:'Judgement of the Erinyes',altar:'serpent whip',motif:'spears',pal:[[58,22,26],[92,36,42],[32,10,14],[255,120,100]],sky:['#0e0206','#30060e','#5c1220'],accent:[255,135,110],css:'#ff876e'},
+ {name:'the Pomegranate Court',altar:'pomegranate',motif:'roses',pal:[[62,30,44],[104,52,70],[36,16,28],[255,190,170]],sky:['#10040e','#34102c','#6e2c4a'],accent:[255,200,180],css:'#ffc8b4'}];
+const ringPal=ring=>(isDown()?UNDERWORLD:GWALENN)[ring].pal;
+const ringDetail=ring=>(isDown()?UNDERWORLD:GWALENN)[ring];
 function hash(a,b){let n=Math.sin(a*127.1+b*311.7)*43758.5453;return n-Math.floor(n)}
 const mtn=document.createElement('canvas');mtn.width=W;mtn.height=H;
 function renderMountain(){
@@ -301,10 +336,10 @@ function renderMountain(){
    else if(ring<level)light*=.82;               // cleared
    else if(hero)light*=.58;                     // locked above
    r=col[0]*light;g=col[1]*light;b=col[2]*light;
-   if(ring>=8&&hash(xx,yy)>.972){r=210;g=218;b=235}        // snow flecks high up
-   if(ring===0&&hash(xx>>3,yy)>.86){r=168;g=196;b=216}      // river shimmer bands
-    if(ring===10&&hash(xx>>3,yy)>.82){r=150;g=225;b=255}    // Poseidon sea-foam shimmer
-    if(ring===5&&hash(xx>>2,yy)>.78){r=240;g=204;b=104}     // Demeter golden grain heads
+   if(!isDown()&&ring>=8&&hash(xx,yy)>.972){r=210;g=218;b=235}        // snow flecks high up
+   if(!isDown()&&ring===0&&hash(xx>>3,yy)>.86){r=168;g=196;b=216}      // river shimmer bands
+    if(!isDown()&&ring===10&&hash(xx>>3,yy)>.82){r=150;g=225;b=255}    // Poseidon sea-foam shimmer
+    if(!isDown()&&ring===5&&hash(xx>>2,yy)>.78){r=240;g=204;b=104}     // Demeter golden grain heads
    // Gwalenn detail: knotwork thread, ogham ticks, otherworld mist, altar glints
    const knot=Math.sin(ang*(24+ring*2)+frac*9.4);
    if(frac>.40&&frac<.60&&knot>.93){r=det.accent[0]*.82;g=det.accent[1]*.82;b=det.accent[2]*.82}
@@ -323,7 +358,7 @@ function renderMountain(){
   for(let i=0;i<count;i++){
    const a=hash(ring*91,i*17)*Math.PI*2,rn=bound(ring)+.012+hash(i,ring)*Math.max(.01,ringWidth(ring)-.024);
    const p=at(rn,a),s=ring<3?7:5;
-   if(ring===5){c.fillStyle='#8a5f1e';c.fillRect(p.x,p.y-s,1,s); // wheat stalk
+   if(!isDown()&&ring===5){c.fillStyle='#8a5f1e';c.fillRect(p.x,p.y-s,1,s); // wheat stalk
     c.fillStyle='#e8bc58';c.fillRect(p.x-1,p.y-s-3,3,2);c.fillRect(p.x-2,p.y-s-1,2,2);c.fillRect(p.x+1,p.y-s-1,2,2);c.fillStyle='#f4d67e';c.fillRect(p.x,p.y-s-5,1,2);}
    else{const det=ringDetail(ring);c.fillStyle=det.css;
     if(det.motif==='reeds'||det.motif==='vines'||det.motif==='olive'||det.motif==='laurel'||det.motif==='pines'){
@@ -358,8 +393,8 @@ function start(k){audioInit();sfx.ui();hero=HEROES[k];pmax=php=hero.hp;level=0;e
  const hp=at(.955,Math.PI/2+.30);ex=hp.x;ey=hp.y;axeX=ex;axeY=ey-20;
  const ap=at(.962,Math.PI/2-.22);axeTo=ap;axeFrom={x:ex,y:ey-20};
  enemyAtkAt=performance.now()+1e9;placeArtifacts();updateTimer();
- msg('🪽 Hermes blocks the river ring, a golden axe in his hand…');hud()}
-function setupLevel(){const g=TWELVE[level],now=performance.now();emax=Math.round(g.hp*mode().hp);ehp=emax;gateOpen=false;windupAt=0;combo=0;ambientTier();
+ if(isDown()){phase='battle';hasAxe=true;axeState='taken';$('fist').innerHTML='🪓<small>AXE</small>';enemyAtkAt=performance.now()+1700;msg('⛵ Charon poles out of the Acheron mist: “No coin, no crossing. Pay the toll in courage.”')}else msg('🪽 Hermes blocks the river ring, a golden axe in his hand…');hud()}
+function setupLevel(){const g=foe(),now=performance.now();emax=Math.round(g.hp*mode().hp);ehp=emax;gateOpen=false;windupAt=0;combo=0;ambientTier();
  let returning=false;
  if(level===11){throneAt=now;boltWarnUntil=0;banishWarnUntil=0;boltAt=now+(difficulty==='normal'?2100:2600);
   if(zeusHpSaved&&zeusHpSaved>0){returning=true;ehp=Math.min(emax,zeusHpSaved);const frac=ehp/emax;zeusPhase=frac<=.33?3:frac<=.66?2:1}
@@ -369,12 +404,12 @@ function setupLevel(){const g=TWELVE[level],now=performance.now();emax=Math.roun
   setTimeout(()=>{if(level===11&&!over){sfx.thunder();shake=8}},900)}
  const e=at(bound(level)+.04,gateAngle(level));ex=e.x;ey=e.y;
  enemyAtkAt=now+1700;zoomAt=now;hud();renderMountain();
- msg(level===11?(returning?`🌀 You climb back into the multidimensional throne room. Zeus remembers the wound — ${ehp}/${emax} HP remains. Phase ${['I','II','III'][zeusPhase-1]}.`:difficulty==='normal'?'⚡ THE MULTIDIMENSIONAL THRONE ROOM OPENS — Zeus is enormous, and from Phase II he can cast you back to a random ring.':'⚡ THE THRONE ROOM OPENS — the summit unfolds into a hall bigger than the mountain. Zeus awaits, enormous.'):`Ring ${level+1}/12 · ${ringDetail(level).name} · altar of the ${ringDetail(level).altar} — ${g.sym} ${g.name}: “${g.taunt}”`)}
+ msg(level===11?(returning?`🌀 You return to the dimensional ${isDown()?'Pomegranate Court':'throne room'}. ${g.name} remembers the wound — ${ehp}/${emax} HP remains. Phase ${['I','II','III'][zeusPhase-1]}.`:isDown()?'🌺 THE POMEGRANATE COURT OPENS — Persephone enthroned among the dead, spring folded inside winter. Reunite her with the house.':difficulty==='normal'?'⚡ THE MULTIDIMENSIONAL THRONE ROOM OPENS — Zeus is enormous, and from Phase II he can cast you back to a random ring.':'⚡ THE THRONE ROOM OPENS — the summit unfolds into a hall bigger than the mountain. Zeus awaits, enormous.'):`${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · altar of the ${ringDetail(level).altar} — ${g.sym} ${g.name}: “${g.taunt}”`)}
 function dist(){return Math.hypot(px-ex,py-ey)}
 function floater(t,fx,fy,col){floaters.push({t,x:fx,y:fy,col,until:performance.now()+900})}
 function strike(){if(!hero||over||gateOpen)return;if(level===0&&phase!=='battle'){msg(phase==='retrieve'?'🪓 Retrieve the golden axe from the river first!':'🪽 Hermes: “Wait for it…”');return}const now=performance.now();if(now-lastHit<380)return;lastHit=now;heroActUntil=now+650;face=ex>=px?1:-1;
  sfx.swing();$('fist').classList.add('cool');setTimeout(()=>$('fist').classList.remove('cool'),380);
- if(dist()>(level===11?72:46)){msg(level===11?'Too far — Zeus fills the throne room. Close in under his guard.':'Too far — close the distance on the ring.');return}
+ if(dist()>(level===11?72:46)){msg(level===11?`Too far — ${foe().name} fills the hall. Close in under their guard.`:'Too far — close the distance on the ring.');return}
  const crit=Math.random()<.15;
  const d=Math.round((hero.atk+(hasAxe?4:0))*(.8+Math.random()*.5)*(crit?1.6:1)); // golden axe +4
  ehp-=d;energy=Math.min(4,energy+1);
@@ -408,14 +443,14 @@ function thronePhaseCheck(){if(level!==11||ehp<=0)return;
   burst(ex,ey-30,70,['#ffe9a8','#ff8a6a','#c9b8ff'],60,1500,46);
   banishAt=performance.now()+(difficulty==='normal'?3600:5200);
   msg('🌩️ The throne room cracks across dimensions. Zeus will open a banishment portal under you — move out of it or guard to stay on the summit!')}}
-function checkWin(){thronePhaseCheck();if(ehp>0)return;const g=TWELVE[level],firstClear=!clearedOnce[level];clearedOnce[level]=true;gateOpen=true;banishWarnUntil=0;boltWarnUntil=0;
+function checkWin(){thronePhaseCheck();if(ehp>0)return;const g=foe(),firstClear=!clearedOnce[level];clearedOnce[level]=true;gateOpen=true;banishWarnUntil=0;boltWarnUntil=0;
  if(firstClear)score+=Math.round(250*mode().score);updateTimer();
  const heal=Math.round(pmax*(firstClear?mode().gateHeal:.05));php=Math.min(pmax,php+heal);
  if(level===11)zeusHpSaved=0;
  sfx.fall();setTimeout(()=>sfx.gate(),420);buzz([40,60,40]);
  burst(ex,ey-14,42,['#ffe9a8','#ffd76a','#9fe8a8','#fff6d8'],46,1200,30);
- floaterBig(g.sym+' FALLS',ex,ey-46,'#ffe9a8');if(heal)floater('+'+heal+' HP',px,py-40,'#9fe8a8');
- msg(level===11?`⚡ Zeus yields! The throne stands empty — walk inward and take it.`:`${g.sym} ${g.name} falls${firstClear?'':' again'}! Gate ${level+1} opens — walk inward ⛩️`);hud();renderMountain()}
+ floaterBig(isDown()&&level===11?'🌺 PERSEPHONE YIELDS':isDown()&&level===10?'🐍 JUDGEMENT PASSED':g.sym+' FALLS',ex,ey-46,'#ffe9a8');if(heal)floater('+'+heal+' HP',px,py-40,'#9fe8a8');
+ msg(level===11?(isDown()?`🌺 Persephone yields — walk inward and reunite.`:`⚡ Zeus yields! The throne stands empty — walk inward and take it.`):`${g.sym} ${g.name} falls${firstClear?'':' again'}! Gate ${level+1} opens — walk inward${isDown()?' and down':''} ⛩️`);hud();renderMountain()}
 function scheduleBanish(now,delay){banishAt=zeusPhase>=mode().banishPhase?now+(delay||mode().banishEvery*(zeusPhase===3?.78:1)+Math.random()*1800):now+1e12}
 function castBack(now){zeusHpSaved=ehp;banishCount++;score=Math.max(0,score-(difficulty==='normal'?200:100));updateTimer();
  const oldX=px,oldY=py,target=mode().banishMin+Math.floor(Math.random()*(mode().banishMax-mode().banishMin+1));
@@ -425,24 +460,24 @@ function castBack(now){zeusHpSaved=ehp;banishCount++;score=Math.max(0,score-(dif
  const ang=gateAngle(level)+2.35,pos=at(bound(level)+.055,ang);px=pos.x;py=pos.y;camAng=ang;zoomAt=now;
  setupLevel();enemyAtkAt=now+2000;
  burst(px,py-18,54,['#c9b8ff','#ffe9a8','#fff6d8'],48,1300,42);
- floaterBig('🌀 CAST BACK — RING '+(level+1),px,py-58,'#c9b8ff');
- msg(`🌀 Zeus casts you through the folded throne room to Ring ${level+1}! Climb again — his wound remains (${zeusHpSaved}/${Math.round(TWELVE[11].hp*mode().hp)} HP).`);
+ floaterBig('🌀 CAST '+(isDown()?'UP':'BACK')+' — '+depthWord().toUpperCase()+' '+(level+1),px,py-58,'#c9b8ff');
+ msg(`🌀 ${foe().name==='Persephone'||isDown()?'Persephone':'Zeus'} casts you through the folded ${isDown()?'Pomegranate Court':'throne room'} to ${depthWord()} ${level+1}! ${isDown()?'Descend':'Climb'} again — the wound remains (${zeusHpSaved}/${Math.round(ladder()[11].hp*mode().hp)} HP).`);
  hud();renderMountain();return true}
 function banishTick(now){if(level!==11||gateOpen||over||ehp<=0)return false;
  if(!banishWarnUntil){if(zeusPhase>=mode().banishPhase&&now>banishAt){banishX=px;banishY=py;banishWarnUntil=now+mode().banishWarn;
    sfx.portal();buzz([45,45,90]);floaterBig('🌀 BANISHMENT',banishX,banishY-62,'#c9b8ff');
    burst(banishX,banishY-10,34,['#c9b8ff','#ffe9a8','#8f7cc9'],38,1000,30);
-   msg('🌀 Zeus folds the throne room under you! Leave the violet portal ring — or guard to anchor yourself!');hud()}return false}
+   msg(`🌀 ${isDown()?'Persephone':'Zeus'} folds the ${isDown()?'Pomegranate Court':'throne room'} under you! Leave the violet portal ring — or guard to anchor yourself!`);hud()}return false}
  if(now<banishWarnUntil)return false;
  banishWarnUntil=0;const inside=Math.hypot(px-banishX,py-banishY)<mode().banishRadius;
  if(inside&&now<guardUntil){const dmg=difficulty==='normal'?18:12;php=Math.max(1,php-dmg);energy=Math.max(0,energy-1);heroFlash=now+200;combo=0;
   sfx.guard();sfx.thunder();shake=10;buzz(70);floaterBig('🛡️ ANCHORED -'+dmg+' HP',px,py-54,'#ffe9a8');
   burst(px,py-16,38,['#ffe9a8','#c9b8ff','#fff6d8'],44,1100,34);
-  msg('🛡️ You anchor against the fold and stay in the throne room — but the dimension tears at you.');scheduleBanish(now,difficulty==='normal'?9000:12000);hud();return false}
+  msg(`🛡️ You anchor against the fold and stay in the ${isDown()?'Pomegranate Court':'throne room'} — but the dimension tears at you.`);scheduleBanish(now,difficulty==='normal'?9000:12000);hud();return false}
  if(inside)return castBack(now);
  const pts=Math.round(100*mode().score);score+=pts;energy=Math.min(4,energy+1);updateTimer();
  floaterBig('🌀 PORTAL COLLAPSES +'+pts,px,py-54,'#9fe8a8');burst(banishX,banishY-12,30,['#c9b8ff','#9fe8a8','#ffe9a8'],36,900,30);
- msg('🌀 You step out of the fold. The portal collapses — Zeus must gather the dimensions again.');scheduleBanish(now);hud();return false}
+ msg(`🌀 You step out of the fold. The portal collapses — ${isDown()?'Persephone':'Zeus'} must gather the dimensions again.`);scheduleBanish(now);hud();return false}
 $('fist').onclick=strike;$('special').onclick=special;$('guard').onclick=guard;
 addEventListener('keydown',e=>{keys[e.key]=true;if(e.key===' ')strike();if(e.key==='e')special();if(e.key==='q')guard()});
 addEventListener('keyup',e=>keys[e.key]=false);
@@ -496,30 +531,30 @@ function update(now,dt){if(!hero||over)return;
    px+=vx/vm*sp*dt;py+=vy/vm*sp*dt;
  }else{px+=mx*105*dt;py+=my*105*dt}
  clampPlayer();
- const p=polar(px,py),g=TWELVE[level];artifactTick(now);
+ const p=polar(px,py),g=foe();artifactTick(now);
  if(level===0&&phase!=='battle'){introTick(now);return}
  if(gateOpen&&p.rn<Math.max(.02,bound(level)-.012)){
    if(level===11){over=true;finishRun(true);sfx.win();buzz([60,80,60,80,140]);$('banner').classList.remove('hidden');
      for(let i=0;i<5;i++)setTimeout(()=>burst(px+(Math.random()-.5)*60,py-20-Math.random()*30,30,['#ffe9a8','#ffd76a','#9fe8a8','#c9b8ff'],42,1400,36),i*220);
-     $('banner').innerHTML=`🏆 ${hero.name} TAKES MOUNT OLYMPUS<br><small style="font-size:16px">The house that kept the fire and the gate now keeps the mountain.</small>${runSummary()}<br><button onclick="location.reload()">Climb again</button>`;msg('')}
+     $('banner').innerHTML=(isDown()?`🌺 PERSEPHONE REUNITED<br><small style="font-size:16px">${hero.name==='HADES'?'Hades and Persephone, king and queen of the dead, together again — spring folded inside winter, the house whole below.':'Hestia brings the hearth down to Persephone — the fire kept, the queen found, spring remembered below.'}</small>`:`🏆 ${hero.name} TAKES MOUNT OLYMPUS<br><small style="font-size:16px">The house that kept the fire and the gate now keeps the mountain.</small>`)+runSummary()+`<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`;msg('')}
    else{level++;setupLevel()}return;
  }
  if(level===11&&!gateOpen&&zeusPhase>=2){ // hunting lightning
    if(!boltWarnUntil&&now>boltAt){boltX=px;boltY=py;boltWarnUntil=now+680;
-     floater('⚡',boltX,boltY-30,'#ffe9a8');tone(900,1500,.25,'triangle',.10)}
+     floater(isDown()?'🍎':'⚡',boltX,boltY-30,'#ffe9a8');tone(900,1500,.25,'triangle',.10)}
    else if(boltWarnUntil&&now>=boltWarnUntil){boltWarnUntil=0;
      boltAt=now+mode().boltEvery[zeusPhase-2]+Math.random()*700;
      sfx.thunder();shake=Math.max(shake,7);
      burst(boltX,boltY-8,34,['#ffe9a8','#fff6d8','#c9b8ff'],46,900,52);
-     floaterBig('⚡',boltX,boltY-44,'#ffe9a8');
+     floaterBig(isDown()?'🍎':'⚡',boltX,boltY-44,'#ffe9a8');
      if(Math.hypot(px-boltX,py-boltY)<34){let dmg=mode().boltDmg[zeusPhase-2];
        const guarded=now<guardUntil;if(guarded)dmg=Math.round(dmg/3);
        php-=dmg;heroFlash=now+180;combo=0;
-       floater((guarded?'🛡️ ⚡ -':'⚡ -')+dmg+' HP',px,py-40,'#ff8a6a');
+       floater((guarded?'🛡️ ':'')+(isDown()?'🍎':'⚡')+' -'+dmg+' HP',px,py-40,'#ff8a6a');
        if(!guarded){sfx.hurt();$('hurt').style.opacity=.9;setTimeout(()=>hud(),180)}
        buzz(guarded?25:70);hud();
        if(php<=0){over=true;finishRun(false);sfx.lose();$('banner').classList.remove('hidden');
-         $('banner').innerHTML=`The storm takes the house at the throne.<br><small style="font-size:15px">Zeus keeps Olympus — this time.</small>${runSummary()}<br><button onclick="location.reload()">Climb again</button>`}}}}
+         $('banner').innerHTML=(isDown()?`The seeds take the house in the Pomegranate Court.<br><small style="font-size:15px">Persephone keeps the Underworld — this time.</small>`:`The storm takes the house at the throne.<br><small style="font-size:15px">Zeus keeps Olympus — this time.</small>`)+runSummary()+`<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`}}}}
  if(banishTick(now))return;
  if(!gateOpen&&(level>0||phase==='battle')){
    const ep=polar(ex,ey),sameRing=p.rn<outerBound(level)+.02;
@@ -536,12 +571,12 @@ function update(now,dt){if(!hero||over)return;
      if(dist()<(level===11?82:52)){let dmg=Math.round((g.atk*mode().atk+(level===11?(zeusPhase-1)*3:0))*(.75+Math.random()*.5));
      const guarded=now<guardUntil;if(guarded)dmg=Math.round(dmg/2);
      php-=dmg;shake=guarded?3:7;heroFlash=now+160;combo=0;
-     if(guarded){sfx.guard();floater('🛡️ -'+dmg+' HP',px,py-36,'#ffe9a8');burst(px,py-14,10,['#ffe9a8'],24,500)}
+     if(guarded){sfx.guard();floater('🛡️ -'+dmg+' HP',px,py-36,'#ffe9a8');burst(px,py-14,10,['#ffe9a8'],24,500);if(isDown()&&level===10){const jp=Math.round(50*mode().score);score+=jp;energy=Math.min(4,energy+1);floaterBig('🐍 JUDGEMENT ENDURED +'+jp,px,py-58,'#9fe8a8');updateTimer()}}
      else{sfx.hurt();floater('-'+dmg+' HP',px,py-36,'#ff8a6a');burst(px,py-14,12,['#ff8a6a','#b31010'],28,600);
        $('hurt').style.opacity=.9;setTimeout(()=>hud(),180)}
      buzz(guarded?20:55);hud();
      if(php<=0){over=true;finishRun(false);sfx.lose();$('banner').classList.remove('hidden');
-       $('banner').innerHTML=`The climb ends at ${g.sym} ${g.name}.<br><small style="font-size:15px">Ring ${level+1} of 12 — the mountain remembers.</small>${runSummary()}<br><button onclick="location.reload()">Climb again</button>`}}}
+       $('banner').innerHTML=`The ${isDown()?'descent':'climb'} ends at ${g.sym} ${g.name}.<br><small style="font-size:15px">${depthWord()} ${level+1} of 12 — the ${isDown()?'Underworld':'mountain'} remembers.</small>${runSummary()}<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`}}}
  }
 }
 /* ---------- drawing ---------- */
@@ -562,7 +597,7 @@ function drawGate(ring,now){
  else{const fl=2+Math.sin(now/90+ring)*1.2;
    x.fillStyle='rgba(255,190,90,.85)';x.fillRect(-14,-42-fl,4,4+fl);x.fillRect(10,-42-fl,4,4+fl);}
  x.restore();
- if(cur){x.font='13px Georgia';x.textAlign='center';x.fillText(TWELVE[ring].sym,p.x,p.y-44*s)}
+ if(cur){x.font='13px Georgia';x.textAlign='center';x.fillText(ladder()[ring].sym,p.x,p.y-44*s)}
 }
 function drawTemple(now){
  x.save();x.translate(CX,CY);
@@ -597,7 +632,7 @@ function drawHero(now){
  x.restore();
 }
 function drawEnemy(now){
- if(gateOpen&&level<12)return;const g=TWELVE[level],s=52*depthScale(ey);shadow(ex,ey,s);
+ if(gateOpen&&level<12)return;const g=foe(),s=52*depthScale(ey);shadow(ex,ey,s);
  const flip=px<ex?-1:1;
  if(g.sprite&&imgs[g.sprite].complete&&imgs[g.sprite].width){
   const im=imgs[g.sprite],fw=im.width/4,fh=im.height/2,f=frame%8;
@@ -608,7 +643,7 @@ function drawEnemy(now){
   x.fillStyle='#39415f';for(let i=0;i<10;i++){const w=10+i*2.2;x.fillRect(-w/2,-44+i*4.4,w,4.6)}
   x.fillStyle='#232a45';x.fillRect(-15,-6,30,4);
   x.font='24px serif';x.textAlign='center';x.fillText(g.sym,0,-24);
-  x.font='7px Georgia';x.fillStyle='#e8d5a3';x.fillText('GRID PENDING',0,-8);
+  x.font='7px Georgia';x.fillStyle='#e8d5a3';x.fillText(isDown()?'POWER AT THE GATE':'GRID PENDING',0,-8);
   x.restore();
  }
 }
@@ -650,7 +685,7 @@ function drawGate3D(ring,now){
    const fl=(2+Math.sin(now/90+ring)*1.2)*q.s/300;
    x.fillStyle='rgba(255,190,90,.9)';x.fillRect(q.x-w-.02*q.s,q.y-h*1.2-fl,.028*q.s,.028*q.s+fl);
    x.fillRect(q.x+w*.72,q.y-h*1.2-fl,.028*q.s,.028*q.s+fl);}
- if(ring===level){x.font=`${Math.max(13,.045*q.s)}px Georgia`;x.textAlign='center';x.fillText(TWELVE[ring].sym,q.x,q.y-h*1.32)}
+ if(ring===level){x.font=`${Math.max(13,.045*q.s)}px Georgia`;x.textAlign='center';x.fillText(ladder()[ring].sym,q.x,q.y-h*1.32)}
 }
 function drawFigure3D(now){
  // hero + gatekeeper as billboards, far one first
@@ -667,19 +702,19 @@ function drawFigure3D(now){
   x.lineWidth=wind?3:2;x.beginPath();
   x.ellipse(q.x,q.y,hs*(wind?.44+.05*Math.sin(now/40):.4),hs*.11,0,0,7);x.stroke();
   x.fillStyle='rgba(0,0,0,.45)';x.beginPath();x.ellipse(q.x,q.y,hs*.34,hs*.09,0,0,7);x.fill();
-  const key=it.enemy?((level===0&&typeof phase!=='undefined'&&phase==='intro')?'hermes-axe':TWELVE[level].sprite):((hero.actSprite&&now<heroActUntil)?hero.actSprite:hero.sprite);
+  const key=it.enemy?((level===0&&typeof phase!=='undefined'&&phase==='intro')?'hermes-axe':foe().sprite):((hero.actSprite&&now<heroActUntil)?hero.actSprite:hero.sprite);
   const flip=it.enemy?(px<ex?-1:1):face;
   if(key&&imgs[key]&&imgs[key].complete&&imgs[key].width){
    const im=imgs[key],fw=im.width/4,fh=im.height/2,f=frame%8;
    x.save();x.translate(q.x,q.y);x.scale(flip,1);x.imageSmoothingEnabled=false;
    x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-hs/2,-hs,hs,hs);x.restore();
   }else{
-   const cloak=it.enemy?'#39415f':hero.cloak,trim=it.enemy?'#232a45':hero.trim,sym=it.enemy?TWELVE[level].sym:hero.sym;
+   const cloak=it.enemy?'#39415f':hero.cloak,trim=it.enemy?'#232a45':hero.trim,sym=it.enemy?foe().sym:hero.sym;
    x.save();x.translate(q.x,q.y);x.scale(flip*hs/52,hs/52);
    x.fillStyle=cloak;for(let i=0;i<10;i++){const w=10+i*2.2;x.fillRect(-w/2,-44+i*4.4,w,4.6)}
    x.fillStyle=trim;x.fillRect(-15,-6,30,4);
    x.font='24px serif';x.textAlign='center';x.fillText(sym,0,-24);
-   if(it.enemy){x.font='7px Georgia';x.fillStyle='#e8d5a3';x.fillText('GRID PENDING',0,-8)}
+   if(it.enemy){x.font='7px Georgia';x.fillStyle='#e8d5a3';x.fillText(isDown()?'POWER AT THE GATE':'GRID PENDING',0,-8)}
    x.restore();
   }
   // hit flash
@@ -688,7 +723,7 @@ function drawFigure3D(now){
    x.fillStyle=it.enemy?'rgba(255,240,200,.45)':'rgba(255,90,60,.4)';
    x.beginPath();x.ellipse(q.x,q.y-hs*.48,hs*.3,hs*.5,0,0,7);x.fill();x.restore()}
   if(it.enemy&&!gateOpen){ // nameplate + mini HP bar over the gatekeeper
-   const g=TWELVE[level],bw=Math.max(46,hs*.9);
+   const g=foe(),bw=Math.max(46,hs*.9);
    x.font=`bold ${Math.max(10,hs*.13)}px Georgia`;x.textAlign='center';
    x.fillStyle='#000a';x.fillText(`${g.sym} ${g.name}`,q.x+1,q.y-hs-13);
    x.fillStyle='#ffe9a8';x.fillText(`${g.sym} ${g.name}`,q.x,q.y-hs-14);
@@ -778,7 +813,7 @@ function drawThroneRoom(now,dt){
  x.fillStyle='#1c1430';x.fillRect(tx-tw*.3,ty-th*.66,tw*.6,th*.6);
  x.strokeStyle='#ffe9a8';x.lineWidth=2.4;x.strokeRect(tx-tw*.3,ty-th*.66,tw*.6,th*.6);
  x.fillStyle='#ffd76a';x.font=`${Math.max(16,th*.17)}px Georgia`;x.textAlign='center';
- x.shadowColor='#ffd76a';x.shadowBlur=16;x.fillText('⚡',tx,ty-th*.78);x.shadowBlur=0;
+ x.shadowColor='#ffd76a';x.shadowBlur=16;x.fillText(isDown()?'🌺':'⚡',tx,ty-th*.78);x.shadowBlur=0;
  x.fillStyle='#d8bc78';x.fillRect(tx-tw*.62,ty-10,tw*1.24,10);x.fillRect(tx-tw*.5,ty+2,tw,8);
  // storm lightning arcs in the void (phase 2+)
  if(storm>=2&&Math.random()<.16){
@@ -796,7 +831,7 @@ function drawThroneRoom(now,dt){
      x.strokeStyle=`rgba(255,215,106,${.55+.45*Math.sin(now/45)})`;x.lineWidth=3;
      x.beginPath();x.ellipse(q.x,q.y,44-k*14,13-k*4,0,0,7);x.stroke();
      x.font='bold 20px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
-     x.fillText('⚡',q.x,q.y-30-k*8)}}
+     x.fillText(isDown()?'🍎':'⚡',q.x,q.y-30-k*8)}}
  drawArtifacts3D(now);drawAxe3D(now);
  // dimensional banishment portal: concentric folding rings under the hero
  if(banishWarnUntil){const q=project(banishX,banishY,now);
@@ -813,7 +848,7 @@ function drawThroneRoom(now,dt){
    x.font='bold 15px Georgia';x.textAlign='center';x.fillStyle='#000a';x.fillText('🌀 BANISHMENT',1,-76-k*10+1);
    x.fillStyle='#e6dcff';x.fillText('🌀 BANISHMENT',0,-76-k*10);
    x.font='bold 12px Georgia';x.fillStyle='#ffe9a8';x.fillText('MOVE OUT · OR GUARD',0,-58-k*10);
-   const dest=1+Math.floor(now/90)%11;x.font='bold 20px Georgia';x.fillStyle='#c9b8ff';x.fillText('RING '+dest+'?',0,-34-k*8);
+   const dest=1+Math.floor(now/90)%11;x.font='bold 20px Georgia';x.fillStyle='#c9b8ff';x.fillText(depthWord().toUpperCase()+' '+dest+'?',0,-34-k*8);
    x.restore()}}
  // altitude rail + minimap (mountain far below now)
  x.font='bold 10px monospace';x.textAlign='center';
@@ -826,7 +861,7 @@ function drawThroneRoom(now,dt){
  x.fillStyle='#ff8a6a';x.beginPath();x.arc(272+ex/W*80,132+ey/H*142,3,0,7);x.fill();
  x.fillStyle='#ffe9a8';x.beginPath();x.arc(272+px/W*80,132+py/H*142,3.6,0,7);x.fill();x.restore();
  x.font='bold 10px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
- x.fillText('⚡ THRONE ROOM',312,288);
+ x.fillText(isDown()?'🌺 POMEGRANATE COURT':'⚡ THRONE ROOM',312,288);
  // embers / storm motes
  if(Math.random()<.5){const a=camAng+(Math.random()-.5)*1.8,rn=Math.max(.03,pp.rn-Math.random()*.2);
    const ep=at(rn,a);particles.push({x:ep.x,y:ep.y,vx:(Math.random()-.5)*6,vy:-8-Math.random()*9,
@@ -934,7 +969,7 @@ function draw3D(now,dt){
    const p2=at(rn,a),q=project(p2.x,p2.y,now);
    if(q.f<.09||q.x<-30||q.x>W+30)continue;
    const s=.040*q.s;if(s<3||s>90)continue;
-   if(ring===5){const sway=Math.sin(now/600+a*7)*s*.08;x.strokeStyle='#9a6c22';x.lineWidth=Math.max(1,s*.05); // wheat stalk, swaying
+   if(!isDown()&&ring===5){const sway=Math.sin(now/600+a*7)*s*.08;x.strokeStyle='#9a6c22';x.lineWidth=Math.max(1,s*.05); // wheat stalk, swaying
     x.beginPath();x.moveTo(q.x,q.y);x.quadraticCurveTo(q.x+sway*.4,q.y-s*.6,q.x+sway,q.y-s*1.05);x.stroke();
     x.fillStyle='#eec25e';for(let gi=0;gi<4;gi++){const gy=q.y-s*(.82+gi*.13),gx=q.x+sway*(.8+gi*.07);
      x.fillRect(gx-s*.09,gy,s*.09,s*.16);x.fillRect(gx+s*.02,gy-s*.05,s*.09,s*.16)}
@@ -978,7 +1013,7 @@ function draw3D(now,dt){
    mg.addColorStop(0,'rgba(214,230,238,0)');mg.addColorStop(.5,`rgba(214,230,238,${.05+level*.008})`);mg.addColorStop(1,'rgba(214,230,238,0)');
    x.fillStyle=mg;x.fillRect(0,my-26,W,52);}
  x.font='italic 13px Georgia';x.textAlign='center';x.fillStyle=ringDetail(level).css;
- x.fillText(`☘ ${ringDetail(level).name} · altar of the ${ringDetail(level).altar}`,W/2,118);
+ x.fillText(`${isDown()?'🌑':'☘'} ${ringDetail(level).name} · altar of the ${ringDetail(level).altar}`,W/2,118);
  // altitude rail: twelve rings up the left edge
  x.font='bold 10px monospace';x.textAlign='center';
  for(let i=0;i<12;i++){const yy=452-i*21;
@@ -995,7 +1030,7 @@ function draw3D(now,dt){
  if(axeState==='river'||axeState==='flying'){x.fillStyle='#ffd76a';x.beginPath();x.arc(272+axeX/W*80,132+axeY/H*142,3.2+Math.sin(now/200),0,7);x.fill()}
  x.restore();
  x.font='10px Georgia';x.textAlign='center';x.fillStyle='#e8d5a3';
- x.fillText(`RING ${level+1} / 12`,312,288);
+ x.fillText(`${depthWord().toUpperCase()} ${level+1} / 12`,312,288);
  // ambient embers drifting off the terraces
  if(Math.random()<.35){const a=camAng+(Math.random()-.5)*1.6,rn=Math.max(.03,pp.rn-Math.random()*.16);
    const ep=at(rn,a);particles.push({x:ep.x,y:ep.y,vx:(Math.random()-.5)*5,vy:-7-Math.random()*8,
@@ -1018,7 +1053,7 @@ function draw3D(now,dt){
 }
 
 function drawAxe3D(now){
- if(level===0&&!gateOpen){ // caduceus in Hermes' hand
+ if(!isDown()&&level===0&&!gateOpen){ // caduceus in Hermes' hand
   const q=project(ex,ey,now);if(q.f>.04){x.font=`${Math.max(15,.05*q.s)}px serif`;x.textAlign='center';
    x.fillText('☤',q.x+.045*q.s,q.y-.085*q.s+Math.sin(now/240)*2)}}
  if(axeState==='flying'||axeState==='river'){
@@ -1051,10 +1086,10 @@ function draw(now){requestAnimationFrame(draw);
     x.lineWidth=2;x.setLineDash([14,7]);x.beginPath();
     x.ellipse(CX,CY,(34+rI*30),(34+rI*30)*RY/RX,0,0,7);x.stroke();x.setLineDash([])}
    x.font='bold 13px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
-   x.fillText('⚡ DIMENSIONAL THRONE ROOM',CX,CY-118)}
+   x.fillText(isDown()?'🌺 DIMENSIONAL POMEGRANATE COURT':'⚡ DIMENSIONAL THRONE ROOM',CX,CY-118)}
   drawTemple(now);
   x.font='italic 14px Georgia';x.textAlign='center';x.fillStyle=ringDetail(level).css;
-  x.fillText(`☘ Tuatha de Gwalenn · ${ringDetail(level).name}`,CX,34);
+  x.fillText(`${isDown()?'🌑 Katabasis':'☘ Tuatha de Gwalenn'} · ${ringDetail(level).name}`,CX,34);
  const drawables=[];
  for(let i=0;i<12;i++)drawables.push({y:at(bound(i),gateAngle(i)).y,fn:()=>drawGate(i,now)});
  if(hero){drawables.push({y:ey,fn:()=>drawEnemy(now)});drawables.push({y:py,fn:()=>drawHero(now)})}
@@ -1062,7 +1097,7 @@ function draw(now){requestAnimationFrame(draw);
  if(axeState==='flying'||axeState==='river'){x.font='22px serif';x.textAlign='center';
   x.shadowColor='#ffd76a';x.shadowBlur=14;x.fillText('🪓',axeX,axeY-8);x.shadowBlur=0;
   if(axeState==='river'){x.strokeStyle='rgba(255,220,140,.8)';x.beginPath();x.ellipse(axeX,axeY,20,7,0,0,7);x.stroke()}}
- if(level===0&&hero&&!gateOpen){x.font='16px serif';x.textAlign='center';x.fillText('☤',ex+16,ey-30)}
+ if(!isDown()&&level===0&&hero&&!gateOpen){x.font='16px serif';x.textAlign='center';x.fillText('☤',ex+16,ey-30)}
   if(banishWarnUntil){x.save();x.translate(banishX,banishY);for(let rI=0;rI<3;rI++){x.save();x.scale(1,RY/RX);x.rotate(now/(rI%2?-500:620));x.strokeStyle=rI%2?'#ffe9a8':'#c9b8ff';x.lineWidth=2.4;x.setLineDash([16,7]);x.beginPath();x.arc(0,0,mode().banishRadius-rI*9,0,7);x.stroke();x.restore()}x.font='bold 13px Georgia';x.textAlign='center';x.fillStyle='#e6dcff';x.fillText('🌀 BANISHMENT',0,-mode().banishRadius-8);x.restore()}
  // drifting pixel clouds over the high rings
  x.fillStyle='rgba(220,228,245,.30)';
