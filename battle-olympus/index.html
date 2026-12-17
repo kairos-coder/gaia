@@ -75,6 +75,7 @@ button small{display:block;font-size:12px;opacity:.85;margin-top:4px}
 #hurt{position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at center,transparent 45%,#b3101088 100%);opacity:0;transition:opacity .15s}
 #soundBtn{position:absolute;left:10px;top:104px;z-index:5;padding:7px 10px;font-size:13px;border-radius:999px;background:#10162acc}
 #scoreBtn{position:absolute;left:10px;top:144px;z-index:5;padding:7px 10px;font-size:13px;border-radius:999px;background:#10162acc}
+#musicBtn{position:absolute;left:10px;top:184px;z-index:5;padding:7px 10px;font-size:13px;border-radius:999px;background:#10162acc}
 #timer{position:absolute;right:10px;top:144px;z-index:5;padding:7px 10px;font-size:13px;border-radius:999px;background:#10162acc;border:2px solid #e8d5a3}
 #board{position:absolute;inset:15% 14px auto;z-index:7;background:#0a0e1ef2;border:2px solid #e8d5a3;border-radius:18px;padding:16px 18px;box-shadow:0 14px 44px #000d}
 #board h2{margin:0 0 8px;text-align:center;letter-spacing:.14em;font-size:20px}
@@ -127,7 +128,7 @@ button small{display:block;font-size:12px;opacity:.85;margin-top:4px}
 <canvas id="cv" width="360" height="640"></canvas><div id="vig"></div><div id="hurt"></div>
 <div id="hud"><div id="title">PUGNA OLYMPI</div><div id="sub">Battle Olympus · Tuatha de Gwalenn · twelve altars · one hearth</div>
 <div class="label" id="plabel">Choose the house</div><div class="bar"><i id="php" style="width:100%"></i></div>
-<div class="label" id="elabel"></div><div class="bar" id="enemyBar"><i id="ehp" style="width:100%"></i></div><div id="controls">Move: drag stick or WASD / arrow keys · Strike: Space · Special: E · Guard: Q</div></div>
+<div class="label" id="elabel"></div><div class="bar" id="enemyBar"><i id="ehp" style="width:100%"></i></div><div id="controls">Move: drag stick or WASD / arrow keys · Strike: Space · Special: E · Guard: Q · M: music</div></div>
 <div id="msg">Tuatha de Gwalenn: twelve altars in the mist, one central hearth. Choose Easy or Normal, then the house. The Ascent up Olympus is free; the Descent is Charon-locked — one obol opens the Katabasis. Move with the stick or WASD / arrow keys; Space strikes, E specials, Q guards.</div>
 <div id="choose"><button id="modeEasy" class="modeBtn selected" onclick="setMode('easy')">🌿 EASY<small>gentler journey · final power banishes only in Phase III</small></button><button id="modeNormal" class="modeBtn" onclick="setMode('normal')">⚡ NORMAL<small>harder powers · final power banishes from Phase II</small></button><button id="routeUp" class="modeBtn selected" onclick="setRoute('olympus')">🏔️ ASCEND · FREE<small>up Olympus · battle the Twelve · Zeus enthroned</small></button><button id="routeDown" class="modeBtn locked" onclick="setRoute('katabasis')">🔒 DESCEND<small>Katabasis · Charon-locked · one $1.61 obol · Persephone below</small></button><button onclick="start('hades')">🗝️ HADES<small>keeper of the gate · golden axe in hand</small></button>
 <button onclick="start('hestia')">🔥 HESTIA<small>keeper of the hearth · lamp in hand</small></button><button id="throneDoor" class="hidden" onclick="openThrone('choose')">👑 HADES' THRONE ROOM<small>unlocked below · build it your way · place your artifacts</small></button></div>
@@ -136,6 +137,7 @@ button small{display:block;font-size:12px;opacity:.85;margin-top:4px}
 <button id="viewBtn" onclick="toggleView()">🗺️ MAP</button>
 <button id="soundBtn" onclick="toggleSound()">🔊 SOUND</button>
 <button id="scoreBtn" onclick="toggleBoard()">🏆 SCORE</button>
+<button id="musicBtn" onclick="toggleMusic()">🎵 MUSIC</button>
 <div id="timer" class="hidden">⏱️ 0:00 · 🏺 0/12 · 0</div>
 <div id="board" class="hidden"></div>
 <div id="banner" class="hidden"></div><div id="throne" class="hidden"></div>
@@ -378,9 +380,9 @@ function drawArtifactsMap(now){for(const a of artifacts){if(a.found)continue;
 let AC=null,master=null,muted=false,ambNodes=null;
 function audioInit(){if(AC){if(AC.state==='suspended')AC.resume();return}
  try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}
- master=AC.createGain();master.gain.value=muted?0:.5;master.connect(AC.destination);startAmbient()}
+ master=AC.createGain();master.gain.value=muted?0:.5;const comp=AC.createDynamicsCompressor();comp.threshold.value=-18;comp.knee.value=18;comp.ratio.value=4;comp.attack.value=.004;comp.release.value=.24;master.connect(comp);comp.connect(AC.destination);startAmbient();startMusic()}
 function toggleSound(){muted=!muted;$('soundBtn').textContent=muted?'🔇 MUTED':'🔊 SOUND';
- if(master)master.gain.linearRampToValueAtTime(muted?0:.5,AC.currentTime+.15);if(!muted)audioInit()}
+ if(master)master.gain.linearRampToValueAtTime(muted?0:.5,AC.currentTime+.15);if(!muted){audioInit();musicNext=0}}
 function tone(f0,f1,dur,type,vol,when=0){if(!AC||muted)return;const t0=AC.currentTime+when;
  const o=AC.createOscillator(),g=AC.createGain();o.type=type;
  o.frequency.setValueAtTime(f0,t0);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t0+dur);
@@ -414,9 +416,9 @@ const sfx={
  banish(){noiseBurst(1.1,.42,240);[880,659,440,220,110].forEach((f,i)=>tone(f,f*.72,.62,'sine',.24,i*.11))},
  ui(){tone(660,880,.09,'triangle',.15)}};
 function startAmbient(){if(!AC||ambNodes)return;
- const g=AC.createGain();g.gain.value=.045;g.connect(master);
+ const g=AC.createGain();g.gain.value=.030;g.connect(master);
  const o1=AC.createOscillator(),o2=AC.createOscillator();
- o1.type='sine';o2.type='sine';o1.frequency.value=110;o2.frequency.value=164.8;
+ o1.type='sine';o2.type='sine';o1.frequency.value=98;o2.frequency.value=147;
  const lfo=AC.createOscillator(),lg=AC.createGain();lfo.frequency.value=.07;lg.gain.value=.02;
  lfo.connect(lg);lg.connect(g.gain);o1.connect(g);o2.connect(g);o1.start();o2.start();lfo.start();
  // mountain wind: looping filtered noise, slow swell
@@ -424,13 +426,119 @@ function startAmbient(){if(!AC||ambNodes)return;
  let last=0;for(let i=0;i<len;i++){last=last*.98+(Math.random()*2-1)*.02;d[i]=last*8}
  const src=AC.createBufferSource();src.buffer=buf;src.loop=true;
  const fl=AC.createBiquadFilter();fl.type='lowpass';fl.frequency.value=420;
- const wg=AC.createGain();wg.gain.value=.05;
+ const wg=AC.createGain();wg.gain.value=.030;
  const wlfo=AC.createOscillator(),wlg=AC.createGain();wlfo.frequency.value=.05;wlg.gain.value=.025;
  wlfo.connect(wlg);wlg.connect(wg.gain);src.connect(fl);fl.connect(wg);wg.connect(master);
  src.start();wlfo.start();ambNodes={o1,o2,g}}
-function ambientTier(){if(ambNodes){const base=110*Math.pow(2,(isDown()?-Math.floor(level/3)*2:Math.floor(level/3)*2)/12);
+function ambientTier(){if(ambNodes){const base=(isDown()?87.31:98)*Math.pow(2,(isDown()?-Math.floor(level/3):Math.floor(level/3))/12);
  ambNodes.o1.frequency.linearRampToValueAtTime(base,AC.currentTime+2);
  ambNodes.o2.frequency.linearRampToValueAtTime(base*1.5,AC.currentTime+2)}}
+
+/* ---------- background music: original generative score, no assets ----------
+   Ascent: C Ionian lyre over C-G-Am-F. Descent: F Phrygian, slower and lower.
+   The scheduler reads route/ring/boss phase live, so the score climbs and
+   darkens with the player; gate-open and choose/throne states calm it down. */
+let musicOn=true;try{musicOn=localStorage.getItem('pugnaMusic')!=='off'}catch(e){}
+let musicGain=null,musicSend=null,musicTimer=null,musicStep=0,musicNext=0,musicBarMode='olympus',musicAmbientMode='';
+const MUSIC={
+ olympus:{bpm:88,base:72,scale:[0,2,4,7,9,12,14,16],
+  chords:[[48,55,60,64],[43,50,55,59],[45,52,57,60],[41,48,53,57],[48,55,60,64],[43,50,55,59],[41,48,53,57],[43,50,55,59]],
+  motif:[2,-1,3,-1,4,-1,3,-1, 2,-1,1,-1,0,-1,1,-1, 2,-1,3,-1,4,-1,5,-1, 4,-1,3,-1,2,-1,1,-1,
+         2,-1,3,-1,4,-1,3,-1, 5,-1,4,-1,3,-1,2,-1, 3,-1,4,-1,3,-1,1,-1, 0,-1,-1,-1,1,-1,-1,-1]},
+ katabasis:{bpm:74,base:65,scale:[0,1,3,5,7,8,10,12],
+  chords:[[41,48,53,56],[37,49,53,56],[39,51,55,58],[41,48,53,56],[46,53,58,61],[37,49,53,56],[39,51,55,58],[41,48,53,56]],
+  motif:[0,-1,-1,2,-1,1,-1,0, -1,-1,6,-1,5,-1,3,-1, 0,-1,-1,2,-1,3,-1,2, 1,-1,0,-1,-1,-1,-1,-1,
+         0,-1,-1,2,-1,1,-1,0, 3,-1,2,-1,1,-1,6,-1, 5,-1,3,-1,2,-1,1,-1, 0,-1,-1,-1,-1,-1,7,-1]}};
+const mf=m=>440*Math.pow(2,(m-69)/12);
+function refreshMusicBtn(){const b=$('musicBtn');if(b)b.textContent=musicOn?'🎵 MUSIC':'🎵 OFF'}
+function toggleMusic(){musicOn=!musicOn;try{localStorage.setItem('pugnaMusic',musicOn?'on':'off')}catch(e){}
+ refreshMusicBtn();if(musicOn){audioInit();musicNext=0;if(AC&&musicGain)musicGain.gain.linearRampToValueAtTime(.9,AC.currentTime+.4)}
+ else if(AC&&musicGain)musicGain.gain.linearRampToValueAtTime(0,AC.currentTime+.25)}
+addEventListener('keydown',e=>{if(e.code==='KeyM'&&!e.repeat)toggleMusic()});
+function musicIntensity(){const th=$('throne');if(th&&!th.classList.contains('hidden'))return 0;
+ if(!hero||over)return 0;if(gateOpen)return 1;
+ return Math.min(5,1+Math.floor(level/3)+(level===11?zeusPhase:0))}
+function startMusic(){if(!AC||musicTimer)return;
+ musicGain=AC.createGain();musicGain.gain.value=musicOn?.9:0;musicGain.connect(master);
+ const delay=AC.createDelay(1);delay.delayTime.value=.34;
+ const fb=AC.createGain();fb.gain.value=.32;
+ const df=AC.createBiquadFilter();df.type='lowpass';df.frequency.value=1700;
+ const wet=AC.createGain();wet.gain.value=.16;
+ musicSend=AC.createGain();musicSend.gain.value=1;
+ musicSend.connect(delay);delay.connect(df);df.connect(fb);fb.connect(delay);df.connect(wet);wet.connect(musicGain);
+ musicNext=AC.currentTime+.08;musicTimer=setInterval(musicSchedule,40);musicSchedule()}
+function musicEnv(t,peak,attack,decay){const g=AC.createGain();g.gain.setValueAtTime(.0001,t);
+ g.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),t+attack);
+ g.gain.exponentialRampToValueAtTime(.0001,t+attack+decay);return g}
+function pluck(midi,t,vol,dark){if(!AC)return;const f=mf(midi);
+ const fl=AC.createBiquadFilter();fl.type='lowpass';fl.frequency.value=dark?1900:3000;fl.Q.value=.4;
+ const g=musicEnv(t,vol,.006,1.25);fl.connect(g);g.connect(musicGain);g.connect(musicSend);
+ [[f,'triangle',1],[f*2,'sine',.38],[f*3,'sine',.12]].forEach(([fr,ty,amt])=>{
+  const o=AC.createOscillator(),og=AC.createGain();o.type=ty;o.frequency.value=fr;og.gain.value=amt;
+  o.connect(og);og.connect(fl);o.start(t);o.stop(t+1.4)})}
+function padNote(midi,t,dur,vol){const o=AC.createOscillator(),o2=AC.createOscillator();
+ o.type='triangle';o2.type='sine';o.frequency.value=mf(midi);o2.frequency.value=mf(midi);
+ o.detune.value=-4;o2.detune.value=4;
+ const g=AC.createGain();g.gain.setValueAtTime(.0001,t);
+ g.gain.exponentialRampToValueAtTime(vol,t+dur*.32);
+ g.gain.setValueAtTime(vol,t+dur*.72);
+ g.gain.exponentialRampToValueAtTime(.0001,t+dur+.25);
+ const fl=AC.createBiquadFilter();fl.type='lowpass';fl.frequency.value=1200;
+ o.connect(fl);o2.connect(fl);fl.connect(g);g.connect(musicGain);
+ o.start(t);o2.start(t);o.stop(t+dur+.35);o2.stop(t+dur+.35)}
+function bassNote(midi,t,dur,vol){const o=AC.createOscillator(),h=AC.createOscillator();
+ o.type='sine';h.type='triangle';o.frequency.value=mf(midi);h.frequency.value=mf(midi)*2;
+ const g=musicEnv(t,vol,.012,dur),hg=AC.createGain();hg.gain.value=.22;
+ o.connect(g);h.connect(hg);hg.connect(g);g.connect(musicGain);
+ o.start(t);h.start(t);o.stop(t+dur+.1);h.stop(t+dur+.1)}
+function drum(t,vol,deep){const o=AC.createOscillator();o.type='sine';
+ o.frequency.setValueAtTime(deep?92:118,t);o.frequency.exponentialRampToValueAtTime(deep?46:62,t+.16);
+ const g=musicEnv(t,vol,.004,.22);o.connect(g);g.connect(musicGain);o.start(t);o.stop(t+.3);
+ musicNoise(t,vol*.35,deep?500:900,.07)}
+function musicNoise(t,vol,freq,dur){const len=Math.max(1,AC.sampleRate*dur),
+ buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+ for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+ const src=AC.createBufferSource();src.buffer=buf;
+ const fl=AC.createBiquadFilter();fl.type='bandpass';fl.frequency.value=freq;fl.Q.value=.7;
+ const g=musicEnv(t,vol,.003,dur);src.connect(fl);fl.connect(g);g.connect(musicGain);src.start(t)}
+function bell(midi,t,vol){[[1,1],[2.76,.32],[5.4,.10]].forEach(([mult,amt])=>{
+ const o=AC.createOscillator();o.type='sine';o.frequency.value=mf(midi)*mult;
+ const g=musicEnv(t,vol*amt,.004,1.8);o.connect(g);g.connect(musicGain);g.connect(musicSend);
+ o.start(t);o.stop(t+2)})}
+function musicSchedule(){if(!AC||!musicGain)return;
+ if(muted||!musicOn||document.hidden){musicNext=AC.currentTime+.12;return}
+ if(!musicNext||musicNext<AC.currentTime-.25)musicNext=AC.currentTime+.06;
+ while(musicNext<AC.currentTime+.22){
+  const step=musicStep,beat=step%8,bar=Math.floor(step/8)%8;
+  if(beat===0)musicBarMode=isDown()?'katabasis':'olympus';
+  const cfg=MUSIC[musicBarMode],down=musicBarMode==='katabasis';
+  if(musicAmbientMode!==musicBarMode){musicAmbientMode=musicBarMode;ambientTier()}
+  const inten=musicIntensity();
+  const bpm=cfg.bpm+inten*3+(level===11&&hero&&!over?zeusPhase*3:0);
+  const eighth=60/bpm/2,t=musicNext,chord=cfg.chords[bar];
+  if(beat===0){const barDur=eighth*8;
+   chord.slice(1).forEach(m=>padNote(m,t,barDur,inten===0?.016:.013));
+   bassNote(chord[0],t,eighth*3.4,down?.060:.052)}
+  if(beat===4)bassNote(chord[0]+7,t,eighth*2.6,down?.042:.038);
+  if(inten>=3&&beat===6)bassNote(chord[0],t,eighth*1.5,.034);
+  if(inten>=4&&beat===2)bassNote(chord[0]+12,t,eighth*1.2,.026);
+  if(inten>=1&&(beat===0||beat===4))drum(t,beat===0?.085:.058,down);
+  if(inten>=3&&(beat===3||beat===6))drum(t,.042,down);
+  if(inten>=5&&beat===7)drum(t,.050,down);
+  if(inten>=2&&beat%2===1)musicNoise(t,.012,down?5200:6800,.045);
+  const deg=cfg.motif[step%64];
+  if(deg>=0&&(inten>0||beat%4===0))
+   pluck(cfg.base+cfg.scale[deg],t,inten===0?.052:.066,down);
+  if(inten>=2&&(beat===2||beat===6))
+   pluck(chord[1+((bar+beat/2)%3)]+12,t,.026,down);
+  if(inten>=4&&beat%2===1)
+   pluck(chord[1+(step%3)]+12,t,.016,down);
+  if(beat===6&&(bar%4===0||(level===11&&zeusPhase>=2&&bar%2===0)))
+   bell(cfg.base+cfg.scale[down?0:4]+12,t,.030);
+  window.PUGNA_MUSIC={enabled:musicOn,mode:musicBarMode,bar:bar+1,beat:beat+1,intensity:inten,bpm};
+  musicStep++;musicNext+=eighth}}
+refreshMusicBtn();
+
 function buzz(ms){if(navigator.vibrate)navigator.vibrate(ms)}
 function burst(wx,wy,n,col,spd=26,life=650,up=18){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=spd*(.3+Math.random());
  particles.push({x:wx,y:wy,vx:Math.cos(a)*v,vy:Math.sin(a)*v*.5-up*Math.random(),
