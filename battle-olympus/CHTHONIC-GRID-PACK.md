@@ -152,3 +152,24 @@ serpent whip · pomegranate seed burst · Cerberus at the gate. Same template:
 - Erinyes as one three-sister grid (above) or three separate bosses?
 - Persephone canonical dress: crimson/black queen vs spring maiden?
 - Nyx scale: same size as the Twelve, or enormous like Zeus?
+
+## 25. Clotho — she who spins (Moirae I, attends Persephone)
+
+Sprite sheet grid, same Clotho Greek Fate, same scale, same ground line, side profile facing right, 8 frames seated posture standing drawing thread from a spindle and winding it in a slow circle, young woman, deep violet dress, distaff under one arm, golden thread trailing from her fingers, plain solid flat black background, no speckle, no moon, no temple, no text, dark storybook engraving style, not cartoon, not Disney, evenly spaced grid
+
+## 26. Lachesis — she who measures (Moirae II, attends Persephone)
+
+Sprite sheet grid, same Lachesis Greek Fate, same scale, same ground line, side profile facing right, 8 frames standing drawing a long golden thread taut between both hands and measuring it against a tall rod, middle-aged woman, deep blue-black dress, stern measuring gaze, plain solid flat black background, no speckle, no moon, no temple, no text, dark storybook engraving style, not cartoon, not Disney, evenly spaced grid
+
+## 27. Atropos — she who cuts (Moirae III, attends Persephone)
+
+Sprite sheet grid, same Atropos Greek Fate, same scale, same ground line, side profile facing right, 8 frames standing raising great bronze shears then closing them on a golden thread then lowering the shears, old woman, black and ember-red dress, cold merciless face, plain solid flat black background, no speckle, no moon, no temple, no text, dark storybook engraving style, not cartoon, not Disney, evenly spaced grid
+
+## 28. The Moirae together — the thread (finale tableau)
+
+Sprite sheet grid, same three Greek Fates Clotho Lachesis and Atropos together as a group, same scale, same ground line, side profile facing right, 8 frames the three sisters passing one long golden thread hand to hand spindle to measuring rod to raised shears, violet blue-black and ember-red dresses, plain solid flat black background, no speckle, no moon, no temple, no text, dark storybook engraving style, not cartoon, not Disney, evenly spaced grid
+
+*In-game now (2026-12-17): the Moirae attend Persephone in the Pomegranate
+Court as placeholder cloaked powers — Clotho glows Phase I, Lachesis
+Phase II, Atropos Phase III, her shears owning the banishment fold. These
+grids replace the placeholders when they land.*
