@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MONOLITH</title>
+<meta name="description" content="MONOLITH — a road-grid city around a stacked-stone temple. Lay roads, settle families, and grow houses only when feet pass their door: water, priest, trader.">
+<meta property="og:title" content="MONOLITH">
+<meta property="og:description" content="Lay roads. Settle families. The temple is the anchor; everything routes around it. Houses grow when water, priest, and trader pass their door.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://kairos-coder.github.io/gaia/monolith/og.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="MONOLITH">
+<meta name="twitter:description" content="A road-grid city around a stacked-stone temple. Houses grow when feet pass their door.">
+<meta name="twitter:image" content="https://kairos-coder.github.io/gaia/monolith/og.svg">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#171208;color:#f3e5c3;font-family:Georgia,serif}
+#app{max-width:560px;margin:0 auto;padding-bottom:14px}
+header{padding:10px 12px 4px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h1{font-size:24px;margin:0;letter-spacing:.22em}
+.sub{font-size:12px;opacity:.8;font-style:italic}
+#stats{font-size:13px;white-space:nowrap;text-align:right;line-height:1.5}
+#stats .neg{color:#ff9a7a;font-weight:bold}
+#wrap{padding:6px}
+canvas{display:block;width:100%;border:2px solid #8a6d2f;border-radius:10px;touch-action:none;background:#c9a45c}
+#tools{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px 6px 6px}
+button{font:inherit;font-size:13px;padding:9px 2px;border-radius:9px;border:1px solid #8a6d2f;background:#2a1f0d;color:#f3e5c3;cursor:pointer}
+button.on{background:#c9972f;color:#1d1405;font-weight:bold}
+button small{display:block;font-size:11px;opacity:.85}
+#stance{display:none;margin:2px 6px 6px;padding:8px;border:1px solid #8a6d2f;border-radius:9px;background:#221806}
+#stance .row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+#stance p{margin:0;font-size:12.5px;line-height:1.45}
+#hint{padding:2px 12px 6px;font-size:13px;line-height:1.5;opacity:.95;min-height:40px}
+b.gold{color:#ffd873}
+#foot{padding:0 12px;font-size:11.5px;line-height:1.5;opacity:.65;display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+#foot button{padding:5px 10px;font-size:12px;flex:none}
+</style></head><body>
+<div id="app">
+<header>
+  <div><h1>MONOLITH</h1><div class="sub">monument first — the city routes around it</div></div>
+  <div id="stats"></div>
+</header>
+<div id="wrap"><canvas id="c" width="800" height="550"></canvas></div>
+<div id="tools"></div>
+<div id="stance"></div>
+<div id="hint"></div>
+<div id="foot">
+  <div>Walkers are <b>placeholder figures</b> (colored rings + icons) until sprite-grid art lands — the walker system is already sprite-ready. Houses grow only when feet pass their door. Progress autosaves on this device.</div>
+  <button id="resetBtn" title="Erase the saved city and start over">↺ Reset</button>
+</div>
+</div>
+<script>
+'use strict';
+/* ============================================================
+   MONOLITH — Pharaoh-layer road-grid city (slices 1–3)
+   Stacked-sprite anchors (temple/well/market/houses drawn as
+   layered canvas slices, Minecraft stacking feel) + walker
+   service system (water / priest / trader) + per-temple stance.
+   No external dependencies. Deterministic-ish: one seeded PRNG.
+   ============================================================ */
+
+// ---------- config ----------
+const COLS = 16, ROWS = 11, T = 50;            // logical canvas 800×550, river = last row
+const RIVER_Y = ROWS - 1;
+const SAVE_KEY = 'monolith.save.v1';
+const START_TREASURY = 60;
+const COSTS = { road: 2, house: 5, well: 18, market: 30, temple: 45, erase: 0 };
+const STANCE_CHANGE_COST = 4;
+const TAX_PERIOD = 900;                        // ticks (~15 s at 60 fps)
+const TAX = [0, 1, 2, 4];                      // per house level, per tax period — modest on purpose
+const ACCUSE_TAX_BONUS = 2;                    // extra tax from an accuse-blessed L3 house
+const WALKER_WAGE = 5;                         // per active walker, per tax period — wages bite
+const POP = [0, 3, 7, 12];                     // per house level
+const SETTLE_TICKS = 240;                      // plot beside a road settles after this
+const EVOLVE_TICKS = 240, DEVOLVE_TICKS = 480; // level change hysteresis (decay is slower)
+const SPAWN_PERIOD = 60, WALKERS_PER_SOURCE = 2; // respawn check cadence; cap per source is the real limit
+const SERVICE_CAP = { water: 1200, food: 1200 }; // priest cap depends on stance, below
+
+/* Per-temple stance. Each temple carries its own stance; its priest
+   carries that stance to the houses he passes.
+   - pity:    longest blessing; priest settles empty plots he passes (refugees taken in).
+   - accuse:  shortest blessing, priest walks faster; accuse-blessed L3 houses pay bonus tax.
+   - silence: middle-length blessing and nothing else — no trade block, no raid cancel.
+              Deliberately NOT the strongest stance; it is the quiet one. */
+const STANCES = {
+  pity:    { label: 'Pity',    icon: '🕊', blessCap: 1500, priestSpeed: 18,
+             flavor: 'The priest takes in whoever arrives: blessing lasts longest, and empty plots he passes settle at once.' },
+  accuse:  { label: 'Accuse',  icon: '⚖', blessCap: 800,  priestSpeed: 13,
+             flavor: 'The priest names names and walks fast: blessing is short, but accuse-blessed great houses pay bonus tax.' },
+  silence: { label: 'Silence', icon: '🤫', blessCap: 1100, priestSpeed: 20,
+             flavor: 'The priest says nothing. A middling blessing, no other effect — the quiet road, not the strong one.' },
+};
+const STANCE_ORDER = ['pity', 'accuse', 'silence'];
+
+/* Sprite-grid-ready walker architecture.
+   Each walker type declares its future sprite sheet layout
+   (4 directions × 4 frames, house standard). `frames.sheet` is
+   null for now → placeholder figure (ring + icon) is drawn.
+   Drop a sheet URL in and drawWalker() picks it up. */
+const WALKER_TYPES = {
+  water:  { service: 'water',  source: 'well',   icon: '💧', color: '#3f8fbf', speed: 16, life: 1500,
+            frames: { sheet: null, cols: 4, rows: 4, placeholder: true } },
+  priest: { service: 'priest', source: 'temple', icon: '🙏', color: '#c9972f', speed: 18, life: 1500,
+            frames: { sheet: null, cols: 4, rows: 4, placeholder: true } },
+  trader: { service: 'food',   source: 'market', icon: '🛒', color: '#7fae4c', speed: 15, life: 1500,
+            frames: { sheet: null, cols: 4, rows: 4, placeholder: true } },
+};
+const TOOLS = [
+  ['road',   '🛣 Road',    COSTS.road + ' grain · drag to lay'],
+  ['house',  '🏠 Plot',    COSTS.house + ' grain · beside a road'],
+  ['temple', '🗿 Temple',  COSTS.temple + ' grain · the anchor'],
+  ['well',   '💧 Well',    COSTS.well + ' grain · water carrier'],
+  ['market', '🛒 Market',  COSTS.market + ' grain · trader'],
+  ['erase',  '⛏ Erase',   'free · no refund'],
+];
+const HINTS = {
+  road:   'Drag to lay <b class="gold">roads</b> (2 grain a tile). Walkers only walk roads — layout is destiny.',
+  house:  'Place <b class="gold">housing plots</b> beside a road. A family settles, then the house grows only when feet pass its door: 💧 water, 🙏 priest, 🛒 trader.',
+  temple: 'The <b class="gold">temple</b> is a stacked-stone anchor; everything routes around it. Its priest blesses houses he passes. Tap a placed temple to change its stance.',
+  well:   'A <b class="gold">well</b> sends out a water carrier. Houses need water to grow past a hut.',
+  market: 'A <b class="gold">market</b> sends out a trader. Great houses (level 3) need water, blessing, and goods — all three, kept fresh.',
+  erase:  'Erase tiles. No refunds — the stone remembers.',
+};
+
+// ---------- deterministic PRNG (mulberry32) ----------
+let rngState = 20261218 >>> 0;
+function rng() {
+  rngState = (rngState + 0x6D2B79F5) >>> 0;
+  let t = rngState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// ---------- state ----------
+let grid, houses, temples, walkers, treasury, tickCount, boatX, floaters;
+let tool = 'road', selectedTemple = null; // "x,y" key
+
+const key = (x, y) => x + ',' + y;
+const inGrid = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS;
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function roadAdj(x, y) {
+  return DIRS.some(([dx, dy]) => inGrid(x + dx, y + dy) && grid[y + dy][x + dx] === 'road');
+}
+function popTotal() { return Object.values(houses).reduce((a, h) => a + POP[h.level], 0); }
+
+function blankState() {
+  grid = Array.from({ length: ROWS }, () => Array(COLS).fill(''));
+  houses = {}; temples = {}; walkers = []; floaters = [];
+  treasury = START_TREASURY; tickCount = 0; boatX = -70;
+  rngState = 20261218 >>> 0; selectedTemple = null;
+}
+function addHouse(x, y, level, svc) {
+  grid[y][x] = 'house';
+  houses[key(x, y)] = {
+    x, y, level: level || 0, settle: level ? SETTLE_TICKS : 0,
+    svc: Object.assign({ water: 0, priest: 0, food: 0 }, svc || {}),
+    blessStance: null, evolve: 0, devolve: 0,
+  };
+}
+function addTemple(x, y, stance) {
+  grid[y][x] = 'temple';
+  temples[key(x, y)] = { x, y, stance: stance || 'pity' };
+}
+
+/* Seeded starter village: first screen is alive — roads laid,
+   temple anchored, walkers already out, houses at mixed levels. */
+function seedStarter() {
+  blankState();
+  for (let x = 1; x < 15; x++) grid[5][x] = 'road';
+  for (let y = 2; y < 9; y++) if (grid[y][8] === '') grid[y][8] = 'road';
+  addTemple(7, 4, 'pity');
+  grid[6][3] = 'well';
+  grid[6][12] = 'market';
+  addHouse(2, 4, 1, { water: 700 });
+  addHouse(4, 4, 2, { water: 900, priest: 600 });
+  addHouse(6, 4, 2, { water: 500, priest: 1100 });
+  addHouse(10, 4, 1, { priest: 500 });
+  addHouse(13, 4, 1, { food: 800 });
+  addHouse(5, 6, 2, { water: 1000, food: 600 });
+  addHouse(10, 6, 1, { food: 700 });
+  addHouse(7, 7, 1, { priest: 400 });
+  addHouse(9, 3, 0, {});           // fresh plot, family on the way
+  houses[key(9, 3)].settle = 120;
+  spawnWalkers(true);
+}
+
+// ---------- placement ----------
+function place(toolId, x, y, opts) {
+  opts = opts || {};
+  if (!inGrid(x, y)) return { ok: false, reason: 'off-grid' };
+  if (y === RIVER_Y) return { ok: false, reason: 'river' };
+  const cur = grid[y][x];
+  if (toolId === 'erase') {
+    if (!cur) return { ok: false, reason: 'empty' };
+    delete houses[key(x, y)]; delete temples[key(x, y)];
+    if (selectedTemple === key(x, y)) selectedTemple = null;
+    grid[y][x] = '';
+    return { ok: true };
+  }
+  if (!COSTS.hasOwnProperty(toolId)) return { ok: false, reason: 'unknown-tool' };
+  if (cur) return { ok: false, reason: 'occupied' };
+  const cost = opts.free ? 0 : COSTS[toolId];
+  if (treasury < cost) return { ok: false, reason: 'cannot-afford', cost };
+  treasury -= cost;
+  if (toolId === 'house') addHouse(x, y, 0);
+  else if (toolId === 'temple') { addTemple(x, y, 'pity'); spawnWalkers(true); }
+  else { grid[y][x] = toolId; if (toolId === 'well' || toolId === 'market') spawnWalkers(true); }
+  return { ok: true, cost };
+}
+
+function setStance(x, y, stance) {
+  const t = temples[key(x, y)];
+  if (!t) return { ok: false, reason: 'no-temple' };
+  if (!STANCES[stance]) return { ok: false, reason: 'unknown-stance' };
+  t.stance = stance;
+  return { ok: true, stance };
+}
+function cycleStance(x, y) {
+  const t = temples[key(x, y)];
+  if (!t) return { ok: false, reason: 'no-temple' };
+  if (treasury < STANCE_CHANGE_COST) return { ok: false, reason: 'cannot-afford', cost: STANCE_CHANGE_COST };
+  treasury -= STANCE_CHANGE_COST;
+  const next = STANCE_ORDER[(STANCE_ORDER.indexOf(t.stance) + 1) % STANCE_ORDER.length];
+  return setStance(x, y, next);
+}
+
+// ---------- walkers ----------
+function spawnWalkers(immediate) {
+  for (const [type, cfg] of Object.entries(WALKER_TYPES)) {
+    for (let y = 0; y < RIVER_Y; y++) for (let x = 0; x < COLS; x++) {
+      if (grid[y][x] !== cfg.source) continue;
+      const home = key(x, y);
+      if (walkers.filter(w => w.home === home).length >= WALKERS_PER_SOURCE) continue;
+      if (!immediate && tickCount % SPAWN_PERIOD !== 0) continue;
+      const r = DIRS.map(([dx, dy]) => [x + dx, y + dy])
+        .find(([a, b]) => inGrid(a, b) && grid[b][a] === 'road');
+      if (!r) continue; // source not touching a road sends nobody — layout matters
+      const stance = type === 'priest' && temples[home] ? temples[home].stance : null;
+      walkers.push({
+        type, service: cfg.service, home, stance,
+        x: r[0], y: r[1], px: r[0], py: r[1], dir: [0, 0],
+        life: Math.round(cfg.life * (0.85 + rng() * 0.3)), moveClock: 0, // staggered so a source's walkers don't die in sync phase: rng() * 6.28,
+      });
+    }
+  }
+}
+function walkerSpeed(w) {
+  if (w.type === 'priest' && w.stance) return STANCES[w.stance].priestSpeed;
+  return WALKER_TYPES[w.type].speed;
+}
+function stepWalkers() {
+  for (const w of walkers) {
+    w.life--;
+    // service adjacent houses (and plots, for a pity priest)
+    for (const [dx, dy] of DIRS) {
+      const h = houses[key(w.x + dx, w.y + dy)];
+      if (!h) continue;
+      if (w.type === 'priest') {
+        const cap = STANCES[w.stance || 'pity'].blessCap;
+        h.svc.priest = Math.min(cap, h.svc.priest + 8);
+        h.blessStance = w.stance;
+        if (w.stance === 'pity' && h.level === 0) h.settle = SETTLE_TICKS; // refugees taken in
+      } else {
+        h.svc[w.service] = Math.min(SERVICE_CAP[w.service], h.svc[w.service] + 8);
+      }
+    }
+    if (++w.moveClock >= walkerSpeed(w)) {
+      w.moveClock = 0;
+      const all = DIRS.filter(([dx, dy]) => inGrid(w.x + dx, w.y + dy) && grid[w.y + dy][w.x + dx] === 'road');
+      const fwd = all.filter(([dx, dy]) => !(dx === -w.dir[0] && dy === -w.dir[1]));
+      const opts = fwd.length ? fwd : all;
+      if (opts.length) {
+        const pick = opts[Math.floor(rng() * opts.length)];
+        w.px = w.x; w.py = w.y; w.x += pick[0]; w.y += pick[1]; w.dir = pick;
+      }
+    }
+  }
+  walkers = walkers.filter(w => w.life > 0 && grid[w.y] && grid[w.y][w.x] === 'road');
+}
+
+// ---------- houses / economy ----------
+function stepHouses() {
+  for (const h of Object.values(houses)) {
+    for (const s in h.svc) h.svc[s] = Math.max(0, h.svc[s] - 1); // services decay
+    if (h.level === 0) {
+      if (roadAdj(h.x, h.y)) h.settle++;
+      if (h.settle >= SETTLE_TICKS) { h.level = 1; floater(h.x, h.y, '🏠 settled'); }
+      continue;
+    }
+    if (!roadAdj(h.x, h.y)) { h.level = 0; h.settle = 0; continue; } // road cut → family leaves
+    const active = ['water', 'priest', 'food'].filter(s => h.svc[s] > 0).length;
+    const target = active >= 3 ? 3 : active >= 2 ? 2 : 1;
+    if (target > h.level) { if (++h.evolve >= EVOLVE_TICKS) { h.level++; h.evolve = 0; floater(h.x, h.y, '⭐'.repeat(h.level)); } }
+    else h.evolve = 0;
+    if (target < h.level) { if (++h.devolve >= DEVOLVE_TICKS) { h.level--; h.devolve = 0; floater(h.x, h.y, '▽'); } }
+    else h.devolve = 0;
+  }
+}
+function floater(x, y, text) { floaters.push({ x, y, text, life: 110 }); }
+function stepEconomy() {
+  if (tickCount % TAX_PERIOD !== 0 || tickCount === 0) return;
+  let tax = 0;
+  for (const h of Object.values(houses)) {
+    tax += TAX[h.level];
+    if (h.level === 3 && h.blessStance === 'accuse' && h.svc.priest > 0) tax += ACCUSE_TAX_BONUS;
+  }
+  const wages = walkers.length * WALKER_WAGE;
+  treasury += tax - wages;
+  floater(COLS / 2 - 2, 0, '+' + tax + ' tax');
+  floater(COLS / 2 + 1, 0, '−' + wages + ' wages');
+}
+
+// ---------- simulation step ----------
+function step() {
+  tickCount++;
+  if (tickCount % SPAWN_PERIOD === 0) spawnWalkers(false);
+  stepWalkers();
+  stepHouses();
+  stepEconomy();
+  boatX += 0.55; if (boatX > COLS * T + 70) boatX = -70; // boat on the river row
+  floaters = floaters.filter(f => --f.life > 0);
+  if (tickCount % 600 === 0) saveGame();
+}
+
+// ---------- save envelope with backup rotation ----------
+function serialize() {
+  return {
+    v: 1, savedAt: new Date().toISOString(),
+    state: {
+      grid, houses, temples, treasury, tickCount, boatX, rngState,
+      walkers: walkers.map(w => ({ ...w })),
+    },
+  };
+}
+function saveGame() {
+  try {
+    const prev = localStorage.getItem(SAVE_KEY);
+    if (prev) { // rotate backups: .bak2 → .bak3, .bak1 → .bak2, current → .bak1
+      const b1 = localStorage.getItem(SAVE_KEY + '.bak1');
+      const b2 = localStorage.getItem(SAVE_KEY + '.bak2');
+      if (b2) localStorage.setItem(SAVE_KEY + '.bak3', b2);
+      if (b1) localStorage.setItem(SAVE_KEY + '.bak2', b1);
+      localStorage.setItem(SAVE_KEY + '.bak1', prev);
+    }
+    localStorage.setItem(SAVE_KEY, JSON.stringify(serialize()));
+    return { ok: true };
+  } catch (e) { return { ok: false, reason: String(e) }; }
+}
+function loadGame() {
+  for (const k of [SAVE_KEY, SAVE_KEY + '.bak1', SAVE_KEY + '.bak2', SAVE_KEY + '.bak3']) {
+    try {
+      const raw = localStorage.getItem(k);
+      if (!raw) continue;
+      const env = JSON.parse(raw);
+      if (!env || env.v !== 1 || !env.state || !Array.isArray(env.state.grid)) continue;
+      const s = env.state;
+      grid = s.grid; houses = s.houses || {}; temples = s.temples || {};
+      walkers = s.walkers || []; treasury = s.treasury; tickCount = s.tickCount || 0;
+      boatX = s.boatX || -70; rngState = (s.rngState || 20261218) >>> 0;
+      floaters = []; selectedTemple = null;
+      return true;
+    } catch (e) { /* corrupt slot → try the next backup */ }
+  }
+  return false;
+}
+function resetGame() {
+  try {
+    [SAVE_KEY, SAVE_KEY + '.bak1', SAVE_KEY + '.bak2', SAVE_KEY + '.bak3']
+      .forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+  seedStarter();
+  saveGame();
+  refreshStancePanel();
+  return { ok: true };
+}
+
+// ---------- drawing ----------
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+/* Stacked-sprite anchor drawing: the same footprint slice is
+   redrawn layer over layer, each slice offset upward — the
+   Minecraft sprite-stacking feel, until real stacked art lands. */
+function drawStacked(px, py, layers, slice) {
+  ctx.fillStyle = 'rgba(60,40,10,.35)';
+  ctx.beginPath(); ctx.ellipse(px + T / 2, py + T - 5, T * .42, 7, 0, 0, 7); ctx.fill();
+  for (let i = 0; i < layers; i++) slice(px, py - i * 3, layers === 1 ? 1 : i / (layers - 1), i);
+}
+function drawTemple(px, py, t) {
+  drawStacked(px, py, 9, (sx, sy, f, i) => {
+    const inset = 4 + f * 9;                       // stepped stone courses narrowing upward
+    ctx.fillStyle = f > .75 ? '#efe2c2' : (i % 2 ? '#d9c69a' : '#cdb586');
+    ctx.fillRect(sx + inset, sy + 30, T - inset * 2, 15);
+    if (f > .25 && f < .8) {                       // colonnade shadow line
+      ctx.fillStyle = 'rgba(122,92,40,.55)';
+      for (let c = 0; c < 4; c++) ctx.fillRect(sx + 11 + c * 8, sy + 33, 3, 11);
+    }
+    if (f === 1) {                                 // pediment + the monolith slab itself
+      ctx.fillStyle = '#8a6d2f';
+      ctx.beginPath(); ctx.moveTo(sx + 8, sy + 31); ctx.lineTo(sx + T / 2, sy + 20); ctx.lineTo(sx + T - 8, sy + 31); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#4a4238';
+      ctx.fillRect(sx + T / 2 - 4, sy - 6, 8, 30);  // standing stone rising through the roof
+      ctx.fillStyle = '#6b5f4c';
+      ctx.fillRect(sx + T / 2 - 4, sy - 6, 3, 30);
+      ctx.fillStyle = '#ffb347';
+      ctx.beginPath(); ctx.arc(sx + T / 2, sy - 10 + Math.sin(tickCount / 6) * 1.5, 3.2, 0, 7); ctx.fill();
+    }
+  });
+  // stance chip
+  const st = STANCES[t.stance];
+  ctx.font = '13px serif'; ctx.fillStyle = 'rgba(23,18,8,.78)';
+  ctx.beginPath(); ctx.arc(px + T - 9, py + 9, 9, 0, 7); ctx.fill();
+  ctx.fillText(st.icon, px + T - 15.5, py + 14);
+  if (selectedTemple === key(t.x, t.y)) {
+    ctx.strokeStyle = '#ffd873'; ctx.lineWidth = 2.5;
+    ctx.strokeRect(px + 2, py - 14, T - 4, T + 12); ctx.lineWidth = 1;
+  }
+}
+function drawHouse(px, py, h) {
+  if (!h || h.level === 0) { // unsettled plot
+    ctx.strokeStyle = '#fff2cf'; ctx.setLineDash([5, 4]);
+    ctx.strokeRect(px + 7, py + 7, T - 14, T - 14); ctx.setLineDash([]);
+    ctx.font = '15px serif'; ctx.fillText('⛺', px + 16, py + 31);
+    if (h && roadAdj(h.x, h.y)) { // family arriving
+      ctx.fillStyle = 'rgba(23,18,8,.55)'; ctx.fillRect(px + 8, py + T - 9, T - 16, 4);
+      ctx.fillStyle = '#ffd873'; ctx.fillRect(px + 8, py + T - 9, (T - 16) * Math.min(1, h.settle / SETTLE_TICKS), 4);
+    }
+    return;
+  }
+  const roofs = ['#b5672a', '#a33f22', '#7d2a4d'], walls = ['#e8d9ae', '#f2e3ba', '#fff0c4'];
+  drawStacked(px, py, 3 + h.level * 2, (sx, sy, f) => {
+    ctx.fillStyle = walls[h.level - 1];
+    ctx.fillRect(sx + 11, sy + 26, T - 22, 18);
+    ctx.fillStyle = 'rgba(122,92,40,.35)';
+    ctx.fillRect(sx + 11, sy + 40, T - 22, 4);
+  });
+  ctx.fillStyle = roofs[h.level - 1];
+  ctx.beginPath();
+  ctx.moveTo(px + 7, py + 27 - h.level * 5);
+  ctx.lineTo(px + T / 2, py + 9 - h.level * 6);
+  ctx.lineTo(px + T - 7, py + 27 - h.level * 5);
+  ctx.closePath(); ctx.fill();
+  ctx.font = '10px serif'; ctx.fillText('⭐'.repeat(h.level), px + 9, py + T - 2);
+  // service pips: water / priest / food, lit while fresh
+  const pips = [['water', '#3f8fbf'], ['priest', '#c9972f'], ['food', '#7fae4c']];
+  pips.forEach(([s, c], i) => {
+    ctx.fillStyle = h.svc[s] > 0 ? c : 'rgba(60,45,20,.35)';
+    ctx.beginPath(); ctx.arc(px + 13 + i * 12, py + 8, 4, 0, 7); ctx.fill();
+  });
+}
+function drawWell(px, py) {
+  drawStacked(px, py, 4, (sx, sy, f) => {
+    ctx.fillStyle = f === 1 ? '#9b8f7a' : '#857963';
+    ctx.beginPath(); ctx.ellipse(sx + T / 2, sy + 34, 14 - f * 2, 8, 0, 0, 7); ctx.fill();
+    if (f === 1) { ctx.fillStyle = '#2e6f8e'; ctx.beginPath(); ctx.ellipse(sx + T / 2, sy + 33, 9, 5, 0, 0, 7); ctx.fill(); }
+  });
+  ctx.font = '14px serif'; ctx.fillText('💧', px + 18, py + 20);
+}
+function drawMarket(px, py) {
+  drawStacked(px, py, 5, (sx, sy, f) => {
+    ctx.fillStyle = f > .7 ? '#a33f22' : '#e0cfa0';
+    ctx.fillRect(sx + 7, sy + 28, T - 14, 15);
+    if (f === 1) { // striped awning
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#f2e3ba' : '#a33f22'; ctx.fillRect(sx + 5 + i * 10, sy + 24, 10, 7); }
+    }
+  });
+  ctx.font = '15px serif'; ctx.fillText('🛒', px + 17, py + 44);
+}
+function drawWalker(w) {
+  const cfg = WALKER_TYPES[w.type];
+  const f = Math.min(1, w.moveClock / walkerSpeed(w));
+  const x = (w.px + (w.x - w.px) * f) * T + T / 2;
+  const y = (w.py + (w.y - w.py) * f) * T + T / 2 + Math.sin(tickCount / 5 + w.phase) * 2;
+  if (cfg.frames.sheet) { /* sprite-grid sheet lands here: 4 dirs × 4 frames */ }
+  // placeholder figure: colored ring + icon (labeled in the page footnote)
+  ctx.fillStyle = 'rgba(60,40,10,.3)';
+  ctx.beginPath(); ctx.ellipse(x, y + 11, 9, 3.5, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = cfg.color;
+  ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#f3e5c3'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.lineWidth = 1;
+  ctx.font = '13px serif'; ctx.fillText(cfg.icon, x - 7.5, y + 5);
+}
+function drawBoat() {
+  const y = RIVER_Y * T;
+  drawStacked(boatX, y, 4, (sx, sy, f) => { // stacked hull slices
+    ctx.fillStyle = f === 1 ? '#8a5a2b' : '#6e4520';
+    ctx.beginPath();
+    ctx.moveTo(sx + 2 + f * 4, sy + 36); ctx.lineTo(sx + 52 - f * 4, sy + 36);
+    ctx.lineTo(sx + 44, sy + 46); ctx.lineTo(sx + 10, sy + 46);
+    ctx.closePath(); ctx.fill();
+  });
+  ctx.strokeStyle = '#4a3520'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(boatX + 27, y + 36); ctx.lineTo(boatX + 27, y + 6); ctx.stroke(); ctx.lineWidth = 1;
+  ctx.fillStyle = '#f2e3ba';
+  ctx.beginPath(); ctx.moveTo(boatX + 29, y + 8); ctx.lineTo(boatX + 29, y + 30); ctx.lineTo(boatX + 46, y + 30); ctx.closePath(); ctx.fill();
+}
+function draw() {
+  ctx.clearRect(0, 0, COLS * T, ROWS * T);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const px = x * T, py = y * T;
+    if (y === RIVER_Y) {
+      ctx.fillStyle = '#2e6f8e'; ctx.fillRect(px, py, T, T);
+      ctx.fillStyle = 'rgba(255,255,255,.25)';
+      ctx.fillRect(px + ((tickCount / 2 + x * 17) % 40), py + 14, 16, 2);
+      ctx.fillRect(px + ((tickCount / 3 + x * 29) % 40), py + 34, 12, 2);
+      continue;
+    }
+    ctx.fillStyle = (x + y) % 2 ? '#c9a45c' : '#bf9a52';
+    ctx.fillRect(px, py, T, T);
+    ctx.strokeStyle = 'rgba(90,64,20,.25)'; ctx.strokeRect(px + .5, py + .5, T - 1, T - 1);
+    if (grid[y][x] === 'road') {
+      ctx.fillStyle = '#8d8577'; ctx.fillRect(px + 4, py + 4, T - 8, T - 8);
+      ctx.fillStyle = '#a79d8a';
+      ctx.fillRect(px + 10, py + 10, T - 20, T - 20);
+      for (const [dx, dy] of DIRS) // connector arms toward road neighbors
+        if (inGrid(x + dx, y + dy) && grid[y + dy][x + dx] === 'road')
+          ctx.fillRect(px + T / 2 + dx * 10 - (dx ? 10 : 7), py + T / 2 + dy * 10 - (dy ? 10 : 7), dx ? 20 : 14, dy ? 20 : 14);
+    }
+  }
+  drawBoat();
+  // buildings back-to-front so stacks overlap correctly
+  for (let y = 0; y < RIVER_Y; y++) for (let x = 0; x < COLS; x++) {
+    const t = grid[y][x], px = x * T, py = y * T;
+    if (t === 'house') drawHouse(px, py, houses[key(x, y)]);
+    else if (t === 'temple') drawTemple(px, py, temples[key(x, y)]);
+    else if (t === 'well') drawWell(px, py);
+    else if (t === 'market') drawMarket(px, py);
+  }
+  walkers.forEach(drawWalker);
+  ctx.font = 'bold 14px Georgia,serif';
+  for (const f of floaters) {
+    ctx.fillStyle = 'rgba(23,18,8,' + Math.min(1, f.life / 60) + ')';
+    ctx.fillText(f.text, f.x * T + 6, f.y * T + 20 - (110 - f.life) * .25);
+  }
+  const hs = Object.values(houses);
+  document.getElementById('stats').innerHTML =
+    '👥 ' + popTotal() + ' · 🏠 ' + hs.filter(h => h.level > 0).length + '/' + hs.length +
+    '<br>🪙 <span class="' + (treasury < 0 ? 'neg' : '') + '">' + treasury + ' grain</span> · day ' + (Math.floor(tickCount / 3600) + 1);
+}
+
+// ---------- UI ----------
+const toolsEl = document.getElementById('tools');
+const hintEl = document.getElementById('hint');
+function setHint(html) { hintEl.innerHTML = html; }
+TOOLS.forEach(([id, label, sub]) => {
+  const b = document.createElement('button');
+  b.innerHTML = label + '<small>' + sub + '</small>';
+  b.className = id === tool ? 'on' : '';
+  b.onclick = () => {
+    tool = id;
+    [...toolsEl.children].forEach(x => x.classList.toggle('on', x === b));
+    setHint(HINTS[id]);
+  };
+  toolsEl.appendChild(b);
+});
+function refreshStancePanel() {
+  const el = document.getElementById('stance');
+  const t = selectedTemple ? temples[selectedTemple] : null;
+  if (!t) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.style.display = 'block';
+  el.innerHTML = '<p>🗿 <b>Temple stance: ' + STANCES[t.stance].icon + ' ' + STANCES[t.stance].label + '</b> — ' +
+    STANCES[t.stance].flavor + '<br><i>Each temple keeps its own stance. Changing it costs ' + STANCE_CHANGE_COST + ' grain (tap the temple to cycle, or pick below).</i></p>' +
+    '<div class="row">' + STANCE_ORDER.map(s =>
+      '<button data-stance="' + s + '" class="' + (s === t.stance ? 'on' : '') + '">' + STANCES[s].icon + ' ' + STANCES[s].label + '</button>'
+    ).join('') + '</div>';
+  [...el.querySelectorAll('button')].forEach(b => {
+    b.onclick = () => {
+      if (b.dataset.stance === t.stance) return;
+      if (treasury < STANCE_CHANGE_COST) { setHint('Not enough grain to re-stance the temple (' + STANCE_CHANGE_COST + ' needed).'); return; }
+      treasury -= STANCE_CHANGE_COST;
+      setStance(t.x, t.y, b.dataset.stance);
+      setHint('The temple now stands in <b class="gold">' + STANCES[b.dataset.stance].label + '</b>. ' + STANCES[b.dataset.stance].flavor);
+      refreshStancePanel();
+    };
+  });
+}
+let down = false, lastTile = null;
+function tileFromEvent(e) {
+  const r = cv.getBoundingClientRect();
+  return [Math.floor((e.clientX - r.left) / r.width * COLS),
+          Math.floor((e.clientY - r.top) / r.height * ROWS)];
+}
+function applyAt(x, y, isDrag) {
+  if (!inGrid(x, y)) return;
+  if (y === RIVER_Y) { if (!isDrag) setHint('The river is a road for boats, not for building.'); return; }
+  if (grid[y][x] === 'temple' && tool !== 'erase') {
+    if (isDrag) return;
+    selectedTemple = key(x, y);
+    const r = cycleStance(x, y);
+    if (r.ok) setHint('Temple stance → <b class="gold">' + STANCES[r.stance].icon + ' ' + STANCES[r.stance].label + '</b> (−' + STANCE_CHANGE_COST + ' grain). ' + STANCES[r.stance].flavor);
+    else setHint('Not enough grain to change stance (' + STANCE_CHANGE_COST + ' needed). The temple keeps its stance.');
+    refreshStancePanel();
+    return;
+  }
+  const r = place(tool, x, y);
+  if (!r.ok && !isDrag) {
+    if (r.reason === 'cannot-afford') setHint('Not enough grain — that costs <b class="gold">' + r.cost + '</b>. Tax comes in every ~15 seconds; walkers draw wages at the same bell.');
+    else if (r.reason === 'occupied') setHint('That tile is taken. Erase it first if you mean to rebuild.');
+  }
+  if (r.ok && tool === 'temple') { selectedTemple = key(x, y); refreshStancePanel(); }
+  if (r.ok && tool === 'erase' && selectedTemple && !temples[selectedTemple]) refreshStancePanel();
+}
+cv.addEventListener('pointerdown', e => {
+  down = true;
+  const [x, y] = tileFromEvent(e);
+  lastTile = key(x, y);
+  applyAt(x, y, false);
+});
+cv.addEventListener('pointermove', e => {
+  if (!down || (tool !== 'road' && tool !== 'erase')) return;
+  const [x, y] = tileFromEvent(e);
+  if (key(x, y) === lastTile) return;
+  lastTile = key(x, y);
+  applyAt(x, y, true);
+});
+addEventListener('pointerup', () => { down = false; lastTile = null; });
+document.getElementById('resetBtn').onclick = () => {
+  if (confirm('Erase the saved city and start MONOLITH over?')) {
+    resetGame();
+    setHint(HINTS[tool]);
+  }
+};
+addEventListener('beforeunload', saveGame);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
+
+// ---------- headless QA API ----------
+window.MONOLITH = {
+  version: 'monolith-1',
+  state() {
+    const counts = {};
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
+      if (grid[y][x]) counts[grid[y][x]] = (counts[grid[y][x]] || 0) + 1;
+    return {
+      tick: tickCount, treasury, pop: popTotal(), counts,
+      houses: Object.values(houses).map(h => ({ x: h.x, y: h.y, level: h.level, svc: { ...h.svc }, blessStance: h.blessStance })),
+      temples: Object.values(temples).map(t => ({ x: t.x, y: t.y, stance: t.stance })),
+      walkers: walkers.map(w => ({ type: w.type, x: w.x, y: w.y, home: w.home, stance: w.stance })),
+      boatX,
+    };
+  },
+  place(toolId, x, y, opts) { return place(toolId, x, y, opts); },
+  tick(n) { for (let i = 0; i < (n || 1); i++) step(); draw(); return this.state(); },
+  setStance(x, y, stance) { return setStance(x, y, stance); },
+  save() { return saveGame(); },
+  reset() { const r = resetGame(); draw(); return r; },
+};
+
+// ---------- boot ----------
+if (!loadGame()) { seedStarter(); saveGame(); }
+setHint(HINTS[tool]);
+draw();
+(function loop() { step(); draw(); requestAnimationFrame(loop); })();
+</script>
+<script data-goatcounter="https://gaia.goatcounter.com/count"
+    async src="//gc.zgo.at/count.js"></script>
+</body></html>
