@@ -211,7 +211,7 @@ const TWELVE=[
 {name:"Hermes",sym:"🪽",hp:70,atk:9,sprite:"hermes-caduceus",taunt:"Axe against caduceus, housekeeper. Catch me if you can."},
 {name:"Dionysus",sym:"🍇",hp:80,atk:10,sprite:"dionysus-thyrsus",taunt:"Drink first. Fight after."},
 {name:"Aphrodite",sym:"🌹",hp:85,atk:11,sprite:"aphrodite-roses",taunt:"Love is a battlefield, darling."},
-{name:"Artemis",sym:"🏹",hp:90,atk:13,sprite:"artemis-loose",taunt:"The hunt begins."},
+{name:"Artemis",sym:"🏹",hp:102,atk:14,sprite:"artemis-loose",taunt:"The hunt begins. Hermes taught you, Dionysus warmed you — I am the first wall. Run well."},
 {name:"Apollo",sym:"☀️",hp:95,atk:13,sprite:"apollo-shoot",taunt:"The sun does not blink."},
 {name:"Demeter",sym:"🌾",hp:105,atk:12,sprite:"demeter-scatter",taunt:"The earth provides. And takes."},
 {name:"Hephaestus",sym:"🔨",hp:115,atk:13,sprite:"hephaestus-hammer",taunt:"I forged better than you."},
@@ -395,11 +395,99 @@ function feelVictory(now,final){
  if(hero){heroActSprite=hero.specSprite||hero.actSprite; /* Hades cast raise, Hestia tend */
   heroActStart=now;heroActUntil=now+(final?1250:900)}
  burst(px,py-24,26,['#ffe9a8','#ffd76a','#fff6d8'],36,1100,44)}
-function feelHeroPose(now){let tilt=heroTilt,lift=0,scale=1,glow=0;
+function feelHeroPose(now){let tilt=heroTilt,lift=0,scale=1,glow=0,sy=1,skew=0,shadow=1;
  if(now<dodgeUntil){tilt+=dodgeVx*.22;scale=1.07}
  if(now<victoryUntil){const k=Math.min(1,Math.max(0,(now-victoryStart)/Math.max(1,victoryUntil-victoryStart)));
   const s=Math.sin(k*Math.PI);lift=s*(level===11?16:11);tilt-=.10*s;scale*=1+.07*s;glow=s}
- return{tilt,lift,scale,glow}}
+ /* HERO IDLE: breathing anchored at the feet (scaleY grows upward from the
+    ground line, no lift, no skating), robe sway as a whisper of skew. */
+ if(IDLE_ON&&hero&&idleAmt>.01&&now>=dodgeUntil&&now>=victoryUntil){
+  const hades=hero.name==='HADES',br=Math.sin(now/(hades?620:780));
+  sy*=1+idleAmt*(hades?.017:.012)*br;
+  scale*=1+idleAmt*.004*br;
+  skew=idleAmt*(hades?.020:.013)*Math.sin(now/940+1.3);
+  tilt+=idleAmt*.008*Math.sin(now/1250);
+  shadow=1+idleAmt*.07*br;
+  if(!hades)glow=Math.max(glow,idleAmt*(.30+.20*Math.sin(now/520)))} /* Hestia hearth glow */
+ return{tilt,lift,scale,glow,sy,skew,shadow}}
+/* ---- HERO IDLE (2026-12-17): Matthew "improve the idle animation for hades"
+   Procedural only — the rejected clean walk-v2 stays out. Held stride frame
+   + breathing/sway (feelHeroPose), cape-edge ember motes, golden-axe glint
+   sweep, crown sparkle, breathing ground shadow. Hestia: gentler hearth
+   version, warm embers rising + soft glow pulse. Eases in after .4s still,
+   breaks instantly on move/strike/dodge. ?idle=0 kill-switch. Motes capped,
+   no per-frame allocation beyond the capped pool. */
+const IDLE_ON=new URLSearchParams(location.search).get('idle')!=='0';
+const IDLE_TUNE={delay:400,moteCap:22,spawnMs:240,glintEvery:3400,glintMs:480,crownEvery:2700};
+let idleAmt=0,idleMotes=[],idleSpawnAt=0,heroVelX=0,heroVelY=0,_idlePrevX=null,_idlePrevY=null;
+function heroIdleTick(now,dt){
+ if(_idlePrevX!==null&&dt>0){ /* smoothed hero velocity — Artemis leads with it */
+  const vx=Math.max(-260,Math.min(260,(px-_idlePrevX)/dt)),
+        vy=Math.max(-260,Math.min(260,(py-_idlePrevY)/dt));
+  heroVelX+=(vx-heroVelX)*.35;heroVelY+=(vy-heroVelY)*.35}
+ _idlePrevX=px;_idlePrevY=py;
+ if(!IDLE_ON||!hero||over){idleAmt=0;idleMotes.length=0;return}
+ const still=now-feelMoveAt>IDLE_TUNE.delay&&now>=dodgeUntil&&now>=heroStaggerUntil&&
+  !(heroActSprite&&now<heroActUntil);
+ const target=still?1:0;
+ idleAmt+=(target-idleAmt)*Math.min(1,dt*(target?1.7:16)); /* in slow, out instant */
+ if(target===0&&idleAmt<.02)idleAmt=0;
+ if(idleAmt>.35&&now>=idleSpawnAt&&idleMotes.length<IDLE_TUNE.moteCap){
+  idleSpawnAt=now+IDLE_TUNE.spawnMs;
+  const hades=hero.name==='HADES';
+  idleMotes.push(hades?
+   {x:px-face*(10+Math.random()*9),y:py-12-Math.random()*26,
+    vx:-face*(3+Math.random()*5),vy:-(5+Math.random()*7),
+    col:['rgba(255,120,80,.85)','rgba(201,184,255,.8)','rgba(255,215,106,.85)'][Math.floor(Math.random()*3)],
+    born:now,until:now+1300+Math.random()*600,sz:1.5+Math.random()*1.6}:
+   {x:px+(Math.random()-.5)*20,y:py-8-Math.random()*14,
+    vx:(Math.random()-.5)*4,vy:-(10+Math.random()*9),
+    col:['rgba(255,179,92,.9)','rgba(255,215,106,.9)','rgba(255,138,58,.85)'][Math.floor(Math.random()*3)],
+    born:now,until:now+1100+Math.random()*500,sz:1.4+Math.random()*1.5})}
+ if(idleMotes.length)idleMotes=idleMotes.filter(m=>now<m.until)}
+function drawHeroIdleFx(now,q){ /* q:{x,y,hs} screen-space hero anchor, feet at q.y */
+ if(!IDLE_ON||!hero||idleAmt<=.02)return;
+ const hs=q.hs,hades=hero.name==='HADES';
+ x.save();
+ /* breathing ground shadow pulse */
+ x.fillStyle=`rgba(0,0,0,${.20*idleAmt})`;x.beginPath();
+ x.ellipse(q.x,q.y,hs*.40*(1+.06*Math.sin(now/620)),hs*.115,0,0,7);x.fill();
+ /* cape-edge / hearth embers (world-space motes, drawn relative to hero) */
+ for(const m of idleMotes){const age=(now-m.born)/1000,
+   k=hs/54,mx=q.x+(m.x+m.vx*age-px)*k,my=q.y+(m.y+m.vy*age-py)*k;
+  x.globalAlpha=idleAmt*Math.max(0,1-(now-m.born)/(m.until-m.born));
+  x.fillStyle=m.col;const sz=m.sz*Math.max(.7,k);
+  x.fillRect(mx-sz/2,my-sz/2,sz,sz)}
+ x.globalAlpha=1;
+ if(hades){
+  /* golden-axe glint sweep: a bright diagonal kiss along the low axe */
+  const gp=(now%IDLE_TUNE.glintEvery)/IDLE_TUNE.glintMs;
+  if(gp<1){const ax=q.x-face*hs*.33,ay=q.y-hs*.27,
+     gx=ax-face*hs*.10+face*hs*.20*gp,gy=ay+hs*.07-hs*.14*gp;
+   x.strokeStyle=`rgba(255,233,168,${.85*Math.sin(gp*Math.PI)*idleAmt})`;
+   x.lineWidth=Math.max(1.6,hs*.028);x.lineCap='round';
+   x.shadowColor='#ffd76a';x.shadowBlur=9;x.beginPath();
+   x.moveTo(gx-face*hs*.07,gy+hs*.07);x.lineTo(gx+face*hs*.07,gy-hs*.07);x.stroke();
+   x.shadowBlur=0}
+  /* crown sparkle */
+  const cp=(now%IDLE_TUNE.crownEvery)/420;
+  if(cp<1){const cx2=q.x+face*hs*.07,cy2=q.y-hs*.95,
+     r=hs*.075*Math.sin(cp*Math.PI)*idleAmt;
+   x.strokeStyle=`rgba(232,244,255,${.9*Math.sin(cp*Math.PI)*idleAmt})`;
+   x.lineWidth=1.6;x.beginPath();
+   x.moveTo(cx2-r,cy2);x.lineTo(cx2+r,cy2);
+   x.moveTo(cx2,cy2-r);x.lineTo(cx2,cy2+r);x.stroke()}
+ }else{
+  /* Hestia: hearth flame flicker at the hand */
+  const fx=q.x+face*hs*.30,fy=q.y-hs*.44,fl=hs*(.055+.018*Math.sin(now/130));
+  x.fillStyle=`rgba(255,179,92,${.75*idleAmt})`;x.beginPath();
+  x.ellipse(fx,fy-fl*.6,fl*.62,fl,0,0,7);x.fill();
+  x.fillStyle=`rgba(255,242,201,${.85*idleAmt})`;x.beginPath();
+  x.ellipse(fx,fy-fl*.35,fl*.3,fl*.55,0,0,7);x.fill()}
+ x.restore()}
+window.PUGNA_IDLE={TUNE:IDLE_TUNE,snapshot:()=>({on:IDLE_ON,amt:+idleAmt.toFixed(3),
+ motes:idleMotes.length,velX:Math.round(heroVelX),velY:Math.round(heroVelY),
+ hero:hero?hero.name:null,px:Math.round(px),py:Math.round(py)})};
 function feelEnemyPose(now,flip){let tilt=enemyTilt,scale=now<enemyStaggerUntil?.94:1;
  if(windupAt&&now<windupAt){const k=1-Math.max(0,(windupAt-now)/mode().windup);
   tilt+=-flip*.16*k;scale*=1+.05*k} /* rears back through the telegraph */
@@ -1231,6 +1319,7 @@ function objectiveText(){try{
   if(level===11&&!isDown()&&typeof zeusCloud!=='undefined'){
     if(zeusCloud.state==='rise'||zeusCloud.state==='cloud')return'🎯 Zeus is in the clouds — dodge the gold circles!';
     if(zeusCloud.state==='fall')return'🎯 Zeus descends — strike now!';}
+  if(level===3&&!isDown())return'🎯 Artemis: first wall — strafe her aim, dodge the moonbeam.';
   return'🎯 Beat '+foe().name+' — then through the glowing gate.';
  }catch(e){return''}}
 var __objText='',__objAt=0;
@@ -1913,11 +2002,30 @@ function update(now,dt){if(!hero||over||altarPending)return;
    never shrink them. Ascent only; Descent/Charon/tarot/saves untouched. */
 let baArrows=[],baVines=[],baSlashFx=[],baGhosts=[];
 let baEnemyHold=false,baRootUntil=0,baPrevWindup=0;
-let baArrowCd=1.4,baAimT=0,baAimX=0,baAimY=0,baSecondShot=0;
+let baArrowCd=1.4,baAimT=0,baAimX=0,baAimY=0,baSecondShot=0,baShotQueue=[];
+/* ARTEMIS FIRST WALL (2026-12-17): Matthew "make Artemis like the first
+   kinda tough one. That bow shot is cool." Hermes teaches, Dionysus and
+   Aphrodite warm up, Artemis is the first wall — toughness from pattern,
+   not sponge. Kiting strafe at bow range, readable backstep when crowded
+   (cooldown = corner her twice), aim leads your movement slightly
+   (strafe/dodge breaks the lead), patterns by HP, moonbeam circle,
+   Ceryneian Hinds harassing. Every pressure telegraphed; guard deflects,
+   dodge i-frames evade. Apollo stays distinct: sun fan, rhythm. */
+const ARTEMIS_TUNE={range:128,rangeNormal:138,strafe:62,strafeNormal:72,
+ approach:76,backstepRange:68,backstepCd:2.6,backstepCdNormal:2.0,
+ backstepSpeed:268,backstepMs:.30,aimEasy:.48,aimNormal:.38,
+ arrowSpeed:356,arrowSpeedNormal:392,lead:.55,leadNormal:.78,leadCap:48,
+ cdEasy:2.05,cdNormal:1.55,doubleAt:.65,tripleAt:.35,
+ moonCdEasy:6.5,moonCdNormal:4.8,moonWarn:.85,moonWarnNormal:.70,
+ moonRadius:37,moonDmg:1.05,hindAggro:128,hindSpeedBonus:9,hindWindup:460};
+let baArt={strafeDir:1,strafeT:2.4,backCd:0,dashT:0,dashVx:0,dashVy:0,
+ moonCd:5.5,moonT:0,moonX:0,moonY:0,phase:1};
+const baArtPhase=()=>ehp<=emax*ARTEMIS_TUNE.tripleAt?3:ehp<=emax*ARTEMIS_TUNE.doubleAt?2:1;
 let baVineCd=1.8,baVineCastSeq=0,baVineHitCast=-1;
 let baHermes={mode:'orbit',t:2.4,dir:1,hitDone:false,fromX:0,fromY:0,toX:0,toY:0,winded:5.5};
 function battleAnimReset(){baArrows=[];baVines=[];baSlashFx=[];baGhosts=[];baEnemyHold=false;
- baRootUntil=0;baPrevWindup=0;baArrowCd=1.4;baAimT=0;baSecondShot=0;baVineCd=1.8;baVineHitCast=-1;
+ baRootUntil=0;baPrevWindup=0;baArrowCd=1.4;baAimT=0;baSecondShot=0;baShotQueue=[];baVineCd=1.8;baVineHitCast=-1;
+ baArt={strafeDir:Math.random()<.5?-1:1,strafeT:2.4,backCd:0,dashT:0,dashVx:0,dashVy:0,moonCd:5.5,moonT:0,moonX:0,moonY:0,phase:1};
  baHermes={mode:'orbit',t:2.4,dir:Math.random()<.5?-1:1,hitDone:false,fromX:0,fromY:0,toX:0,toY:0,winded:5.5}}
 const baArcher=()=>!isDown()&&(level===3||level===4);
 function baSuppressWindup(){return baAimT>0||(!isDown()&&level===0&&phase==='battle'&&!truce&&(baHermes.mode==='tele'||baHermes.mode==='dash'))}
@@ -1931,7 +2039,9 @@ function battleAnimHud(){if(!hero||gateOpen||isDown())return'';
  if(performance.now()<baRootUntil)return' · 🍇 ROOTED';
  if(level===0&&phase==='battle'&&!truce)return baHermes.mode==='tele'?' · 🪽 HERMES DIVES':baHermes.mode==='winded'?' · 💨 Hermes winded — strike!':' · 🪽 Hermes is flying';
  if(level===1&&baVines.length)return' · 🍇 VINES GROWING';
- if(baArcher()&&baAimT>0)return level===3?' · 🏹 Artemis aims':' · ☀️ Apollo aims';
+ if(level===3&&baArt.moonT>0)return' · 🌙 MOONBEAM — move!';
+ if(level===3&&baArt.dashT>0)return' · 🏹 Artemis backsteps';
+ if(baArcher()&&baAimT>0)return level===3?(baArtPhase()===3?' · 🌕 Artemis moon-fan aims':baArtPhase()===2?' · 🏹 Artemis double-tap aims':' · 🏹 Artemis aims'):' · ☀️ Apollo aims';
  return''}
 function baHurtHero(dmg,label,srcX,srcY,now,heavy){
  if(feelDodging(now)){feelDodgeEvade(now);hud();return'dodged'}
@@ -1991,32 +2101,123 @@ function baHermesTick(now,dt){const H=baHermes;baEnemyHold=true;H.t-=dt;
  }}
 /* ---- Artemis / Apollo: arrows ---- */
 function baLooseArrow(now,spread,pow){spread=spread||0;pow=pow||1;
- const a=Math.atan2(baAimY-ey,baAimX-ex)+spread,spd=level===3?318:264;
+ const a=Math.atan2(baAimY-ey,baAimX-ex)+spread,
+  spd=level===3?(difficulty==='normal'?ARTEMIS_TUNE.arrowSpeedNormal:ARTEMIS_TUNE.arrowSpeed):264;
  baArrows.push({x:ex,y:ey-6,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,life:1.15,
   apollo:level===4,dmg:Math.round(foe().atk*mode().atk*(level===4?.62:.82)*pow),trail:[],hit:false});
  noiseBurst(.16,.10,2600);tone(level===4?1180:940,420,.14,'triangle',.07)}
+function baAimTarget(){ /* Artemis leads your run; Apollo aims at you */
+ if(level!==3)return{x:px,y:py};
+ const spd=difficulty==='normal'?ARTEMIS_TUNE.arrowSpeedNormal:ARTEMIS_TUNE.arrowSpeed,
+  lead=(difficulty==='normal'?ARTEMIS_TUNE.leadNormal:ARTEMIS_TUNE.lead)*dist()/spd;
+ let ox=heroVelX*lead,oy=heroVelY*lead;const m=Math.hypot(ox,oy);
+ if(m>ARTEMIS_TUNE.leadCap){ox*=ARTEMIS_TUNE.leadCap/m;oy*=ARTEMIS_TUNE.leadCap/m}
+ return{x:px+ox,y:py+oy}}
+function baArtemisMove(now,dt,d){ /* kiting huntress: strafe at bow range */
+ baEnemyHold=true;const A=baArt,T=ARTEMIS_TUNE,norm=difficulty==='normal';
+ A.backCd-=dt;A.strafeT-=dt;
+ if(A.strafeT<=0){A.strafeT=2.1+Math.random()*1.3;if(Math.random()<.72)A.strafeDir*=-1}
+ const dx=ex-px,dy=ey-py,m=Math.hypot(dx,dy)||1,ux=dx/m,uy=dy/m;
+ if(A.dashT>0){A.dashT-=dt;ex+=A.dashVx*dt;ey+=A.dashVy*dt;baClampEnemy();
+  burst(ex,ey-14,1,['#d2f0e2','#e8f4ee'],12,340,8);return}
+ if(d<T.backstepRange&&A.backCd<=0&&now>=enemyStaggerUntil){
+  /* crowded: readable backstep, then a cooldown window to corner her */
+  A.backCd=norm?T.backstepCdNormal:T.backstepCd;A.dashT=T.backstepMs;
+  const ep0=polar(ex,ey),pp0=polar(px,py);
+  let tx0=-Math.sin(ep0.ang)*RX,ty0=Math.cos(ep0.ang)*RY;
+  const tm0=Math.hypot(tx0,ty0)||1;tx0/=tm0;ty0/=tm0;
+  let da0=ep0.ang-pp0.ang;while(da0>Math.PI)da0-=2*Math.PI;while(da0<-Math.PI)da0+=2*Math.PI;
+  const away0=da0>=0?1:-1;
+  let vx=ux*.55+tx0*away0*.84,vy=uy*.55+ty0*away0*.84; /* back along the ring */
+  const vm=Math.hypot(vx,vy)||1;
+  A.dashVx=vx/vm*T.backstepSpeed;A.dashVy=vy/vm*T.backstepSpeed;
+  if(baAimT>0){baAimT=0;baArrowCd=Math.max(baArrowCd,.7)} /* bow stops, she moves */
+  floater('🏹💨',ex,ey-52,'#d2f0e2');noiseBurst(.18,.12,1900);buzz(12);
+  if(!baArtemisMove._seen){baArtemisMove._seen=true;
+   msg('🏹 Artemis backsteps out of your reach — she cannot do it twice in a row. Corner her again, or strike as she lands.')}
+  ex+=A.dashVx*dt;ey+=A.dashVy*dt;baClampEnemy();return}
+ const want=norm?T.rangeNormal:T.range;
+ /* strafe ALONG the ring tangent (perpendicular-to-player is radial on a
+    terrace and the clamp would eat it): away along the ring when crowded,
+    toward along the ring when far, free strafe at bow range */
+ const ep=polar(ex,ey),pp2=polar(px,py);
+ let tx=-Math.sin(ep.ang)*RX,ty=Math.cos(ep.ang)*RY;
+ const tm=Math.hypot(tx,ty)||1;tx/=tm;ty/=tm;
+ let da=ep.ang-pp2.ang;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+ const away=da>=0?1:-1;
+ if(d<want-22)A.strafeDir=away;else if(d>want+16)A.strafeDir=-away;
+ const dir=A.strafeDir; /* hysteresis: direction persists through the band */
+ const spd=d>want+16?T.approach:(norm?T.strafeNormal:T.strafe);
+ let vx=tx*dir*spd,vy=ty*dir*spd;
+ /* gentle terrace-centring so she does not hug the cliff or the rim */
+ const midRn=bound(level)+ringWidth(level)/2;
+ let rx=Math.cos(ep.ang)*RX,ry=Math.sin(ep.ang)*RY;
+ const rm=Math.hypot(rx,ry)||1,rc=Math.max(-36,Math.min(36,(midRn-ep.rn)*240));
+ vx+=rx/rm*rc;vy+=ry/rm*rc;
+ if(now<enemyStaggerUntil){vx*=.25;vy*=.25}
+ if(baAimT>0){vx*=.45;vy*=.45}                        // plants her feet to aim
+ ex+=vx*dt;ey+=vy*dt;baClampEnemy()}
+function baArtemisMoon(now,dt,d){const A=baArt,T=ARTEMIS_TUNE,norm=difficulty==='normal';
+ if(A.moonT>0){A.moonT-=dt;
+  if(A.moonT<=0){A.moonCd=(norm?T.moonCdNormal:T.moonCdEasy)+Math.random()*1.2;
+   burst(A.moonX,A.moonY-10,30,['#e8f4ee','#d2f0e2','#c8ccd4'],38,850,46);
+   floaterBig('🌙',A.moonX,A.moonY-46,'#e8f4ee');tone(1240,620,.3,'triangle',.09);
+   if(Math.hypot(px-A.moonX,py-A.moonY)<T.moonRadius)
+    baHurtHero(Math.round(foe().atk*mode().atk*T.moonDmg),'🌙',A.moonX,A.moonY,now,true)}
+  return}
+ A.moonCd-=dt;
+ if(A.moonCd<=0&&d<262&&baAimT<=0&&!baShotQueue.length&&now>=enemyStaggerUntil){
+  A.moonX=px;A.moonY=py;A.moonT=norm?T.moonWarnNormal:T.moonWarn;
+  baArrowCd=Math.max(baArrowCd,A.moonT+.35);           // no arrow stacked on the beam
+  floater('🌙❗',ex,ey-54,'#e8f4ee');tone(880,1320,.22,'triangle',.09);
+  if(!baArtemisMoon._seen){baArtemisMoon._seen=true;
+   msg('🌙 Artemis calls a moonbeam down on where you stand — step out of the silver circle, guard, or dodge through it.')}}}
 function baArcherTick(now,dt){const d=dist();
  if(baSecondShot>0){baSecondShot-=dt;
   if(baSecondShot<=0)baLooseArrow(now,(Math.random()-.5)*.05,.85)}
+ for(const q of baShotQueue)q.t-=dt;
+ baShotQueue=baShotQueue.filter(q=>{if(q.t>0)return true;
+  baLooseArrow(now,q.spread,q.pow);return false});
+ if(level===3){ /* phase announcements: the wall gets harder in steps */
+  const ph=baArtPhase();
+  if(ph>baArt.phase){baArt.phase=ph;
+   floaterBig(ph===3?'🌕 MOON-FAN':'🏹 DOUBLE-TAP',ex,ey-58,'#d2f0e2');
+   msg(ph===3?'🌕 Artemis under a third — triple moon-fan now. Dodge through the spread, guard the centre, keep closing.'
+             :'🏹 Artemis under two-thirds — double-tap arrows now. The second shot follows the first; keep strafing.')}
+  baArtemisMove(now,dt,d);baArtemisMoon(now,dt,d)}
  if(baAimT>0){baAimT-=dt;baEnemyHold=true;
-  const lag=Math.min(1,dt*(level===3?5.2:4.2));       // aim lags: strafe breaks it
-  baAimX+=(px-baAimX)*lag;baAimY+=(py-baAimY)*lag;
-  if(d<52){baAimT=0;baArrowCd=.9;floater('🏹',ex,ey-50,'#ffe9a8')} // crowded: bow stops
-  else if(baAimT<=0){baAimT=0;baArrowCd=(difficulty==='normal'?1.9:2.4)+Math.random()*.7;
-   if(level===4&&ehp<emax*.5){baLooseArrow(now,-.15,.72);baLooseArrow(now,0,.85);
-    baLooseArrow(now,.15,.72);floaterBig('☀️ SUN FAN',ex,ey-56,'#ffe28c')}
-   else{baLooseArrow(now);if(level===3&&ehp<emax*.5)baSecondShot=.20}}
+  const lag=Math.min(1,dt*(level===3?6.4:4.2)),tgt=baAimTarget();
+  baAimX+=(tgt.x-baAimX)*lag;baAimY+=(tgt.y-baAimY)*lag;
+  if(level===4&&d<52){baAimT=0;baArrowCd=.9;floater('🏹',ex,ey-50,'#ffe9a8')} // Apollo crowded: bow stops
+  else if(baAimT<=0){baAimT=0;
+   if(level===3){baArrowCd=(difficulty==='normal'?ARTEMIS_TUNE.cdNormal:ARTEMIS_TUNE.cdEasy)+Math.random()*.55;
+    const ph=baArtPhase();
+    if(ph===3){baLooseArrow(now,-.16,.66);baLooseArrow(now,0,.78);baLooseArrow(now,.16,.66);
+     floaterBig('🌕 MOON-FAN',ex,ey-56,'#e8f4ee')}
+    else if(ph===2){baLooseArrow(now,0,.92);
+     baShotQueue.push({t:.18,spread:(Math.random()-.5)*.04,pow:.82})}
+    else baLooseArrow(now)}
+   else{baArrowCd=(difficulty==='normal'?1.9:2.4)+Math.random()*.7;
+    if(ehp<emax*.5){baLooseArrow(now,-.15,.72);baLooseArrow(now,0,.85);
+     baLooseArrow(now,.15,.72);floaterBig('☀️ SUN FAN',ex,ey-56,'#ffe28c')}
+    else baLooseArrow(now)}}
   return}
  baArrowCd-=dt;
- if(d<82){baEnemyHold=true;                            // keep bow distance
+ if(level===3){ /* Artemis movement handled above; here only the bow */
+  if(d<252&&baArrowCd<=0&&baArt.dashT<=0&&baArt.moonT<=0&&now>=enemyStaggerUntil){
+   baAimT=difficulty==='normal'?ARTEMIS_TUNE.aimNormal:ARTEMIS_TUNE.aimEasy;
+   const tgt=baAimTarget();baAimX=tgt.x;baAimY=tgt.y;
+   floater('🏹❗',ex,ey-52,'#ff8a6a');tone(640,980,.14,'triangle',.08);
+   if(!baArcherTick._seenArt){baArcherTick._seenArt=true;
+    msg('🏹 Artemis, first wall of the mountain: she strafes, leads your run, and backsteps when crowded. Strafe or dodge her aim, corner her twice, mind the hinds and the moonbeam.')}}
+ }else if(d<82){baEnemyHold=true;                            // Apollo keeps bow distance
   const dx=ex-px,dy=ey-py,m=Math.hypot(dx,dy)||1;
   if(now>=enemyStaggerUntil){ex+=dx/m*54*dt;ey+=dy/m*54*dt;baClampEnemy()}
  }else if(d<238&&baArrowCd<=0&&now>=enemyStaggerUntil){
   baAimT=difficulty==='normal'?.42:.55;baAimX=px;baAimY=py;
-  floater(level===3?'🏹❗':'☀️❗',ex,ey-52,'#ff8a6a');tone(560,840,.15,'triangle',.08);
+  floater('☀️❗',ex,ey-52,'#ff8a6a');tone(560,840,.15,'triangle',.08);
   if(!baArcherTick._seen){baArcherTick._seen=true;
-   msg(level===3?'🏹 Artemis looses silver arrows — strafe or dodge while she aims; crowd her to stop the bow.'
-                :'☀️ Apollo shoots sun-arrows — keep moving while he aims; crowd him to stop the bow.')}
+   msg('☀️ Apollo shoots sun-arrows — keep moving while he aims; crowd him to stop the bow.')}
  }}
 function baArrowsTick(now,dt){for(const a of baArrows){
   a.trail.push({x:a.x,y:a.y});if(a.trail.length>9)a.trail.shift();
@@ -2058,7 +2259,7 @@ function battleAnimTick(now,dt){baEnemyHold=false;
  baPrevWindup=windupAt;
  baSlashFx=baSlashFx.filter(s=>now<s.until);
  baGhosts=baGhosts.filter(g=>now<g.until);
- if(gateOpen||isDown()){baArrows=[];baVines=[];baAimT=0;return}
+ if(gateOpen||isDown()){baArrows=[];baVines=[];baAimT=0;baShotQueue=[];baArt.moonT=0;return}
  if(level===0&&phase==='battle'&&!truce)baHermesTick(now,dt);
  if(level===1)baDionysusTick(now,dt);
  if(baArcher())baArcherTick(now,dt);
@@ -2100,10 +2301,10 @@ function baDrawVineZone(v,now,q){const hs=q.hs,R=hs*.62;
      x.arc(bx+sway+(gI-1)*hs*.045,by-H*.45+Math.abs(gI-1)*hs*.04,hs*.032,0,7);x.fill()}}}}
  x.restore()}
 function baDrawArrow(a,now,proj){const q=proj(a.x,a.y);if(q.f!==undefined&&q.f<.04)return;
- const col=a.apollo?'#ffe28c':'#e8f4ee';
+ const col=a.apollo?'#ffe28c':'#f2f8ff';
  x.save();x.lineCap='round';
- if(a.trail.length>1){x.strokeStyle=a.apollo?'rgba(255,226,140,.45)':'rgba(210,240,226,.45)';
-  x.lineWidth=2;x.beginPath();
+ if(a.trail.length>1){x.strokeStyle=a.apollo?'rgba(255,226,140,.45)':'rgba(210,240,226,.68)';
+  x.lineWidth=a.apollo?2:2.7;x.beginPath();
   a.trail.forEach((t,i)=>{const tq=proj(t.x,t.y);
    i?x.lineTo(tq.x,tq.y-tq.hs*.42):x.moveTo(tq.x,tq.y-tq.hs*.42)});x.stroke()}
  const tail=proj(a.x-a.vx*.055,a.y-a.vy*.055);
@@ -2112,6 +2313,8 @@ function baDrawArrow(a,now,proj){const q=proj(a.x,a.y);if(q.f!==undefined&&q.f<.
  x.shadowColor=col;x.shadowBlur=a.apollo?12:7;
  x.strokeStyle=col;x.lineWidth=2.6;x.beginPath();
  x.moveTo(tail.x,ty);x.lineTo(q.x,hy);x.stroke();
+ if(!a.apollo){x.fillStyle='rgba(232,244,238,.9)';x.beginPath(); // moon-glint head
+  x.arc(q.x,q.y-q.hs*.42,3.2,0,7);x.fill()}
  x.fillStyle=col;x.beginPath();                       // arrowhead
  x.moveTo(q.x+Math.cos(ang)*7,hy+Math.sin(ang)*7);
  x.lineTo(q.x+Math.cos(ang+2.65)*7,hy+Math.sin(ang+2.65)*7);
@@ -2164,11 +2367,31 @@ function drawBattleAnims3D(now){if(!hero)return;
  // rooted tendrils on the hero
  if(now<baRootUntil){const q=proj(px,py);
   if(q.f>.04)baDrawVineZone({x:px,y:py,phase:'erupt',t:.6,seed:3.3},now,q)}
- // archer aim line + target ring
+ // Artemis moonbeam telegraph: silver circle where you stood
+ if(level===3&&baArt.moonT>0&&!gateOpen){const q=proj(baArt.moonX,baArt.moonY);
+  if(q.f>.04){const R=q.hs*.68,k=1-baArt.moonT/(difficulty==='normal'?ARTEMIS_TUNE.moonWarnNormal:ARTEMIS_TUNE.moonWarn);
+   x.save();x.strokeStyle='rgba(232,244,238,.95)';x.lineWidth=2.6;
+   x.setLineDash([8,5]);x.lineDashOffset=-now/30;x.beginPath();
+   x.ellipse(q.x,q.y,R,R*.32,0,0,7);x.stroke();x.setLineDash([]);
+   x.fillStyle=`rgba(210,240,226,${.10+.22*k})`;x.beginPath();
+   x.ellipse(q.x,q.y,R*k,R*.32*k,0,0,7);x.fill();
+   const bg=x.createLinearGradient(0,q.y-q.hs*2.6,0,q.y);
+   bg.addColorStop(0,'rgba(232,244,238,0)');bg.addColorStop(1,`rgba(232,244,238,${.20+.30*k})`);
+   x.fillStyle=bg;x.fillRect(q.x-R*.55,q.y-q.hs*2.6,R*1.1,q.hs*2.6);
+   x.font=`${Math.max(15,q.hs*.32)}px serif`;x.textAlign='center';
+   x.fillText('🌙',q.x,q.y-q.hs*.72);x.restore()}}
+ // archer aim line + target ring (moon-fan shows its spread)
  if(baAimT>0&&!gateOpen){const a=proj(ex,ey),b=proj(baAimX,baAimY);
   const col=level===4?'rgba(255,226,140,.9)':'rgba(210,240,226,.9)';
   x.save();x.strokeStyle=col;x.lineWidth=2;x.setLineDash([7,6]);
-  x.lineDashOffset=-now/35;x.beginPath();
+  x.lineDashOffset=-now/35;
+  if(level===3&&baArtPhase()===3){const ang=Math.atan2(baAimY-ey,baAimX-ex),
+    dd=Math.hypot(baAimX-ex,baAimY-ey);
+   x.globalAlpha=.45;
+   for(const sp of[-.16,.16]){const fb=proj(ex+Math.cos(ang+sp)*dd,ey+Math.sin(ang+sp)*dd);
+    x.beginPath();x.moveTo(a.x,a.y-a.hs*.62);x.lineTo(fb.x,fb.y-fb.hs*.42);x.stroke()}
+   x.globalAlpha=1}
+  x.beginPath();
   x.moveTo(a.x,a.y-a.hs*.62);x.lineTo(b.x,b.y-b.hs*.42);x.stroke();x.setLineDash([]);
   x.beginPath();x.ellipse(b.x,b.y,b.hs*.34,b.hs*.11,0,0,7);x.stroke();
   x.font=`${Math.max(14,b.hs*.3)}px serif`;x.textAlign='center';
@@ -2189,6 +2412,14 @@ function drawBattleAnimsMap(now){if(!hero)return;
   x.beginPath();x.ellipse(g.x,g.y-24,11,22,0,0,7);x.fill();x.restore()}
  for(const v of baVines)baDrawVineZone(v,now,proj(v.x,v.y));
  if(now<baRootUntil)baDrawVineZone({x:px,y:py,phase:'erupt',t:.6,seed:3.3},now,proj(px,py));
+ if(level===3&&baArt.moonT>0&&!gateOpen){x.save();
+  x.strokeStyle='rgba(232,244,238,.95)';x.lineWidth=2.4;x.setLineDash([8,5]);
+  x.lineDashOffset=-now/30;x.beginPath();
+  x.ellipse(baArt.moonX,baArt.moonY,ARTEMIS_TUNE.moonRadius,ARTEMIS_TUNE.moonRadius*.42,0,0,7);
+  x.stroke();x.setLineDash([]);x.fillStyle='rgba(210,240,226,.16)';x.beginPath();
+  x.ellipse(baArt.moonX,baArt.moonY,ARTEMIS_TUNE.moonRadius,ARTEMIS_TUNE.moonRadius*.42,0,0,7);
+  x.fill();x.font='16px serif';x.textAlign='center';
+  x.fillText('🌙',baArt.moonX,baArt.moonY-30);x.restore()}
  if(baAimT>0&&!gateOpen){x.save();
   x.strokeStyle=level===4?'rgba(255,226,140,.9)':'rgba(210,240,226,.9)';
   x.lineWidth=2;x.setLineDash([7,6]);x.lineDashOffset=-now/35;x.beginPath();
@@ -2198,9 +2429,13 @@ function drawBattleAnimsMap(now){if(!hero)return;
  baDrawSlashFx(now,proj);
  if(!isDown()&&level===0&&phase==='battle'&&!gateOpen)
   baDrawHermesWings(now,proj(ex,ey),baEnemyLift(now)*.8)}
-window.PUGNA_BATTLE_ANIMS={snapshot:()=>({level,arrows:baArrows.length,
-  vines:baVines.map(v=>v.phase),aimT:baAimT,hermes:baHermes.mode,
-  rooted:performance.now()<baRootUntil,php:Math.ceil(php),ehp,gateOpen,over})};
+window.PUGNA_BATTLE_ANIMS={ARTEMIS_TUNE,snapshot:()=>({level,arrows:baArrows.length,
+  vines:baVines.map(v=>v.phase),aimT:baAimT,aimX:Math.round(baAimX),aimY:Math.round(baAimY),
+  hermes:baHermes.mode,rooted:performance.now()<baRootUntil,php:Math.ceil(php),ehp,emax,
+  gateOpen,over,ex:Math.round(ex),ey:Math.round(ey),px:Math.round(px),py:Math.round(py),
+  dist:Math.round(dist()),artPhase:level===3?baArtPhase():0,artDash:baArt.dashT>0,
+  artBackCd:+baArt.backCd.toFixed(2),moonT:+baArt.moonT.toFixed(2),
+  shotQueue:baShotQueue.length,hinds:realmBeasts.filter(b=>b.hp>0).length})};
 
 /* ---- REALM BEASTS (Lane C mechanics; MYTHICAL_BEASTS_LANE art/names) ----
    Minor enemies, Ascent Rings 2-10. Matthew's law: no made-up animals —
@@ -2266,7 +2501,7 @@ function realmBeastTick(now,dt){
   if(b.hp<=0)continue;
   const dx=px-b.x,dy=py-b.y,d=Math.hypot(dx,dy);
   if(b.windupUntil){ /* telegraphed nip resolves */
-   if(now>=b.windupUntil){b.windupUntil=0;b.atkAt=now+REALM_BEAST_TUNE.cooldown;
+   if(now>=b.windupUntil){b.windupUntil=0;b.atkAt=now+(level===3?1500:REALM_BEAST_TUNE.cooldown);
     if(realmAttacker===b)realmAttacker=null;
     if(!gateOpen&&d<REALM_BEAST_TUNE.nipHit){
      let dmg=Math.round(b.atk*mode().atk);const guarded=now<guardUntil;
@@ -2280,14 +2515,14 @@ function realmBeastTick(now,dt){
     }}
    continue;
   }
-  const aggro=!gateOpen&&d<REALM_BEAST_TUNE.aggro;
+  const aggro=!gateOpen&&d<(level===3?ARTEMIS_TUNE.hindAggro:REALM_BEAST_TUNE.aggro); /* hinds harass while she shoots */
   if(aggro){
    b.state='chase';b.face=dx>=0?1:-1;
-   if(d>30){const sp=(REALM_BEAST_TUNE.speed+level*1.6)*mode().speed;
+   if(d>30){const sp=(REALM_BEAST_TUNE.speed+level*1.6+(level===3?ARTEMIS_TUNE.hindSpeedBonus:0))*mode().speed;
     b.x+=dx/d*sp*dt;b.y+=dy/d*sp*dt}
    /* one attacker at a time, and never over the gatekeeper's telegraph */
    if(d<REALM_BEAST_TUNE.nipRange&&now>b.atkAt&&!realmAttacker&&!windupAt){
-    realmAttacker=b;b.windupUntil=now+REALM_BEAST_TUNE.windup;
+    realmAttacker=b;b.windupUntil=now+(level===3?ARTEMIS_TUNE.hindWindup:REALM_BEAST_TUNE.windup);
     floater('❗',b.x,b.y-44,'#ff8a6a');tone(640,880,.14,'triangle',.08)}
   }else{
    /* graze: slow tangent drift around its home arc, head down in draw */
@@ -2653,14 +2888,15 @@ function drawTemple(now){
  x.restore();
 }
 function drawHero(now){
- const s=34*depthScale(py),_pose=feelHeroPose(now);shadow(px,py,s);
+ const s=34*depthScale(py),_pose=feelHeroPose(now);shadow(px,py,s*(_pose.shadow||1));
  for(const t of feelTrail){x.save();x.globalAlpha=.35*Math.max(0,(t.until-now)/240);x.fillStyle='#e8d5a3';x.beginPath();x.ellipse(t.x,t.y-14*depthScale(t.y),11*depthScale(t.y),17*depthScale(t.y),0,0,7);x.fill();x.restore()}
- if(_pose.glow){x.save();x.globalCompositeOperation='lighter';x.fillStyle='rgba(255,215,106,'+(.30*_pose.glow)+')';x.beginPath();x.ellipse(px,py-26*depthScale(py),26*depthScale(py),34*depthScale(py),0,0,7);x.fill();x.restore()}
+ if(_pose.glow){x.save();x.globalCompositeOperation='lighter';x.fillStyle=(hero.name==='HADES'?'rgba(143,124,201,':'rgba(255,179,92,')+(.30*_pose.glow)+')';x.beginPath();x.ellipse(px,py-26*depthScale(py),26*depthScale(py),34*depthScale(py),0,0,7);x.fill();x.restore()}
  const hk=heroSpriteKey(now);
  if(hk&&imgs[hk]&&imgs[hk].complete&&imgs[hk].width){
   const im=imgs[hk],fw=im.width/4,fh=im.height/2,f=heroFrame(now)%8,hs=54*depthScale(py);
-  x.save();x.translate(px,py-_pose.lift);x.rotate(_pose.tilt);x.scale(face*_pose.scale,_pose.scale);x.imageSmoothingEnabled=false;
+  x.save();x.translate(px,py-_pose.lift);x.rotate(_pose.tilt);x.scale(face*_pose.scale,_pose.scale*(_pose.sy||1));if(_pose.skew)x.transform(1,0,_pose.skew,1,0,0);x.imageSmoothingEnabled=false;
   x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-hs/2,-hs,hs,hs);x.restore();
+  drawHeroIdleFx(now,{x:px,y:py,hs});
   if(now<heroFlash){x.save();x.globalCompositeOperation='lighter';x.fillStyle='rgba(255,90,60,.4)';x.beginPath();x.ellipse(px,py-hs*.48,hs*.3,hs*.5,0,0,7);x.fill();x.restore()}
   if(now<dodgeIframeUntil){x.strokeStyle='rgba(159,232,168,.85)';x.lineWidth=2;x.beginPath();x.arc(px,py-hs*.45,hs*.48,0,7);x.stroke()}
   if(now<guardUntil){x.strokeStyle='#ffe9a8';x.lineWidth=2;x.beginPath();x.arc(px,py-hs*.45,hs*.42,0,7);x.stroke()}
@@ -2756,13 +2992,13 @@ function drawFigure3D(now){
   x.strokeStyle=it.enemy?(wind?'rgba(255,90,60,.95)':'rgba(255,120,90,.55)'):'rgba(255,220,140,.6)';
   x.lineWidth=wind?3:2;x.beginPath();
   x.ellipse(q.x,q.y,hs*(wind?.44+.05*Math.sin(now/40):.4),hs*.11,0,0,7);x.stroke();
-  x.fillStyle='rgba(0,0,0,.45)';x.beginPath();x.ellipse(q.x,q.y,hs*.34,hs*.09,0,0,7);x.fill();
+  x.fillStyle='rgba(0,0,0,.45)';x.beginPath();x.ellipse(q.x,q.y,hs*.34*(it.enemy?1:1+idleAmt*.07*Math.sin(now/620)),hs*.09,0,0,7);x.fill();
   const key=it.enemy?((level===0&&typeof phase!=='undefined'&&phase==='intro')?'hermes-axe':foe().sprite):heroSpriteKey(now);
   const flip=it.enemy?(px<ex?-1:1):face;
   const _pose=it.enemy?feelEnemyPose(now,flip):feelHeroPose(now);
   const _lift=(it.enemy?baEnemyLift(now)*hs/54:(_pose.lift||0)*hs/54)+(it.enemy&&!isDown()&&level===11?zeusCloud.lift*hs*.62:0);
   if(!it.enemy){for(const t of feelTrail){const tq=project(t.x,t.y,now);if(tq.f<.07)continue;const ths=Math.min(hs,.13*tq.s);x.save();x.globalAlpha=.30*Math.max(0,(t.until-now)/240)*Math.min(1,tq.f/.2);x.fillStyle='#e8d5a3';x.beginPath();x.ellipse(tq.x,tq.y-ths*.42,ths*.24,ths*.42,0,0,7);x.fill();x.restore()}}
-  if(!it.enemy&&_pose.glow){x.save();x.globalCompositeOperation='lighter';x.fillStyle='rgba(255,215,106,'+(.22*_pose.glow)+')';x.beginPath();x.ellipse(q.x,q.y-hs*.5,hs*.42,hs*.55,0,0,7);x.fill();x.restore()}
+  if(!it.enemy&&_pose.glow){x.save();x.globalCompositeOperation='lighter';x.fillStyle=(hero.name==='HADES'?'rgba(143,124,201,':'rgba(255,179,92,')+(.22*_pose.glow)+')';x.beginPath();x.ellipse(q.x,q.y-hs*.5,hs*.42,hs*.55,0,0,7);x.fill();x.restore()}
   if(it.enemy&&!isDown()&&level===11&&zeusCloud.lift>.04){
    x.save();x.translate(q.x,q.y-_lift+4);
    for(let ci=0;ci<7;ci++){const cox=(ci-3)*hs*.15,cr=hs*(.16+((ci*29)%7)/55);
@@ -2772,8 +3008,9 @@ function drawFigure3D(now){
    x.restore()}
   if(key&&imgs[key]&&imgs[key].complete&&imgs[key].width){
    const im=imgs[key],fw=im.width/4,fh=im.height/2,f=(it.enemy?frame:heroFrame(now))%8;
-   x.save();x.translate(q.x,q.y-_lift);x.rotate(_pose.tilt);x.scale(flip*_pose.scale,_pose.scale);x.imageSmoothingEnabled=false;
+   x.save();x.translate(q.x,q.y-_lift);x.rotate(_pose.tilt);x.scale(flip*_pose.scale,_pose.scale*(it.enemy?1:(_pose.sy||1)));if(!it.enemy&&_pose.skew)x.transform(1,0,_pose.skew,1,0,0);x.imageSmoothingEnabled=false;
    x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-hs/2,-hs,hs,hs);x.restore();
+   if(!it.enemy)drawHeroIdleFx(now,{x:q.x,y:q.y,hs});
   }else{
    const cloak=it.enemy?'#39415f':hero.cloak,trim=it.enemy?'#232a45':hero.trim,sym=it.enemy?foe().sym:hero.sym;
    x.save();x.translate(q.x,q.y-_lift);x.rotate(_pose.tilt);x.scale(flip*hs/52*_pose.scale,hs/52*_pose.scale);
@@ -3797,7 +4034,7 @@ function drawAxe3D(now){
 }
 const clouds=Array.from({length:9},(_,i)=>({x:hash(i,7)*W,y:40+hash(i,13)*300,v:4+hash(i,21)*7,w:34+hash(i,31)*46}));
 function draw(now){requestAnimationFrame(draw);
- const rawDt=Math.min(.05,(now-lastT)/1000);lastT=now;const dt=rawDt*feelTimeScale(now,rawDt);frame=Math.floor(feelClock/150)%8;update(now,dt);
+ const rawDt=Math.min(.05,(now-lastT)/1000);lastT=now;const dt=rawDt*feelTimeScale(now,rawDt);frame=Math.floor(feelClock/150)%8;update(now,dt);heroIdleTick(now,dt);
  if(hero&&!over&&now-(draw._t||0)>150){draw._t=now;updateTimer();hud()}
  x.setTransform(1,0,0,1,0,0);x.imageSmoothingEnabled=false;
  if(hero&&viewMode==='3d'){if(shake>0){x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.82;if(shake<.4)shake=0}draw3D(now,dt);return}
