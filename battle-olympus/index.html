@@ -1262,7 +1262,7 @@ function dodge(){if(!hero||over)return false;const now=performance.now();
  else{dx=px-ex;dy=py-ey;const m=Math.hypot(dx,dy);if(m<1){dx=face;dy=0}else{dx/=m;dy/=m}}
  const m=Math.hypot(dx,dy)||1;dodgeVx=dx/m;dodgeVy=dy/m;
  dodgeUntil=now+FEEL.dodgeMs;dodgeIframeUntil=now+FEEL.dodgeIframeMs;dodgeCdUntil=now+FEEL.dodgeCooldown;
- heroTilt=dodgeVx>=0?.18:-.18;if(Math.abs(dodgeVx)>.2)face=dodgeVx>=0?1:-1;
+ heroTilt=(screenDir(dodgeVx,dodgeVy)||face)>=0?.18:-.18;{const _df=screenDir(dodgeVx,dodgeVy);if(_df)face=_df}
  feelTrail=[];burst(px,py-4,10,['#e8d5a3','#fff6d8'],20,420,6);
  if(AC)noiseBurst(.16,.14,700);buzz(14);hud();return true}
 function feelDodgeEvade(now){floaterBig('💨 DODGED',px,py-52,'#9fe8a8');
@@ -1855,7 +1855,7 @@ function playCard(){const blocked=cardSlotBlockReason();
  held.charges--;if(held.charges<=0)cardHand.shift();
  if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}
  if(held.reversed){php=Math.max(1,php-6);floater('🌑 -6 HP shadow price',px,py-44,'#c9b8ff')}
- face=ex>=px?1:-1;heroFaceLockUntil=now+760;heroActStart=now;heroActUntil=now+700;heroActSprite=hero.specSprite||hero.actSprite;
+ face=screenDir(ex-px,ey-py)||face;heroFaceLockUntil=now+760;heroActStart=now;heroActUntil=now+700;heroActSprite=hero.specSprite||hero.actSprite;
  cardProjectiles.push({x:px,y:py-12,element:el,dmg:Math.round(p.dmg*(held.reversed?1.4:1)),
   name:card.name,id:card.id,reversed:held.reversed,born:now,speed:E.speed,rank:cardRank(card)});
  floater(E.sym+' '+card.name+(held.reversed?' ↺':''),px,py-66,E.col);
@@ -2537,6 +2537,17 @@ function toggleMenu(){$('menuPanel').classList.toggle('hidden');if(AC)sfx.ui()}
 function toggleView(){viewMode=viewMode==='3d'?'map':'3d';zoomAt=performance.now();$('viewBtn').textContent=viewMode==='3d'?'🗺️ MAP':'🏔️ 3D RING';if(hero)msg(viewMode==='3d'?`${isDown()?'🌑':'🏔️'} Zoomed into ${depthWord()} ${level+1} — fight inward${isDown()?' and DOWN, ring dropping below ring':''}, gate ahead.`:'🗺️ The twelve rings from above.')}
 function polar(pxx,pyy){const dx=(pxx-CX)/RX,dy=(pyy-CY)/RY;return{rn:Math.hypot(dx,dy),ang:Math.atan2(dy,dx)}}
 function at(rn,ang){return{x:CX+Math.cos(ang)*RX*rn,y:CY+Math.sin(ang)*RY*rn}}
+/* SCREEN FACING (Matthew 2026-12-18: Hades walking backwards going left).
+   Sprites are drawn native facing right; flip must follow SCREEN-space
+   motion, not world x. On the far side of the ring world +x projects to
+   screen LEFT, so face=vx>=0 moonwalked there. project() right vector is
+   (sin camAng,-cos camAng) in ellipse coords: screen dx of a world delta
+   (dx,dy) is (dx/RX)*sin(camAng)-(dy/RY)*cos(camAng). Map view is raw
+   coords, world x IS screen x. Returns 0 when motion is screen-vertical
+   (keep last facing). */
+function screenDir(dx,dy){if(typeof viewMode==='undefined'||viewMode!=='3d')return Math.abs(dx)<1e-6?0:(dx>0?1:-1);
+ const r=(dx/RX)*Math.sin(camAng)-(dy/RY)*Math.cos(camAng);
+ return Math.abs(r)<.04?0:(r>0?1:-1)}
 function angDiff(a,b){let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return Math.abs(d)}
 function msg(t){$('msg').textContent=t}
 /* PUGNA-OBJECTIVE-A v1 */
@@ -2908,7 +2919,7 @@ function strikeBeast(now){
  let best=null,bd=1e9;for(const b of beasts){if(b.hp<=0)continue;
   const d=Math.hypot(px-b.x,py-b.y);if(d<bd){bd=d;best=b}}
  if(!best||bd>50||(dist()<=46&&dist()<=bd))return false;
- face=best.x>=px?1:-1;
+ face=screenDir(best.x-px,best.y-py)||face;
  const crit=Math.random()<(.15+cardCritBonus);
  const d=Math.round((hero.atk+(hasAxe?4:0)+runAtkBonus)*(.8+Math.random()*.5)*(crit?1.6:1));
  best.hp-=d;best.flash=now+140;energy=Math.min(4,energy+1);
@@ -2968,7 +2979,7 @@ function drawPoseidonDomain3D(now){
   x.strokeStyle='rgba(150,230,255,.8)';x.lineWidth=2;
   x.beginPath();x.ellipse(q.x,q.y,s*.52,s*.16,0,0,7);x.stroke();
   const bart=BEAST_ART[b.kind];
-  if(!drawBeastSprite(b.sprite,q.x,q.y,s*bart.scale,px>=b.x?1:-1,now,b.x,now<b.flash,bob+s*bart.lift,null,150)){
+  if(!drawBeastSprite(b.sprite,q.x,q.y,s*bart.scale,screenDir(px-b.x,py-b.y)||1,now,b.x,now<b.flash,bob+s*bart.lift,null,150)){
    x.font=`${Math.max(24,s)}px serif`;x.textAlign='center';
    if(now<b.flash){x.shadowColor='#fff';x.shadowBlur=16}
    x.fillText(b.sym,q.x,q.y-s*.35+bob);x.shadowBlur=0}
@@ -2982,7 +2993,7 @@ function drawPoseidonDomainMap(now){
   x.beginPath();x.ellipse(s.x,s.y,11,7,0,0,7);x.fill();
   x.strokeStyle='#96e6ff';x.lineWidth=1.6;x.stroke()}
  for(const b of beasts){if(b.hp<=0)continue;
-  if(!drawBeastSprite(b.sprite,b.x,b.y+4,44*depthScale(b.y),px>=b.x?1:-1,now,b.x,now<b.flash,0,null,150)){
+  if(!drawBeastSprite(b.sprite,b.x,b.y+4,44*depthScale(b.y),screenDir(px-b.x,py-b.y)||1,now,b.x,now<b.flash,0,null,150)){
    x.font='20px serif';x.textAlign='center';x.fillText(b.sym,b.x,b.y-4)}
   x.fillStyle='rgba(0,0,0,.65)';x.fillRect(b.x-16,b.y+8,32,4);
   x.fillStyle='#4aa8dc';x.fillRect(b.x-15,b.y+9,30*Math.max(0,b.hp/b.max),2)}
@@ -3019,7 +3030,7 @@ function setupLevel(){if(level>0)truce=false;spawnRealmBeasts();spawnAmbientBeas
 function dist(){return Math.hypot(px-ex,py-ey)}
 function floater(t,fx,fy,col){floaters.push({t,x:fx,y:fy,col,until:performance.now()+900})}
 function strike(){if(!hero||over||altarPending)return;const _ns=performance.now();if(_ns<heroStaggerUntil||_ns<dodgeUntil)return;if(level===0&&phase!=='battle'){msg(phase==='retrieve'?'🪓 Retrieve the golden axe from the river first!':'🪽 Hermes: “Wait for it…”');return}const now=performance.now();if(now-lastHit<380)return;lastHit=now;heroActUntil=now+650;heroActSprite=hero.actSprite;heroActStart=now;
-  {let _tx=ex,_bd=dist();for(const _b of[...(typeof realmBeasts!=='undefined'?realmBeasts:[]),...(typeof beasts!=='undefined'?beasts:[])]){if(_b.hp>0){const _d=Math.hypot(px-_b.x,py-_b.y);if(_d<_bd){_bd=_d;_tx=_b.x}}}face=_tx>=px?1:-1;heroFaceLockUntil=now+820}
+  {let _tx=ex,_ty=ey,_bd=dist();for(const _b of[...(typeof realmBeasts!=='undefined'?realmBeasts:[]),...(typeof beasts!=='undefined'?beasts:[])]){if(_b.hp>0){const _d=Math.hypot(px-_b.x,py-_b.y);if(_d<_bd){_bd=_d;_tx=_b.x;_ty=_b.y}}}face=screenDir(_tx-px,_ty-py)||face;heroFaceLockUntil=now+820}
  baSlash(false);sfx.swing();$('fist').classList.add('cool');setTimeout(()=>$('fist').classList.remove('cool'),380);
  if(strikeRealmBeast(now))return;
   if(strikeBeast(now))return;
@@ -3045,7 +3056,7 @@ function strike(){if(!hero||over||altarPending)return;const _ns=performance.now(
  ex+=(ex-px)*(crit?.11:.06);ey+=(ey-py)*(crit?.11:.06);confineFighters();hud();checkWin();feelHitstop(ehp<=0?FEEL.hitstopKill:(crit?FEEL.hitstopCrit:FEEL.hitstopStrike))}
 function special(){if(!hero||over||gateOpen||altarPending)return;if(ehp<=0){msg('🔒 '+foe().name+' has fallen — hear the myth at the glowing 📜 inscription stone to open the gate.');return}const _nsp=performance.now();if(_nsp<heroStaggerUntil||_nsp<dodgeUntil)return;if(level===0&&phase!=='battle'){msg('🪓 Retrieve the golden axe first!');return}if(energy<altarSpecCost()){msg('Special needs '+altarSpecCost()+' ⚡ — strike and guard to build it.');return}
  if(zeusCloudUntouchable()){msg('☁️ Zeus is in the clouds — save the special for his descent. Dodge!');return}
- if(dist()>(level===11?92:64)){msg('Special needs you closer.');return}if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}energy-=altarSpecCost();heroActStart=performance.now();heroActUntil=heroActStart+1100;heroActSprite=hero.specSprite||hero.actSprite;face=ex>=px?1:-1;heroFaceLockUntil=now+1150;const d=Math.round((hero.spec+runAtkBonus*2)*(.85+Math.random()*.4));ehp-=d;shake=11;
+ if(dist()>(level===11?92:64)){msg('Special needs you closer.');return}if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}energy-=altarSpecCost();heroActStart=performance.now();heroActUntil=heroActStart+1100;heroActSprite=hero.specSprite||hero.actSprite;face=screenDir(ex-px,ey-py)||face;heroFaceLockUntil=now+1150;const d=Math.round((hero.spec+runAtkBonus*2)*(.85+Math.random()*.4));ehp-=d;shake=11;
  enemyFlash=performance.now()+220;
  if(hero.heal){sfx.specialHestia();feel2Recipe('flame',px,py-10);burst(ex,ey-12,34,['#ffb35c','#ff8a3a','#ffe9a8'],44,950,34);
   burst(px,py-10,16,['#9fe8a8','#ffe9a8'],22,900,40)}
@@ -3116,7 +3127,7 @@ addEventListener('blur',()=>{keys={}});
 const joy=$('joy'),knob=$('knob');let joyId=null;
 function joyMove(e){const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
  let dx=e.clientX-cx,dy=e.clientY-cy;const m=Math.hypot(dx,dy),max=42;if(m>max){dx*=max/m;dy*=max/m}
- knob.style.transform=`translate(${dx}px,${dy}px)`;jx=dx/max;jy=dy/max;if(Math.abs(dx)>6)face=dx>0?1:-1}
+ knob.style.transform=`translate(${dx}px,${dy}px)`;jx=dx/max;jy=dy/max/* facing owned by update() screen-space; stick-x flipped Hades backwards on far side */}
 joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joy.setPointerCapture(joyId);joyMove(e)});
 joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)joyMove(e)});
 const joyEnd=e=>{if(e.pointerId===joyId){joyId=null;jx=jy=0;knob.style.transform=''}};
@@ -3161,7 +3172,7 @@ function update(now,dt){if(!hero||over||altarPending||mythDlgOpen)return;
    const vx=(-mx*-Math.sin(a)+my*Math.cos(a))*RX, vy=(-mx*Math.cos(a)+my*Math.sin(a))*RY;
    /* FACING: screen-space velocity, locked through strike/special so a held
       stick cannot flip the chop back right mid-swing (Matthew 2026-12-18) */
-   if(m>.12&&!_dodge&&now>=heroFaceLockUntil&&Math.abs(vx)>8)face=vx>=0?1:-1;
+   if(m>.12&&!_dodge&&now>=heroFaceLockUntil){const _sf=screenDir(vx,vy);if(_sf)face=_sf}
    const vm=Math.hypot(vx,vy)||1,sp=(poseidonGift==='tide'?134:114)*Math.min(1,m)*_spd*(now<baRootUntil?.35:1);
    if(m>.12){feelMoveX=vx/vm;feelMoveY=vy/vm;feelMoveAt=now}
    px+=vx/vm*sp*dt;py+=vy/vm*sp*dt;
@@ -3929,7 +3940,7 @@ function realmBeastTick(now,dt){
   }
   const aggro=!gateOpen&&ehp>0&&d<(level===3?(difficulty==='normal'?ARTEMIS_TUNE.hindAggro:ARTEMIS_TUNE.hindAggroEasy):level===5?mythSerpentAggro():REALM_BEAST_TUNE.aggro); /* hinds harass while she shoots */
   if(aggro){
-   b.state='chase';b.face=dx>=0?1:-1;
+   b.state='chase';b.face=screenDir(dx,dy)||b.face;
    if(d>30){const sp=(REALM_BEAST_TUNE.speed+level*1.6+(level===3?(difficulty==='normal'?ARTEMIS_TUNE.hindSpeedBonus:ARTEMIS_TUNE.hindSpeedBonusEasy):0))*mode().speed;
     b.x+=dx/d*sp*dt;b.y+=dy/d*sp*dt}
    /* one attacker at a time, and never over the gatekeeper's telegraph */
@@ -3947,7 +3958,7 @@ function realmBeastTick(now,dt){
    const tang={x:-Math.sin(q.ang),y:Math.cos(q.ang)*(RY/RX)};
    const tm=Math.hypot(tang.x,tang.y)||1;
    b.x+=tang.x/tm*step;b.y+=tang.y/tm*step;
-   if(Math.abs(step)>.01)b.face=(tang.x*step)>=0?1:-1;
+   if(Math.abs(step)>.01)b.face=screenDir(tang.x*step,tang.y*step)||b.face;
   }
   realmBeastClamp(b);
  }
@@ -3960,7 +3971,7 @@ function strikeRealmBeast(now){
  /* same reach as the gatekeeper strike (46), a touch of grace (52);
     gatekeeper wins ties so boss fights are never stolen */
  if(!best||bd>52||(!gateOpen&&ehp>0&&dist()<=46))return false;/* gatekeeper in reach: boss strike is never stolen */
- face=best.x>=px?1:-1;best.face=px>=best.x?1:-1;
+ face=screenDir(best.x-px,best.y-py)||face;best.face=screenDir(px-best.x,py-best.y)||best.face;
  const crit=Math.random()<(.15+cardCritBonus);
  best.hp-=crit?2:1;best.flash=now+150;best.state='chase';
  combo=now<comboUntil?combo+1:1;comboUntil=now+2600;
@@ -4218,11 +4229,11 @@ function ambientBeastTick(now,dt){
    const step=Math.max(-1,Math.min(1,da*2))*REALM_BEAST_TUNE.wanderSpeed*dt;
    const tang={x:-Math.sin(q.ang),y:Math.cos(q.ang)*(RY/RX)},tm=Math.hypot(tang.x,tang.y)||1;
    b.x+=tang.x/tm*step;b.y+=tang.y/tm*step;
-   if(Math.abs(step)>.01)b.face=(tang.x*step)>=0?1:-1;
+   if(Math.abs(step)>.01)b.face=screenDir(tang.x*step,tang.y*step)||b.face;
    realmBeastClamp(b);
   }else{ /* eagle: slow orbit of the throne, flips at orbit extremes */
    b.ang+=dt*.32;const rn=.075+.012*Math.sin(now/2600);
-   const p=at(rn,b.ang);b.face=(-Math.sin(b.ang))>=0?1:-1;b.x=p.x;b.y=p.y;
+   const p=at(rn,b.ang);b.face=screenDir(-Math.sin(b.ang)*RX,Math.cos(b.ang)*RY)||b.face;b.x=p.x;b.y=p.y;
   }
  }
 }
@@ -5475,7 +5486,7 @@ function drawFigure3D(now){
   const _soft=it.enemy?SOFT_FOES[(level===0&&typeof phase!=='undefined'&&phase==='intro')?'hermes-axe':foe().sprite]:null;
   x.fillStyle=`rgba(0,0,0,${_soft?_soft.shadow:.30})`;x.beginPath();x.ellipse(q.x,q.y,hs*(_soft?.36:.30)*(it.enemy?1:1+idleAmt*.07*Math.sin(now/620)),hs*(_soft?.095:.075),0,0,7);x.fill(); /* lighter: dark legs/feet never eaten */
   const key=it.enemy?((level===0&&typeof phase!=='undefined'&&phase==='intro')?'hermes-axe':foe().sprite):heroSpriteKey(now);
-  const flip=it.enemy?(px<ex?-1:1):face;
+  const flip=it.enemy?(screenDir(px-ex,py-ey)||1):face;
   const _pose=it.enemy?feelEnemyPose(now,flip):feelHeroPose(now);
   const _lift=(it.enemy?baEnemyLift(now)*hs/54:(_pose.lift||0)*hs/54)+(it.enemy&&!isDown()&&level===11?zeusCloud.lift*hs*.62:0);
   if(!it.enemy){for(const t of feelTrail){const tq=project(t.x,t.y,now);if(tq.f<.07)continue;const ths=Math.min(hs,.13*tq.s);x.save();x.globalAlpha=.30*Math.max(0,(t.until-now)/240)*Math.min(1,tq.f/.2);x.fillStyle='#e8d5a3';x.beginPath();x.ellipse(tq.x,tq.y-ths*.42,ths*.24,ths*.42,0,0,7);x.fill();x.restore()}}
@@ -5892,7 +5903,7 @@ function drawLiminalFigure(qx,qy,hs,n,now,i,near){
   const w=hs*art.scale;
   x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(qx,qy,hs*.34,hs*.09,0,0,7);x.fill();
   let face=1; /* scene sprite never flips; wanderers face their drift */
-  if(!art.still){const p0=liminalPos(n,i,now),p1=liminalPos(n,i,now+500);face=p1.x>=p0.x?1:-1}
+  if(!art.still){const p0=liminalPos(n,i,now),p1=liminalPos(n,i,now+500);face=screenDir(p1.x-p0.x,p1.y-p0.y)||1}
   drawBeastSprite(art.sprite,qx,qy,w,face,now,i*1.37,false,0,null,art.ms);
   if(near){x.font=`bold ${Math.max(9,hs*.15)}px Georgia`;x.textAlign='center';
    x.fillStyle='#000a';x.fillText(n[0],qx+1,qy+hs*.18+1);x.fillStyle='#ffe9a8';x.fillText(n[0],qx,qy+hs*.18)}
