@@ -363,10 +363,13 @@ function drawBisect3D(now){if(!BISECT_ON||!hero||level>=11)return;
   const pts=[[rnI,a0],[rnI,a1],[rnO,a1],[rnO,a0]].map(([rn,a])=>{const p=at(rn,a);return project(p.x,p.y,now,elev)});
   if(pts.some(q=>q.f<.03))continue;
   poly(pts,half==='battle'?'rgba(255,84,52,.10)':(isDown()?'rgba(170,120,255,.13)':'rgba(96,210,255,.13)'))}
- // ground speckle texture in current band
- for(let i=0;i<70;i++){const a=camAng-1.4+hash(i,level*7+3)*2.8,rn=rnI+hash(i,level*13+5)*(rnO-rnI);
+ // ground speckle texture in current band (PERF offsets precomputed)
+ if(!drawBisect3D._sp||drawBisect3D._spLevel!==level){drawBisect3D._spLevel=level;
+  drawBisect3D._sp=Array.from({length:70},(_,i)=>({da:hash(i,level*7+3)*2.8,
+   fr:hash(i,level*13+5),al:.16+.2*hash(i,9)}))}
+ for(const sp of drawBisect3D._sp){const a=camAng-1.4+sp.da,rn=rnI+sp.fr*(rnO-rnI);
   const p=at(rn,a),q=project(p.x,p.y,now,elev);if(q.f<.06||q.x<-10||q.x>W+10)continue;
-  x.globalAlpha=.16+.2*hash(i,9);x.fillStyle=bisectHalf(a)==='battle'?'#ffb59a':'#bfeaff';
+  x.globalAlpha=sp.al;x.fillStyle=bisectHalf(a)==='battle'?'#ffb59a':'#bfeaff';
   const ds=Math.max(1,Math.min(3.4,.004*q.s));x.fillRect(q.x-ds/2,q.y-ds/2,ds,ds);x.globalAlpha=1}
  // edge trim: inner + outer rim of current terrace
  [rnI+.002,rnO-.002].forEach((rn,ri)=>{x.beginPath();let started=false;
@@ -566,7 +569,7 @@ function drawReenact3D(now){if(!BISECT_ON||!hero||level>=11)return;
   if(ac.label){/* plated label above head, x-clamped: never clipped by
      trees/props or screen edge (Socrates-reads fix) */
    x.font='bold '+Math.max(8,Math.min(11,hs*.14))+'px Georgia';x.textAlign='center';
-   const lw=x.measureText(ac.label).width+10,lx=Math.max(lw/2+2,Math.min(W-lw/2-2,q.x)),ly=q.y-hs-16;
+   const _lk=ac.label+'|'+x.font;const lw=(_perfTextW[_lk]||(_perfTextW[_lk]=x.measureText(ac.label).width))+10,lx=Math.max(lw/2+2,Math.min(W-lw/2-2,q.x)),ly=q.y-hs-16;
    x.fillStyle='rgba(8,10,24,.72)';x.beginPath();x.roundRect(lx-lw/2,ly,lw,14,7);x.fill();
    x.strokeStyle=ac.reader?'rgba(159,232,168,.6)':'rgba(255,215,106,.4)';x.lineWidth=1;x.stroke();
    x.fillStyle=ac.reader?'#c9f2d4':'#ffe9a8';x.fillText(ac.label,lx,ly+10.5)}
@@ -2513,7 +2516,7 @@ function musicSchedule(){if(!AC||!musicGain)return;
 refreshMusicBtn();
 
 function buzz(ms){if(navigator.vibrate)navigator.vibrate(ms)}
-function burst(wx,wy,n,col,spd=26,life=650,up=18){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=spd*(.3+Math.random());
+function burst(wx,wy,n,col,spd=26,life=650,up=18){if(particles.length>220)n=Math.min(n,8);for(let i=0;i<n;i++){const a=Math.random()*6.28,v=spd*(.3+Math.random());
  particles.push({x:wx,y:wy,vx:Math.cos(a)*v,vy:Math.sin(a)*v*.5-up*Math.random(),
   col:col[Math.floor(Math.random()*col.length)],until:performance.now()+life*(.5+Math.random()*.8),
   born:performance.now(),sz:1.5+Math.random()*2.5})}}
@@ -2568,8 +2571,10 @@ try{setInterval(refreshObjective,400)}catch(e){}
 let ring3Tracked=false;
 function track(n){try{if(window.goatcounter&&goatcounter.count)goatcounter.count({path:'event/'+n,event:true})}catch(e){}}
 function specialBlockReason(){if(!hero||over)return'—';if(gateOpen)return'GATE OPEN';if(level===0&&phase!=='battle'&&!isDown())return'AXE FIRST';if(energy<altarSpecCost())return'NEEDS '+altarSpecCost()+' ⚡';if(typeof zeusCloudUntouchable==='function'&&zeusCloudUntouchable())return'ZEUS IN CLOUDS';if(dist()>(level===11?92:64))return'TOO FAR';return''}
+const _hudCache={};
+function _hudText(id,t){if(_hudCache[id]!==t){_hudCache[id]=t;$(id).textContent=t}}
 function hud(){if(!hero)return;const g=foe(),phpN=Math.max(0,Math.ceil(php)),ehpN=Math.max(0,Math.ceil(ehp)),blocked=specialBlockReason();
- $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${phpN}/${pmax} HP · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name}${difficulty==='normal'?' · NORMAL':''}${poseidonGift==='tide'?' · 🌊 Tide Step':poseidonGift==='storm'?' · 🛡️ Storm Guard':''} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
+ _hudText('plabel',`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${phpN}/${pmax} HP · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name}${difficulty==='normal'?' · NORMAL':''}${poseidonGift==='tide'?' · 🌊 Tide Step':poseidonGift==='storm'?' · 🛡️ Storm Guard':''} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`);
  $('special').classList.toggle('ready',!blocked);
  $('special').classList.toggle('blocked',!!blocked);
  $('special').setAttribute('aria-disabled',blocked?'true':'false');
@@ -2581,9 +2586,11 @@ function hud(){if(!hero)return;const g=foe(),phpN=Math.max(0,Math.ceil(php)),ehp
  $('hurt').style.opacity=php/pmax<.3?.55:0;
  const enemyText=(level===0&&truce&&phase==='battle'&&!gateOpen)?`🕊️ Truce — talk, then strike ${g.name} when ready`:(level===0&&phase!=='battle'&&!isDown())?'🪽 Hermes — retrieve the golden axe':gateOpen?level===11?(isDown()?'🌺 Persephone waits — walk inward':'⚡ Throne empty — walk inward'):`⛩️ Gate ${level+1} open — walk inward${isDown()?' and down':''}`:level===11?(banishWarnUntil?`🌀 BANISHMENT — leave the portal or guard!`:(!isDown()&&typeof zeusCloud!=='undefined'&&zeusCloud.state!=='ground')?(zeusCloud.state==='fall'?'⚡ Zeus descends — strike now!':'☁️ Zeus in the clouds — dodge the bolts!'):`${g.sym} ${g.name} — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} · Gate ${level+1}`;
  const tideTxt=(!isDown()&&level===10&&!gateOpen)?(tideWarnUntil?' · 🌊 TIDE COMING':tideUntil?' · 🌊 TIDE IN':' · 🌊 tide gathering'):'';
- $('elabel').textContent=`${enemyText}${tideTxt}${battleAnimHud()} · ${ehpN}/${emax} HP`;
+ _hudText('elabel',`${enemyText}${tideTxt}${battleAnimHud()} · ${ehpN}/${emax} HP`);
  refreshCardSlot();
- $('php').style.width=Math.max(0,php/pmax*100)+'%';$('ehp').style.width=Math.max(0,ehp/emax*100)+'%'}
+ const _pw=Math.max(0,php/pmax*100).toFixed(1)+'%',_ew=Math.max(0,ehp/emax*100).toFixed(1)+'%';
+ if(_hudCache._pw!==_pw){_hudCache._pw=_pw;$('php').style.width=_pw}
+ if(_hudCache._ew!==_ew){_hudCache._ew=_ew;$('ehp').style.width=_ew}}
 /* ---------- static pixel mountain: 12 concentric rings ---------- */
 const PAL=[ // per tier: [base, light, dark, path]
  [[46,74,47],[62,96,54],[34,58,38],[110,90,55]],
@@ -4564,9 +4571,12 @@ function flushStackProps(minF,maxF){ /* depth bands around NPC/beast/figure laye
 const STACK_ALTAR_ANG=Math.PI/2-.30,STACK_BOAT_ANG=Math.PI/2-.95; /* altar clear of Pegasus(+.95)/Homer(+1.15) arc */
 function stackAlpha(q,now){ /* far-side haze + occlusion window: props never bury the hero */
  let a=Math.max(.38,Math.min(1,1.12-q.f*.5));
- const hq=project(px,py,now);
+ // PERF: hero/enemy screen pos projected once per frame, not per prop
+ if(stackAlpha._now!==now){stackAlpha._now=now;
+  stackAlpha._hq=project(px,py,now);stackAlpha._eq=project(ex,ey,now)}
+ const hq=stackAlpha._hq;
  if(q.f<hq.f&&Math.hypot(q.x-hq.x,q.y-(hq.y-34))<78)a*=.22; /* in front of hero: see-through */
- const eq=project(ex,ey,now);
+ const eq=stackAlpha._eq;
  if(q.f<eq.f&&Math.hypot(q.x-eq.x,q.y-(eq.y-34))<70)a*=.35; /* gatekeeper readable too */
  return a}
 /* ===== DRESSING DATA (Lane B, Susuki plunder item 2, 2026-12-17) =====
@@ -4971,16 +4981,22 @@ function dressingRn(r,lvl){return (r.flags&DRESSING_FLAGS.OUTER)
  ?outerBound(lvl)+r.radius:bound(lvl)+ringWidth(lvl)*r.radius}
 function dressingSpecial(){ /* altar (Ring 1) / boat (Depth 1): queued apart, as before */
  return DRESSING.find(r=>r.ring===dressingRing()&&(r.type==='altar'||r.type==='boat'))}
+let _stackPlaceCache=null;
 function stackPlacements(){ /* current-ring dressing rows, file order = old queue order */
- const ring=dressingRing(),out=[];
+ const ring=dressingRing();
+ // PERF: rows are static per ring/route — build once, not every frame
+ if(_stackPlaceCache&&_stackPlaceCache.ring===ring&&_stackPlaceCache.level===level)
+  return _stackPlaceCache.out;
+ const out=[];
  for(const r of DRESSING){if(r.ring!==ring||(r.flags&DRESSING_FLAGS.DESCENT))continue;
   if(r.type==='altar'||r.type==='boat')continue;
   out.push({type:r.type,ang:r.bearing,rn:dressingRn(r,level),
    scaleK:r.scale,cap:r.cap,map:r.map,turn:r.turn,row:r})}
- return out}
+ _stackPlaceCache={ring,level,out};return out}
 function queueStackDressing(now){stackSt.queue=[];
  if(!STACK_ON||!hero)return;
- for(const p of stackPlacements()){const wp=at(p.rn,p.ang),q=project(wp.x,wp.y,now);
+ for(const p of stackPlacements()){if(angDiff(p.ang,camAng)>1.75)continue; // PERF off-arc
+  const wp=at(p.rn,p.ang),q=project(wp.x,wp.y,now);
   if(q.f<.07||q.x<-60||q.x>W+60)continue;
   queueStackProp(p.type,q.f,q.x,q.y,p.ang-camAng+p.turn,Math.min(p.cap,p.scaleK*q.s),now,{alpha:stackAlpha(q,now)})}
  const sp=dressingSpecial();
@@ -5226,19 +5242,26 @@ function terraceElev(rn){if(isDown()){if(rn<bound(11))return -.80;return -ringAt
 const RING_EXPAND=1.38;
 function expandRn(rn){if(level>=11)return rn;const w=ringWidth(level),c=bound(level)+w/2,d=rn-c;
  return c+d*(1+(RING_EXPAND-1)*Math.exp(-Math.pow(d/(w*1.4),2)))}
+let _projCam=null;
 function project(wx,wy,now,elev){
- const pp=polar(px,py),wp=polar(wx,wy);
- const camRn=Math.min(isDown()?1.52:1.34,expandRn(pp.rn)+(isDown()?.34:.26)); // descent: camera pulled further back
- const ccx=Math.cos(camAng)*camRn,ccy=Math.sin(camAng)*camRn;
- const fx=-Math.cos(camAng),fy=-Math.sin(camAng);       // forward: inward
- const rx=Math.sin(camAng),ry=-Math.cos(camAng);        // right around the ring
- const _es=wp.rn>.001?expandRn(wp.rn)/wp.rn:1,u=(wx-CX)/RX*_es,v=(wy-CY)/RY*_es,du=u-ccx,dv=v-ccy;
- const f=du*fx+dv*fy,r=du*rx+dv*ry;
- const intro=.70+.30*Math.max(0,Math.min(1,(now-zoomAt)/650));
- const scale=(isDown()?120:138)*intro/Math.max(f,.035); // descent: wider FOV, more terrace in frame
- const camElev=terraceElev(pp.rn)+(isDown()?.54:.34); // descent: camera higher, looking down into the pit
+ // PERF: camera basis (hero polar, trig, intro, camElev) cached per
+ // frame — hundreds of project() calls share one computation. Keyed
+ // on every input that moves it, so results are identical.
+ let C=_projCam;
+ if(!C||C.now!==now||C.px!==px||C.py!==py||C.camAng!==camAng||C.level!==level||C.down!==isDown()||C.zoomAt!==zoomAt){
+  const pp=polar(px,py),down=isDown();
+  const camRn=Math.min(down?1.52:1.34,expandRn(pp.rn)+(down?.34:.26));
+  const ca=Math.cos(camAng),sa=Math.sin(camAng);
+  C=_projCam={now,px,py,camAng,level,down,zoomAt,
+   ccx:ca*camRn,ccy:sa*camRn,fx:-ca,fy:-sa,rx:sa,ry:-ca,
+   intro:.70+.30*Math.max(0,Math.min(1,(now-zoomAt)/650)),
+   camElev:terraceElev(pp.rn)+(down?.54:.34),baseY:down?150:208,k:down?120:138}}
+ const wp=polar(wx,wy);
+ const _es=wp.rn>.001?expandRn(wp.rn)/wp.rn:1,u=(wx-CX)/RX*_es,v=(wy-CY)/RY*_es,du=u-C.ccx,dv=v-C.ccy;
+ const f=du*C.fx+dv*C.fy,r=du*C.rx+dv*C.ry;
+ const scale=C.k*C.intro/Math.max(f,.035);
  const e=elev===undefined?terraceElev(wp.rn):elev;
- return{x:CX+r*scale,y:(isDown()?150:208)+(camElev-e)*scale,s:scale,f:f,r:r,rn:wp.rn,ang:wp.ang};
+ return{x:CX+r*scale,y:C.baseY+(C.camElev-e)*scale,s:scale,f:f,r:r,rn:wp.rn,ang:wp.ang};
 }
 function poly(pts,fill){x.beginPath();pts.forEach((q,i)=>{const px2=Math.max(-260,Math.min(620,q.x)),py2=Math.max(-160,Math.min(980,q.y));i?x.lineTo(px2,py2):x.moveTo(px2,py2)});x.closePath();x.fillStyle=fill;x.fill()}
 function drawGate3DOld(ring,now){
@@ -5687,8 +5710,12 @@ function liminalTick(now){if(level!==0||over)return;
 function wrapLines(t,max){const words=t.split(' '),out=[];let cur='';
  for(const w of words){if((cur+' '+w).trim().length>max){out.push(cur.trim());cur=w}else cur+=' '+w}
  if(cur.trim())out.push(cur.trim());return out}
-function drawBubble(bx,by,name,line,trim){const lines=wrapLines(line,26);
- x.font='11px Georgia';const w=Math.max(...lines.map(l=>x.measureText(l).width),x.measureText(name).width)+18;
+function drawBubble(bx,by,name,line,trim){
+ // PERF: wrap + measure once per line (bubbles redraw every frame)
+ const _bk=name+'|'+line;let _bc=_perfBubble[_bk];
+ if(!_bc){const lines=wrapLines(line,26);x.font='11px Georgia';
+  _bc=_perfBubble[_bk]={lines,w:Math.max(...lines.map(l=>x.measureText(l).width),x.measureText(name).width)+18}}
+ const lines=_bc.lines,w=_bc.w;
  const h=20+lines.length*13;x.save();
  x.fillStyle='rgba(8,10,24,.88)';x.strokeStyle=trim;x.lineWidth=1.4;
  x.beginPath();x.roundRect(bx-w/2,by-h,w,h,8);x.fill();x.stroke();
@@ -5720,8 +5747,12 @@ function drawLiminalFigure(qx,qy,hs,n,now,i,near){
   x.fillStyle='#000a';x.fillText(n[0],1,hs*.18+1);x.fillStyle='#ffe9a8';x.fillText(n[0],0,hs*.18)}
  x.restore()}
 function drawLiminals3D(now){if(level!==0)return;
- const items=liminals().map((n,i)=>{const pos=liminalPos(n,i,now);return{n,i,pos,q:project(pos.x,pos.y,now)}})
-  .filter(it=>it.q.f>.06&&it.q.x>-50&&it.q.x<W+50).sort((a,b)=>b.q.f-a.q.f);
+ const items=[];
+ liminals().forEach((n,i)=>{const pos=liminalPos(n,i,now);
+  if(angDiff(Math.atan2((pos.y-CY)/RY,(pos.x-CX)/RX),camAng)>1.75)return; // PERF off-arc
+  const q=project(pos.x,pos.y,now);
+  if(q.f>.06&&q.x>-50&&q.x<W+50)items.push({n,i,pos,q})});
+ items.sort((a,b)=>b.q.f-a.q.f);
  for(const{n,i,pos,q}of items){const hs=.112*q.s;if(hs<8||hs>130)continue;
   const near=hero&&Math.hypot(px-pos.x,py-pos.y)<90;
   drawLiminalFigure(q.x,q.y,hs,n,now,i,near);
@@ -5817,12 +5848,11 @@ function ringFogSpec(){
  return null;
 }
 function fogPuff(cx,cy,rx,ry,col,alpha){
- x.save();x.translate(cx,cy);x.scale(1,ry/rx);
- const g=x.createRadialGradient(0,0,0,0,0,rx);
- g.addColorStop(0,`rgba(${col[0]},${col[1]},${col[2]},${alpha})`);
- g.addColorStop(.55,`rgba(${col[0]},${col[1]},${col[2]},${alpha*.55})`);
- g.addColorStop(1,`rgba(${col[0]},${col[1]},${col[2]},0)`);
- x.fillStyle=g;x.beginPath();x.arc(0,0,rx,0,7);x.fill();x.restore();
+ // PERF: baked radial sprite per colour (was a fresh gradient per puff,
+ // 32/frame on Ring 1). Same falloff stops, alpha via globalAlpha.
+ x.save();x.globalAlpha=Math.max(0,Math.min(1,alpha));
+ x.drawImage(perfGlowSprite(col[0],col[1],col[2]),cx-rx,cy-ry,rx*2,ry*2);
+ x.restore();
 }
 function drawRingFog(now,front){
  const spec=ringFogSpec();if(!spec)return;
@@ -5833,11 +5863,8 @@ function drawRingFog(now,front){
   const yy=baseY+Math.sin(t*.22+i*1.7)*7;
   const col=spec.cols[i%spec.cols.length];
   const a=spec.bands*(front?.55:1)*(0.75+0.25*Math.sin(t*.3+i*2.1));
-  const g=x.createLinearGradient(0,yy-30,0,yy+30);
-  g.addColorStop(0,`rgba(${col[0]},${col[1]},${col[2]},0)`);
-  g.addColorStop(.5,`rgba(${col[0]},${col[1]},${col[2]},${a})`);
-  g.addColorStop(1,`rgba(${col[0]},${col[1]},${col[2]},0)`);
-  x.fillStyle=g;x.fillRect(0,yy-30,W,60);
+  x.globalAlpha=Math.max(0,Math.min(1,a)); // PERF baked band sprite
+  x.drawImage(perfBandSprite(col[0],col[1],col[2]),0,yy-30,W,60);x.globalAlpha=1;
  }
  const n=front?12:20;
  for(let i=0;i<n;i++){
@@ -5904,12 +5931,19 @@ function drawLayerDetail3D(now){
       x.lineWidth=near?1.4:1; x.beginPath(); x.moveTo(q0.x,q0.y); x.lineTo(q1.x,q1.y); x.stroke();
     }
     // 3) stepping stones + ground glyph diamonds, deterministic per ring
+    // PERF: hash-derived placements cached per ring (sin-hash x4 rings/frame)
+    const _dc=drawLayerDetail3D._c||(drawLayerDetail3D._c={});
+    const _ringC=_dc[ring]||(_dc[ring]={
+      stones:Array.from({length:30},(_,i)=>({ang:hash(ring*131,i*29)*Math.PI*2,
+        fr:.18+.64*hash(i,ring*7)})),
+      motif:Array.from({length:22},(_,i)=>({ang:hash(ring*271,i*41)*Math.PI*2,
+        fr:.14+.72*hash(i*3,ring*11)}))});
     for(let i=0;i<30;i++){
-      const ang=hash(ring*131,i*29)*Math.PI*2;
+      const ang=_ringC.stones[i].ang;
       let gd=ang-camAng; while(gd>Math.PI)gd-=2*Math.PI; while(gd<-Math.PI)gd+=2*Math.PI;
       if(Math.abs(gd)>1.25) continue;
       if(angDiff(ang,gateAngle(ring))<.14) continue; // keep gate path clear
-      const rn=bound(ring)+ringWidth(ring)*(.18+.64*hash(i,ring*7));
+      const rn=bound(ring)+ringWidth(ring)*_ringC.stones[i].fr;
       const p2=at(rn,ang), q=project(p2.x,p2.y,now,terraceElev(rn));
       if(q.f<.08||q.x<-20||q.x>W+20) continue;
       const s=Math.max(2,Math.min(16,.018*q.s));
@@ -5926,10 +5960,10 @@ function drawLayerDetail3D(now){
 
     // 3b) per-motif ground detail: each ring's floor tells its story
     for(let i=0;i<22;i++){
-      const ang=hash(ring*271,i*41)*Math.PI*2;
+      const ang=_ringC.motif[i].ang;
       let gd2=ang-camAng; while(gd2>Math.PI)gd2-=2*Math.PI; while(gd2<-Math.PI)gd2+=2*Math.PI;
       if(Math.abs(gd2)>1.25||angDiff(ang,gateAngle(ring))<.12) continue;
-      const rn=bound(ring)+ringWidth(ring)*(.14+.72*hash(i*3,ring*11));
+      const rn=bound(ring)+ringWidth(ring)*_ringC.motif[i].fr;
       const p2=at(rn,ang), q=project(p2.x,p2.y,now,terraceElev(rn));
       if(q.f<.08||q.x<-24||q.x>W+24) continue;
       const s=Math.max(2,Math.min(20,.024*q.s)), m=det.motif, tw=.7+.3*Math.sin(now/500+i*2.3);
@@ -6209,6 +6243,36 @@ function olyBackdrop(lvl){
  g2.globalCompositeOperation='source-over';
  olyCache[lvl]=c;return c;
 }
+/* ===== PERF PASS (2026-12-18, Matthew: lag through Ring 1 NPCs) =====
+   Caches/prerenders/culling only, no visual change: Olympus minimap
+   prerendered per level (was 37x37=1369 fillRect + rgb strings EVERY
+   frame), sky/haze/fog gradients cached or sprite-baked, project()
+   camera basis cached per frame, stack placements + hero/enemy
+   projections cached, angular culling before project() for terrace
+   props/NPCs, bubble/label text measured once, HUD DOM writes only on
+   change, particle cap. Kill-switches (?olympus=0 ?stack=0 ?detail=1
+   ?bisect=0 ?solid=0) untouched. */
+const _perfGrad={},_perfTextW={},_perfBubble={};
+function perfGlowSprite(r,g,b){const k=r+','+g+','+b;
+ if(_perfGrad[k])return _perfGrad[k];
+ const c=document.createElement('canvas');c.width=c.height=128;
+ const g2=c.getContext('2d'),gr=g2.createRadialGradient(64,64,0,64,64,64);
+ gr.addColorStop(0,`rgba(${r},${g},${b},1)`);gr.addColorStop(.55,`rgba(${r},${g},${b},.55)`);
+ gr.addColorStop(1,`rgba(${r},${g},${b},0)`);
+ g2.fillStyle=gr;g2.fillRect(0,0,128,128);_perfGrad[k]=c;return c}
+function perfBandSprite(r,g,b){const k='band'+r+','+g+','+b;
+ if(_perfGrad[k])return _perfGrad[k];
+ const c=document.createElement('canvas');c.width=1;c.height=64;
+ const g2=c.getContext('2d'),gr=g2.createLinearGradient(0,0,0,64);
+ gr.addColorStop(0,`rgba(${r},${g},${b},0)`);gr.addColorStop(.5,`rgba(${r},${g},${b},1)`);
+ gr.addColorStop(1,`rgba(${r},${g},${b},0)`);
+ g2.fillStyle=gr;g2.fillRect(0,0,1,64);_perfGrad[k]=c;return c}
+const _perfStars=Array.from({length:70},(_,i)=>({x:hash(i,3),y:hash(i,9)*190,
+ c:hash(i,5)>.9?'#fff2c9':'#aebadd'}));
+window.PUGNA_PERF={state:()=>({minimapCached:Object.keys(_olyMiniCache).length,
+ backdropCached:Object.keys(olyCache).length,glowSprites:Object.keys(_perfGrad).length,
+ bubbleCached:Object.keys(_perfBubble).length,particles:particles.length,
+ placementsCached:!!_stackPlaceCache})};
 function drawOlympusBackdrop(now){
  if(!OLYMPUS_ON||isDown()||level>10)return;
  const img=olyBackdrop(level);
@@ -6217,34 +6281,42 @@ function drawOlympusBackdrop(now){
  const par=-Math.sin(camAng)*16;
  x.save();x.globalAlpha=.92;
  x.drawImage(img,W/2-w/2+par,26-level*8,w,h); // summit ~y110 ring1, base behind terrace
- // haze seat so terraces sit in front of the real mountain
- const hz=x.createLinearGradient(0,120,0,300);
- hz.addColorStop(0,'rgba(10,12,28,0)');hz.addColorStop(1,'rgba(10,12,28,.38)');
- x.fillStyle=hz;x.fillRect(0,120,W,180);
+ // haze seat so terraces sit in front of the real mountain (cached)
+ if(!drawOlympusBackdrop._hz){const hz=x.createLinearGradient(0,120,0,300);
+  hz.addColorStop(0,'rgba(10,12,28,0)');hz.addColorStop(1,'rgba(10,12,28,.38)');
+  drawOlympusBackdrop._hz=hz}
+ x.fillStyle=drawOlympusBackdrop._hz;x.fillRect(0,120,W,180);
  // elevation label for current band
  x.globalAlpha=1;x.font='bold 10px Georgia';x.textAlign='center';
  const lab=`⛰ OLYMPUS · Ring ${level+1} · ${OLY_EDGES[level]}–${OLY_EDGES[level+1]} m`;
- x.fillStyle='rgba(5,8,20,.55)';const tw=x.measureText(lab).width+14;
+ x.fillStyle='rgba(5,8,20,.55)';const tw=(_perfTextW[lab]||(_perfTextW[lab]=x.measureText(lab).width))+14;
  x.beginPath();x.roundRect(W/2-tw/2,150,tw,16,8);x.fill();
  x.fillStyle=ringDetail(level).css;x.fillText(lab,W/2,162);
  x.restore();
 }
+const _olyMiniCache={};
 function drawOlympusMinimap(mx,my,mw,mh){
  // real contour map in the minimap frame: DEM cells coloured by band,
  // current band bright, Aegean dark east, summit gold dot.
- x.fillStyle='#0a1428';x.fillRect(mx,my,mw,mh);
- const cw=mw/37,ch=mh/37;
- for(let row=0;row<37;row++)for(let col=0;col<37;col++){
-  const e=OLY_DEM[row][col]*10;if(e<120)continue;
-  const band=olyBand(e),pal=GWALENN[band].pal;
-  const li=band===level?1.6:band>level?.55:.85;
-  x.fillStyle=`rgb(${pal[0].map(v=>Math.min(255,Math.round(v*li))).join(',')})`;
-  x.fillRect(mx+col*cw,my+(36-row)*ch,cw+.6,ch+.6);
- }
- x.fillStyle='#ffe9a8';x.beginPath();
- x.arc(mx+18.5*cw,my+(36-18)*ch,2.6,0,7);x.fill();
- x.font='bold 8px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
- x.fillText(OLY_EDGES[level]+'m',mx+mw/2,my+mh-3);
+ // PERF: prerendered once per level at native 80x142 (was 1369 cells
+ // + rgb strings every frame — the single biggest Ring 1 cost).
+ let c=_olyMiniCache[level];
+ if(!c){c=document.createElement('canvas');c.width=80;c.height=142;
+  const g2=c.getContext('2d'),cw=80/37,ch=142/37;
+  g2.fillStyle='#0a1428';g2.fillRect(0,0,80,142);
+  for(let row=0;row<37;row++)for(let col=0;col<37;col++){
+   const e=OLY_DEM[row][col]*10;if(e<120)continue;
+   const band=olyBand(e),pal=GWALENN[band].pal;
+   const li=band===level?1.6:band>level?.55:.85;
+   g2.fillStyle=`rgb(${pal[0].map(v=>Math.min(255,Math.round(v*li))).join(',')})`;
+   g2.fillRect(col*cw,(36-row)*ch,cw+.6,ch+.6);
+  }
+  g2.fillStyle='#ffe9a8';g2.beginPath();
+  g2.arc(18.5*cw,(36-18)*ch,2.6,0,7);g2.fill();
+  g2.font='bold 8px Georgia';g2.textAlign='center';g2.fillStyle='#ffe9a8';
+  g2.fillText(OLY_EDGES[level]+'m',40,139);
+  _olyMiniCache[level]=c}
+ x.drawImage(c,mx,my,mw,mh);
 }
 window.PUGNA_OLYMPUS={on:OLYMPUS_ON,edges:OLY_EDGES,band:olyBand,
  dem:{n:37,centre:[40.08556,22.35861],peakTrueM:2917.727,source:'SRTM 30m via OpenTopoData, NASA public domain, stylised stacks'},
@@ -6258,9 +6330,12 @@ function draw3D(now,dt){
  camAng+=da*Math.min(1,dt*4.5);
  // sky
  const sk=ringDetail(level).sky; // each ring under its own sky above / cavern glow below
- const sky=x.createLinearGradient(0,0,0,H);
- if(isDown()){sky.addColorStop(0,'#030208');sky.addColorStop(.30,sk[0]);sky.addColorStop(.52,sk[1]);sky.addColorStop(.60,sk[2]);sky.addColorStop(1,'#050310')}
- else{sky.addColorStop(0,sk[0]);sky.addColorStop(.34,sk[1]);sky.addColorStop(.55,sk[2]);sky.addColorStop(.62,sk[1]);sky.addColorStop(1,sk[0])}
+ const _skyKey=(isDown()?'d':'u')+level;
+ let sky=_perfGrad[_skyKey];
+ if(!sky){sky=x.createLinearGradient(0,0,0,H);
+  if(isDown()){sky.addColorStop(0,'#030208');sky.addColorStop(.30,sk[0]);sky.addColorStop(.52,sk[1]);sky.addColorStop(.60,sk[2]);sky.addColorStop(1,'#050310')}
+  else{sky.addColorStop(0,sk[0]);sky.addColorStop(.34,sk[1]);sky.addColorStop(.55,sk[2]);sky.addColorStop(.62,sk[1]);sky.addColorStop(1,sk[0])}
+  _perfGrad[_skyKey]=sky}
  x.fillStyle=sky;x.fillRect(0,0,W,H);
  if(isDown()){ // stalactite ceiling: the world is overhead now, and it closes as you sink
    for(let i=0;i<26;i++){const sx=((hash(i,3)*W-camAng*(30+hash(i,5)*50))%(W+90)+(W+90))%(W+90)-45;
@@ -6269,8 +6344,8 @@ function draw3D(now,dt){
      x.moveTo(sx-sw/2,-4);x.lineTo(sx+sw/2,-4);x.lineTo(sx+(hash(i,13)-.5)*8,sl);x.closePath();x.fill();
      x.fillStyle=ringDetail(level).css;x.globalAlpha=.28;x.fillRect(sx-1,sl-7,2,5);x.globalAlpha=1}
    x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,0,W,10+level*1.6)} // ceiling presses down with depth
- else for(let i=0;i<70;i++){const sx=((hash(i,3)*W-camAng*46)%W+W)%W,sy=hash(i,9)*190;
-   x.fillStyle=hash(i,5)>.9?'#fff2c9':'#aebadd';x.fillRect(sx,sy,2,2)}
+ else for(const st of _perfStars){const sx=((st.x*W-camAng*46)%W+W)%W;
+   x.fillStyle=st.c;x.fillRect(sx,st.y,2,2)}
  if(!isDown()&&!shootStar&&Math.random()<.003)shootStar={x:Math.random()*W*.7+40,y:30+Math.random()*90,until:now+700};
  if(shootStar){const k=1-(shootStar.until-now)/700;
    x.strokeStyle=`rgba(255,246,216,${.9*(1-k)})`;x.lineWidth=2;x.beginPath();
@@ -6362,7 +6437,9 @@ function draw3D(now,dt){
  for(let ring=level;ring<Math.min(12,level+4);ring++){
   const count=[34,38,34,38,32,72,30,28,32,34,30,16][ring]; // Gwalenn motif props on every ring
   for(let i=0;i<count;i++){
-   const a=hash(ring*91,i*17)*Math.PI*2,rn=bound(ring)+.014+hash(i,ring)*Math.max(.01,ringWidth(ring)-.028);
+   const a=hash(ring*91,i*17)*Math.PI*2;
+   if(angDiff(a,camAng)>1.62)continue; // PERF: off-arc cull before project
+   const rn=bound(ring)+.014+hash(i,ring)*Math.max(.01,ringWidth(ring)-.028);
    const p2=at(rn,a),q=project(p2.x,p2.y,now);
    if(q.f<.09||q.x<-30||q.x>W+30)continue;
    const s=.040*q.s;if(s<3||s>90)continue;
@@ -6420,9 +6497,8 @@ function draw3D(now,dt){
  drawGeminiRingDetail(now,true); // motif particle drift
  // Tuatha mist veil: the otherworld thickens as you climb
  for(let mI=0;mI<4;mI++){const my=250+mI*72+Math.sin(now/900+mI*2)*8;
-   const mg=x.createLinearGradient(0,my-26,0,my+26);
-   mg.addColorStop(0,'rgba(214,230,238,0)');mg.addColorStop(.5,`rgba(214,230,238,${.05+level*.008})`);mg.addColorStop(1,'rgba(214,230,238,0)');
-   x.fillStyle=mg;x.fillRect(0,my-26,W,52);}
+   x.globalAlpha=.05+level*.008; // PERF baked band sprite, same profile
+   x.drawImage(perfBandSprite(214,230,238),0,my-26,W,52);x.globalAlpha=1}
  x.font='italic 13px Georgia';x.textAlign='center';x.fillStyle=ringDetail(level).css;
  x.fillText(`${isDown()?'🌑':'☘'} ${ringDetail(level).name} · altar of the ${ringDetail(level).altar}`,W/2,118);
  if(LIGHT_ON)lightPass(now); /* Lane E trial pools, under HUD rail/minimap */
@@ -6453,7 +6529,7 @@ function draw3D(now,dt){
  x.font='10px Georgia';x.textAlign='center';x.fillStyle='#e8d5a3';
  x.fillText(`${depthWord().toUpperCase()} ${level+1} / 12`,312,288);
  // ambient embers drifting off the terraces
- if(Math.random()<.35){const a=camAng+(Math.random()-.5)*1.6,rn=Math.max(.03,pp.rn-Math.random()*.16);
+ if(particles.length<110&&Math.random()<.35){const a=camAng+(Math.random()-.5)*1.6,rn=Math.max(.03,pp.rn-Math.random()*.16);
    const ep=at(rn,a);particles.push({x:ep.x,y:ep.y,vx:(Math.random()-.5)*5,vy:isDown()?8+Math.random()*9:-7-Math.random()*8, // motes sink below
     col:level>=9?'rgba(255,190,90,.85)':'rgba(200,215,255,.6)',until:now+1600,born:now,sz:1.4})}
  // particles in world space
