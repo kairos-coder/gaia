@@ -192,7 +192,7 @@ body.playing #msg{top:104px;left:9%;right:9%;font-size:13.5px;padding:5px 9px;ba
 <button id="musicBtn" onclick="toggleMusic()">🎵 MUSIC</button>
 <button id="scoreBtn" onclick="toggleBoard()">🏆 SCORE</button>
 <button id="cardsBtn" onclick="toggleCards()">🃏 CARDS</button>
-<div class="menuHint">Move: stick / WASD · Strike: Space · Special: E · Guard: Q · Dodge: 💨 / Shift · M: music · C: cards<br>🏛️ Stacked temple/boat/props: sprite-stacking.dev / danielwh2 (ply2d), MIT · ?stack=0 for flat</div>
+<div class="menuHint">Move: stick / WASD · Strike: Space · Special: E · Guard: Q · Dodge: 💨 / Shift · M: music · C: cards<br>🏛️ Stacked temple/boat/props: sprite-stacking.dev / danielwh2 (ply2d), MIT · ?stack=0 for flat<br>💾 Save envelope pattern: Baylel Games susuki (MIT)</div>
 </div>
 <div id="timer" class="hidden">⏱️ 0:00 · 🏺 0/12 · 0</div>
 <div id="board" class="hidden"></div>
@@ -267,6 +267,7 @@ function mythTick(now){if(!hero||over||gateOpen||mythIsHeard())return;
  const p=mythStonePos();if(Math.hypot(px-p.x,py-p.y)<38)hearMyth('inscription')}
 function drawMythStone(now){if(!hero||over||gateOpen||mythIsHeard())return;
  try{const p=mythStonePos(),q=project(p.x,p.y,now);if(!q)return;
+   laneCInscriptionGlow(q,now); /* LANE C anchor: inscription emissive */
   x.save();const pulse=.65+.35*Math.sin(now/280);
   x.fillStyle='rgba(255,215,106,'+(.28*pulse)+')';x.beginPath();x.ellipse(q.x,q.y,20,8,0,0,7);x.fill();
   x.fillStyle='#2a2438';x.strokeStyle='#ffd76a';x.lineWidth=1.6;
@@ -690,8 +691,224 @@ let phase='choose',introAt=0,axeState='held',axeX=0,axeY=0,axeFrom=null,axeTo=nu
 const ARTIFACTS=[['🪽','Winged Sandal Relic'],['🍇','Thyrsus Cup'],['🌹','Rose of Aphrodite'],['🏹','Silver Arrow'],['☀️','Lyre String'],['🌾','Golden Sheaf'],['🔨','Forge Spark'],['🩸','War Helm Shard'],['🦉','Owl Feather'],['👑','Peacock Eye'],['🔱','Trident Pearl'],['⚡','Sky Shard']];
 const ARTIFACTS_DOWN=[['🪙','Charon Obol'],['🌺','Poppy of Hypnos'],['🍎','Apple of Eris'],['⛓️','Link of Moros'],['⚖️','Scale of Nemesis'],['🦋','Wing of Thanatos'],['🔦','Torch of Hecate'],['🌒','Moonshard of Melinoë'],['🍷','Cup of Zagreus'],['⭐','Star of Nyx'],['🐍','Serpent of Judgement'],['🍎','Pomegranate Seed']];
 let runStart=0,runMs=0,score=0,artifacts=[],foundCount=0,runCounted=false,runFinished=false;
-function stats(){try{return JSON.parse(localStorage.getItem('battleOlympusStats')||'{}')}catch(e){return{}}}
-function saveStats(st){try{localStorage.setItem('battleOlympusStats',JSON.stringify(st))}catch(e){}}
+/* ---- Save envelope (Lane D, Susuki plunder item 10, 2026-12-17) ----
+   Pattern adapted from Baylel Games' susuki save discipline
+   (src/save.rs, docs/saves.md; MIT License, (c) 2026 Baylel Games,
+   https://github.com/Baylel-Games/susuki): versioned JSON envelope,
+   backup slot rotated before overwrite, damaged saves kept (cap 5),
+   a parse error never silently deletes, recovery is reported.
+   No susuki code is copied; the discipline is ported to localStorage.
+   Inventory (base audit): exactly two bare keys existed —
+   'battleOlympusStats' (one JSON object: Charon unlock, grandfather
+   fields, throne/vault, myths heard, scoreboard, tarot collection)
+   and 'pugnaMusic' ('on'/'off'). Both now live in the envelope
+   pugna.save.v1 {version,savedAt,data:{battleOlympusStats,pugnaMusic}}
+   with pugna.save.v1.bak rotated before every overwrite and damaged
+   primaries kept under pugna.save.damaged.<ts> (cap 5, oldest pruned).
+   Migration: bare keys are read once, folded into the envelope, and
+   then kept current as a dual-write rollback mirror for one version
+   (removal is a v2 decision, after the envelope has survived in the
+   wild). If a rollback build writes the bare keys after migration,
+   monotonic unlock/collection fields are folded back in on load, so
+   a Charon crossing paid on either build survives. Grandfather logic
+   in katabasisUnlocked() is unchanged. QA/support: window.PUGNA_SAVE. */
+const PUGNA_SAVE_VERSION=1;
+const PUGNA_SAVE_KEY='pugna.save.v1',PUGNA_SAVE_BAK='pugna.save.v1.bak',PUGNA_DAMAGED_PREFIX='pugna.save.damaged.';
+const PUGNA_LEGACY_KEYS=['battleOlympusStats','pugnaMusic'];
+let pugnaSaveData={},pugnaSaveRecovered=false,pugnaSaveMigrated=false,pugnaSaveRecovery='',pugnaSaveSavedAt=null,pugnaSaveSurfaced=false;
+const pugnaIsObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+function pugnaClone(v){return v===undefined?undefined:JSON.parse(JSON.stringify(v))}
+function pugnaSanitize(v){if(Array.isArray(v))return v.map(pugnaSanitize);
+ if(pugnaIsObj(v)){const o={};for(const k of Object.keys(v)){if(k==='__proto__'||k==='constructor'||k==='prototype')continue;o[k]=pugnaSanitize(v[k])}return o}
+ return v}
+function pugnaLsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function pugnaLsSet(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}
+function pugnaLsRemove(k){try{localStorage.removeItem(k)}catch(e){}}
+function pugnaParseEnvelope(raw){
+ if(typeof raw!=='string'||!raw)return null;
+ let env;try{env=JSON.parse(raw)}catch(e){return null}
+ if(!pugnaIsObj(env)||env.version!==PUGNA_SAVE_VERSION||!pugnaIsObj(env.data))return null;
+ if(env.data.battleOlympusStats!==undefined&&!pugnaIsObj(env.data.battleOlympusStats))return null;
+ if(env.data.pugnaMusic!==undefined&&env.data.pugnaMusic!=='on'&&env.data.pugnaMusic!=='off')return null;
+ env.data=pugnaSanitize(env.data);return env}
+function pugnaDamagedKeys(){const out=[];
+ try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
+  if(k&&k.indexOf(PUGNA_DAMAGED_PREFIX)===0)out.push(k)}}catch(e){}
+ return out.sort()}
+function pugnaKeepDamaged(raw){
+ if(typeof raw!=='string'||!raw)return null;
+ const existing=pugnaDamagedKeys();
+ for(const k of existing)if(pugnaLsGet(k)===raw)return k; /* dedupe: same wreck kept once */
+ let ts=Date.now(),key=PUGNA_DAMAGED_PREFIX+ts;
+ while(pugnaLsGet(key)!==null){ts++;key=PUGNA_DAMAGED_PREFIX+ts}
+ const kept=raw.length>262144?raw.slice(0,262144):raw;
+ if(!pugnaLsSet(key,kept)){ /* quota: prune oldest damaged, retry once */
+  if(existing.length)pugnaLsRemove(existing[0]);
+  if(!pugnaLsSet(key,kept))return null}
+ const all=pugnaDamagedKeys();
+ while(all.length>5)pugnaLsRemove(all.shift()); /* cap 5, oldest pruned */
+ return key}
+function pugnaMirrorLegacy(){
+ /* Rollback-safe dual-write: bare keys stay current for one version, so
+    rolling back to the pre-envelope build loses nothing, Charon included. */
+ if(pugnaIsObj(pugnaSaveData.battleOlympusStats))
+  pugnaLsSet('battleOlympusStats',JSON.stringify(pugnaSaveData.battleOlympusStats));
+ if(pugnaSaveData.pugnaMusic==='on'||pugnaSaveData.pugnaMusic==='off')
+  pugnaLsSet('pugnaMusic',pugnaSaveData.pugnaMusic)}
+function pugnaWriteSave(seedBackup){
+ const env={version:PUGNA_SAVE_VERSION,savedAt:new Date().toISOString(),
+  data:pugnaSanitize(pugnaClone(pugnaSaveData))};
+ const raw=JSON.stringify(env);
+ if(!pugnaParseEnvelope(raw))return false;
+ const prev=pugnaLsGet(PUGNA_SAVE_KEY);
+ if(prev&&pugnaParseEnvelope(prev)&&prev!==raw)
+  pugnaLsSet(PUGNA_SAVE_BAK,prev); /* rotate backup BEFORE overwrite */
+ else if(prev&&!pugnaParseEnvelope(prev))
+  pugnaKeepDamaged(prev); /* never rotate a damaged primary over a good backup */
+ if(!pugnaLsSet(PUGNA_SAVE_KEY,raw))return false;
+ if(!pugnaParseEnvelope(pugnaLsGet(PUGNA_SAVE_KEY))){ /* read-back verify */
+  const bak=pugnaLsGet(PUGNA_SAVE_BAK);
+  if(bak&&pugnaParseEnvelope(bak))pugnaLsSet(PUGNA_SAVE_KEY,bak);
+  return false}
+ pugnaSaveSavedAt=env.savedAt;
+ const bakRaw=pugnaLsGet(PUGNA_SAVE_BAK);
+ if(bakRaw!==null&&!pugnaParseEnvelope(bakRaw)){pugnaKeepDamaged(bakRaw);pugnaLsSet(PUGNA_SAVE_BAK,raw)}
+ else if(seedBackup&&!pugnaParseEnvelope(bakRaw))pugnaLsSet(PUGNA_SAVE_BAK,raw);
+ pugnaMirrorLegacy();
+ return true}
+function pugnaReadLegacy(){
+ const data={};let found=false;
+ const rawStats=pugnaLsGet('battleOlympusStats');
+ if(rawStats!==null){let st=null;try{st=JSON.parse(rawStats)}catch(e){}
+  if(pugnaIsObj(st)){data.battleOlympusStats=pugnaSanitize(st);found=true}
+  else pugnaKeepDamaged(rawStats)} /* unreadable legacy stats kept, never wiped */
+ const music=pugnaLsGet('pugnaMusic');
+ if(music==='on'||music==='off'){data.pugnaMusic=music;found=true}
+ else if(music!==null){data.pugnaMusic='on';found=true} /* legacy semantics: !=='off' was on */
+ return{data,found}}
+function pugnaMergeLegacyUnlocks(data){
+ /* Rollback divergence guard: if a pre-envelope build wrote the bare keys
+    after migration, the bare copy may hold a Charon unlock (or throne,
+    reunion, vault artifact, myth, card) the envelope lacks. Fold in
+    monotonic/protective fields only; envelope wins layout and last-run
+    scoreboard fields. Idempotent while the mirror is in sync. */
+ const leg=pugnaReadLegacy();
+ if(!leg.found||!pugnaIsObj(leg.data.battleOlympusStats))return false;
+ const from=leg.data.battleOlympusStats;
+ if(!pugnaIsObj(data.battleOlympusStats))data.battleOlympusStats={};
+ const to=data.battleOlympusStats;let changed=false;
+ for(const k of['katabasisUnlocked','throneUnlocked'])
+  if(from[k]&&!to[k]){to[k]=true;changed=true}
+ if(from.katabasisPaidAt&&!to.katabasisPaidAt){to.katabasisPaidAt=from.katabasisPaidAt;changed=true}
+ for(const k of['plays','wins','winsEasy','winsNormal','reunions','artifacts','cardDraws'])
+  if(typeof from[k]==='number'&&from[k]>(to[k]||0)){to[k]=from[k];changed=true}
+ for(const k of['bestMs','bestEasyMs','bestNormalMs'])
+  if(typeof from[k]==='number'&&from[k]>0&&(!to[k]||from[k]<to[k])){to[k]=from[k];changed=true}
+ for(const k of['collection','cards','mythsHeard'])if(pugnaIsObj(from[k])){
+  if(!pugnaIsObj(to[k]))to[k]={};
+  for(const id of Object.keys(from[k])){const v=from[k][id];
+   if(typeof v==='number'&&v>(to[k][id]||0)){to[k][id]=v;changed=true}
+   else if(v===true&&to[k][id]!==true){to[k][id]=true;changed=true}}}
+ if(!to.throne&&pugnaIsObj(from.throne)){to.throne=pugnaClone(from.throne);changed=true}
+ return changed}
+function pugnaLoadSave(){
+ const rawPrimary=pugnaLsGet(PUGNA_SAVE_KEY),rawBak=pugnaLsGet(PUGNA_SAVE_BAK);
+ const primary=pugnaParseEnvelope(rawPrimary),bak=pugnaParseEnvelope(rawBak);
+ if(primary){
+  pugnaSaveData=primary.data;pugnaSaveSavedAt=primary.savedAt||null;
+  if(pugnaMergeLegacyUnlocks(pugnaSaveData)){
+   pugnaWriteSave(false);
+   console.info('[Pugna save] legacy bare keys held newer unlocks (rollback build?) — folded into envelope; Charon crossing preserved.')}
+  else pugnaMirrorLegacy(); /* keep rollback keys current even if a prior mirror failed */
+  return}
+ if(rawPrimary!==null)pugnaKeepDamaged(rawPrimary);
+ if(bak){
+  pugnaSaveData=bak.data;pugnaSaveSavedAt=bak.savedAt||null;
+  pugnaSaveRecovered=true;pugnaSaveRecovery='primary damaged; restored backup';
+  pugnaMergeLegacyUnlocks(pugnaSaveData);
+  pugnaWriteSave(false); /* restore primary; rotation will not overwrite the good backup */
+  return}
+ if(rawBak!==null)pugnaKeepDamaged(rawBak);
+ const leg=pugnaReadLegacy();
+ if(leg.found){
+  pugnaSaveData=leg.data;pugnaSaveMigrated=true;
+  if(rawPrimary!==null||rawBak!==null){
+   pugnaSaveRecovered=true;
+   pugnaSaveRecovery='envelope and backup damaged; restored from legacy bare keys'}
+  pugnaWriteSave(true); /* seed backup so a migrated Charon unlock is protected at once */
+  return}
+ pugnaSaveData={battleOlympusStats:{}};
+ if(rawPrimary!==null||rawBak!==null){
+  pugnaSaveRecovered=true;
+  pugnaSaveRecovery='envelope and backup damaged; fresh start, damaged copies kept';
+  return} /* do not overwrite the damaged slots on load; first real save heals them */
+ pugnaWriteSave(true)}
+function pugnaSurfaceRecovery(){
+ if(pugnaSaveSurfaced)return;pugnaSaveSurfaced=true;
+ if(pugnaSaveRecovered){
+  console.warn('[Pugna save] recovered: '+pugnaSaveRecovery+'. Damaged copies kept under '+
+   PUGNA_DAMAGED_PREFIX+'* (cap 5). PUGNA_SAVE.export() gives a support copy.');
+  try{const hint=document.querySelector('#menuPanel .menuHint');
+   if(hint&&!document.getElementById('saveRecoveryNote')){
+    const d=document.createElement('div');d.id='saveRecoveryNote';
+    d.textContent='💾 Save recovered ('+pugnaSaveRecovery+'). Damaged copy kept on this device.';
+    hint.appendChild(d)}}catch(e){}}
+ else if(pugnaSaveMigrated)
+  console.info('[Pugna save] legacy bare keys migrated into '+PUGNA_SAVE_KEY+
+   ' envelope v'+PUGNA_SAVE_VERSION+'; bare keys kept current as rollback mirror for one version.')}
+function pugnaExportSave(){
+ return JSON.stringify({version:PUGNA_SAVE_VERSION,
+  savedAt:pugnaSaveSavedAt||new Date().toISOString(),
+  data:pugnaSanitize(pugnaClone(pugnaSaveData))},null,2)}
+function pugnaImportSave(json){
+ let parsed=json;
+ if(typeof json==='string'){
+  if(json.length>1000000)return{ok:false,error:'import too large (>1MB)'};
+  try{parsed=JSON.parse(json)}catch(e){return{ok:false,error:'not valid JSON'}}}
+ if(!pugnaIsObj(parsed))return{ok:false,error:'import must be an envelope object or JSON string'};
+ let data=null;
+ if(parsed.version!==undefined||parsed.data!==undefined){
+  const env=pugnaParseEnvelope(JSON.stringify(parsed));
+  if(!env)return{ok:false,error:'invalid envelope: need {version:'+PUGNA_SAVE_VERSION+
+   ',savedAt,data:{battleOlympusStats:{...},pugnaMusic:"on"|"off"}}'};
+  data=env.data}
+ else if(pugnaIsObj(parsed.battleOlympusStats)||parsed.pugnaMusic!==undefined){
+  const env=pugnaParseEnvelope(JSON.stringify({version:PUGNA_SAVE_VERSION,
+   savedAt:new Date().toISOString(),data:parsed}));
+  if(!env)return{ok:false,error:'invalid bare save data'};
+  data=env.data}
+ else data={battleOlympusStats:pugnaSanitize(parsed)}; /* bare battleOlympusStats object */
+ const prevData=pugnaSaveData;pugnaSaveData=data;
+ if(!pugnaWriteSave(false)){pugnaSaveData=prevData;
+  return{ok:false,error:'write failed (storage unavailable or full); previous save left in place'}}
+ try{if(typeof refreshCharonDoor==='function')refreshCharonDoor();
+  if(typeof refreshThroneDoor==='function')refreshThroneDoor();
+  musicOn=pugnaSaveMusic();
+  if(typeof refreshMusicBtn==='function')refreshMusicBtn()}catch(e){}
+ return{ok:true,keys:Object.keys(pugnaSaveData)}}
+function stats(){const st=pugnaSaveData.battleOlympusStats;
+ return pugnaIsObj(st)?pugnaClone(st):{}} /* clone: unsaved mutations never leak, as before */
+function saveStats(st){if(!pugnaIsObj(st))return false;
+ pugnaSaveData.battleOlympusStats=pugnaSanitize(pugnaClone(st));
+ return pugnaWriteSave(false)}
+function pugnaSaveMusic(){return pugnaSaveData.pugnaMusic!=='off'}
+function pugnaSaveSetMusic(on){pugnaSaveData.pugnaMusic=on?'on':'off';
+ return pugnaWriteSave(false)}
+pugnaLoadSave();
+window.PUGNA_SAVE={version:PUGNA_SAVE_VERSION,
+ get recovered(){return pugnaSaveRecovered},
+ get migrated(){return pugnaSaveMigrated},
+ get recovery(){return pugnaSaveRecovery},
+ get savedAt(){return pugnaSaveSavedAt},
+ keys:()=>Object.keys(pugnaSaveData),
+ storageKeys:()=>{const out=[];
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
+   if(k&&(k.indexOf('pugna.')===0||PUGNA_LEGACY_KEYS.indexOf(k)>=0))out.push(k)}}catch(e){}
+  return out.sort()},
+ damaged:()=>pugnaDamagedKeys(),
+ data:()=>pugnaClone(pugnaSaveData),
+ export:pugnaExportSave,import:pugnaImportSave};
+pugnaSurfaceRecovery();
 const TAROT_MAJOR=[["major_00","0","The Fool","Dionysus","🍇","Water","dionysus-thyrsus",["beginnings","madness","divine risk","ecstasy"]],["major_01","I","The Magician","Hermes","🪽","Air","hermes-caduceus",["skill","messages","trickery","translation"]],["major_02","II","The High Priestess","Hera","👑","Earth","hera-decree",["covenant","hidden knowledge","the binding","intuition"]],["major_03","III","The Empress","Demeter","🌾","Earth","demeter-scatter",["harvest","abundance","nurturing","growth"]],["major_04","IV","The Emperor","Zeus","⚡","Air","zeus-bolt",["authority","structure","rule","judgment"]],["major_05","V","The Hierophant","Ares","🩸","Fire","ares-attack",["tradition as weapon","conquest by custom","institutionalized force","doctrine"]],["major_06","VI","The Lovers","Aphrodite","🌹","Water","aphrodite-roses",["love","choice","union","desire"]],["major_07","VII","The Chariot","Artemis","🏹","Earth","artemis-loose",["sovereignty","the hunt","untouchable will","the advance"]],["major_08","VIII","Justice","Athena","🦉","Air","athena-thrust",["wisdom","strategy","institutions","truth"]],["major_09","IX","The Hermit","Mortal Man","🕯️","Primordial","",["the seeker","the outsider","the lamp","solitude"]],["major_10","X","Wheel of Fortune","The Fates","🧵","Primordial","",["spinning","measuring","cutting","the cycle"]],["major_11","XI","Strength","Hephaestus","🔨","Fire","hephaestus-hammer",["creation","labor","invisible craft","the forge"]],["major_12","XII","The Hanged Man","Prometheus","🔥","Primordial","",["sacrifice","stolen fire","suffering for the gift","surrender"]],["major_13","XIII","Death","Thanatos","🦋","Primordial","thanatos-sword",["transition","release","the necessary end","transformation"]],["major_14","XIV","Temperance","Hestia","🔥","Primordial","hestia-tend",["the hearth","moderation","sacred center","blending"]],["major_15","XV","The Devil","Hades","🗝️","Primordial","hades-axe-swing",["bondage","shadow","wealth","the hidden"]],["major_16","XVI","The Tower","Poseidon","🔱","Water","poseidon-strike",["upheaval","destruction","revelation","earthquake"]],["major_17","XVII","The Star","Persephone","🌺","Primordial","persephone-pomegranate",["hope","return","the seed in darkness","guidance"]],["major_18","XVIII","The Moon","Melinoe","🌒","Primordial","melinoe-nightmare",["ghosts","madness","the in-between","hauntings"]],["major_19","XIX","The Sun","Apollo","☀️","Fire","apollo-shoot",["light","radiance","art","broadcast"]],["major_20","XX","Judgement","The Three Judges","⚖️","Primordial","",["reckoning","awakening","final accounting","calling"]],["major_21","XXI","The World","Gaia","🌍","Primordial","",["completion","wholeness","the primordial earth","integration"]]];
 const TAROT_MINOR=[["fire_ace","Ace of Fire","Maui","Polynesian","fire",["stolen fire","divine spark","the gift"]],["fire_02","Two of Fire","Castor & Pollux","Greek","fire",["partnership","twins","one mortal one divine"]],["fire_03","Three of Fire","Peitho","Greek","fire",["persuasion","the pitch","seduction of the mind"]],["fire_04","Four of Fire","Icarus","Greek","fire",["the fall","hubris","exhaustion"]],["fire_05","Five of Fire","Loki","Norse","fire",["the critic","the hater","ugly truth"]],["fire_06","Six of Fire","Pele","Hawaiian","fire",["eruption","reputation","the name that reshapes"]],["fire_07","Seven of Fire","Talos","Greek","fire",["the automaton","invisible system","programmed force"]],["fire_08","Eight of Fire","Huitzilopochtli","Aztec","fire",["the grind","ceaseless labor","momentum"]],["fire_09","Nine of Fire","Cerberus","Greek","fire",["the gatekeeper","guardian","the last test"]],["fire_10","Ten of Fire","Surtr","Norse","fire",["the spectacular fall","the exit","burn it all"]],["fire_page","Page of Fire","Agni","Hindu","fire",["the messenger flame","youth","learning"]],["fire_knight","Knight of Fire","Achilles","Greek","fire",["conviction","rage","the charge"]],["fire_queen","Queen of Fire","Oya","Yoruba","fire",["warrior queen","commanding","unapologetic power"]],["fire_king","King of Fire","Ilmarinen","Finnish","fire",["the eternal smith","the Sampo","empire built by craft"]],["earth_ace","Ace of Earth","Lakshmi","Hindu","earth",["first wealth","abundance","blessing"]],["earth_02","Two of Earth","Aristaeus","Greek","earth",["minor crafts","beekeeping","the side pursuit"]],["earth_03","Three of Earth","Chicomecoatl","Aztec","earth",["the first seed","maize","shared harvest"]],["earth_04","Four of Earth","Tantalus","Greek","earth",["denied abundance","the unreachable feast","scarcity amid plenty"]],["earth_05","Five of Earth","Bhumi","Hindu","earth",["the neglected ground","depletion","patience exhausted"]],["earth_06","Six of Earth","Anansi","West African","earth",["the gift","clever provision","stories as currency"]],["earth_07","Seven of Earth","The Seven Dwarves","Norse/Germanic","earth",["the long bet","mining the deep","patience"]],["earth_08","Eight of Earth","Ptah","Egyptian","earth",["the maker","craft","artisan"]],["earth_09","Nine of Earth","Xochiquetzal","Aztec","earth",["beauty","the curated self","flowers"]],["earth_10","Ten of Earth","Enki","Sumerian","earth",["civilizational inheritance","the accumulated gift","deep wisdom"]],["earth_page","Page of Earth","Kokopelli","Indigenous (Southwest)","earth",["the hustler","the trader","cunning"]],["earth_knight","Knight of Earth","Veles","Slavic","earth",["the serpent wealth","cattle and magic","the trickster below"]],["earth_queen","Queen of Earth","Geb","Egyptian","earth",["earth god","abundance","the provider"]],["earth_king","King of Earth","Shennong","Chinese","earth",["the divine farmer","agriculture","market mover"]],["water_ace","Ace of Water","Oshun","Yoruba","water",["the reach","the message of love","vulnerability"]],["water_02","Two of Water","Echo & Narcissus","Greek","water",["unrequited connection","the talking stage","voice without body"]],["water_03","Three of Water","Sedna","Inuit","water",["the call from below","projected desire","the deep"]],["water_04","Four of Water","Izanami","Japanese","water",["the vanished","the ghost","withdrawal"]],["water_05","Five of Water","Calypso","Greek","water",["the situationship","one loved more","loss"]],["water_06","Six of Water","The Ghost of Hamlet's Father","Norse/English","water",["memory","looking back","nostalgia"]],["water_07","Seven of Water","Njord","Norse","water",["the fantasy of enough","safe harbor","prosperity"]],["water_08","Eight of Water","Aeneas & Dido","Greek/Roman","water",["the necessary departure","walking away","duty over love"]],["water_09","Nine of Water","The Muses","Greek","water",["inspiration","community","sacred circle"]],["water_10","Ten of Water","Shiva & Parvati","Hindu","water",["union","fulfillment","trials overcome"]],["water_page","Page of Water","Rusalka","Slavic","water",["the lure","the crush","young emotion"]],["water_knight","Knight of Water","Paris","Greek","water",["the romantic","grand gesture","choosing love"]],["water_queen","Queen of Water","Mami Wata","African (Diaspora)","water",["the water spirit","deep hearing","holding space"]],["water_king","King of Water","Chiron","Greek","water",["the wounded healer","spiritual guide","wisdom through pain"]],["air_ace","Ace of Air","Thoth","Egyptian","air",["the leak","hidden knowledge","revelation"]],["air_02","Two of Air","The Sphinx","Greek/Egyptian","air",["riddles","subtext","reading between lines"]],["air_03","Three of Air","Eshu / Elegua","Yoruba","air",["the doorkeeper","the threshold","the messenger"]],["air_04","Four of Air","Cassandra","Greek","air",["prophecy unheeded","the doomscroll","seeing what others won't"]],["air_05","Five of Air","Arachne","Greek","air",["the weaver","the challenger","the takedown"]],["air_06","Six of Air","Proteus","Greek","air",["the shape-shifter","the alt","new identity"]],["air_07","Seven of Air","Coyote","Indigenous (Plains/Plateau)","air",["trickery","deception that teaches","the gaslight"]],["air_08","Eight of Air","Ma'at","Egyptian","air",["the receipts","evidence","truth"]],["air_09","Nine of Air","Kuebiko","Japanese","air",["the 3AM thought","the spiral","the mind that won't quiet"]],["air_10","Ten of Air","Enlil","Sumerian","air",["judgment","exile","the tablet of destinies"]],["air_page","Page of Air","Hermod","Norse","air",["the lurker","silent observer","the ride to Hel"]],["air_knight","Knight of Air","Raijin & Raven","Japanese / Pacific Northwest","air",["satire","mockery","the blade of wit"]],["air_queen","Queen of Air","Saraswati","Hindu","air",["wisdom","the strategist","power behind"]],["air_king","King of Air","Perun","Slavic","air",["the thunder king","axe of order","divine authority"]]];
 
@@ -1107,7 +1324,7 @@ function ambientTier(){if(ambNodes){const base=(isDown()?87.31:98)*Math.pow(2,(i
    track — lyre/pads/bells/gentle frame drum, hearth-warm, no taiko,
    brass or ostinato. Choose screen: neutral chill until a hero is
    picked. Scheduler reads hero/route/ring/boss phase live. */
-let musicOn=true;try{musicOn=localStorage.getItem('pugnaMusic')!=='off'}catch(e){}
+let musicOn=pugnaSaveMusic(); /* envelope-backed (Lane D); legacy 'pugnaMusic' migrated/mirrored */
 let musicGain=null,musicSend=null,musicTimer=null,musicStep=0,musicNext=0,musicBarMode='olympus',musicAmbientMode='';
 const MUSIC={
  olympus:{bpm:88,base:72,scale:[0,2,4,7,9,12,14,16],
@@ -1120,7 +1337,7 @@ const MUSIC={
          0,-1,-1,2,-1,1,-1,0, 3,-1,2,-1,1,-1,6,-1, 5,-1,3,-1,2,-1,1,-1, 0,-1,-1,-1,-1,-1,7,-1]}};
 const mf=m=>440*Math.pow(2,(m-69)/12);
 function refreshMusicBtn(){const b=$('musicBtn');if(b)b.textContent=musicOn?'🎵 MUSIC':'🎵 OFF'}
-function toggleMusic(){musicOn=!musicOn;try{localStorage.setItem('pugnaMusic',musicOn?'on':'off')}catch(e){}
+function toggleMusic(){musicOn=!musicOn;pugnaSaveSetMusic(musicOn); /* envelope + rollback mirror */
  refreshMusicBtn();if(musicOn){audioInit();musicNext=0;if(AC&&musicGain)musicGain.gain.linearRampToValueAtTime(.9,AC.currentTime+.4)}
  else if(AC&&musicGain)musicGain.gain.linearRampToValueAtTime(0,AC.currentTime+.25)}
 addEventListener('keydown',e=>{if(altarPending&&(e.code==='Digit1'||e.code==='Numpad1')){pickAltar(0);return}if(altarPending&&(e.code==='Digit2'||e.code==='Numpad2')){pickAltar(1);return}if(e.code==='KeyM'&&!e.repeat)toggleMusic();if(e.code==='KeyC'&&!e.repeat)toggleCards()});
@@ -2976,15 +3193,182 @@ function stackBake(type){ /* lazy: first use in this ring context only */
   frames.push(c);stackSt.bytes+=cw*ch*4}
  const entry={frames,groundY:ch-(diag*STACK_SQUASH/2+2)*STACK_BAKE,cellW:w};
  stackSt.cache[type]=entry;stackSt.bakes++;stackSt.bakeMs+=performance.now()-t0;return entry}
+/* ===== LANE C: emissive masks + pine sway + occlusion window =====
+   Plundered ideas (not code) from susuki by Baylel Games / andthattoo,
+   MIT License, (c) 2026 Baylel Games — RESEARCH.md items 4,5,6:
+   (4) emissive/blink as data: bright-pixel mask derived once per baked
+       angle + blink-pattern arrays + anchored additive halo;
+   (5) wind sway: whole-pixel x-offset growing with slice height (here:
+       row bands of the 36-angle bake, no per-slice runtime path exists),
+       gust wave across the ring, trodden hollow near the hero;
+   (6) see-through occlusion window: a prop in front of the hero gets a
+       destination-out checker dither over the hero box so the hero stays
+       readable (Matthew: stacked items layer over too much).
+   Kill-switches: ?glow=0 ?sway=0 ?occlude=0 (each independent; ?stack=0
+   still restores flat rendering wholesale). All prop traffic funnels
+   through drawStack(); queueStackProp() stamps opts._f/_now (depth).
+   ANCHORS for merge: this block + drawStack body + queueStackProp opts
+   stamp + one line in drawMythStone. Layer-fix lane: if flush bands or
+   queue shape change, keep _f = project().f on the queued item. */
+const _laneCQ=new URLSearchParams(location.search);
+const PLUNDER_C={
+ emissive:{on:_laneCQ.get('glow')!=='0',drawn:0,halos:0,masks:0,maskPixels:0,maskCache:0,types:{}},
+ sway:{on:_laneCQ.get('sway')!=='0',drawn:0,hollow:0,lastAmp:0,maxOffset:0,gust:0},
+ occlusion:{on:_laneCQ.get('occlude')!=='0',checked:0,applied:0,lastType:null,lastHeroRect:null,drop:.5},
+ /* blink patterns as data (item 4): multiplier per step, cycled */
+ blink:{stepMs:90,
+  altar:    [1,.82,.94,.7,.88,1,.76,.92,.85,1,.8,.95,.72,.9,.84,.98],
+  brazier:  [.9,1,.74,.92,.8,.98,.68,.88,1,.78,.94,.84,.72,.96,.86,.9],
+  inscriptionStepMs:220,
+  inscription:[.55,.7,.88,1,.92,.78,.62,.5,.62,.8,.95,1,.9,.74,.6,.52]},
+ anchors:{ /* glow anchor in prop-local units, x scale from ground point */
+  brazier:{y:-16,r:27,rgb:'255,170,80',a:.30,maskA:.7},
+  altar:  {y:-34,r:46,rgb:'255,170,80',a:.20,maskA:.55}}};
+const _laneCMasks={};let _laneCLayer=null,_laneCDither=null;
+function _laneCFlicker(kind,turn,now){
+ const pat=PLUNDER_C.blink[kind]||PLUNDER_C.blink.brazier;
+ const step=kind==='inscription'?PLUNDER_C.blink.inscriptionStepMs:PLUNDER_C.blink.stepMs;
+ const seed=Math.floor(Math.abs(turn||0)*10)%pat.length;
+ return pat[(Math.floor(now/step)+seed)%pat.length]}
+function _laneCMask(type,idx,c){ /* bright warm pixels of the baked frame -> emissive mask, cached per angle */
+ const key=type+':'+idx;if(key in _laneCMasks)return _laneCMasks[key];
+ let mask=null;
+ try{const g=c.getContext('2d'),d=g.getImageData(0,0,c.width,c.height),px=d.data;
+  const out=document.createElement('canvas');out.width=c.width;out.height=c.height;
+  const og=out.getContext('2d'),od=og.createImageData(c.width,c.height),op=od.data;let n=0;
+  for(let i=0;i<px.length;i+=4){const r=px[i],gg=px[i+1],b=px[i+2],a=px[i+3];
+   if(a>40&&r>170&&gg>95&&r>b+55){op[i]=255;op[i+1]=176;op[i+2]=84;
+    op[i+3]=Math.min(255,(r-120)*1.6);n++}}
+  if(n>2){og.putImageData(od,0,0);PLUNDER_C.emissive.maskPixels+=n;
+   const half=document.createElement('canvas');
+   half.width=Math.max(1,c.width>>1);half.height=Math.max(1,c.height>>1);
+   half.getContext('2d').drawImage(out,0,0,half.width,half.height);mask=half}
+ }catch(e){mask=null}
+ _laneCMasks[key]=mask;PLUNDER_C.emissive.maskCache=Object.keys(_laneCMasks).length;return mask}
+const _laneCHaloSprites={};
+function _laneCHalo(sx,sy,scale,anchor,flick){ /* pre-rendered sprite, no per-frame gradient */
+ let spr=_laneCHaloSprites[anchor.rgb];
+ if(!spr){spr=document.createElement('canvas');spr.width=spr.height=64;
+  const g=spr.getContext('2d'),gl=g.createRadialGradient(32,32,1,32,32,32);
+  gl.addColorStop(0,'rgba('+anchor.rgb+',1)');gl.addColorStop(1,'rgba('+anchor.rgb+',0)');
+  g.fillStyle=gl;g.fillRect(0,0,64,64);_laneCHaloSprites[anchor.rgb]=spr}
+ const r=anchor.r*scale,cy=sy+anchor.y*scale;
+ x.save();x.globalCompositeOperation='lighter';x.globalAlpha=anchor.a*flick;
+ x.drawImage(spr,sx-r,cy-r,r*2,r*2);x.restore();
+ PLUNDER_C.emissive.halos++}
+function laneCInscriptionGlow(q,now){ /* myth inscription stone (drawMythStone anchor) */
+ if(!PLUNDER_C.emissive.on)return;
+ _laneCHalo(q.x,q.y+16,1,{y:-16,r:30,rgb:'255,215,106',a:.26},_laneCFlicker('inscription',0,now));
+ PLUNDER_C.emissive.drawn++;PLUNDER_C.emissive.types.inscription=(PLUNDER_C.emissive.types.inscription||0)+1}
+let _laneCHRCache=null,_laneCHRAt=0;
+function _laneCHeroRect(now){ /* body-core box, mirrors drawFigure3D / map hero size */
+ if(!hero)return null;
+ if(_laneCHRCache&&now-_laneCHRAt<16)return _laneCHRCache; /* one project per frame */
+ const r=_laneCHeroRectRaw(now);_laneCHRCache=r;_laneCHRAt=now;return r}
+function _laneCHeroRectRaw(now){
+ if(viewMode==='3d'){const q=project(px,py,now);if(!q||q.f<.04)return null;
+  const hs=(isDown()?.134:.118)*q.s;
+  return{x:q.x-hs*.30,y:q.y-hs*.98,w:hs*.60,h:hs*.98,f:q.f}}
+ const hs=54*depthScale(py);
+ return{x:px-hs*.30,y:py-hs,w:hs*.60,h:hs,f:null}}
+function _laneCGust(turn,now){ /* gust wave rolling around the ring, 0..1 */
+ return .5+.5*Math.sin(now/1300-(turn||0)*3)}
+function _laneCBands(g,c,dw,dh,groundYpx,s,amp,squash){
+ const BANDS=4,bh=c.height/BANDS;
+ for(let i=0;i<BANDS;i++){const sy0=i*bh,cyLocal=-groundYpx+(sy0+bh/2)*s;
+  const hFrac=Math.max(0,Math.min(1,-cyLocal/Math.max(groundYpx,1)));
+  const off=amp?Math.round(amp*Math.pow(hFrac,1.5)):0; /* whole pixels, more higher up */
+  if(Math.abs(off)>PLUNDER_C.sway.maxOffset)PLUNDER_C.sway.maxOffset=Math.abs(off);
+  g.drawImage(c,0,sy0,c.width,bh,-dw/2+off,(-groundYpx+sy0*s)*squash,dw,bh*s*squash)}}
+function laneCDrawProp(type,c,entry,sx,sy,turn,scale,opts,dw,dh,s,idx){
+ const now=opts._now||performance.now(),bob=opts.bob||0;
+ const anchor=PLUNDER_C.anchors[type];
+ const flick=anchor?_laneCFlicker(type,turn,now):1;
+ if(anchor&&PLUNDER_C.emissive.on){_laneCHalo(sx,sy+bob,scale,anchor,flick);
+  PLUNDER_C.emissive.drawn++;PLUNDER_C.emissive.types[type]=(PLUNDER_C.emissive.types[type]||0)+1}
+ /* trodden hollow: dressing at hero depth, near hero on screen, flattens/darkens */
+ const hr=_laneCHeroRect(now);let hollow=0;
+ if(PLUNDER_C.sway.on&&hr&&(type==='pine'||type==='rock')){
+  const sameDepth=viewMode==='3d'?(opts._f!==undefined&&Math.abs(opts._f-hr.f)<.06):Math.abs(sy-py)<46;
+  const dist=Math.hypot(sx-(hr.x+hr.w/2),sy-(hr.y+hr.h));
+  if(sameDepth&&dist<78)hollow=1-dist/78}
+ const squash=1-.18*hollow;
+ let amp=0;
+ if(type==='pine'&&PLUNDER_C.sway.on){
+  const gust=_laneCGust(turn,now);PLUNDER_C.sway.gust=+gust.toFixed(3);
+  amp=(.35+1.9*gust+.35*Math.sin(now/310+(turn||0)*7))*scale*(1-.7*hollow);
+  PLUNDER_C.sway.lastAmp=+amp.toFixed(2);PLUNDER_C.sway.drawn++}
+ if(hollow>0)PLUNDER_C.sway.hollow++;
+ const groundYpx=entry.groundY*s;
+ const propRect={x:sx-dw/2,y:sy+bob-groundYpx,w:dw,h:dh};
+ /* occlusion window: only when this prop sorts in front of the hero */
+ let occlude=false;
+ if(PLUNDER_C.occlusion.on&&hr){
+  PLUNDER_C.occlusion.checked++;
+  const inFront=viewMode==='3d'?(opts._f!==undefined&&opts._f<hr.f+.02):(sy>py);
+  const overlap=propRect.x<hr.x+hr.w&&propRect.x+propRect.w>hr.x&&
+                propRect.y<hr.y+hr.h&&propRect.y+propRect.h>hr.y;
+  occlude=inFront&&overlap}
+ const paint=(g)=>{ /* prop + emissive mask in local coords, ground at 0,0 */
+  g.imageSmoothingEnabled=false;
+  if(amp||hollow>0)_laneCBands(g,c,dw,dh,groundYpx,s,amp,squash);
+  else g.drawImage(c,-dw/2,-groundYpx,dw,dh);
+  if(anchor&&PLUNDER_C.emissive.on){const mask=_laneCMask(type,idx,c);
+   if(mask){g.save();g.globalCompositeOperation='lighter';
+    g.globalAlpha=anchor.maskA*flick;g.drawImage(mask,-dw/2,-groundYpx,dw,dh);
+    g.restore();PLUNDER_C.emissive.masks++}}};
+ if(!occlude){
+  x.save();x.translate(sx,sy+bob);if(opts.roll)x.rotate(opts.roll);
+ if(opts.pitch)x.scale(1,opts.pitch);
+  if(opts.alpha!==undefined)x.globalAlpha=opts.alpha;
+  if(hollow>0)x.globalAlpha=(opts.alpha!==undefined?opts.alpha:1)*(1-.16*hollow);
+  paint(x);if(typeof LIGHT_ON!=='undefined'&&LIGHT_ON)lightShadeDraw(type,idx,dw,dh,entry,s); /* Lane E shade inside Lane C paint */
+  x.restore();return}
+ /* in front + overlapping: paint to layer, dither-drop over hero box, composite */
+ const pad=4,lw=Math.ceil(dw)+pad*2,lh=Math.ceil(dh)+pad*2;
+ if(!_laneCLayer)_laneCLayer=document.createElement('canvas');
+ if(_laneCLayer.width<lw||_laneCLayer.height<lh){_laneCLayer.width=lw;_laneCLayer.height=lh}
+ const lg=_laneCLayer.getContext('2d');
+ lg.setTransform(1,0,0,1,0,0);lg.globalCompositeOperation='source-over';
+ lg.globalAlpha=1;lg.clearRect(0,0,lw,lh);
+ lg.save();lg.translate(pad+dw/2,pad+groundYpx);
+ if(opts.roll)lg.rotate(opts.roll);if(opts.pitch)lg.scale(1,opts.pitch);
+ if(hollow>0)lg.globalAlpha=1-.16*hollow;
+ paint(lg);lg.restore();
+ if(!_laneCDither){_laneCDither=document.createElement('canvas');
+  _laneCDither.width=_laneCDither.height=2;const dg=_laneCDither.getContext('2d');
+  dg.fillStyle='#000';dg.fillRect(0,0,1,1);dg.fillRect(1,1,1,1)} /* 50% 1px checker, subtle */
+ const ix=Math.max(hr.x,propRect.x),iy=Math.max(hr.y,propRect.y);
+ const iw=Math.min(hr.x+hr.w,propRect.x+propRect.w)-ix;
+ const ih=Math.min(hr.y+hr.h,propRect.y+propRect.h)-iy;
+ lg.save();lg.globalCompositeOperation='destination-out';
+ lg.fillStyle=lg.createPattern(_laneCDither,'repeat');
+ lg.fillRect(ix-propRect.x+pad,iy-propRect.y+pad,iw,ih);lg.restore();
+ x.save();if(opts.alpha!==undefined)x.globalAlpha=opts.alpha;
+ x.imageSmoothingEnabled=false;
+ x.drawImage(_laneCLayer,0,0,lw,lh,propRect.x-pad,propRect.y-pad,lw,lh);x.restore();
+ PLUNDER_C.occlusion.applied++;PLUNDER_C.occlusion.lastType=type;
+ PLUNDER_C.occlusion.lastHeroRect={x:Math.round(hr.x),y:Math.round(hr.y),
+  w:Math.round(hr.w),h:Math.round(hr.h)}}
+window.PUGNA_PLUNDER_C={emissive:PLUNDER_C.emissive,sway:PLUNDER_C.sway,
+ occlusion:PLUNDER_C.occlusion,blink:PLUNDER_C.blink,anchors:PLUNDER_C.anchors,
+ heroRect:()=>_laneCHeroRect(performance.now()),
+ state:()=>JSON.parse(JSON.stringify({emissive:PLUNDER_C.emissive,sway:PLUNDER_C.sway,
+  occlusion:PLUNDER_C.occlusion,heroRect:_laneCHeroRect(performance.now())})),
+ reset:()=>{PLUNDER_C.emissive.drawn=PLUNDER_C.emissive.halos=PLUNDER_C.emissive.masks=0;
+  PLUNDER_C.emissive.types={};PLUNDER_C.sway.drawn=PLUNDER_C.sway.hollow=0;
+  PLUNDER_C.sway.maxOffset=0;PLUNDER_C.occlusion.checked=PLUNDER_C.occlusion.applied=0},
+ /* QA hook: draw one prop as if it sorted in front of the hero (forced occlusion scene) */
+ debugDrawProp:(type,sx,sy,scale)=>drawStack(type,sx,sy,0,scale||1.4,
+  {_f:0,_now:performance.now()})};
+/* ===== end LANE C block ===== */
 function drawStack(type,sx,sy,turn,scale,opts){opts=opts||{};
  const entry=stackBake(type);if(!entry)return false;
  const idx=((Math.round(turn/(Math.PI*2)*STACK_ANGLES)%STACK_ANGLES)+STACK_ANGLES)%STACK_ANGLES;
  const c=entry.frames[idx],s=scale/STACK_BAKE,dw=c.width*s,dh=c.height*s;
  if(!opts.noShadow){x.fillStyle='rgba(0,0,0,.42)';x.beginPath();
   x.ellipse(sx,sy+3*scale,entry.cellW*.42*scale,entry.cellW*.13*scale,0,0,7);x.fill()}
- x.save();x.translate(sx,sy+(opts.bob||0));if(opts.roll)x.rotate(opts.roll);
- if(opts.pitch)x.scale(1,opts.pitch);if(opts.alpha!==undefined)x.globalAlpha=opts.alpha;
- x.imageSmoothingEnabled=false;x.drawImage(c,-dw/2,-entry.groundY*s,dw,dh);x.restore();
+  laneCDrawProp(type,c,entry,sx,sy,turn,scale,opts,dw,dh,s,idx); /* LANE C anchor */
  stackSt.drawn[type]=(stackSt.drawn[type]||0)+1;stackSt.angles[type]=idx;return true}
 function drawStackBillboard(type,sx,sy,scale,now){ /* strip-failure fallback only */
  const s=scale;x.save();x.translate(sx,sy);
@@ -3012,6 +3396,7 @@ function drawStackBillboard(type,sx,sy,scale,now){ /* strip-failure fallback onl
  x.restore();stackSt.drawn[type+'Billboard']=(stackSt.drawn[type+'Billboard']||0)+1;return true}
 function queueStackProp(type,f,sx,sy,turn,scale,now,opts){
  if(!STACK_ON)return false;
+ opts=opts||{};opts._f=f;opts._now=now; /* LANE C anchor: depth+time for sway/occlusion */
  if(stackSt.failed.has(type)){stackSt.queue.push({f,fn:()=>{if(opts&&opts.pre)opts.pre();
    drawStackBillboard(type,sx,sy,scale,now)}});return true}
  if(!stackBake(type))return false; /* still loading: caller draws prior flat this frame */
@@ -3021,17 +3406,6 @@ function flushStackProps(minF,maxF){ /* depth bands around NPC/beast/figure laye
  const keep=[];const run=[];
  for(const it of stackSt.queue){if(it.f>=minF&&it.f<maxF)run.push(it);else keep.push(it)}
  stackSt.queue=keep;run.sort((a,b)=>b.f-a.f).forEach(it=>it.fn())}
-function stackPlacements(){ /* current-ring dressing, deterministic, gate path kept clear */
- const out=[],ga=gateAngle(level);
- const add=(type,count,seed,scaleK,cap)=>{for(let i=0;i<count;i++){
-  let ang=i/count*Math.PI*2+hash(level*31+i*7,seed)*.6+level*.37;
-  let gd=ang-ga;while(gd>Math.PI)gd-=2*Math.PI;while(gd<-Math.PI)gd+=2*Math.PI;
-  if(Math.abs(gd)<.42)ang+=.6;
-  const frac=(i%2?.68:.32)+(hash(i,seed+level)-.5)*.06; /* mid-band: no spill over adjacent rings */
-  out.push({type,ang,rn:bound(level)+ringWidth(level)*frac,scaleK,cap})}};
- add('pine',isDown()?3:4,101,.0022,.85);add('rock',3,202,.0026,.8); /* dressing, below hero height */
- if(!isDown())add('brazier',2,303,.0026,.85); /* descent braziers replace in drawDescentScenery */
- return out}
 const STACK_ALTAR_ANG=Math.PI/2-.30,STACK_BOAT_ANG=Math.PI/2-.95; /* altar clear of Pegasus(+.95)/Homer(+1.15) arc */
 function stackAlpha(q,now){ /* far-side haze + occlusion window: props never bury the hero */
  let a=Math.max(.38,Math.min(1,1.12-q.f*.5));
@@ -3040,37 +3414,444 @@ function stackAlpha(q,now){ /* far-side haze + occlusion window: props never bur
  const eq=project(ex,ey,now);
  if(q.f<eq.f&&Math.hypot(q.x-eq.x,q.y-(eq.y-34))<70)a*=.35; /* gatekeeper readable too */
  return a}
+/* ===== DRESSING DATA (Lane B, Susuki plunder item 2, 2026-12-17) =====
+   Level-as-JSON scene format inspired by Baylel Games' susuki
+   (github.com/Baylel-Games/susuki, MIT (c) 2026 Baylel Games; research
+   susuki-research-2026-12-17 item 2): ids table + compact rows, one
+   object per line, trailing defaults trimmed. Format idea only — no
+   susuki code or art. Rows extracted 1:1 from the 3a4580b layer-fix procedural
+   placements (gate-avoid shift and hash jitter already baked in), so
+   editing scale/alt/cap/map here is the whole layer fix; nothing is
+   enlarged vs base. Reload to apply edits (rows parse once at load).
+   Row: [id,ring,bearing,radius,scale,alt,phase,cap,turn,map,flags]
+     id      index into DRESSING_IDS
+     ring    1..12 ascent Ring, -1..-12 descent Depth,
+             100 map/choose temple, 101 summit temple (3D centre),
+             102 throne room (temple + braziers)
+     bearing radians; draw turn = bearing - camAng + turn
+             (screen rows 100/102: bearing is the turn base)
+     radius  fraction across the ring band (rn=bound+ringWidth*radius);
+             OUTER flag: offset beyond outerBound (boat);
+             screen rows: canvas x in the fixed 360x640 space
+     scale   world rows: scaleK, drawn scale = min(cap, scale*q.s);
+             screen rows: absolute draw scale. Explicit on every row.
+     alt     world rows: project() elevation (0 = terrace default,
+             summit temple .46); screen rows: canvas y.
+             Explicit on every row.
+     phase   animation phase (descent brazier flame); EASE_ALPHA rows:
+             alpha. Default 0.
+     cap     world rows: drawn-scale cap; CHOOSE_SCALE row (map temple):
+             no-hero scale. Default 0.
+     turn    extra turn offset (boat +PI/2). Default 0.
+     map     map-view scale. Default .38; 0 = not drawn on map
+             (map temple row: billboard-fallback scale instead).
+     flags   DRESSING_FLAGS bitmask. Default 0.
+   Unknown id/ring (or malformed row): skipped, console.warn once. */
+const DRESSING_IDS=['temple','boat','pine','brazier','rock','altar'];
+const DRESSING_FLAGS={OUTER:1,GLOW:2,BOAT:4,DESCENT:8,EASE_ALPHA:16,SPIN_IDLE:32,CHOOSE_SCALE:64};
+const DRESSING_DEFAULTS=[0,0,0,0,0,0,0,0,0,.38,0]; /* layer-fix map scale */
+const DRESSING_ROWS=[
+/* Ring 1 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,1,0.415681,0.331568,0.0022,0,0,0.85],
+[2,1,1.996732,0.683727,0.0022,0,0,0.85],
+[2,1,3.432557,0.344183,0.0022,0,0,0.85],
+[2,1,4.759916,0.653565,0.0022,0,0,0.85],
+[4,1,0.060694,0.296069,0.0026,0,0,0.8],
+[4,1,2.207949,0.651093,0.0026,0,0,0.8],
+[4,1,4.751559,0.292337,0.0026,0,0,0.8],
+[3,1,0.565299,0.34653,0.0026,0,0,0.85],
+[3,1,3.403353,0.671188,0.0026,0,0,0.85],
+/* Ring 2 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,2,0.591406,0.336396,0.0022,0,0,0.85],
+[2,2,2.485695,0.700995,0.0022,0,0,0.85],
+[2,2,4.669568,0.300515,0.0022,0,0,0.85],
+[2,2,5.296437,0.672456,0.0022,0,0,0.85],
+[4,2,0.750202,0.331648,0.0026,0,0,0.8],
+[4,2,2.672765,0.705882,0.0026,0,0,0.8],
+[4,2,4.720892,0.323463,0.0026,0,0,0.8],
+[3,2,0.774399,0.341525,0.0026,0,0,0.85],
+[3,2,4.435069,0.657424,0.0026,0,0,0.85],
+/* Ring 3 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,3,1.213683,0.338608,0.0022,0,0,0.85],
+[2,3,2.465471,0.690354,0.0022,0,0,0.85],
+[2,3,4.033657,0.295511,0.0022,0,0,0.85],
+[2,3,5.888739,0.68665,0.0022,0,0,0.85],
+[4,3,0.897694,0.348336,0.0026,0,0,0.8],
+[4,3,3.388157,0.678929,0.0026,0,0,0.8],
+[4,3,5.456839,0.326127,0.0026,0,0,0.8],
+[3,3,0.790228,0.33517,0.0026,0,0,0.85],
+[3,3,4.169217,0.66412,0.0026,0,0,0.85],
+/* Ring 4 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,4,1.110176,0.349421,0.0022,0,0,0.85],
+[2,4,2.965247,0.654804,0.0022,0,0,0.85],
+[2,4,4.442202,0.325316,0.0022,0,0,0.85],
+[2,4,5.947004,0.675153,0.0022,0,0,0.85],
+[4,4,1.452758,0.320495,0.0026,0,0,0.8],
+[4,4,3.657567,0.661305,0.0026,0,0,0.8],
+[4,4,5.702421,0.344857,0.0026,0,0,0.8],
+[3,4,1.62027,0.341709,0.0026,0,0,0.85],
+[3,4,4.335851,0.706917,0.0026,0,0,0.85],
+/* Ring 5 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,5,1.931342,0.348577,0.0022,0,0,0.85],
+[2,5,3.096498,0.703309,0.0022,0,0,0.85],
+[2,5,5.795692,0.337679,0.0022,0,0,0.85],
+[2,5,6.319233,0.700518,0.0022,0,0,0.85],
+[4,5,1.493568,0.317596,0.0026,0,0,0.8],
+[4,5,4.151502,0.699201,0.0026,0,0,0.8],
+[4,5,6.130419,0.29147,0.0026,0,0,0.8],
+[3,5,1.756213,0.296068,0.0026,0,0,0.85],
+[3,5,5.574143,0.66774,0.0026,0,0,0.85],
+/* Ring 6 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,6,2.403802,0.331268,0.0022,0,0,0.85],
+[2,6,3.834596,0.666681,0.0022,0,0,0.85],
+[2,6,5.039828,0.341942,0.0022,0,0,0.85],
+[2,6,7.502659,0.670353,0.0022,0,0,0.85],
+[4,6,2.265892,0.343671,0.0026,0,0,0.8],
+[4,6,3.998587,0.689742,0.0026,0,0,0.8],
+[4,6,6.052868,0.291064,0.0026,0,0,0.8],
+[3,6,2.350011,0.323313,0.0026,0,0,0.85],
+[3,6,5.38976,0.708271,0.0026,0,0,0.85],
+/* Ring 7 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,7,2.271711,0.346471,0.0022,0,0,0.85],
+[2,7,4.107861,0.696849,0.0022,0,0,0.85],
+[2,7,5.526829,0.347865,0.0022,0,0,0.85],
+[2,7,7.078961,0.690093,0.0022,0,0,0.85],
+[4,7,2.619576,0.302453,0.0026,0,0,0.8],
+[4,7,4.566056,0.666195,0.0026,0,0,0.8],
+[4,7,6.756431,0.347532,0.0026,0,0,0.8],
+[3,7,2.485416,0.31383,0.0026,0,0,0.85],
+[3,7,5.873495,0.685246,0.0026,0,0,0.85],
+/* Ring 8 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,8,2.87828,0.348945,0.0022,0,0,0.85],
+[2,8,4.411,0.690621,0.0022,0,0,0.85],
+[2,8,6.808443,0.297627,0.0022,0,0,0.85],
+[2,8,7.703563,0.670318,0.0022,0,0,0.85],
+[4,8,2.943566,0.333899,0.0026,0,0,0.8],
+[4,8,4.731782,0.687884,0.0026,0,0,0.8],
+[4,8,7.074588,0.299002,0.0026,0,0,0.8],
+[3,8,2.646109,0.300871,0.0026,0,0,0.85],
+[3,8,6.29691,0.70153,0.0026,0,0,0.85],
+/* Ring 9 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,9,3.198778,0.337497,0.0022,0,0,0.85],
+[2,9,4.920643,0.675248,0.0022,0,0,0.85],
+[2,9,6.19549,0.31577,0.0022,0,0,0.85],
+[2,9,8.867646,0.705247,0.0022,0,0,0.85],
+[4,9,3.43826,0.330658,0.0026,0,0,0.8],
+[4,9,5.594031,0.672047,0.0026,0,0,0.8],
+[4,9,7.605687,0.29039,0.0026,0,0,0.8],
+[3,9,3.351662,0.300898,0.0026,0,0,0.85],
+[3,9,6.426717,0.67683,0.0026,0,0,0.85],
+/* Ring 10 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,10,3.64589,0.319421,0.0022,0,0,0.85],
+[2,10,5.173836,0.686094,0.0022,0,0,0.85],
+[2,10,7.021542,0.338491,0.0022,0,0,0.85],
+[2,10,8.095462,0.664961,0.0022,0,0,0.85],
+[4,10,3.593461,0.318076,0.0026,0,0,0.8],
+[4,10,5.451533,0.654914,0.0026,0,0,0.8],
+[4,10,7.65508,0.339657,0.0026,0,0,0.8],
+[3,10,3.426808,0.327254,0.0026,0,0,0.85],
+[3,10,6.735971,0.673384,0.0026,0,0,0.85],
+/* Ring 11 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,11,3.997238,0.332992,0.0022,0,0,0.85],
+[2,11,5.867037,0.655977,0.0022,0,0,0.85],
+[2,11,7.335145,0.32953,0.0022,0,0,0.85],
+[2,11,8.528195,0.68755,0.0022,0,0,0.85],
+[4,11,3.705263,0.325618,0.0026,0,0,0.8],
+[4,11,6.06734,0.701227,0.0026,0,0,0.8],
+[4,11,8.261046,0.291544,0.0026,0,0,0.8],
+[3,11,4.017834,0.332093,0.0026,0,0,0.85],
+[3,11,7.246475,0.671651,0.0026,0,0,0.85],
+/* Ring 12 — pine x4, rock x3, brazier x2 (layer-fix) */
+[2,12,4.104596,0.327443,0.0022,0,0,0.85],
+[2,12,5.751345,0.677265,0.0022,0,0,0.85],
+[2,12,7.37027,0.343199,0.0022,0,0,0.85],
+[2,12,9.747816,0.684437,0.0022,0,0,0.85],
+[4,12,4.287057,0.291685,0.0026,0,0,0.8],
+[4,12,6.689307,0.670695,0.0026,0,0,0.8],
+[4,12,8.59672,0.3187,0.0026,0,0,0.8],
+[3,12,4.291935,0.298696,0.0026,0,0,0.85],
+[3,12,7.542733,0.672667,0.0026,0,0,0.85],
+/* Depth 1 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-1,0.415681,0.331568,0.0022,0,0,0.85],
+[2,-1,2.52033,0.683727,0.0022,0,0,0.85],
+[2,-1,4.479754,0.344183,0.0022,0,0,0.85],
+[4,-1,0.060694,0.296069,0.0026,0,0,0.8],
+[4,-1,2.207949,0.651093,0.0026,0,0,0.8],
+[4,-1,4.751559,0.292337,0.0026,0,0,0.8],
+[3,-1,0,0.16,0.005,0,0,1.7,0,0,8],
+[3,-1,0.628319,0.16,0.005,0,2.7,1.7,0,0,8],
+[3,-1,1.256637,0.16,0.005,0,5.4,1.7,0,0,8],
+[3,-1,1.884956,0.16,0.005,0,8.1,1.7,0,0,8],
+[3,-1,2.513274,0.16,0.005,0,10.8,1.7,0,0,8],
+[3,-1,3.141593,0.16,0.005,0,13.5,1.7,0,0,8],
+[3,-1,3.769911,0.16,0.005,0,16.2,1.7,0,0,8],
+[3,-1,4.39823,0.16,0.005,0,18.9,1.7,0,0,8],
+[3,-1,5.026548,0.16,0.005,0,21.6,1.7,0,0,8],
+[3,-1,5.654867,0.16,0.005,0,24.3,1.7,0,0,8],
+/* Depth 2 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-2,0.591406,0.336396,0.0022,0,0,0.85],
+[2,-2,3.009294,0.700995,0.0022,0,0,0.85],
+[2,-2,5.116766,0.300515,0.0022,0,0,0.85],
+[4,-2,0.750202,0.331648,0.0026,0,0,0.8],
+[4,-2,2.672765,0.705882,0.0026,0,0,0.8],
+[4,-2,4.720892,0.323463,0.0026,0,0,0.8],
+[3,-2,0.31,0.16,0.005,0,1,1.7,0,0,8],
+[3,-2,0.938319,0.16,0.005,0,3.7,1.7,0,0,8],
+[3,-2,1.566637,0.16,0.005,0,6.4,1.7,0,0,8],
+[3,-2,2.194956,0.16,0.005,0,9.1,1.7,0,0,8],
+[3,-2,2.823274,0.16,0.005,0,11.8,1.7,0,0,8],
+[3,-2,3.451593,0.16,0.005,0,14.5,1.7,0,0,8],
+[3,-2,4.079911,0.16,0.005,0,17.2,1.7,0,0,8],
+[3,-2,4.70823,0.16,0.005,0,19.9,1.7,0,0,8],
+[3,-2,5.336548,0.16,0.005,0,22.6,1.7,0,0,8],
+[3,-2,5.964867,0.16,0.005,0,25.3,1.7,0,0,8],
+/* Depth 3 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-3,1.213683,0.338608,0.0022,0,0,0.85],
+[2,-3,2.98907,0.690354,0.0022,0,0,0.85],
+[2,-3,5.080855,0.295511,0.0022,0,0,0.85],
+[4,-3,0.897694,0.348336,0.0026,0,0,0.8],
+[4,-3,3.388157,0.678929,0.0026,0,0,0.8],
+[4,-3,5.456839,0.326127,0.0026,0,0,0.8],
+[3,-3,0.62,0.16,0.005,0,2,1.7,0,0,8],
+[3,-3,1.248319,0.16,0.005,0,4.7,1.7,0,0,8],
+[3,-3,1.876637,0.16,0.005,0,7.4,1.7,0,0,8],
+[3,-3,2.504956,0.16,0.005,0,10.1,1.7,0,0,8],
+[3,-3,3.133274,0.16,0.005,0,12.8,1.7,0,0,8],
+[3,-3,3.761593,0.16,0.005,0,15.5,1.7,0,0,8],
+[3,-3,4.389911,0.16,0.005,0,18.2,1.7,0,0,8],
+[3,-3,5.01823,0.16,0.005,0,20.9,1.7,0,0,8],
+[3,-3,5.646548,0.16,0.005,0,23.6,1.7,0,0,8],
+[3,-3,6.274867,0.16,0.005,0,26.3,1.7,0,0,8],
+/* Depth 4 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-4,1.110176,0.349421,0.0022,0,0,0.85],
+[2,-4,3.488846,0.654804,0.0022,0,0,0.85],
+[2,-4,5.489399,0.325316,0.0022,0,0,0.85],
+[4,-4,1.452758,0.320495,0.0026,0,0,0.8],
+[4,-4,3.657567,0.661305,0.0026,0,0,0.8],
+[4,-4,5.702421,0.344857,0.0026,0,0,0.8],
+[3,-4,0.93,0.16,0.005,0,3,1.7,0,0,8],
+[3,-4,1.558319,0.16,0.005,0,5.7,1.7,0,0,8],
+[3,-4,2.186637,0.16,0.005,0,8.4,1.7,0,0,8],
+[3,-4,2.814956,0.16,0.005,0,11.1,1.7,0,0,8],
+[3,-4,3.443274,0.16,0.005,0,13.8,1.7,0,0,8],
+[3,-4,4.071593,0.16,0.005,0,16.5,1.7,0,0,8],
+[3,-4,4.699911,0.16,0.005,0,19.2,1.7,0,0,8],
+[3,-4,5.32823,0.16,0.005,0,21.9,1.7,0,0,8],
+[3,-4,5.956548,0.16,0.005,0,24.6,1.7,0,0,8],
+[3,-4,6.584867,0.16,0.005,0,27.3,1.7,0,0,8],
+/* Depth 5 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-5,1.931342,0.348577,0.0022,0,0,0.85],
+[2,-5,3.620097,0.703309,0.0022,0,0,0.85],
+[2,-5,6.24289,0.337679,0.0022,0,0,0.85],
+[4,-5,1.493568,0.317596,0.0026,0,0,0.8],
+[4,-5,4.151502,0.699201,0.0026,0,0,0.8],
+[4,-5,6.130419,0.29147,0.0026,0,0,0.8],
+[3,-5,1.24,0.16,0.005,0,4,1.7,0,0,8],
+[3,-5,1.868319,0.16,0.005,0,6.7,1.7,0,0,8],
+[3,-5,2.496637,0.16,0.005,0,9.4,1.7,0,0,8],
+[3,-5,3.124956,0.16,0.005,0,12.1,1.7,0,0,8],
+[3,-5,3.753274,0.16,0.005,0,14.8,1.7,0,0,8],
+[3,-5,4.381593,0.16,0.005,0,17.5,1.7,0,0,8],
+[3,-5,5.009911,0.16,0.005,0,20.2,1.7,0,0,8],
+[3,-5,5.63823,0.16,0.005,0,22.9,1.7,0,0,8],
+[3,-5,6.266548,0.16,0.005,0,25.6,1.7,0,0,8],
+[3,-5,6.894867,0.16,0.005,0,28.3,1.7,0,0,8],
+/* Depth 6 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-6,2.403802,0.331268,0.0022,0,0,0.85],
+[2,-6,4.358195,0.666681,0.0022,0,0,0.85],
+[2,-6,6.087026,0.341942,0.0022,0,0,0.85],
+[4,-6,2.265892,0.343671,0.0026,0,0,0.8],
+[4,-6,3.998587,0.689742,0.0026,0,0,0.8],
+[4,-6,6.052868,0.291064,0.0026,0,0,0.8],
+[3,-6,1.55,0.16,0.005,0,5,1.7,0,0,8],
+[3,-6,2.178319,0.16,0.005,0,7.7,1.7,0,0,8],
+[3,-6,2.806637,0.16,0.005,0,10.4,1.7,0,0,8],
+[3,-6,3.434956,0.16,0.005,0,13.1,1.7,0,0,8],
+[3,-6,4.063274,0.16,0.005,0,15.8,1.7,0,0,8],
+[3,-6,4.691593,0.16,0.005,0,18.5,1.7,0,0,8],
+[3,-6,5.319911,0.16,0.005,0,21.2,1.7,0,0,8],
+[3,-6,5.94823,0.16,0.005,0,23.9,1.7,0,0,8],
+[3,-6,6.576548,0.16,0.005,0,26.6,1.7,0,0,8],
+[3,-6,7.204867,0.16,0.005,0,29.3,1.7,0,0,8],
+/* Depth 7 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-7,2.271711,0.346471,0.0022,0,0,0.85],
+[2,-7,4.63146,0.696849,0.0022,0,0,0.85],
+[2,-7,6.574027,0.347865,0.0022,0,0,0.85],
+[4,-7,2.619576,0.302453,0.0026,0,0,0.8],
+[4,-7,4.566056,0.666195,0.0026,0,0,0.8],
+[4,-7,6.756431,0.347532,0.0026,0,0,0.8],
+[3,-7,1.86,0.16,0.005,0,6,1.7,0,0,8],
+[3,-7,2.488319,0.16,0.005,0,8.7,1.7,0,0,8],
+[3,-7,3.116637,0.16,0.005,0,11.4,1.7,0,0,8],
+[3,-7,3.744956,0.16,0.005,0,14.1,1.7,0,0,8],
+[3,-7,4.373274,0.16,0.005,0,16.8,1.7,0,0,8],
+[3,-7,5.001593,0.16,0.005,0,19.5,1.7,0,0,8],
+[3,-7,5.629911,0.16,0.005,0,22.2,1.7,0,0,8],
+[3,-7,6.25823,0.16,0.005,0,24.9,1.7,0,0,8],
+[3,-7,6.886548,0.16,0.005,0,27.6,1.7,0,0,8],
+[3,-7,7.514867,0.16,0.005,0,30.3,1.7,0,0,8],
+/* Depth 8 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-8,2.87828,0.348945,0.0022,0,0,0.85],
+[2,-8,4.934598,0.690621,0.0022,0,0,0.85],
+[2,-8,7.25564,0.297627,0.0022,0,0,0.85],
+[4,-8,2.943566,0.333899,0.0026,0,0,0.8],
+[4,-8,4.731782,0.687884,0.0026,0,0,0.8],
+[4,-8,7.074588,0.299002,0.0026,0,0,0.8],
+[3,-8,2.17,0.16,0.005,0,7,1.7,0,0,8],
+[3,-8,2.798319,0.16,0.005,0,9.7,1.7,0,0,8],
+[3,-8,3.426637,0.16,0.005,0,12.4,1.7,0,0,8],
+[3,-8,4.054956,0.16,0.005,0,15.1,1.7,0,0,8],
+[3,-8,4.683274,0.16,0.005,0,17.8,1.7,0,0,8],
+[3,-8,5.311593,0.16,0.005,0,20.5,1.7,0,0,8],
+[3,-8,5.939911,0.16,0.005,0,23.2,1.7,0,0,8],
+[3,-8,6.56823,0.16,0.005,0,25.9,1.7,0,0,8],
+[3,-8,7.196548,0.16,0.005,0,28.6,1.7,0,0,8],
+[3,-8,7.824867,0.16,0.005,0,31.3,1.7,0,0,8],
+/* Depth 9 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-9,3.198778,0.337497,0.0022,0,0,0.85],
+[2,-9,5.444242,0.675248,0.0022,0,0,0.85],
+[2,-9,7.242687,0.31577,0.0022,0,0,0.85],
+[4,-9,3.43826,0.330658,0.0026,0,0,0.8],
+[4,-9,5.594031,0.672047,0.0026,0,0,0.8],
+[4,-9,7.605687,0.29039,0.0026,0,0,0.8],
+[3,-9,2.48,0.16,0.005,0,8,1.7,0,0,8],
+[3,-9,3.108319,0.16,0.005,0,10.7,1.7,0,0,8],
+[3,-9,3.736637,0.16,0.005,0,13.4,1.7,0,0,8],
+[3,-9,4.364956,0.16,0.005,0,16.1,1.7,0,0,8],
+[3,-9,4.993274,0.16,0.005,0,18.8,1.7,0,0,8],
+[3,-9,5.621593,0.16,0.005,0,21.5,1.7,0,0,8],
+[3,-9,6.249911,0.16,0.005,0,24.2,1.7,0,0,8],
+[3,-9,6.87823,0.16,0.005,0,26.9,1.7,0,0,8],
+[3,-9,7.506548,0.16,0.005,0,29.6,1.7,0,0,8],
+[3,-9,8.134867,0.16,0.005,0,32.3,1.7,0,0,8],
+/* Depth 10 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-10,3.64589,0.319421,0.0022,0,0,0.85],
+[2,-10,5.697434,0.686094,0.0022,0,0,0.85],
+[2,-10,8.068739,0.338491,0.0022,0,0,0.85],
+[4,-10,3.593461,0.318076,0.0026,0,0,0.8],
+[4,-10,5.451533,0.654914,0.0026,0,0,0.8],
+[4,-10,7.65508,0.339657,0.0026,0,0,0.8],
+[3,-10,2.79,0.16,0.005,0,9,1.7,0,0,8],
+[3,-10,3.418319,0.16,0.005,0,11.7,1.7,0,0,8],
+[3,-10,4.046637,0.16,0.005,0,14.4,1.7,0,0,8],
+[3,-10,4.674956,0.16,0.005,0,17.1,1.7,0,0,8],
+[3,-10,5.303274,0.16,0.005,0,19.8,1.7,0,0,8],
+[3,-10,5.931593,0.16,0.005,0,22.5,1.7,0,0,8],
+[3,-10,6.559911,0.16,0.005,0,25.2,1.7,0,0,8],
+[3,-10,7.18823,0.16,0.005,0,27.9,1.7,0,0,8],
+[3,-10,7.816548,0.16,0.005,0,30.6,1.7,0,0,8],
+[3,-10,8.444867,0.16,0.005,0,33.3,1.7,0,0,8],
+/* Depth 11 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-11,3.997238,0.332992,0.0022,0,0,0.85],
+[2,-11,6.990636,0.655977,0.0022,0,0,0.85],
+[2,-11,8.382343,0.32953,0.0022,0,0,0.85],
+[4,-11,3.705263,0.325618,0.0026,0,0,0.8],
+[4,-11,6.06734,0.701227,0.0026,0,0,0.8],
+[4,-11,8.261046,0.291544,0.0026,0,0,0.8],
+[3,-11,3.1,0.16,0.005,0,10,1.7,0,0,8],
+[3,-11,3.728319,0.16,0.005,0,12.7,1.7,0,0,8],
+[3,-11,4.356637,0.16,0.005,0,15.4,1.7,0,0,8],
+[3,-11,4.984956,0.16,0.005,0,18.1,1.7,0,0,8],
+[3,-11,5.613274,0.16,0.005,0,20.8,1.7,0,0,8],
+[3,-11,6.241593,0.16,0.005,0,23.5,1.7,0,0,8],
+[3,-11,6.869911,0.16,0.005,0,26.2,1.7,0,0,8],
+[3,-11,7.49823,0.16,0.005,0,28.9,1.7,0,0,8],
+[3,-11,8.126548,0.16,0.005,0,31.6,1.7,0,0,8],
+[3,-11,8.754867,0.16,0.005,0,34.3,1.7,0,0,8],
+/* Depth 12 — pine x3, rock x3, descent brazier x10 (flags 8) */
+[2,-12,4.104596,0.327443,0.0022,0,0,0.85],
+[2,-12,6.274944,0.677265,0.0022,0,0,0.85],
+[2,-12,8.417468,0.343199,0.0022,0,0,0.85],
+[4,-12,4.287057,0.291685,0.0026,0,0,0.8],
+[4,-12,6.689307,0.670695,0.0026,0,0,0.8],
+[4,-12,8.59672,0.3187,0.0026,0,0,0.8],
+[3,-12,3.41,0.16,0.005,0,11,1.7,0,0,8],
+[3,-12,4.038319,0.16,0.005,0,13.7,1.7,0,0,8],
+[3,-12,4.666637,0.16,0.005,0,16.4,1.7,0,0,8],
+[3,-12,5.294956,0.16,0.005,0,19.1,1.7,0,0,8],
+[3,-12,5.923274,0.16,0.005,0,21.8,1.7,0,0,8],
+[3,-12,6.551593,0.16,0.005,0,24.5,1.7,0,0,8],
+[3,-12,7.179911,0.16,0.005,0,27.2,1.7,0,0,8],
+[3,-12,7.80823,0.16,0.005,0,29.9,1.7,0,0,8],
+[3,-12,8.436548,0.16,0.005,0,32.6,1.7,0,0,8],
+[3,-12,9.064867,0.16,0.005,0,35.3,1.7,0,0,8],
+/* specials — altar Ring 1 trial (glow), Charon boat Depth 1 (outer, turn +PI/2),
+   temple map/choose (100), summit temple (101), throne room (102) */
+[5,1,1.270796,0.34,0.0019,0,0,0.82,0,0.7,2],
+[1,-1,0.620796,0.035,0.0028,0,0,1.15,1.570796,0.65,5],
+[0,100,-1.03,180,1.45,340,0,1.65,0,1.7,96],
+[0,101,0,0,0.0036,0.46,0,1.35,0,0],
+[0,102,-1.03,180,3,322,0.95,0,0,0,16],
+[3,102,0.3,64,1.5,502,0,0,0,0],
+[3,102,-0.3,296,1.5,502,0,0,0,0],
+];
+function dressingRowErr(r){
+ if(!Array.isArray(r)||r.length<5||r.length>11)return 'row must be [id,ring,bearing,radius,scale,...] (5-11 fields)';
+ if(!Number.isInteger(r[0])||r[0]<0||r[0]>=DRESSING_IDS.length)return 'unknown id '+r[0];
+ if(!Number.isInteger(r[1])||!((r[1]>=1&&r[1]<=12)||(r[1]<=-1&&r[1]>=-12)||r[1]===100||r[1]===101||r[1]===102))
+  return 'unknown ring '+r[1];
+ for(let j=2;j<r.length;j++)if(typeof r[j]!=='number'||!isFinite(r[j]))return 'field '+j+' not a finite number';
+ if(r[4]<0)return 'negative scale';
+ return null}
+function dressingValidate(){
+ const errors=[];
+ for(let i=0;i<DRESSING_ROWS.length;i++){const e=dressingRowErr(DRESSING_ROWS[i]);
+  if(e)errors.push({row:i,error:e})}
+ return{ok:errors.length===0,version:1,count:DRESSING_ROWS.length,
+  valid:DRESSING_ROWS.length-errors.length,errors}}
+const DRESSING=(()=>{ /* parse once: defaults filled, bad rows skipped + warned once */
+ const out=[],warned=new Set();
+ for(let i=0;i<DRESSING_ROWS.length;i++){const r=DRESSING_ROWS[i],err=dressingRowErr(r);
+  if(err){if(!warned.has(i)){warned.add(i);
+    console.warn('[dressing] row '+i+' skipped: '+err,JSON.stringify(r))}continue}
+  const v=j=>r.length>j?r[j]:DRESSING_DEFAULTS[j];
+  out.push({id:r[0],type:DRESSING_IDS[r[0]],ring:r[1],bearing:r[2],radius:r[3],
+   scale:r[4],alt:v(5),phase:v(6),cap:v(7),turn:v(8),map:v(9),flags:v(10)})}
+ return out})();
+window.PUGNA_DRESSING={version:1,ids:DRESSING_IDS,flags:DRESSING_FLAGS,
+ defaults:DRESSING_DEFAULTS,rows:DRESSING_ROWS,count:DRESSING_ROWS.length,
+ parsed:()=>DRESSING,validate:dressingValidate};
+const dressingRing=()=>isDown()?-(level+1):level+1;
+function dressingRn(r,lvl){return (r.flags&DRESSING_FLAGS.OUTER)
+ ?outerBound(lvl)+r.radius:bound(lvl)+ringWidth(lvl)*r.radius}
+function dressingSpecial(){ /* altar (Ring 1) / boat (Depth 1): queued apart, as before */
+ return DRESSING.find(r=>r.ring===dressingRing()&&(r.type==='altar'||r.type==='boat'))}
+function stackPlacements(){ /* current-ring dressing rows, file order = old queue order */
+ const ring=dressingRing(),out=[];
+ for(const r of DRESSING){if(r.ring!==ring||(r.flags&DRESSING_FLAGS.DESCENT))continue;
+  if(r.type==='altar'||r.type==='boat')continue;
+  out.push({type:r.type,ang:r.bearing,rn:dressingRn(r,level),
+   scaleK:r.scale,cap:r.cap,map:r.map,turn:r.turn,row:r})}
+ return out}
 function queueStackDressing(now){stackSt.queue=[];
  if(!STACK_ON||!hero)return;
  for(const p of stackPlacements()){const wp=at(p.rn,p.ang),q=project(wp.x,wp.y,now);
   if(q.f<.07||q.x<-60||q.x>W+60)continue;
-  queueStackProp(p.type,q.f,q.x,q.y,p.ang-camAng,Math.min(p.cap,p.scaleK*q.s),now,{alpha:stackAlpha(q,now)})}
- if(!isDown()&&level===0){ /* altar v3: Ring 1 commons trial ONLY */
-  const wp=at(bound(0)+ringWidth(0)*.34,STACK_ALTAR_ANG),q=project(wp.x,wp.y,now);
-  if(q.f>.06&&q.x>-80&&q.x<W+80){const sc=Math.min(.82,.0019*q.s); /* altar-sized vs hero */
-   queueStackProp('altar',q.f,q.x,q.y,STACK_ALTAR_ANG-camAng,sc,now,
-    {alpha:stackAlpha(q,now),pre:()=>{const gl=x.createRadialGradient(q.x,q.y-30*sc,1,q.x,q.y-30*sc,34*sc);
+  queueStackProp(p.type,q.f,q.x,q.y,p.ang-camAng+p.turn,Math.min(p.cap,p.scaleK*q.s),now,{alpha:stackAlpha(q,now)})}
+ const sp=dressingSpecial();
+ if(sp&&level===0&&(sp.type==='altar'||katabasisUnlocked())){
+  /* altar v3 Ring 1 commons trial ONLY / Charon ferry only after crossing */
+  const wp=at(dressingRn(sp,0),sp.bearing),q=project(wp.x,wp.y,now),mX=sp.type==='altar'?80:90;
+  if(q.f>.06&&q.x>-mX&&q.x<W+mX){const sc=Math.min(sp.cap,sp.scale*q.s);
+   const opts=sp.type==='altar'
+    ?{alpha:stackAlpha(q,now),pre:()=>{const gl=x.createRadialGradient(q.x,q.y-30*sc,1,q.x,q.y-30*sc,34*sc);
       gl.addColorStop(0,'rgba(255,170,80,.26)');gl.addColorStop(1,'rgba(255,170,80,0)');
-      x.fillStyle=gl;x.beginPath();x.arc(q.x,q.y-30*sc,34*sc,0,7);x.fill()}})}}
- if(isDown()&&level===0&&katabasisUnlocked()){ /* Charon ferry: only after crossing */
-  const wp=at(outerBound(0)+.035,STACK_BOAT_ANG),q=project(wp.x,wp.y,now);
-  if(q.f>.06&&q.x>-90&&q.x<W+90){const sc=Math.min(1.15,.0028*q.s);
-   queueStackProp('boat',q.f,q.x,q.y,STACK_BOAT_ANG-camAng+Math.PI/2,sc,now,
-    {alpha:stackAlpha(q,now),bob:Math.sin(now/700)*2.2*sc,roll:Math.sin(now/900)*.035,pitch:1+Math.sin(now/800)*.03,
+      x.fillStyle=gl;x.beginPath();x.arc(q.x,q.y-30*sc,34*sc,0,7);x.fill()}}
+    :{alpha:stackAlpha(q,now),bob:Math.sin(now/700)*2.2*sc,roll:Math.sin(now/900)*.035,pitch:1+Math.sin(now/800)*.03,
      pre:()=>{x.strokeStyle='rgba(150,210,220,.5)';x.lineWidth=2;x.beginPath();
-      x.ellipse(q.x,q.y+4*sc,34*sc,8*sc,0,0,7);x.stroke()}})}}}
+      x.ellipse(q.x,q.y+4*sc,34*sc,8*sc,0,0,7);x.stroke()}};
+   queueStackProp(sp.type,q.f,q.x,q.y,sp.bearing-camAng+sp.turn,sc,now,opts)}}}
 function stackMapDrawables(drawables,now){ /* map view: same props, y-sorted with gates/figures */
  if(!STACK_ON||!hero)return;
  for(const p of stackPlacements()){const wp=at(p.rn,p.ang);
-  drawables.push({y:wp.y,fn:()=>{if(!drawStack(p.type,wp.x,wp.y,p.ang-camAng,.38)&&stackSt.failed.has(p.type))
-   drawStackBillboard(p.type,wp.x,wp.y,.38,now)}})}
- if(!isDown()&&level===0){const wp=at(bound(0)+ringWidth(0)*.34,STACK_ALTAR_ANG);
-  drawables.push({y:wp.y,fn:()=>{if(!drawStack('altar',wp.x,wp.y,STACK_ALTAR_ANG-camAng,.7)&&stackSt.failed.has('altar'))
-   drawStackBillboard('altar',wp.x,wp.y,.7,now)}})}
- if(isDown()&&level===0&&katabasisUnlocked()){const wp=at(outerBound(0)+.035,STACK_BOAT_ANG);
-  drawables.push({y:wp.y,fn:()=>{const o={bob:Math.sin(now/700)*1.6,roll:Math.sin(now/900)*.03};
-   if(!drawStack('boat',wp.x,wp.y,STACK_BOAT_ANG-camAng+Math.PI/2,.65,o)&&stackSt.failed.has('boat'))
-   drawStackBillboard('boat',wp.x,wp.y,.65,now)}})}}
+  drawables.push({y:wp.y,fn:()=>{if(!drawStack(p.type,wp.x,wp.y,p.ang-camAng+p.turn,p.map)&&stackSt.failed.has(p.type))
+   drawStackBillboard(p.type,wp.x,wp.y,p.map,now)}})}
+ const sp=dressingSpecial();
+ if(sp&&level===0&&(sp.type==='altar'||katabasisUnlocked())){
+  const wp=at(dressingRn(sp,0),sp.bearing);
+  drawables.push({y:wp.y,fn:()=>{const o=sp.type==='boat'?{bob:Math.sin(now/700)*1.6,roll:Math.sin(now/900)*.03}:undefined;
+   if(!drawStack(sp.type,wp.x,wp.y,sp.bearing-camAng+sp.turn,sp.map,o)&&stackSt.failed.has(sp.type))
+   drawStackBillboard(sp.type,wp.x,wp.y,sp.map,now)}})}}
 window.PUGNA_STACK={on:STACK_ON,
  state:()=>({on:STACK_ON,ctx:stackSt.ctx,cache:Object.keys(stackSt.cache),bytes:stackSt.bytes,
   drawn:Object.assign({},stackSt.drawn),angles:Object.assign({},stackSt.angles),
@@ -3078,6 +3859,137 @@ window.PUGNA_STACK={on:STACK_ON,
   queue:stackSt.queue.length,route,level,hero:!!hero,unlocked:katabasisUnlocked()}),
  reset:()=>{stackSt.drawn={};stackSt.angles={}},
  fail:t=>{stackSt.failed.add(t);delete stackSt.cache[t]}};
+/* ===== HEIGHT-BUFFER LIGHT TRIAL (Lane E, ?light=1, default OFF) =====
+   Idea plundered from susuki (Baylel Games, MIT) — height-buffer light
+   pass with shade/lit edges and ordered-dither light steps
+   (susuki-research item 3); no susuki code copied, canvas re-derivation.
+   Matthew's eye gates this trial; it ships nowhere on its own.
+   OFF (?light absent, 0, or anything but 1): LIGHT_ON is false,
+   lightPass/lightShadeDraw never run, no overlay canvas is created,
+   and rendering is the base game's exactly (PUGNA_LIGHT.draws stays 0).
+   ON: per stacked-prop type, lazy-bake 36 angle height proxies from
+   slice order (slice index = height, same transform as stackBake,
+   since the colour bake stores composited angles only): height is a
+   dark-cool to warm-bright ramp by slice index, drawn soft-light over
+   the prop (shade at the feet, warm tops), plus a warm silhouette
+   lit-edge rim per angle, both baked at 1x (half the colour bake's
+   resolution, drawn upscaled with the prop). Light pools around
+   braziers / altar flame / inscription stone render into a 1/4-res
+   overlay (90x160) with ordered-Bayer dithered falloff in discrete
+   steps, upscaled nearest-neighbour over the terrace, under the HUD. */
+const LIGHT_ON=new URLSearchParams(location.search).get('light')==='1';
+const LIGHT_BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]; /* 4x4 ordered dither */
+const lightSt={cache:{},bakeMs:0,bakes:0,bytes:0,draws:0,shadeDraws:0,passes:0,
+ frameMs:0,lights:[],overlay:null,overlayCtx:null,bakeByType:{},poolImg:null,inten:null,kind:null};
+function lightBake(type){ /* lazy per type; compositing only, no pixel readback */
+ if(lightSt.cache[type])return lightSt.cache[type];
+ const sheet=stackImgs[type];
+ if(!sheet||!sheet.complete||!sheet.width||stackSt.failed.has(type))return null;
+ const t0=performance.now(),def=STACK_DEFS[type],count=def.n,w=sheet.width/count,h=sheet.height;
+ const diag=Math.ceil(Math.hypot(w,h))+2,cw=diag; /* 1x, half the colour bake */
+ const ch=Math.ceil(diag*STACK_SQUASH+count+4);
+ /* tinted slices: colour ramp by slice index = height (dark cool feet to
+    warm bright tops), alpha = slice alpha. Drawn soft-light over the prop,
+    low slices shade and high slices catch warm light. */
+ const tinted=[];
+ for(let z=0;z<count;z++){const c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d'),t=count>1?z/(count-1):1;
+  const r=Math.round(24+231*t),gg=Math.round(28+177*t),b=Math.round(52+78*t);
+  g.fillStyle='rgb('+r+','+gg+','+b+')';g.fillRect(0,0,w,h);
+  g.globalCompositeOperation='destination-in';g.drawImage(sheet,z*w,0,w,h,0,0,w,h);
+  tinted.push(c)}
+ const frames=[],edges=[];
+ for(let a=0;a<STACK_ANGLES;a++){
+  const hc=document.createElement('canvas');hc.width=cw;hc.height=ch;
+  const hg=hc.getContext('2d');hg.imageSmoothingEnabled=false;
+  const turn=a/STACK_ANGLES*Math.PI*2;
+  for(let z=0;z<count;z++){hg.save(); /* slice order = height order, as stackBake */
+   hg.translate(cw/2,ch-(diag*STACK_SQUASH/2+2+z));
+   hg.scale(1,STACK_SQUASH);hg.rotate(turn);
+   hg.drawImage(tinted[z],-(w-1)/2,-(h-1)/2,w,h);hg.restore()}
+  /* lit edge: warm silhouette rim = silhouette minus silhouette shifted
+     down 1px (topmost row of each column survives) */
+  const ec=document.createElement('canvas');ec.width=cw;ec.height=ch;
+  const eg=ec.getContext('2d');eg.imageSmoothingEnabled=false;
+  eg.drawImage(hc,0,0);eg.globalCompositeOperation='source-in';
+  eg.fillStyle='rgb(255,196,118)';eg.fillRect(0,0,cw,ch);
+  eg.globalCompositeOperation='destination-out';eg.drawImage(hc,0,1);
+  frames.push(hc);edges.push(ec);lightSt.bytes+=cw*ch*4*2}
+ const entry={frames,edges};
+ lightSt.cache[type]=entry;lightSt.bakes++;
+ const bms=performance.now()-t0;lightSt.bakeMs+=bms;
+ lightSt.bakeByType[type]=Math.round(bms);return entry}
+function lightShadeDraw(type,idx,dw,dh,entry,s){ /* inside drawStack's transform */
+ const le=lightBake(type);if(!le)return;
+ const pa=x.globalAlpha;
+ x.globalCompositeOperation='soft-light';x.globalAlpha=pa*.92;
+ x.drawImage(le.frames[idx],-dw/2,-entry.groundY*s,dw,dh);
+ x.globalCompositeOperation='source-over';x.globalAlpha=pa*.8;
+ x.drawImage(le.edges[idx],-dw/2,-entry.groundY*s,dw,dh);
+ x.globalAlpha=pa;
+ lightSt.draws+=2;lightSt.shadeDraws++}
+function lightCollect(now){ /* screen-space pools: braziers, altar flame, inscription */
+ const out=[];
+ const add=(kind,q,r,strength,phase)=>{if(q.f<.06||q.x<-r||q.x>W+r||q.y<-r||q.y>H+r)return;
+  out.push({kind,x:q.x,y:q.y,r:Math.round(r),f:q.f,strength,phase})};
+ if(!isDown())for(const p of stackPlacements()){if(p.type!=='brazier')continue;
+  const wp=at(p.rn,p.ang),q=project(wp.x,wp.y,now);
+  add('brazier',q,Math.max(34,Math.min(150,.16*q.s)),1,p.ang*7)}
+ else for(let ring=level;ring<Math.min(12,level+2);ring++)
+  for(let i=0;i<10;i++){const a=i/10*Math.PI*2+ring*.31; /* drawDescentScenery braziers */
+   const rn=bound(ring)+ringWidth(ring)*.16,p2=at(rn,a),q=project(p2.x,p2.y,now);
+   add('brazier',q,Math.max(34,Math.min(150,.16*q.s)),1,i*2.7+ring)}
+ if(!isDown()&&level===0){const wp=at(bound(0)+ringWidth(0)*.34,STACK_ALTAR_ANG); /* layer-fix altar radius */
+  const q=project(wp.x,wp.y,now);
+  add('altar',q,Math.max(40,Math.min(168,.18*q.s)),1.3,1.3)}
+ if(hero&&!over&&!gateOpen&&!mythIsHeard()){const p=mythStonePos(),q=project(p.x,p.y,now);
+  add('inscription',q,Math.max(26,Math.min(96,.10*q.s)),.9,2.1)}
+ out.sort((a,b)=>a.f-b.f);return out.slice(0,16)} /* nearest-16 cap, as susuki */
+function lightPass(now){ /* 1/4-res dithered pools, upscaled; ?light=1 only */
+ if(!LIGHT_ON||!hero)return;
+ const t0=performance.now(),LW=W/4,LH=H/4;
+ if(!lightSt.overlay){lightSt.overlay=document.createElement('canvas');
+  lightSt.overlay.width=LW;lightSt.overlay.height=LH;
+  lightSt.overlayCtx=lightSt.overlay.getContext('2d')}
+ const lights=lightCollect(now);
+ lightSt.lights=lights.map(l=>({kind:l.kind,x:Math.round(l.x),y:Math.round(l.y),r:l.r}));
+ if(!lightSt.inten){lightSt.inten=new Float32Array(LW*LH);
+  lightSt.kind=new Uint8Array(LW*LH);
+  lightSt.poolImg=lightSt.overlayCtx.createImageData(LW,LH)}
+ const inten=lightSt.inten,kind=lightSt.kind;inten.fill(0);kind.fill(0);
+ for(const l of lights){
+  const flick=.86+.14*Math.sin(now/90+l.phase),rx=l.r/4,ry=rx*.38;
+  const cx=l.x/4,cy=l.y/4;
+  const x0=Math.max(0,Math.floor(cx-rx)),x1=Math.min(LW-1,Math.ceil(cx+rx));
+  const y0=Math.max(0,Math.floor(cy-ry)),y1=Math.min(LH-1,Math.ceil(cy+ry));
+  for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){
+   const dx=(xx-cx)/rx,dy=(yy-cy)/ry,d=dx*dx+dy*dy;if(d>=1)continue;
+   const v=(1-d)*l.strength*flick,i=yy*LW+xx;
+   if(v>inten[i]){inten[i]=v;kind[i]=l.kind==='inscription'?1:0}}}
+ const img=lightSt.poolImg,d=img.data;d.fill(0);
+ for(let yy=0;yy<LH;yy++)for(let xx=0;xx<LW;xx++){
+  const i=yy*LW+xx,v=inten[i];if(v<=0)continue;
+  const dith=(LIGHT_BAYER[(yy&3)*4+(xx&3)]+.5)/16;
+  const stepped=Math.floor(Math.min(1,v)*5+dith)/5; /* 5 ordered-dither steps */
+  if(stepped<=0)continue;
+  const o=i*4;
+  if(kind[i]){d[o]=255;d[o+1]=215;d[o+2]=106}else{d[o]=255;d[o+1]=170;d[o+2]=80}
+  d[o+3]=Math.round(stepped*152)}
+ lightSt.overlayCtx.putImageData(img,0,0);
+ x.save();x.globalCompositeOperation='lighter';x.imageSmoothingEnabled=false;
+ x.drawImage(lightSt.overlay,0,0,W,H);x.restore();
+ lightSt.draws++;lightSt.passes++;
+ const ms=performance.now()-t0;
+ lightSt.frameMs=lightSt.passes===1?ms:lightSt.frameMs*.9+ms*.1}
+window.PUGNA_LIGHT={enabled:LIGHT_ON,
+ get bakeMs(){return Math.round(lightSt.bakeMs)},
+ get lights(){return lightSt.lights},
+ get draws(){return lightSt.draws},
+ get frameMs(){return +lightSt.frameMs.toFixed(3)},
+ state:()=>({enabled:LIGHT_ON,bakeMs:Math.round(lightSt.bakeMs),bakes:lightSt.bakes,
+  bytes:lightSt.bytes,draws:lightSt.draws,shadeDraws:lightSt.shadeDraws,
+  passes:lightSt.passes,frameMs:+lightSt.frameMs.toFixed(3),lights:lightSt.lights,
+  cached:Object.keys(lightSt.cache),bakeByType:lightSt.bakeByType,overlay:!!lightSt.overlay})};
 function drawTemple(now){
  if(isDown()){x.save();x.translate(CX,CY); // the pit mouth: court far below, seen from above
   x.fillStyle='#0a0512';x.beginPath();x.ellipse(0,2,26,40,0,0,7);x.fill();
@@ -3088,8 +4000,9 @@ function drawTemple(now){
   x.font='15px Georgia';x.textAlign='center';x.fillText('🌺',0,9);
   for(let i=0;i<12;i++){const a=i*Math.PI/6;x.fillStyle=ringDetail(i).css;x.fillRect(Math.cos(a)*30-1,Math.sin(a)*46-1,2.4,2.4)}
   x.restore();return}
- if(STACK_ON&&drawStack('temple',CX,CY+10,-1.03-camAng+(hero?0:now/12000),hero?1.45:1.65)){}
- else if(STACK_ON&&stackSt.failed.has('temple'))drawStackBillboard('temple',CX,CY+10,1.7,now);
+ const tr=DRESSING.find(r=>r.ring===100); /* map/choose temple row */
+ if(STACK_ON&&tr&&drawStack(tr.type,tr.radius,tr.alt,tr.bearing-camAng+((tr.flags&DRESSING_FLAGS.SPIN_IDLE)&&!hero?now/12000:0),hero?tr.scale:tr.cap)){}
+ else if(STACK_ON&&tr&&stackSt.failed.has(tr.type))drawStackBillboard(tr.type,tr.radius,tr.alt,tr.map,now);
  else{x.save();x.translate(CX,CY);
  x.fillStyle='#e6d9b8';[-16,-8,0,8,16].forEach(o=>x.fillRect(o-2,-16,4,18));
  x.fillStyle='#d8bc78';x.beginPath();x.moveTo(-24,-16);x.lineTo(0,-30);x.lineTo(24,-16);x.closePath();x.fill();
@@ -3403,8 +4316,9 @@ function drawThroneRoom(now,dt){
    const fl=3+Math.sin(now/100+i*2+side)*1.6;
    x.fillStyle='#ffb35c';x.fillRect(pxx-3,pyy-ph-20-fl,6,9+fl);
    x.fillStyle='#fff2c9';x.fillRect(pxx-1.5,pyy-ph-17-fl,3,6+fl)}
- if(!isDown()&&STACK_ON){drawStack('temple',W/2,322,-1.03-camAng,3.0*ease,{alpha:.95});
-  drawStack('brazier',64,502,.3-camAng,1.5);drawStack('brazier',W-64,502,-.3-camAng,1.5)}
+ if(!isDown()&&STACK_ON)for(const r of DRESSING){if(r.ring!==102)continue; /* throne rows */
+  const ea=r.flags&DRESSING_FLAGS.EASE_ALPHA;
+  drawStack(r.type,r.radius,r.alt,r.bearing-camAng+r.turn,ea?r.scale*ease:r.scale,ea?{alpha:r.phase}:undefined)}
  // the throne itself, center-back, huge
  const tx=W/2,ty=452,tw=132*ease,th=214*ease;
  const tg=x.createLinearGradient(tx-tw/2,0,tx+tw/2,0);
@@ -3683,19 +4597,20 @@ function drawShadesMap(now){if(!isDown()||!hero)return;
 function drawDescentScenery(now){if(!isDown())return;
  // braziers: iron bowls with flickering flame + glow, spaced around the
  // current depth and the next, so the terrace edge reads at a glance
- for(let ring=level;ring<Math.min(12,level+2);ring++)
-  for(let i=0;i<10;i++){const a=i/10*Math.PI*2+ring*.31;
-   const rn=bound(ring)+ringWidth(ring)*.16,p2=at(rn,a),q=project(p2.x,p2.y,now);
+ for(const r of DRESSING){if(!(r.flags&DRESSING_FLAGS.DESCENT))continue;
+  const ring=-r.ring-1;if(ring<level||ring>=Math.min(12,level+2))continue;
+  {const a=r.bearing;
+   const rn=dressingRn(r,ring),p2=at(rn,a),q=project(p2.x,p2.y,now);
    if(q.f<.08||q.x<-30||q.x>W+30)continue;const s=.052*q.s;if(s<4||s>80)continue;
-   const fl=.75+.25*Math.sin(now/90+i*2.7+ring);
+   const fl=.75+.25*Math.sin(now/90+r.phase);
    const glow=x.createRadialGradient(q.x,q.y-s,1,q.x,q.y-s,s*2.6);
    glow.addColorStop(0,`rgba(255,170,80,${.34*fl})`);glow.addColorStop(1,'rgba(255,170,80,0)');
    x.fillStyle=glow;x.beginPath();x.arc(q.x,q.y-s,s*2.6,0,7);x.fill();
-   if(queueStackProp('brazier',q.f,q.x,q.y,a-camAng,Math.min(1.7,.005*q.s),now)){}
+   if(queueStackProp(r.type,q.f,q.x,q.y,a-camAng+r.turn,Math.min(r.cap,r.scale*q.s),now)){}
    else{x.fillStyle='#1c1c24';x.fillRect(q.x-s*.07,q.y-s*.62,s*.14,s*.62); // stem
    x.fillRect(q.x-s*.34,q.y-s*.78,s*.68,s*.18);                     // bowl
    x.fillStyle='#ffb35c';x.fillRect(q.x-s*.11,q.y-s*(.78+.42*fl),s*.22,s*.42*fl);
-   x.fillStyle='#fff2c9';x.fillRect(q.x-s*.05,q.y-s*(.78+.26*fl),s*.10,s*.26*fl)}}
+   x.fillStyle='#fff2c9';x.fillRect(q.x-s*.05,q.y-s*(.78+.26*fl),s*.10,s*.26*fl)}}}
  // chains hanging from the ceiling, parallax against the camera
  for(let i=0;i<7;i++){const cx2=((hash(i,97)*W-camAng*(46+hash(i,101)*70))%(W+80)+(W+80))%(W+80)-40;
   const len=90+hash(i,103)*(150+level*8),sway=Math.sin(now/1400+i*1.9)*7;
@@ -4151,8 +5066,9 @@ function draw3D(now,dt){
    x.strokeStyle='rgba(255,150,135,.8)';x.lineWidth=2;x.beginPath();x.ellipse(cq.x,cq.y,cw*.62,ch*.34,0,0,7);x.stroke();
    x.fillStyle='#2c1830';[-.8,-.4,0,.4,.8].forEach(o=>x.fillRect(cq.x+o*cw/2-cw*.035,cq.y-ch*.72,cw*.07,ch*.72));
    x.font=`${Math.max(15,ch*.5)}px Georgia`;x.textAlign='center';x.fillText('🌺',cq.x,cq.y-ch*.78)}}
- const tq=isDown()?{f:0}:project(CX,CY,now,.46); /* seated on the summit, not floating */
- if(tq.f>.05&&STACK_ON&&drawStack('temple',tq.x,tq.y,-camAng,Math.min(1.35,.0036*tq.s),{alpha:.66,noShadow:true})){} /* backdrop: small + hazed */
+ const sr=DRESSING.find(r=>r.ring===101); /* summit temple row */
+ const tq=isDown()?{f:0}:project(CX,CY,now,sr?sr.alt:.52);
+ if(tq.f>.05&&STACK_ON&&sr&&drawStack(sr.type,tq.x,tq.y,sr.bearing-camAng+sr.turn,Math.min(sr.cap,sr.scale*tq.s),{alpha:.66,noShadow:true})){} /* backdrop: small + hazed, seated */
  else if(tq.f>.05){const tw=.30*tq.s,th=.20*tq.s;
   x.fillStyle='#e6d9b8';[-.8,-.4,0,.4,.8].forEach(o=>x.fillRect(tq.x+o*tw/2-tw*.035,tq.y-th*.72,tw*.07,th*.72));
   x.fillStyle='#d8bc78';x.beginPath();x.moveTo(tq.x-tw/2,tq.y-th*.72);x.lineTo(tq.x,tq.y-th*1.25);x.lineTo(tq.x+tw/2,tq.y-th*.72);x.closePath();x.fill();
@@ -4230,6 +5146,7 @@ function draw3D(now,dt){
    x.fillStyle=mg;x.fillRect(0,my-26,W,52);}
  x.font='italic 13px Georgia';x.textAlign='center';x.fillStyle=ringDetail(level).css;
  x.fillText(`${isDown()?'🌑':'☘'} ${ringDetail(level).name} · altar of the ${ringDetail(level).altar}`,W/2,118);
+ if(LIGHT_ON)lightPass(now); /* Lane E trial pools, under HUD rail/minimap */
  // altitude rail: twelve rings up the left edge
  x.font='bold 10px monospace';x.textAlign='center';
  for(let i=0;i<12;i++){const yy=isDown()?221+i*21:452-i*21; // rail climbs above, sinks below
