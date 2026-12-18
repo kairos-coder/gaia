@@ -126,35 +126,38 @@ const POP = [0, 3, 7, 12];
 const SETTLE_TICKS = 240;
 const EVOLVE_TICKS = 240, DEVOLVE_TICKS = 480;
 const SPAWN_PERIOD = 60, WALKERS_PER_SOURCE = 2;
-const SERVICE_CAP = { water: 1200, food: 1200 };
+const SERVICE_CAP = { water: 2400, food: 2400 }; // doubled with slower walkers: revisit interval ~2.2x, stored service holds the ratio
 const MIGRATE_OX = 34, MIGRATE_OY = 42;        // old 16×11 village → west bank
 const VILLAGE = { x: 46, y: 48 };              // seed city heart / camera home
 
 const STANCES = {
-  pity:    { label: 'Pity',    icon: '🕊', blessCap: 1500, priestSpeed: 18,
+  pity:    { label: 'Pity',    icon: '🕊', blessCap: 3000, priestSpeed: 40,
              flavor: 'The priest takes in whoever arrives: blessing lasts longest, and empty plots he passes settle at once.' },
-  accuse:  { label: 'Accuse',  icon: '⚖', blessCap: 800,  priestSpeed: 13,
+  accuse:  { label: 'Accuse',  icon: '⚖', blessCap: 1600, priestSpeed: 29,
              flavor: 'The priest names names and walks fast: blessing is short, but accuse-blessed great houses pay bonus tax.' },
-  silence: { label: 'Silence', icon: '🤫', blessCap: 1100, priestSpeed: 20,
+  silence: { label: 'Silence', icon: '🤫', blessCap: 2200, priestSpeed: 44,
              flavor: 'The priest says nothing. A middling blessing, no other effect — the quiet road, not the strong one.' },
 };
 const STANCE_ORDER = ['pity', 'accuse', 'silence'];
 
+// speed = ticks per tile at 60 ticks/s. Slowed ~2.2x (Matthew: "walkers gotta
+// move slower") to ~1.3-1.8 tiles/s service, child runner 2.7 — readable on
+// phone. life scaled with speed so loop/return circuits still complete.
 const WALKER_TYPES = {
-  water:  { service: 'water',  source: 'well',   icon: '💧', color: '#3f8fbf', speed: 16, life: 1500,
+  water:  { service: 'water',  source: 'well',   icon: '💧', color: '#3f8fbf', speed: 35, life: 3300,
             frames: { sheet: 'water', rows: [0,1,2,3], size: 64 } },
-  priest: { service: 'priest', source: 'temple', icon: '🙏', color: '#c9972f', speed: 18, life: 1500,
+  priest: { service: 'priest', source: 'temple', icon: '🙏', color: '#c9972f', speed: 40, life: 3300,
             frames: { sheet: null, placeholder: true } },
-  trader: { service: 'food',   source: 'market', icon: '🛒', color: '#7fae4c', speed: 15, life: 1500,
+  trader: { service: 'food',   source: 'market', icon: '🛒', color: '#7fae4c', speed: 33, life: 3300,
             frames: { sheet: 'trader', rows: [0,1,3,2], size: 76 } },
 };
 const AMBIENT_TYPES = {
-  family:  { speed: 21, life: 2400, from: ['house'],            frames: { sheet: 'family',  rows: [0,1,2,2], size: 78, flipRight: true } },
-  farmer:  { speed: 17, life: 2200, from: ['house','market'],   frames: { sheet: 'farmer',  rows: [0,1,2,3], size: 64 } },
-  builder: { speed: 16, life: 2200, from: ['house','temple','beacon'], frames: { sheet: 'builder', rows: [0,2,1,3], size: 64 } },
-  guard:   { speed: 15, life: 2600, from: ['temple','beacon'],  frames: { sheet: 'guard',   rows: [0,1,2,3], size: 66 } },
-  child:   { speed: 10, life: 1800, from: ['house'],            frames: { sheet: 'child',   rows: [0,2,3,1], size: 56 } },
-  sailor:  { speed: 16, life: 2000, from: ['market'],           frames: { sheet: 'sailor',  rows: [0,1,2,3], size: 64 } },
+  family:  { speed: 46, life: 5300, from: ['house'],            frames: { sheet: 'family',  rows: [0,1,2,2], size: 78, flipRight: true } },
+  farmer:  { speed: 37, life: 4800, from: ['house','market'],   frames: { sheet: 'farmer',  rows: [0,1,2,3], size: 64 } },
+  builder: { speed: 35, life: 4800, from: ['house','temple','beacon'], frames: { sheet: 'builder', rows: [0,2,1,3], size: 64 } },
+  guard:   { speed: 33, life: 5700, from: ['temple','beacon'],  frames: { sheet: 'guard',   rows: [0,1,2,3], size: 66 } },
+  child:   { speed: 22, life: 4000, from: ['house'],            frames: { sheet: 'child',   rows: [0,2,3,1], size: 56 } },
+  sailor:  { speed: 35, life: 4400, from: ['market'],           frames: { sheet: 'sailor',  rows: [0,1,2,3], size: 64 } },
 };
 function walkerCfg(w) { return w.ambient ? AMBIENT_TYPES[w.type] : WALKER_TYPES[w.type]; }
 const TOOLS = [
@@ -1049,7 +1052,7 @@ function drawWalker(w) {
     const d = w.dir || [0, 0];
     const facing = d[0] > 0 ? 3 : d[0] < 0 ? 2 : d[1] > 0 ? 0 : d[1] < 0 ? 1 : 0;
     const row = cfg.frames.rows[facing];
-    const frame = Math.floor(tickCount / 7 + (w.phase || 0) * 2) % 4;
+    const frame = Math.floor(((w.steps || 0) + f) * 2 + (w.phase || 0) * 2) % 4; // leg cycle tied to ground covered, not clock
     ctx.fillStyle = 'rgba(60,40,10,.3)';
     ctx.beginPath(); ctx.ellipse(cx, baseY, 11 * z, 3.5 * z, 0, 0, 7); ctx.fill();
     drawCell(cfg.frames.sheet, row, frame, cx, baseY, cfg.frames.size * z,
