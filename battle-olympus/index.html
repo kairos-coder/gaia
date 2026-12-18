@@ -960,7 +960,7 @@ function hud(){if(!hero)return;const g=foe(),phpN=Math.max(0,Math.ceil(php)),ehp
  $('hurt').style.opacity=php/pmax<.3?.55:0;
  const enemyText=(level===0&&truce&&phase==='battle'&&!gateOpen)?`🕊️ Truce — talk, then strike ${g.name} when ready`:(level===0&&phase!=='battle'&&!isDown())?'🪽 Hermes — retrieve the golden axe':gateOpen?level===11?(isDown()?'🌺 Persephone waits — walk inward':'⚡ Throne empty — walk inward'):`⛩️ Gate ${level+1} open — walk inward${isDown()?' and down':''}`:level===11?(banishWarnUntil?`🌀 BANISHMENT — leave the portal or guard!`:`${g.sym} ${g.name} — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} · Gate ${level+1}`;
  const tideTxt=(!isDown()&&level===10&&!gateOpen)?(tideWarnUntil?' · 🌊 TIDE COMING':tideUntil?' · 🌊 TIDE IN':' · 🌊 tide gathering'):'';
- $('elabel').textContent=`${enemyText}${tideTxt} · ${ehpN}/${emax} HP`;
+ $('elabel').textContent=`${enemyText}${tideTxt}${battleAnimHud()} · ${ehpN}/${emax} HP`;
  $('php').style.width=Math.max(0,php/pmax*100)+'%';$('ehp').style.width=Math.max(0,ehp/emax*100)+'%'}
 /* ---------- static pixel mountain: 12 concentric rings ---------- */
 const PAL=[ // per tier: [base, light, dark, path]
@@ -1359,7 +1359,7 @@ function start(k){if(isDown()&&!katabasisUnlocked()){openCharonGate();return}if(
  const ap=at(.962,Math.PI/2-.22);axeTo=ap;axeFrom={x:ex,y:ey-20};
  enemyAtkAt=performance.now()+1e9;placeArtifacts();updateTimer();
  if(isDown()){phase='battle';hasAxe=true;axeState='taken';$('fist').innerHTML='🪓<small>AXE</small>';enemyAtkAt=performance.now()+1700;msg('⛵ Charon poles out of the Acheron mist: “No coin, no crossing.” 🕊️ Liminal truce at the ferry — the virtuous pagans are camped here. Talk, toss coins, do dumb shit; strike Charon when ready.')}else msg('🪽 Hermes blocks the river ring, a golden axe in his hand… 🕊️ The liminal commons camps the ford — Bellerophon and the virtuous pagans, not admitted above.');hud()}
-function setupLevel(){if(level>0)truce=false;spawnRealmBeasts();enemyStaggerUntil=0;enemyPoise=0;enemyTilt=0;heroStaggerUntil=0;heroKnockVx=heroKnockVy=0;const g=foe(),now=performance.now();emax=Math.round(g.hp*mode().hp);ehp=emax;gateOpen=false;windupAt=0;combo=0;ambientTier();
+function setupLevel(){if(level>0)truce=false;spawnRealmBeasts();battleAnimReset();enemyStaggerUntil=0;enemyPoise=0;enemyTilt=0;heroStaggerUntil=0;heroKnockVx=heroKnockVy=0;const g=foe(),now=performance.now();emax=Math.round(g.hp*mode().hp);ehp=emax;gateOpen=false;windupAt=0;combo=0;ambientTier();
  let returning=false;
  if(level===11){throneAt=now;boltWarnUntil=0;banishWarnUntil=0;boltAt=now+(difficulty==='normal'?2100:2600);
   if(zeusHpSaved&&zeusHpSaved>0){returning=true;ehp=Math.min(emax,zeusHpSaved);const frac=ehp/emax;zeusPhase=frac<=.33?3:frac<=.66?2:1}
@@ -1374,7 +1374,7 @@ function setupLevel(){if(level>0)truce=false;spawnRealmBeasts();enemyStaggerUnti
 function dist(){return Math.hypot(px-ex,py-ey)}
 function floater(t,fx,fy,col){floaters.push({t,x:fx,y:fy,col,until:performance.now()+900})}
 function strike(){if(!hero||over||altarPending)return;const _ns=performance.now();if(_ns<heroStaggerUntil||_ns<dodgeUntil)return;if(level===0&&phase!=='battle'){msg(phase==='retrieve'?'🪓 Retrieve the golden axe from the river first!':'🪽 Hermes: “Wait for it…”');return}const now=performance.now();if(now-lastHit<380)return;lastHit=now;heroActUntil=now+650;heroActSprite=hero.actSprite;heroActStart=now;face=ex>=px?1:-1;
- sfx.swing();$('fist').classList.add('cool');setTimeout(()=>$('fist').classList.remove('cool'),380);
+ baSlash(false);sfx.swing();$('fist').classList.add('cool');setTimeout(()=>$('fist').classList.remove('cool'),380);
  if(strikeRealmBeast(now))return;
   if(strikeBeast(now))return;
   if(gateOpen){msg('⛩️ Gate open — walk inward.');return}
@@ -1501,10 +1501,10 @@ function update(now,dt){if(!hero||over||altarPending)return;
  if(viewMode==='3d'){const a=polar(px,py).ang;
    // right on the stick = right around the ring; up = inward toward the summit
    const vx=(-mx*-Math.sin(a)+my*Math.cos(a))*RX, vy=(-mx*Math.cos(a)+my*Math.sin(a))*RY;
-   const vm=Math.hypot(vx,vy)||1,sp=(poseidonGift==='tide'?124:105)*Math.min(1,m)*_spd;
+   const vm=Math.hypot(vx,vy)||1,sp=(poseidonGift==='tide'?124:105)*Math.min(1,m)*_spd*(now<baRootUntil?.35:1);
    if(m>.12){feelMoveX=vx/vm;feelMoveY=vy/vm;feelMoveAt=now}
    px+=vx/vm*sp*dt;py+=vy/vm*sp*dt;
- }else{const _sp=(poseidonGift==='tide'?124:105)*_spd;if(m>.12){feelMoveX=mx;feelMoveY=my;feelMoveAt=now}px+=mx*_sp*dt;py+=my*_sp*dt}
+ }else{const _sp=(poseidonGift==='tide'?124:105)*_spd*(now<baRootUntil?.35:1);if(m>.12){feelMoveX=mx;feelMoveY=my;feelMoveAt=now}px+=mx*_sp*dt;py+=my*_sp*dt}
  if(_dodge){px+=dodgeVx*FEEL.dodgeSpeed*dt;py+=dodgeVy*FEEL.dodgeSpeed*dt;
   if(now-feelDustAt>34){feelDustAt=now;feelTrail.push({x:px,y:py,until:now+240});
    particles.push({x:px,y:py,vx:-dodgeVx*14+(Math.random()-.5)*8,vy:-6,col:'rgba(232,213,163,.75)',until:now+430,born:now,sz:2.2})}}
@@ -1541,6 +1541,7 @@ function update(now,dt){if(!hero||over||altarPending)return;
          $('banner').innerHTML=(isDown()?`The seeds take the house in the Pomegranate Court.<br><small style="font-size:15px">Persephone keeps the Underworld — this time.</small>`:`The storm takes the house at the throne.<br><small style="font-size:15px">Zeus keeps Olympus — this time.</small>`)+runSummary()+`<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`}}}}
  if(banishTick(now))return;
  beastTick(now,dt);realmBeastTick(now,dt);if(over)return;
+  battleAnimTick(now,dt);if(over)return;
  seaTideTick(now,dt);if(over)return; // Lane B delta
  if(level===0&&truce&&!gateOpen){const hp2=at(bound(0)+.04,gateAngle(0));ex+=(hp2.x-ex)*dt*1.4;ey+=(hp2.y-ey)*dt*1.4;windupAt=0;enemyAtkAt=now+900}
   else if(!gateOpen&&(level>0||phase==='battle')){
@@ -1548,11 +1549,11 @@ function update(now,dt){if(!hero||over||altarPending)return;
    const tx=sameRing?px:at(bound(level)+.04,gateAngle(level)).x;
    const ty=sameRing?py:at(bound(level)+.04,gateAngle(level)).y;
    const d=Math.hypot(tx-ex,ty-ey),sp=(30+level*2.2+(level===11?(zeusPhase-1)*13:0))*mode().speed*dt;
-   if(d>30&&now>=enemyStaggerUntil){ex+=(tx-ex)/d*sp;ey+=(ty-ey)/d*sp}
+   if(d>30&&now>=enemyStaggerUntil&&!baEnemyHold){ex+=(tx-ex)/d*sp;ey+=(ty-ey)/d*sp}
    // keep gatekeeper on its ring
    let q=polar(ex,ey);const lo=bound(level)+.016,hi=level===11?.34:outerBound(level)-.012;
    if(q.rn<lo||q.rn>hi){const s=Math.max(lo,Math.min(hi,q.rn))/Math.max(q.rn,.001);ex=CX+(ex-CX)*s;ey=CY+(ey-CY)*s}
-   if(dist()<(level===11?70:44)&&now>enemyAtkAt&&!windupAt&&!realmBeastWindupActive()){windupAt=now+mode().windup; // telegraph: gatekeeper rears back
+   if(dist()<(level===11?70:44)&&now>enemyAtkAt&&!windupAt&&!realmBeastWindupActive()&&!baSuppressWindup()){windupAt=now+mode().windup; // telegraph: gatekeeper rears back
      floater('❗',ex,ey-48,'#ff8a6a');tone(520,760,.16,'triangle',.10)}
    if(windupAt&&now>=windupAt){windupAt=0;enemyAtkAt=now+mode().cooldown+Math.random()*(difficulty==='normal'?500:700);
      if(dist()<(level===11?82:52)){
@@ -1568,6 +1569,319 @@ function update(now,dt){if(!hero||over||altarPending)return;
        $('banner').innerHTML=`The ${isDown()?'descent':'climb'} ends at ${g.sym} ${g.name}.<br><small style="font-size:15px">${depthWord()} ${level+1} of 12 — the ${isDown()?'Underworld':'mountain'} remembers.</small>${runSummary()}<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`}}}
  }
 }
+
+
+/* ---- BATTLE ANIMATIONS (2026-12-17): arrows, vines, Hermes flight ----
+   Matthew: "better battle animations and shit on arrows and maybe like
+   vines growing for Dionysus, Hermes flying or running super fast."
+   - Artemis (Ring 4) / Apollo (Ring 5) are ARCHERS now: they keep bow
+     distance, aim with a dashed telegraph line that tracks with lag
+     (strafe/dodge breaks it), and loose real projectiles with trails.
+     Artemis: fast silver arrow, double-tap under half HP. Apollo:
+     slower sun-arrow, three-arrow fan under half HP. Crowd them
+     (dist<52) and the bow stops — melee rules return.
+   - Dionysus (Ring 2) GROWS VINES: three green rings sprout under /
+     around the hero, erupt after a telegraph, damage + ROOT (slow)
+     if caught unguarded. Guard snaps them, dodge evades. Tendrils
+     curl around his feet the whole fight.
+   - Hermes (Ring 1, after the axe) FLIES: hover-orbit strafe at super
+     speed with wing flutter, telegraphed caduceus dive through your
+     position (afterimage trail, frozen line = dodgeable), skid, and a
+     winded landing every few seconds — that is your strike window.
+     Truce/intro untouched: he only flies once the fight is on.
+   - Slash crescents on hero strikes and gatekeeper melee swooshes.
+   Timers count down by dt, so hitstop/slow-mo stretch telegraphs,
+   never shrink them. Ascent only; Descent/Charon/tarot/saves untouched. */
+let baArrows=[],baVines=[],baSlashFx=[],baGhosts=[];
+let baEnemyHold=false,baRootUntil=0,baPrevWindup=0;
+let baArrowCd=1.4,baAimT=0,baAimX=0,baAimY=0,baSecondShot=0;
+let baVineCd=1.8,baVineCastSeq=0,baVineHitCast=-1;
+let baHermes={mode:'orbit',t:2.4,dir:1,hitDone:false,fromX:0,fromY:0,toX:0,toY:0,winded:5.5};
+function battleAnimReset(){baArrows=[];baVines=[];baSlashFx=[];baGhosts=[];baEnemyHold=false;
+ baRootUntil=0;baPrevWindup=0;baArrowCd=1.4;baAimT=0;baSecondShot=0;baVineCd=1.8;baVineHitCast=-1;
+ baHermes={mode:'orbit',t:2.4,dir:Math.random()<.5?-1:1,hitDone:false,fromX:0,fromY:0,toX:0,toY:0,winded:5.5}}
+const baArcher=()=>!isDown()&&(level===3||level===4);
+function baSuppressWindup(){return baAimT>0||(!isDown()&&level===0&&phase==='battle'&&!truce&&(baHermes.mode==='tele'||baHermes.mode==='dash'))}
+function baEnemyLift(now){if(isDown()||level!==0||gateOpen||!hero)return 0;
+ if(phase!=='battle')return 6+Math.sin(now/300)*2; // hovering over the river, axe in hand
+ const m=baHermes.mode;
+ if(m==='dash')return 22;if(m==='tele')return 16+Math.sin(now/60)*3;
+ if(m==='winded')return 2;if(m==='skid')return 6;
+ return 10+Math.sin(now/240)*3}
+function battleAnimHud(){if(!hero||gateOpen||isDown())return'';
+ if(performance.now()<baRootUntil)return' · 🍇 ROOTED';
+ if(level===0&&phase==='battle'&&!truce)return baHermes.mode==='tele'?' · 🪽 HERMES DIVES':baHermes.mode==='winded'?' · 💨 Hermes winded — strike!':' · 🪽 Hermes is flying';
+ if(level===1&&baVines.length)return' · 🍇 VINES GROWING';
+ if(baArcher()&&baAimT>0)return level===3?' · 🏹 Artemis aims':' · ☀️ Apollo aims';
+ return''}
+function baHurtHero(dmg,label,srcX,srcY,now,heavy){
+ if(feelDodging(now)){feelDodgeEvade(now);hud();return'dodged'}
+ const guarded=now<guardUntil;if(guarded)dmg=Math.max(1,Math.round(dmg/2));
+ php-=dmg;heroFlash=now+170;combo=0;shake=guarded?3:7;feelHeroHurt(now,guarded,srcX,srcY,!!heavy);
+ floater((guarded?'🛡️ ':'')+label+' -'+dmg+' HP',px,py-38,'#ff8a6a');
+ if(!guarded){sfx.hurt();$('hurt').style.opacity=.9;setTimeout(()=>hud(),180)}else sfx.guard();
+ buzz(guarded?20:55);hud();
+ if(php<=0){over=true;finishRun(false);sfx.lose();$('banner').classList.remove('hidden');
+  $('banner').innerHTML=`The climb ends at ${foe().sym} ${foe().name}.<br><small style="font-size:15px">Ring ${level+1} of 12 — the mountain remembers.</small>${runSummary()}<br><button onclick="location.reload()">Climb again</button>`}
+ return guarded?'guarded':'hit'}
+function baSlash(enemy){const now=performance.now();
+ baSlashFx.push({enemy:!!enemy,x:enemy?ex:px,y:enemy?ey:py,tx:enemy?px:ex,ty:enemy?py:ey,
+  born:now,until:now+210,dir:Math.random()<.5?1:-1});
+ if(baSlashFx.length>6)baSlashFx.shift()}
+function baClampEnemy(){let q=polar(ex,ey);const lo=bound(level)+.016,hi=outerBound(level)-.012;
+ if(q.rn<lo||q.rn>hi){const s=Math.max(lo,Math.min(hi,q.rn))/Math.max(q.rn,.001);
+  ex=CX+(ex-CX)*s;ey=CY+(ey-CY)*s}}
+/* ---- Hermes: flying, super fast ---- */
+function baHermesTick(now,dt){const H=baHermes;baEnemyHold=true;H.t-=dt;
+ const dx=px-ex,dy=py-ey,d=Math.hypot(dx,dy)||1;
+ if(H.mode==='orbit'){H.winded-=dt;
+  const want=66+Math.sin(now/900)*12;                 // hover ring around the hero
+  const tx=-dy/d*H.dir,ty=dx/d*H.dir;                  // tangent strafe
+  const radial=(d-want)/55;                            // dart in / back off
+  let vx=tx*122+dx/d*radial*78,vy=ty*122+dy/d*radial*78;
+  if(now<enemyStaggerUntil){vx*=.25;vy*=.25}
+  ex+=vx*dt;ey+=vy*dt;baClampEnemy();
+  if(Math.random()<dt*.22)H.dir*=-1;                   // feint: reverse strafe
+  if(H.winded<=0){H.mode='winded';H.t=1.15;
+   floaterBig('💨 HERMES WINDED',ex,ey-54,'#bee2f0');
+   msg('🪽 Hermes lands, panting — strike now before he takes off again!')}
+  else if(H.t<=0&&d<235){H.mode='tele';H.t=difficulty==='normal'?.38:.48;H.hitDone=false;
+   H.fromX=ex;H.fromY=ey;H.toX=px+dx/d*98;H.toY=py+dy/d*98; // frozen line: dodgeable
+   floater('🪽❗',ex,ey-52,'#ff8a6a');tone(700,1200,.18,'triangle',.09)}
+ }else if(H.mode==='tele'){                            // rises, wings blur, locks the dive
+  ex+=(H.fromX-ex)*Math.min(1,dt*8);ey+=(H.fromY-ey)*Math.min(1,dt*8);
+  if(H.t<=0){H.mode='dash';H.t=.36;noiseBurst(.28,.16,1800);
+   tone(500,1500,.25,'sawtooth',.05);buzz(18)}
+ }else if(H.mode==='dash'){                            // super fast, afterimages
+  const ddx=H.toX-ex,ddy=H.toY-ey,dd=Math.hypot(ddx,ddy)||1;
+  baGhosts.push({x:ex,y:ey,until:now+260,lift:baEnemyLift(now)});
+  ex+=ddx/dd*565*dt;ey+=ddy/dd*565*dt;baClampEnemy();
+  if(!H.hitDone&&dist()<26){H.hitDone=true;
+   const r=baHurtHero(Math.round(foe().atk*mode().atk*.95),'🪽',ex,ey,now,true);
+   if(r==='hit')floaterBig('🪽 CADUCEUS DIVE',px,py-58,'#ff8a6a');
+   burst(px,py-14,16,['#bee2f0','#ffe9a8'],34,650)}
+  if(H.t<=0||dd<24){H.mode='skid';H.t=.65;
+   burst(ex,ey-4,14,['#bcd8ee','#e8d5a3'],26,600,8)}
+ }else if(H.mode==='skid'){                            // landed, catchable
+  ex+=dx/d*18*dt;ey+=dy/d*18*dt;baClampEnemy();
+  if(H.t<=0){H.mode='orbit';H.t=(difficulty==='normal'?2.1:2.7)+Math.random()*1.1;H.dir*=-1}
+ }else if(H.mode==='winded'){                          // grounded and vulnerable
+  if(d<58){ex-=dx/d*26*dt;ey-=dy/d*26*dt;baClampEnemy()}
+  if(H.t<=0){H.mode='orbit';H.t=2.2+Math.random();H.winded=6.5;
+   floater('🪽',ex,ey-50,'#bee2f0');noiseBurst(.2,.1,1600)}
+ }}
+/* ---- Artemis / Apollo: arrows ---- */
+function baLooseArrow(now,spread,pow){spread=spread||0;pow=pow||1;
+ const a=Math.atan2(baAimY-ey,baAimX-ex)+spread,spd=level===3?318:264;
+ baArrows.push({x:ex,y:ey-6,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,life:1.15,
+  apollo:level===4,dmg:Math.round(foe().atk*mode().atk*(level===4?.62:.82)*pow),trail:[],hit:false});
+ noiseBurst(.16,.10,2600);tone(level===4?1180:940,420,.14,'triangle',.07)}
+function baArcherTick(now,dt){const d=dist();
+ if(baSecondShot>0){baSecondShot-=dt;
+  if(baSecondShot<=0)baLooseArrow(now,(Math.random()-.5)*.05,.85)}
+ if(baAimT>0){baAimT-=dt;baEnemyHold=true;
+  const lag=Math.min(1,dt*(level===3?5.2:4.2));       // aim lags: strafe breaks it
+  baAimX+=(px-baAimX)*lag;baAimY+=(py-baAimY)*lag;
+  if(d<52){baAimT=0;baArrowCd=.9;floater('🏹',ex,ey-50,'#ffe9a8')} // crowded: bow stops
+  else if(baAimT<=0){baAimT=0;baArrowCd=(difficulty==='normal'?1.9:2.4)+Math.random()*.7;
+   if(level===4&&ehp<emax*.5){baLooseArrow(now,-.15,.72);baLooseArrow(now,0,.85);
+    baLooseArrow(now,.15,.72);floaterBig('☀️ SUN FAN',ex,ey-56,'#ffe28c')}
+   else{baLooseArrow(now);if(level===3&&ehp<emax*.5)baSecondShot=.20}}
+  return}
+ baArrowCd-=dt;
+ if(d<82){baEnemyHold=true;                            // keep bow distance
+  const dx=ex-px,dy=ey-py,m=Math.hypot(dx,dy)||1;
+  if(now>=enemyStaggerUntil){ex+=dx/m*54*dt;ey+=dy/m*54*dt;baClampEnemy()}
+ }else if(d<238&&baArrowCd<=0&&now>=enemyStaggerUntil){
+  baAimT=difficulty==='normal'?.42:.55;baAimX=px;baAimY=py;
+  floater(level===3?'🏹❗':'☀️❗',ex,ey-52,'#ff8a6a');tone(560,840,.15,'triangle',.08);
+  if(!baArcherTick._seen){baArcherTick._seen=true;
+   msg(level===3?'🏹 Artemis looses silver arrows — strafe or dodge while she aims; crowd her to stop the bow.'
+                :'☀️ Apollo shoots sun-arrows — keep moving while he aims; crowd him to stop the bow.')}
+ }}
+function baArrowsTick(now,dt){for(const a of baArrows){
+  a.trail.push({x:a.x,y:a.y});if(a.trail.length>9)a.trail.shift();
+  a.x+=a.vx*dt;a.y+=a.vy*dt;a.life-=dt;
+  if(!a.hit&&Math.hypot(px-a.x,py-a.y)<17){a.hit=true;a.life=0;
+   const r=baHurtHero(a.dmg,a.apollo?'☀️🏹':'🏹',a.x-a.vx*.05,a.y-a.vy*.05,now);
+   burst(px,py-16,14,a.apollo?['#ffe28c','#fff6d8']:['#d2f0e2','#c8ccd4'],30,600);
+   if(r==='guarded')floater('🏹 deflected',px,py-52,'#ffe9a8')}}
+ baArrows=baArrows.filter(a=>a.life>0)}
+/* ---- Dionysus: vines growing ---- */
+function baDionysusTick(now,dt){baVineCd-=dt;
+ if(baVineCd<=0&&dist()<205&&now>=enemyStaggerUntil){
+  baVineCd=(difficulty==='normal'?2.9:3.5)+Math.random()*.8;
+  const spots=[{x:px,y:py}];
+  for(let i=0;i<2;i++){const a=Math.random()*6.28,r=46+Math.random()*30;
+   spots.push({x:px+Math.cos(a)*r,y:py+Math.sin(a)*r*.8})}
+  for(const s of spots){let q=polar(s.x,s.y);
+   const lo=bound(1)+.02,hi=outerBound(1)-.015;
+   if(q.rn<lo||q.rn>hi){const sc=Math.max(lo,Math.min(hi,q.rn))/Math.max(q.rn,.001);
+    s.x=CX+(s.x-CX)*sc;s.y=CY+(s.y-CY)*sc}
+   baVines.push({x:s.x,y:s.y,phase:'warn',t:.78,r:31,hitDone:false,seed:Math.random()*10,cast:baVineCastSeq})}
+  baVineCastSeq++;
+  floaterBig('🍇 VINES GROW',ex,ey-56,'#b284dc');
+  tone(300,520,.3,'triangle',.09);noiseBurst(.35,.07,700);
+  if(!baDionysusTick._seen){baDionysusTick._seen=true;
+   msg('🍇 Dionysus grows vines under your feet — move off the green rings before they erupt, or guard/dodge. Caught = rooted and slow.')}
+ }}
+function baVinesTick(now,dt){for(const v of baVines){v.t-=dt;
+  if(v.phase==='warn'&&v.t<=0){v.phase='erupt';v.t=.95;
+   burst(v.x,v.y-6,16,['#7ac74f','#b284dc','#4a7a34'],30,700,26);noiseBurst(.22,.12,500)}
+  if(v.phase==='erupt'&&!v.hitDone&&baVineHitCast!==v.cast&&Math.hypot(px-v.x,py-v.y)<v.r){v.hitDone=true;baVineHitCast=v.cast; // one hit per cast, three rings
+   const r=baHurtHero(Math.round(foe().atk*mode().atk*.72),'🍇',v.x,v.y,now);
+   if(r==='hit'){baRootUntil=now+950;floaterBig('🍇 ROOTED',px,py-58,'#b284dc');
+    burst(px,py-10,20,['#7ac74f','#b284dc'],28,800,20)}
+   else if(r==='guarded')floater('🍇 vines snap on guard',px,py-52,'#ffe9a8')}}
+ baVines=baVines.filter(v=>v.t>0)}
+function battleAnimTick(now,dt){baEnemyHold=false;
+ if(baPrevWindup&&!windupAt&&!gateOpen&&dist()<80)baSlash(true); // melee swoosh
+ baPrevWindup=windupAt;
+ baSlashFx=baSlashFx.filter(s=>now<s.until);
+ baGhosts=baGhosts.filter(g=>now<g.until);
+ if(gateOpen||isDown()){baArrows=[];baVines=[];baAimT=0;return}
+ if(level===0&&phase==='battle'&&!truce)baHermesTick(now,dt);
+ if(level===1)baDionysusTick(now,dt);
+ if(baArcher())baArcherTick(now,dt);
+ baArrowsTick(now,dt);baVinesTick(now,dt)}
+/* ---- drawing ---- */
+function baDrawSlashFx(now,proj){for(const s of baSlashFx){
+  const age=(now-s.born)/210;if(age<0||age>1)continue;
+  const q=proj(s.x,s.y),tq=proj(s.tx,s.ty);if(q.f!==undefined&&q.f<.04)continue;
+  const hs=q.hs,cy=q.y-hs*.48,ang=Math.atan2((tq.y-tq.hs*.48)-cy,tq.x-q.x);
+  const sweep=ang-s.dir*1.15+age*s.dir*2.3;
+  x.save();x.globalAlpha=(1-age)*.9;x.lineCap='round';
+  x.strokeStyle=s.enemy?'rgba(255,150,110,.95)':'rgba(255,233,168,.95)';
+  x.shadowColor=s.enemy?'#ff8a6a':'#ffd76a';x.shadowBlur=10;
+  x.lineWidth=Math.max(2,hs*.09*(1-age*.5));x.beginPath();
+  x.arc(q.x,cy,hs*.62,sweep-.75*s.dir,sweep+.25*s.dir,s.dir<0);x.stroke();
+  x.lineWidth=Math.max(1,hs*.04);x.beginPath();
+  x.arc(q.x,cy,hs*.5,sweep-.6*s.dir,sweep+.15*s.dir,s.dir<0);x.stroke();
+  x.restore()}}
+function baDrawVineZone(v,now,q){const hs=q.hs,R=hs*.62;
+ const grow=v.phase==='warn'?.10+.06*Math.sin(now/90+v.seed):Math.min(1,(.95-v.t)/.34);
+ x.save();
+ x.strokeStyle=v.phase==='warn'?'rgba(122,199,79,.95)':'rgba(74,122,52,.9)';
+ x.lineWidth=v.phase==='warn'?2.6:2;x.setLineDash(v.phase==='warn'?[6,4]:[]);
+ x.beginPath();x.ellipse(q.x,q.y,R,R*.32,0,0,7);x.stroke();x.setLineDash([]);
+ if(v.phase==='warn'){x.fillStyle='rgba(122,199,79,.14)';
+  x.beginPath();x.ellipse(q.x,q.y,R,R*.32,0,0,7);x.fill()}
+ for(let k=0;k<5;k++){const bx=q.x+Math.cos(v.seed+k*1.26)*R*.62,
+   by=q.y+Math.sin(v.seed+k*1.26)*R*.2,
+   sway=Math.sin(now/190+v.seed+k*1.7)*hs*.07,
+   H=hs*(.5+.34*Math.abs(Math.sin(v.seed+k*2.1)))*grow;
+  x.strokeStyle=k%2?'#4a7a34':'#5d9440';x.lineWidth=Math.max(1.6,hs*.035);
+  x.beginPath();x.moveTo(bx,by);
+  x.quadraticCurveTo(bx+sway,by-H*.55,bx+sway*1.7+(k%2?hs*.08:-hs*.08),by-H);x.stroke();
+  if(grow>.25){x.fillStyle='#7ac74f';
+   x.beginPath();x.ellipse(bx+sway*.8+hs*.05,by-H*.62,hs*.07,hs*.035,.6,0,7);x.fill();
+   x.beginPath();x.ellipse(bx+sway*1.3-hs*.05,by-H*.85,hs*.06,hs*.03,-.6,0,7);x.fill();
+   if(k===1||k===3){x.fillStyle='#8a5fc0';
+    for(let gI=0;gI<3;gI++){x.beginPath();
+     x.arc(bx+sway+(gI-1)*hs*.045,by-H*.45+Math.abs(gI-1)*hs*.04,hs*.032,0,7);x.fill()}}}}
+ x.restore()}
+function baDrawArrow(a,now,proj){const q=proj(a.x,a.y);if(q.f!==undefined&&q.f<.04)return;
+ const col=a.apollo?'#ffe28c':'#e8f4ee';
+ x.save();x.lineCap='round';
+ if(a.trail.length>1){x.strokeStyle=a.apollo?'rgba(255,226,140,.45)':'rgba(210,240,226,.45)';
+  x.lineWidth=2;x.beginPath();
+  a.trail.forEach((t,i)=>{const tq=proj(t.x,t.y);
+   i?x.lineTo(tq.x,tq.y-tq.hs*.42):x.moveTo(tq.x,tq.y-tq.hs*.42)});x.stroke()}
+ const tail=proj(a.x-a.vx*.055,a.y-a.vy*.055);
+ const hy=q.y-q.hs*.42,ty=tail.y-tail.hs*.42;
+ const ang=Math.atan2(hy-ty,q.x-tail.x),L=Math.hypot(q.x-tail.x,hy-ty)||1;
+ x.shadowColor=col;x.shadowBlur=a.apollo?12:7;
+ x.strokeStyle=col;x.lineWidth=2.6;x.beginPath();
+ x.moveTo(tail.x,ty);x.lineTo(q.x,hy);x.stroke();
+ x.fillStyle=col;x.beginPath();                       // arrowhead
+ x.moveTo(q.x+Math.cos(ang)*7,hy+Math.sin(ang)*7);
+ x.lineTo(q.x+Math.cos(ang+2.65)*7,hy+Math.sin(ang+2.65)*7);
+ x.lineTo(q.x+Math.cos(ang-2.65)*7,hy+Math.sin(ang-2.65)*7);
+ x.closePath();x.fill();
+ x.strokeStyle=a.apollo?'#fff6d8':'#9fd8b8';x.lineWidth=2; // fletching
+ for(const s of[-1,1]){x.beginPath();x.moveTo(tail.x,ty);
+  x.lineTo(tail.x-Math.cos(ang)*6-Math.sin(ang)*6*s,
+           ty-Math.sin(ang)*6+Math.cos(ang)*6*s);x.stroke()}
+ x.restore()}
+function baDrawHermesWings(now,q,lift){const hs=q.hs;
+ const flap=Math.sin(now/(baHermes.mode==='dash'?26:52));
+ x.save();x.strokeStyle='rgba(190,226,240,.9)';x.lineWidth=Math.max(2,hs*.04);
+ x.lineCap='round';x.shadowColor='#bee2f0';x.shadowBlur=8;
+ for(const s of[-1,1]){const sx=q.x+s*hs*.16,sy=q.y-lift-hs*.72;
+  for(let f=0;f<3;f++){x.beginPath();x.moveTo(sx,sy+f*hs*.05);
+   x.quadraticCurveTo(sx+s*hs*(.34+f*.05),sy-hs*(.16+flap*.13)-f*hs*.03,
+    sx+s*hs*(.52+f*.04),sy-hs*(.02+flap*.2)+f*hs*.05);x.stroke()}}
+ x.restore()}
+function drawBattleAnims3D(now){if(!hero)return;
+ const proj=(wx,wy)=>{const q=project(wx,wy,now);q.hs=.118*q.s;return q};
+ // Hermes dive telegraph: frozen line through your position
+ if(!isDown()&&level===0&&baHermes.mode==='tele'&&!gateOpen){
+  const a=proj(ex,ey),b=proj(baHermes.toX,baHermes.toY);
+  x.save();x.strokeStyle='rgba(255,120,90,.85)';x.lineWidth=2.4;
+  x.setLineDash([8,6]);x.lineDashOffset=-now/40;x.beginPath();
+  x.moveTo(a.x,a.y-a.hs*.6-baEnemyLift(now)*a.hs/54);
+  x.lineTo(b.x,b.y-b.hs*.42);x.stroke();x.setLineDash([]);
+  x.strokeStyle='rgba(255,233,168,.9)';x.beginPath();
+  x.ellipse(b.x,b.y,b.hs*.3,b.hs*.1,0,0,7);x.stroke();x.restore()}
+ // Hermes afterimages
+ for(const g of baGhosts){const q=proj(g.x,g.y);if(q.f<.04)continue;
+  const im=imgs['hermes-caduceus'];x.save();
+  x.globalAlpha=.34*Math.max(0,(g.until-now)/260);
+  if(im&&im.complete&&im.width){const fw=im.width/4,fh=im.height/2,f=frame%8;
+   x.translate(q.x,q.y-g.lift*q.hs/54);x.imageSmoothingEnabled=false;
+   x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-q.hs/2,-q.hs,q.hs,q.hs)}
+  else{x.fillStyle='#bee2f0';x.beginPath();
+   x.ellipse(q.x,q.y-q.hs*.5,q.hs*.22,q.hs*.45,0,0,7);x.fill()}
+  x.restore()}
+ // Dionysus: tendrils curling at his feet + vine zones
+ if(!isDown()&&level===1&&!gateOpen){const q=proj(ex,ey);
+  if(q.f>.04)for(let k=0;k<4;k++){const bx=q.x+(k-1.5)*q.hs*.3,
+    sway=Math.sin(now/260+k*1.9)*q.hs*.08,H=q.hs*(.3+.14*Math.sin(now/700+k));
+   x.save();x.strokeStyle='#5d9440';x.lineWidth=Math.max(1.6,q.hs*.032);x.beginPath();
+   x.moveTo(bx,q.y);x.quadraticCurveTo(bx+sway,q.y-H*.6,bx+sway*1.8,q.y-H);x.stroke();
+   x.fillStyle='#7ac74f';x.beginPath();
+   x.ellipse(bx+sway*1.8,q.y-H,q.hs*.06,q.hs*.03,.6,0,7);x.fill();x.restore()}}
+ for(const v of baVines){const q=proj(v.x,v.y);if(q.f>.04)baDrawVineZone(v,now,q)}
+ // rooted tendrils on the hero
+ if(now<baRootUntil){const q=proj(px,py);
+  if(q.f>.04)baDrawVineZone({x:px,y:py,phase:'erupt',t:.6,seed:3.3},now,q)}
+ // archer aim line + target ring
+ if(baAimT>0&&!gateOpen){const a=proj(ex,ey),b=proj(baAimX,baAimY);
+  const col=level===4?'rgba(255,226,140,.9)':'rgba(210,240,226,.9)';
+  x.save();x.strokeStyle=col;x.lineWidth=2;x.setLineDash([7,6]);
+  x.lineDashOffset=-now/35;x.beginPath();
+  x.moveTo(a.x,a.y-a.hs*.62);x.lineTo(b.x,b.y-b.hs*.42);x.stroke();x.setLineDash([]);
+  x.beginPath();x.ellipse(b.x,b.y,b.hs*.34,b.hs*.11,0,0,7);x.stroke();
+  x.font=`${Math.max(14,b.hs*.3)}px serif`;x.textAlign='center';
+  x.fillText('🎯',b.x,b.y-b.hs*.55);x.restore()}
+ for(const a of baArrows)baDrawArrow(a,now,proj);
+ baDrawSlashFx(now,proj);
+ if(!isDown()&&level===0&&phase==='battle'&&!gateOpen){const q=proj(ex,ey);
+  if(q.f>.04)baDrawHermesWings(now,q,baEnemyLift(now)*q.hs/54)}}
+function drawBattleAnimsMap(now){if(!hero)return;
+ const proj=(wx,wy)=>({x:wx,y:wy,hs:52});
+ if(!isDown()&&level===0&&baHermes.mode==='tele'&&!gateOpen){
+  x.save();x.strokeStyle='rgba(255,120,90,.85)';x.lineWidth=2.2;
+  x.setLineDash([8,6]);x.lineDashOffset=-now/40;x.beginPath();
+  x.moveTo(ex,ey-16);x.lineTo(baHermes.toX,baHermes.toY-10);x.stroke();
+  x.setLineDash([]);x.restore()}
+ for(const g of baGhosts){x.save();
+  x.globalAlpha=.3*Math.max(0,(g.until-now)/260);x.fillStyle='#bee2f0';
+  x.beginPath();x.ellipse(g.x,g.y-24,11,22,0,0,7);x.fill();x.restore()}
+ for(const v of baVines)baDrawVineZone(v,now,proj(v.x,v.y));
+ if(now<baRootUntil)baDrawVineZone({x:px,y:py,phase:'erupt',t:.6,seed:3.3},now,proj(px,py));
+ if(baAimT>0&&!gateOpen){x.save();
+  x.strokeStyle=level===4?'rgba(255,226,140,.9)':'rgba(210,240,226,.9)';
+  x.lineWidth=2;x.setLineDash([7,6]);x.lineDashOffset=-now/35;x.beginPath();
+  x.moveTo(ex,ey-32);x.lineTo(baAimX,baAimY-20);x.stroke();x.setLineDash([]);
+  x.beginPath();x.ellipse(baAimX,baAimY,17,6,0,0,7);x.stroke();x.restore()}
+ for(const a of baArrows)baDrawArrow(a,now,proj);
+ baDrawSlashFx(now,proj);
+ if(!isDown()&&level===0&&phase==='battle'&&!gateOpen)
+  baDrawHermesWings(now,proj(ex,ey),baEnemyLift(now)*.8)}
+window.PUGNA_BATTLE_ANIMS={snapshot:()=>({level,arrows:baArrows.length,
+  vines:baVines.map(v=>v.phase),aimT:baAimT,hermes:baHermes.mode,
+  rooted:performance.now()<baRootUntil,php:Math.ceil(php),ehp,gateOpen,over})};
 
 /* ---- REALM BEASTS (Lane C, 2026-12-17): minor enemies, Ascent Rings 2-10 ----
    Matthew: "can we make mythical beasts for Olympus and underworld as realm
@@ -1978,7 +2292,7 @@ function drawEnemy(now){
  const flip=px<ex?-1:1;
  if(g.sprite&&imgs[g.sprite].complete&&imgs[g.sprite].width){
   const im=imgs[g.sprite],fw=im.width/4,fh=im.height/2,f=frame%8,_ep=feelEnemyPose(now,flip);
-  x.save();x.translate(ex,ey);x.rotate(_ep.tilt);x.scale(flip*_ep.scale,_ep.scale);x.imageSmoothingEnabled=false;
+  x.save();x.translate(ex,ey-baEnemyLift(now)*.8);x.rotate(_ep.tilt);x.scale(flip*_ep.scale,_ep.scale);x.imageSmoothingEnabled=false;
   x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-s/2,-s,s,s);x.restore();
   if(now<enemyFlash){x.save();x.globalCompositeOperation='lighter';x.fillStyle='rgba(255,240,200,.45)';x.beginPath();x.ellipse(ex,ey-s*.48,s*.3,s*.5,0,0,7);x.fill();x.restore()}
  }else{
@@ -2057,7 +2371,7 @@ function drawFigure3D(now){
   const key=it.enemy?((level===0&&typeof phase!=='undefined'&&phase==='intro')?'hermes-axe':foe().sprite):heroSpriteKey(now);
   const flip=it.enemy?(px<ex?-1:1):face;
   const _pose=it.enemy?feelEnemyPose(now,flip):feelHeroPose(now);
-  const _lift=it.enemy?0:(_pose.lift||0)*hs/54;
+  const _lift=it.enemy?baEnemyLift(now)*hs/54:(_pose.lift||0)*hs/54;
   if(!it.enemy){for(const t of feelTrail){const tq=project(t.x,t.y,now);if(tq.f<.07)continue;const ths=Math.min(hs,.13*tq.s);x.save();x.globalAlpha=.30*Math.max(0,(t.until-now)/240)*Math.min(1,tq.f/.2);x.fillStyle='#e8d5a3';x.beginPath();x.ellipse(tq.x,tq.y-ths*.42,ths*.24,ths*.42,0,0,7);x.fill();x.restore()}}
   if(!it.enemy&&_pose.glow){x.save();x.globalCompositeOperation='lighter';x.fillStyle='rgba(255,215,106,'+(.22*_pose.glow)+')';x.beginPath();x.ellipse(q.x,q.y-hs*.5,hs*.42,hs*.55,0,0,7);x.fill();x.restore()}
   if(key&&imgs[key]&&imgs[key].complete&&imgs[key].width){
@@ -2981,6 +3295,7 @@ function draw3D(now,dt){
  drawPoseidonDomain3D(now); // safe stones, tide, beasts
  drawRealmBeasts3D(now); // realm beasts, Rings 2-10
  drawFigure3D(now);
+ drawBattleAnims3D(now); // arrows, vines, Hermes flight, slash arcs
  drawArtifacts3D(now);drawAxe3D(now);
  // drifting clouds above only — no sky down here
  x.fillStyle='rgba(220,228,245,.26)';
@@ -3080,7 +3395,7 @@ function draw(now){requestAnimationFrame(draw);
  const drawables=[];
  for(let i=0;i<12;i++)drawables.push({y:at(bound(i),gateAngle(i)).y,fn:()=>drawGate(i,now)});
  if(hero){drawables.push({y:ey,fn:()=>drawEnemy(now)});drawables.push({y:py,fn:()=>drawHero(now)})}
- drawShadesMap(now);drawLiminalsMap(now);drawRealmBeastsMap(now);drawPoseidonDomainMap(now);drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.fn());drawArtifactsMap(now);
+ drawShadesMap(now);drawLiminalsMap(now);drawRealmBeastsMap(now);drawPoseidonDomainMap(now);drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.fn());drawBattleAnimsMap(now);drawArtifactsMap(now);
  if(axeState==='flying'||axeState==='river'){x.font='22px serif';x.textAlign='center';
   x.shadowColor='#ffd76a';x.shadowBlur=14;x.fillText('🪓',axeX,axeY-8);x.shadowBlur=0;
   if(axeState==='river'){x.strokeStyle='rgba(255,220,140,.8)';x.beginPath();x.ellipse(axeX,axeY,20,7,0,0,7);x.stroke()}}
