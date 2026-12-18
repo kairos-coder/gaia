@@ -907,6 +907,81 @@ const heroSpriteKey=now=>(heroActSprite&&now<heroActUntil)?heroActSprite:hero.sp
 /* HADES_AXE_SPIN_LANE: axe-spin finisher frames run 90ms so raise->whirl->sweep reads before recovery ends */
 /* HADES_WALK_V2_LANE: Hades walk v2 runs 85ms/frame while moving (105u/s hero speed vs old global 150ms frame skated/moonwalked), held stride frame idle */
 const heroFrame=now=>(heroActSprite&&now<heroActUntil)?Math.min(7,Math.floor((now-heroActStart)/((hero&&hero.spinSprite&&heroActSprite===hero.spinSprite)?90:130))):(hero&&hero.walkMs)?((now-feelMoveAt<160)?Math.floor(now/hero.walkMs)%8:0):frame;
+
+/* ===== HADES SOLID (2026-12-18): Matthew "Hades still needs better idle
+   or walk he half disappears". Measured: speckled walk frames mean alpha
+   151-216, 12-41% of body pixels <128 alpha; idle holds frame 0 (mean
+   172). Double-draw compounds a=.30 to only .51 — still half a god.
+   Runtime solidify, once per hero sheet, cached: alpha curve lifts body
+   pixels to near-opaque, enclosed speckle holes fill from neighbours,
+   near-black pixels lift to a luminance floor so dark legs/cape read
+   over dark ground/halo. Speckle RGB texture retained; fringe <24 alpha
+   dropped so no box halo. Original speckled set only — the rejected
+   clean walk-v2 stays out. Hestia sheets pass through the same path
+   (already ~228 mean alpha, near-no-op) for parity. ?solid=0 kill-switch. */
+const SOLID_ON=new URLSearchParams(location.search).get('solid')!=='0';
+const _solidCache={};
+function solidHeroImg(key){
+ const im=imgs[key];if(!im||!im.complete||!im.width)return im;
+ if(!SOLID_ON)return im;
+ if(_solidCache[key])return _solidCache[key];
+ try{
+  const c=document.createElement('canvas');c.width=im.width;c.height=im.height;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+  const d=g.getImageData(0,0,c.width,c.height),px=d.data,W2=c.width,H2=c.height;
+  const fw=W2/4,fh=H2/2;
+  for(let f=0;f<8;f++){
+   const ox=(f%4)*fw,oy=Math.floor(f/4)*fh;
+   /* enclosed-hole fill: flood low-alpha from frame border; unreached
+      low pixels are speckle holes inside the silhouette */
+   const seen=new Uint8Array(fw*fh),stack=[];
+   const low=(lx,ly)=>px[((oy+ly)*W2+ox+lx)*4+3]<24;
+   for(let lx=0;lx<fw;lx++){if(low(lx,0)){seen[lx]=1;stack.push(lx,0)}
+    if(low(lx,fh-1)){seen[(fh-1)*fw+lx]=1;stack.push(lx,fh-1)}}
+   for(let ly=0;ly<fh;ly++){if(low(0,ly)){seen[ly*fw]=1;stack.push(0,ly)}
+    if(low(fw-1,ly)){seen[ly*fw+fw-1]=1;stack.push(fw-1,ly)}}
+   while(stack.length){const ly=stack.pop(),lx=stack.pop();
+    for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){
+     const nx=lx+dx,ny=ly+dy;
+     if(nx<0||ny<0||nx>=fw||ny>=fh||seen[ny*fw+nx]||!low(nx,ny))continue;
+     seen[ny*fw+nx]=1;stack.push(nx,ny)}}
+   for(let ly=0;ly<fh;ly++)for(let lx=0;lx<fw;lx++){
+    const i=((oy+ly)*W2+ox+lx)*4,a=px[i+3];
+    if(a<24){
+     if(seen[ly*fw+lx]){px[i+3]=0;continue}
+     /* hole: borrow nearest solid neighbour colour, darkened */
+     let done=false;
+     for(let r=1;r<=6&&!done;r++)
+      for(let dy=-r;dy<=r&&!done;dy++)for(let dx=-r;dx<=r;dx++){
+       const nx=lx+dx,ny=ly+dy;
+       if(nx<0||ny<0||nx>=fw||ny>=fh)continue;
+       const j=((oy+ny)*W2+ox+nx)*4;
+       if(px[j+3]>=96){px[i]=px[j]*.72;px[i+1]=px[j+1]*.72;px[i+2]=px[j+2]*.72;
+        px[i+3]=255;done=true;break}}
+     if(!done)px[i+3]=0;
+     continue}
+    /* alpha curve: body solid, edge still steps */
+    px[i+3]=Math.min(255,92+a*1.9);
+    /* luminance floor: dark legs/cape never sink into dark ground */
+    const lum=.299*px[i]+.587*px[i+1]+.114*px[i+2];
+    if(lum<30&&lum>0){const k=30/lum;
+     px[i]=Math.min(255,px[i]*k);px[i+1]=Math.min(255,px[i+1]*k);
+     px[i+2]=Math.min(255,px[i+2]*k)}
+    else if(lum===0){px[i]=34;px[i+1]=30;px[i+2]=48}
+   }
+  }
+  g.putImageData(d,0,0);
+  _solidCache[key]=c;return c;
+ }catch(e){_solidCache[key]=im;return im}
+}
+window.PUGNA_SOLID={on:SOLID_ON,cached:()=>Object.keys(_solidCache),
+ alphaStats:key=>{const im=solidHeroImg(key);if(!im||!im.width)return null;
+  const c=document.createElement('canvas');c.width=im.width;c.height=im.height;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+  const px=g.getImageData(0,0,c.width,c.height).data;
+  let nz=0,sum=0,under=0;
+  for(let i=3;i<px.length;i+=4){if(px[i]>10){nz++;sum+=px[i];if(px[i]<128)under++}}
+  return{mean:Math.round(sum/Math.max(1,nz)),underPct:+(under/Math.max(1,nz)*100).toFixed(1)}}};
 /* PUGNA_FEEL_LANE_E — procedural combat feel, no new sprite grids.
    Hitstop/slow-mo scale dt AND push absolute deadlines (windup, cooldowns,
    guard, bolt, tide, beast timers) forward by the frozen amount, so a
@@ -1177,7 +1252,7 @@ function drawHeroIdleFx(now,q){ /* q:{x,y,hs} screen-space hero anchor, feet at 
  const hs=q.hs,hades=hero.name==='HADES';
  x.save();
  /* breathing ground shadow pulse */
- x.fillStyle=`rgba(0,0,0,${.20*idleAmt})`;x.beginPath();
+ x.fillStyle=`rgba(0,0,0,${.10*idleAmt})`;x.beginPath();
  x.ellipse(q.x,q.y,hs*.40*(1+.06*Math.sin(now/620)),hs*.115,0,0,7);x.fill();
  /* cape-edge / hearth embers (world-space motes, drawn relative to hero) */
  for(const m of idleMotes){const age=(now-m.born)/1000,
@@ -4898,8 +4973,9 @@ function drawHero(now){
  if(_pose.glow){x.save();x.globalCompositeOperation='lighter';x.fillStyle=(hero.name==='HADES'?'rgba(143,124,201,':'rgba(255,179,92,')+(.30*_pose.glow)+')';x.beginPath();x.ellipse(px,py-26*depthScale(py),26*depthScale(py),34*depthScale(py),0,0,7);x.fill();x.restore()}
  const hk=heroSpriteKey(now);
  if(hk&&imgs[hk]&&imgs[hk].complete&&imgs[hk].width){
-  const im=imgs[hk],fw=im.width/4,fh=im.height/2,f=heroFrame(now)%8,hs=54*depthScale(py);
+  const im=solidHeroImg(hk),fw=im.width/4,fh=im.height/2,f=heroFrame(now)%8,hs=54*depthScale(py);
   x.save();x.translate(px,py-_pose.lift);x.rotate(_pose.tilt);x.scale(face*_pose.scale,_pose.scale*(_pose.sy||1));if(_pose.skew)x.transform(1,0,_pose.skew,1,0,0);x.imageSmoothingEnabled=false;
+  x.shadowColor='rgba(255,215,140,.45)';x.shadowBlur=5;
   x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-hs/2,-hs,hs,hs);x.restore();
   drawHeroIdleFx(now,{x:px,y:py,hs});
   if(now<heroFlash){x.save();x.globalCompositeOperation='lighter';x.fillStyle='rgba(255,90,60,.4)';x.beginPath();x.ellipse(px,py-hs*.48,hs*.3,hs*.5,0,0,7);x.fill();x.restore()}
@@ -5021,13 +5097,13 @@ function drawFigure3D(now){
     x.fillStyle=cg2;x.beginPath();x.ellipse(cox,0,cr,cr*.55,0,0,7);x.fill()}
    x.restore()}
   if(!it.enemy){const hg=x.createRadialGradient(q.x,q.y-hs*.48,2,q.x,q.y-hs*.48,hs*.62);
-   hg.addColorStop(0,'rgba(8,6,16,.42)');hg.addColorStop(.75,'rgba(8,6,16,.18)');hg.addColorStop(1,'rgba(8,6,16,0)');
+   hg.addColorStop(0,'rgba(20,16,36,.22)');hg.addColorStop(.75,'rgba(20,16,36,.10)');hg.addColorStop(1,'rgba(20,16,36,0)');
    x.fillStyle=hg;x.beginPath();x.ellipse(q.x,q.y-hs*.48,hs*.5,hs*.62,0,0,7);x.fill()} /* hero halo: readability over props/beasts */
   if(key&&imgs[key]&&imgs[key].complete&&imgs[key].width){
-   const im=imgs[key],fw=im.width/4,fh=im.height/2,f=(it.enemy?frame:heroFrame(now))%8;
+   const im=it.enemy?imgs[key]:solidHeroImg(key),fw=im.width/4,fh=im.height/2,f=(it.enemy?frame:heroFrame(now))%8;
    x.save();x.translate(q.x,q.y-_lift);x.rotate(_pose.tilt);x.scale(flip*_pose.scale,_pose.scale*(it.enemy?1:(_pose.sy||1)));if(!it.enemy&&_pose.skew)x.transform(1,0,_pose.skew,1,0,0);x.imageSmoothingEnabled=false;
+   if(!it.enemy){x.shadowColor='rgba(255,215,140,.45)';x.shadowBlur=5} /* warm rim: silhouette reads over any ground */
    x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-hs/2,-hs,hs,hs);
-   if(!it.enemy&&key===hero.sprite)x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-hs/2,-hs,hs,hs); /* speckled walk: alpha compounds, legs solidify (Matthew: leg disappears) */
    x.restore();
    if(!it.enemy)drawHeroIdleFx(now,{x:q.x,y:q.y,hs});
   }else{
