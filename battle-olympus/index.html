@@ -961,13 +961,19 @@ function ambientTier(){if(ambNodes){const base=(isDown()?87.31:98)*Math.pow(2,(i
  ambNodes.o2.frequency.linearRampToValueAtTime(base*1.5,AC.currentTime+2)}}
 
 /* ---------- background music: original generative score, no assets ----------
-   DRAMATIC SCORE (2026-12-17): quiet dread on Ring 1 -> driving string
-   ostinato mid-mountain -> full storm at Zeus. Ascent: C Ionian lyre over
-   C-G-Am-F, second half borrows the Andalusian fall Am-G-F-E for tension.
-   Descent: F Phrygian, slower, deeper, funereal taiko weight. Layers:
-   lyre/pads/bells (original) + string ostinato, taiko membrane drums,
-   brass stabs, choir swells, sub drone, riser sweeps. Scheduler reads
-   route/ring/boss phase live; gate-open and choose/throne calm it down. */
+   HERO SCORE (2026-12-17, Matthew: "think more John Williams because
+   Hades is reclaiming Olympus, move the chill track to Hestia" + "drama
+   and a march vibe"). Original music in that language, no film themes.
+   HADES: heroic march from Ring 1 — 4/4 taiko/snare cadence, oom-pah
+   bass, an original brass leitmotif (rising fourth/fifth/octave call,
+   answered) stated early and often, sweeping strings, choir, harp
+   glissandi, woodwind runs up high, phrase dynamics with a sudden drop
+   and timpani roll into each loop, full storm at Zeus Phase III,
+   victory fanfare on summit/reunion. Descent: same motif darker,
+   slower, funereal — going home to claim his queen. HESTIA: the chill
+   track — lyre/pads/bells/gentle frame drum, hearth-warm, no taiko,
+   brass or ostinato. Choose screen: neutral chill until a hero is
+   picked. Scheduler reads hero/route/ring/boss phase live. */
 let musicOn=true;try{musicOn=localStorage.getItem('pugnaMusic')!=='off'}catch(e){}
 let musicGain=null,musicSend=null,musicTimer=null,musicStep=0,musicNext=0,musicBarMode='olympus',musicAmbientMode='';
 const MUSIC={
@@ -1079,10 +1085,47 @@ function riser(t,dur,vol){if(!AC||!musicGain)return;
  g.gain.exponentialRampToValueAtTime(.0001,t+dur+.05);
  src.connect(bp);bp.connect(g);g.connect(musicGain);src.start(t)}
 let musicLastChord=null;
+const musicHero=()=>hero?(hero.name==='HADES'?'hades':'hestia'):'neutral';
+/* Hades leitmotif, scale degrees over 4 bars: rising 4th/5th/octave call,
+   answered, then restated and left hanging on the fifth. Original. */
+const LEITMOTIF=[0,-1,3,-1,4,-1,7,-1, 6,-1,7,-1,4,-1,3,-1,
+                 0,-1,3,-1,4,-1,7,-1, 7,-1,6,-1,4,-1,-1,-1];
+function brassNote(midi,t,vol,dur){if(!AC||!musicGain)return;const f=mf(midi);
+ const fl=AC.createBiquadFilter();fl.type='lowpass';fl.Q.value=.7;
+ fl.frequency.setValueAtTime(620,t);
+ fl.frequency.exponentialRampToValueAtTime(2300,t+Math.min(.12,dur*.4));
+ fl.frequency.exponentialRampToValueAtTime(900,t+dur);
+ const g=musicEnv(t,vol,.028,dur);fl.connect(g);g.connect(musicGain);g.connect(musicSend);
+ [-6,6].forEach(det=>{const o=AC.createOscillator();o.type='sawtooth';
+  o.frequency.value=f;o.detune.value=det;o.connect(fl);o.start(t);o.stop(t+dur+.15)})}
+function fluteNote(midi,t,vol){if(!AC||!musicGain)return;const f=mf(midi);
+ const g=musicEnv(t,vol,.02,.22);g.connect(musicGain);g.connect(musicSend);
+ [[f,'sine',1],[f*2,'triangle',.25]].forEach(([fr,ty,amt])=>{
+  const o=AC.createOscillator(),og=AC.createGain();o.type=ty;o.frequency.value=fr;
+  og.gain.value=amt;o.connect(og);og.connect(g);o.start(t);o.stop(t+.35)})}
+function snareTick(t,vol){musicNoise(t,vol,1900,.06);musicNoise(t,vol*.5,3400,.035)}
+function gliss(t,vol){const cfg=MUSIC[isDown()?'katabasis':'olympus'];
+ for(let i=0;i<8;i++)pluck(cfg.base+cfg.scale[i],t+i*.055,vol*(.6+i*.07),isDown())}
 function musicStab(){if(!AC||!musicGain||muted||!musicOn||!musicLastChord)return;
- brassStab(musicLastChord,AC.currentTime+.01,.055);taiko(AC.currentTime+.01,.11,isDown())}
+ const t=AC.currentTime+.01,cfg=MUSIC[isDown()?'katabasis':'olympus'];
+ if(musicHero()==='hades'){ /* gate opens: timpani roll + leitmotif sting + harp */
+  for(let i=0;i<5;i++)taiko(t+i*.09,.05+i*.022,isDown());
+  [0,3,4,7].forEach((d,i)=>brassNote(cfg.base-12+cfg.scale[d],t+.42+i*.16,.05,.5));
+  gliss(t+.42,.030)}
+ else{bell(cfg.base+cfg.scale[4]+12,t,.034);gliss(t,.024)}}
+function musicFanfare(){if(!AC||!musicGain||muted||!musicOn)return;
+ const t=AC.currentTime+.02,cfg=MUSIC[isDown()?'katabasis':'olympus'];
+ if(musicHero()==='hades'){ /* summit / reunion: full motif, brass choir, timpani */
+  [0,3,4,7,6,7,4,7].forEach((d,i)=>brassNote(cfg.base-12+cfg.scale[d],t+i*.24,.058,i===7?1.6:.55));
+  if(musicLastChord)brassStab(musicLastChord,t+1.68,.06);
+  for(let i=0;i<6;i++)taiko(t+i*.12,.06+i*.018,isDown());
+  taiko(t+1.68,.15,isDown());gliss(t+1.68,.034);
+  bell(cfg.base+cfg.scale[7]+12,t+1.68,.04)}
+ else{[0,2,4,7].forEach((d,i)=>bell(cfg.base+cfg.scale[d]+12,t+i*.3,.036));
+  gliss(t,.026)}}
 function musicTaikoHit(){if(!AC||!musicGain||muted||!musicOn)return;
- taiko(AC.currentTime+.01,.10,isDown())}
+ if(musicHero()==='hades')taiko(AC.currentTime+.01,.10,isDown());
+ else drum(AC.currentTime+.01,.05,isDown())}
 function musicSchedule(){if(!AC||!musicGain)return;
  if(muted||!musicOn||document.hidden){musicNext=AC.currentTime+.12;return}
  if(!musicNext||musicNext<AC.currentTime-.25)musicNext=AC.currentTime+.06;
@@ -1093,44 +1136,67 @@ function musicSchedule(){if(!AC||!musicGain)return;
   if(musicAmbientMode!==musicBarMode){musicAmbientMode=musicBarMode;ambientTier()}
   const inten=musicIntensity();
   const phase=(level===11&&hero&&!over&&!gateOpen)?zeusPhase:0;
-  const bpm=cfg.bpm+inten*(down?3:4)+phase*4;
+  const hk=musicHero(),march=hk==='hades';
+  const bpm=cfg.bpm+(march?(down?6:14)+inten*(down?2:3)+phase*4:inten*2);
   const eighth=60/bpm/2,t=musicNext,chord=cfg.chords[bar];
   musicLastChord=chord;
+  /* phrase dynamics: Hades march swells, drops suddenly in bar 7 (index 6),
+     timpani roll through bar 8 back into the statement. Hestia stays even. */
+  const dyn=march?[1,1,.94,.82,1.02,1.06,.58,1.12][bar]:1;
   if(beat===0&&musicOn&&!muted)musicGain.gain.linearRampToValueAtTime(
-   Math.min(.95,.50+inten*.09+phase*.03),t+eighth*4);
+   (march?Math.min(.95,.58+inten*.08+phase*.03):.48+inten*.045)*dyn,t+eighth*4);
   if(beat===0){const barDur=eighth*8;
-   chord.slice(1).forEach(m=>padNote(m,t,barDur,inten===0?.016:.013));
+   chord.slice(1).forEach(m=>padNote(m,t,barDur,march?.011:(inten===0?.016:.013)));
    bassNote(chord[0],t,eighth*3.4,down?.060:.052);
-   if(inten>=2)bassNote(chord[0]-12,t,barDur*.92,down?.040:.032);
-   if(inten>=3)choirSwell(chord,t,barDur,inten>=5?.020:.014);
-   if(inten>=4&&bar%4===0)brassStab(chord,t,.034+phase*.008)}
-  if(beat===4)bassNote(chord[0]+7,t,eighth*2.6,down?.042:.038);
-  if(inten>=3&&beat===6)bassNote(chord[0],t,eighth*1.5,.034);
-  if(inten>=4&&beat===2)bassNote(chord[0]+12,t,eighth*1.2,.026);
-  if(inten>=1&&(beat===0||beat===4)){
-   if(inten>=2)taiko(t,(beat===0?.105:.072)+phase*.012,down);
-   else drum(t,beat===0?.085:.058,down)}
-  if(inten>=3&&(beat===3||beat===6))taiko(t,.052+phase*.008,down);
-  if(inten>=5&&beat===7)taiko(t,.062,down);
-  if(phase>=2&&(beat===2||beat===5))taiko(t,.058,down);
-  if(phase>=3&&beat%2===1)taiko(t,.046,down);
-  if(inten>=2){const ost=[0,0,12,0,0,7,12,7][beat];
+   if(march&&inten>=2)bassNote(chord[0]-12,t,barDur*.92,down?.040:.032);
+   if(march&&inten>=3)choirSwell(chord,t,barDur,inten>=5?.020:.014);
+   if(march&&inten>=2){ /* sweeping string line over the march */
+    stringNote(chord[1]+12,t,.020,barDur*.95);stringNote(chord[2]+12,t,.016,barDur*.95)}
+   if(march&&inten>=4&&bar%4===0)brassStab(chord,t,.034+phase*.008)}
+  if(march&&inten>=1){ /* oom-pah march bass */
+   if(beat===2||beat===6)bassNote(chord[0]+7,t,eighth*1.6,.040);
+   if(beat===4)bassNote(chord[0],t,eighth*1.8,.046)}
+  else{if(beat===4)bassNote(chord[0]+7,t,eighth*2.6,down?.042:.038);
+   if(inten>=3&&beat===6)bassNote(chord[0],t,eighth*1.5,.030)}
+  if(march&&inten>=1){ /* march cadence from Ring 1: taiko downbeats, snare answers */
+   if(beat===0||beat===4)taiko(t,(beat===0?.105:.078)+phase*.012,down);
+   if(beat===2||beat===6)snareTick(t,.034+phase*.006);
+   if(inten>=3&&(beat===1||beat===3||beat===5))snareTick(t,.016);
+   if(inten>=3&&beat===7){snareTick(t,.020);snareTick(t+eighth/2,.026)}
+   if(inten>=5&&beat===7)taiko(t,.062,down);
+   if(phase>=2&&(beat===2||beat===5))taiko(t,.058,down);
+   if(phase>=3&&beat%2===1)taiko(t,.046,down);
+   if(bar===7&&beat>=4)taiko(t,.045+(beat-4)*.02,down); /* timpani roll into the loop */
+   if(bar===3&&beat===7)taiko(t,.07,down)}
+  else if(inten>=1&&(beat===0||beat===4)) /* Hestia: gentle frame drum only */
+   drum(t,beat===0?.062:.044,down);
+  if(march&&inten>=2){const ost=[0,0,12,0,0,7,12,7][beat];
    stringNote(chord[0]+12+ost,t,(inten>=4?.030:.021)+phase*.004,eighth*.92)}
-  if(inten>=5&&beat%2===1)
+  if(march&&inten>=5&&beat%2===1)
    stringNote(chord[0]+24,t,.013,eighth*.8);
-  if(phase>=3&&bar===7&&beat===0)riser(t,eighth*8,.030);
-  if(inten>=2&&beat%2===1)musicNoise(t,.012,down?5200:6800,.045);
+  if(march&&phase>=3&&bar===7&&beat===0)riser(t,eighth*8,.030);
+  /* the leitmotif: stated bars 1-2, answered bars 5-6, every loop */
+  let motifNow=false;
+  if(march&&inten>=1&&bar%4<2){
+   const deg=LEITMOTIF[(bar>=4?16:0)+(bar%2)*8+beat];
+   if(deg>=0){motifNow=true;
+    const lift=(inten>=4&&!down)?12:0;
+    brassNote(cfg.base-12+cfg.scale[deg]+lift,t,(inten>=3?.052:.040)+phase*.006,eighth*1.9);
+    if(inten>=3)stringNote(cfg.base+cfg.scale[deg]+lift,t,.018,eighth*1.8)}}
+  if(march&&inten>=4&&beat%2===1) /* woodwind runs up high */
+   fluteNote(cfg.base+12+cfg.scale[step%8],t,.016);
   const deg=cfg.motif[step%64];
-  if(deg>=0&&(inten>0||beat%4===0))
-   pluck(cfg.base+cfg.scale[deg],t,inten===0?.052:.066,down);
-  if(inten>=2&&(beat===2||beat===6))
-   pluck(chord[1+((bar+beat/2)%3)]+12,t,.026,down);
-  if(inten>=4&&beat%2===1)
-   pluck(chord[1+(step%3)]+12,t,.016,down);
-  if(beat===6&&(bar%4===0||(level===11&&zeusPhase>=2&&bar%2===0)))
+  if(deg>=0&&(inten>0||beat%4===0)&&(!march||inten<=2||beat%4===0))
+   pluck(cfg.base+cfg.scale[deg],t,march?.040:(inten===0?.052:.062),down);
+  if(!march&&inten>=2&&(beat===2||beat===6))
+   pluck(chord[1+((bar+beat/2)%3)]+12,t,.024,down);
+  if(beat===6&&(bar%4===0||(level===11&&zeusPhase>=2&&bar%2===0))&&(!march||inten>=4))
    bell(cfg.base+cfg.scale[down?0:4]+12,t,.030);
   window.PUGNA_MUSIC={enabled:musicOn,mode:musicBarMode,bar:bar+1,beat:beat+1,intensity:inten,bpm,phase,
-   layers:2+(inten>=2?2:0)+(inten>=3?1:0)+(inten>=4?1:0)+(inten>=5?1:0)+(phase>=2?1:0)+(phase>=3?1:0)};
+   hero:hk,arrangement:march?'hades-march':(hk==='hestia'?'hestia-chill':'neutral-chill'),
+   leitmotif:motifNow,marchPulse:march&&inten>=1,
+   layers:march?3+(inten>=2?3:0)+(inten>=3?1:0)+(inten>=4?1:0)+(inten>=5?1:0)+(phase>=2?1:0)+(phase>=3?1:0)
+               :2+(inten>=2?1:0)};
   musicStep++;musicNext+=eighth}}
 refreshMusicBtn();
 
@@ -1768,7 +1834,7 @@ function update(now,dt){if(!hero||over||altarPending)return;
  const p=polar(px,py),g=foe();artifactTick(now);liminalTick(now);
  if(level===0&&phase!=='battle'){introTick(now);return}
  if(gateOpen&&p.rn<Math.max(.02,bound(level)-.012)){
-   if(level===11){feelVictory(now,true);over=true;track(isDown()?'reunion':'summit');finishRun(true);sfx.win();buzz([60,80,60,80,140]);$('banner').classList.remove('hidden');
+   if(level===11){feelVictory(now,true);over=true;track(isDown()?'reunion':'summit');finishRun(true);sfx.win();if(typeof musicFanfare==='function')musicFanfare();buzz([60,80,60,80,140]);$('banner').classList.remove('hidden');
      for(let i=0;i<5;i++)setTimeout(()=>burst(px+(Math.random()-.5)*60,py-20-Math.random()*30,30,['#ffe9a8','#ffd76a','#9fe8a8','#c9b8ff'],42,1400,36),i*220);
      $('banner').innerHTML=(isDown()?`🌺 PERSEPHONE REUNITED<br><small style="font-size:16px">${hero.name==='HADES'?'Hades and Persephone, king and queen of the dead, together again — spring folded inside winter, the house whole below. The Moirae lower their hands — Clotho spins on, Lachesis rests the rod, Atropos closes the shears.':'Hestia brings the hearth down to Persephone — the fire kept, the queen found, spring remembered below. The Moirae witness — the thread measured, never cut. 👑 Win the descent as HADES to unlock his throne room.'}</small>`:`🏆 ${hero.name} TAKES MOUNT OLYMPUS<br><small style="font-size:16px">The house that kept the fire and the gate now keeps the mountain.</small>`)+runSummary()+(isDown()&&hero.name==='HADES'?`<br><small style="font-size:16px">👑 ${lastUnlockNew?'THRONE ROOM UNLOCKED':'THE THRONE ROOM IS YOURS'} — build it how you want, place the artifacts you collected, then carry Persephone's blessing back up against Zeus.</small><br><button onclick="openThrone('win')">👑 ENTER THRONE ROOM</button><button onclick="returnToAscent()">⚔️ ASCENT vs ZEUS</button><br><button onclick="location.reload()">Descend again</button>`:`<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`);msg('')}
    else{level++;setupLevel()}return;
