@@ -5265,7 +5265,7 @@ function drawThroneRoom(now,dt){
    x.beginPath();x.arc(14,yy,i===11?8:5,0,7);x.fill();
    x.fillStyle='#0a0e1e';x.fillText(i<11?'✓':'12',14,yy+3.5)}
  x.save();x.globalAlpha=.92;x.fillStyle='#0a0e1eee';x.fillRect(272,132,80,142);
- x.drawImage(mtn,272,132,80,142);x.strokeStyle='#ffe9a8';x.lineWidth=1.6;x.strokeRect(272,132,80,142);
+ if(OLYMPUS_ON&&!isDown())drawOlympusMinimap(272,132,80,142);else x.drawImage(mtn,272,132,80,142);x.strokeStyle='#ffe9a8';x.lineWidth=1.6;x.strokeRect(272,132,80,142);
  if(isDown()){x.fillStyle='rgba(220,228,245,.8)';
    for(const sh of SHADES){const sp=shadePos(sh,now).pos;
     x.fillRect(272+sp.x/W*80-1,132+sp.y/H*142-1,2,2)}}
@@ -5865,6 +5865,108 @@ function drawGeminiRingDetail(now,front){
 }
 /* ===== /GEMINI RING DETAIL PASS ===== */
 
+
+/* ===== OLYMPUS CONTOUR RINGS (Matthew 2026-12-18: "make them rings tho
+   at the top or midway to the top") =====
+   Real Mount Olympus behind the terraces: 37x37 SRTM 30m elevation
+   samples (~27km around Mytikas 40.08556N 22.35861E, decametres),
+   drawn as stacked-slice columns, colour = one of 12 elevation bands
+   250->2850m (~217m each, ring1 foothill .. ring12 summit). Olympus is
+   not a cone: south ridge stays high, east falls to the Aegean, summit
+   band is genuinely small. Current ring band glows on the mountain and
+   on the contour minimap; mountain grows as you climb so your ring sits
+   midway-to-top. Visual only: gameplay geometry unchanged.
+   Data: SRTM/NASADEM public domain (NASA), sampled via OpenTopoData;
+   stylised stacks, summit cell averaged down, never survey-grade.
+   ?olympus=0 restores the old backdrop exactly. */
+const OLYMPUS_ON=new URLSearchParams(location.search).get('olympus')!=='0';
+const OLY_EDGES=[250,467,683,900,1117,1333,1550,1767,1983,2200,2417,2633,2850];
+const OLY_DEM=[[54,45,52,56,50,53,49,54,56,63,69,89,94,109,112,103,99,96,85,84,83,82,81,82,82,87,96,124,131,107,103,111,135,140,139,147,136],[54,47,51,54,53,52,52,51,55,59,62,72,82,110,126,113,113,104,100,98,89,82,82,81,81,81,93,111,120,111,109,112,132,137,135,141,136],[51,50,48,53,56,53,54,56,53,58,59,66,74,92,111,103,110,114,114,108,112,92,84,83,82,81,81,93,103,114,110,106,128,132,131,126,122],[53,50,49,51,55,54,55,61,56,57,63,63,67,77,97,96,100,98,101,125,131,94,89,94,95,104,90,83,97,122,128,120,113,129,116,108,108],[51,51,52,53,56,59,60,59,60,59,60,70,76,81,100,92,96,105,108,106,124,112,109,112,110,102,84,83,83,105,106,114,96,103,91,77,92],[54,54,53,52,55,58,65,63,77,75,63,64,66,70,85,100,110,125,134,124,134,134,134,118,99,97,102,91,90,73,80,101,102,68,64,52,72],[58,59,54,55,55,59,63,66,80,91,67,71,73,80,100,118,129,147,158,157,144,144,134,128,115,119,124,116,115,96,72,63,82,92,64,42,63],[54,61,57,58,57,65,64,76,76,96,81,87,89,99,113,128,154,173,186,191,166,152,147,140,144,133,123,137,133,114,97,67,52,58,84,72,36],[59,59,60,61,57,71,70,80,91,98,91,109,111,99,135,160,174,211,223,216,181,174,180,170,180,166,141,123,124,134,107,77,74,51,37,29,35],[70,61,61,67,60,61,66,74,94,120,114,122,136,136,140,178,185,207,234,224,198,211,219,193,215,173,151,134,116,95,114,105,103,86,76,66,45],[64,62,63,68,65,63,78,79,107,124,132,124,149,152,134,151,186,226,237,238,230,241,236,235,223,192,169,149,140,119,100,73,80,81,71,56,34],[58,62,67,74,76,73,79,98,110,131,146,145,151,170,174,174,170,206,234,242,266,252,266,242,234,220,192,169,174,160,143,110,94,74,54,38,26],[59,63,66,67,76,93,89,106,119,134,152,171,186,201,215,213,195,198,228,237,248,250,254,254,236,207,192,197,187,159,132,116,117,93,74,45,27],[60,61,64,68,84,101,101,108,123,153,183,208,223,235,237,240,221,216,231,233,236,238,266,262,246,227,193,163,166,147,127,117,104,81,68,42,23],[62,63,68,71,74,88,105,123,147,176,215,235,234,250,238,235,233,235,236,235,231,224,242,249,249,220,191,171,132,137,129,124,94,74,54,37,22],[63,65,66,68,72,88,108,143,168,196,220,217,228,230,251,259,251,267,254,221,211,205,213,211,218,236,211,189,146,119,114,94,86,83,57,30,24],[65,67,69,72,79,90,113,139,171,202,201,238,224,214,229,243,263,264,260,205,174,170,178,190,179,204,192,174,127,92,82,83,82,51,48,33,26],[70,68,72,76,83,93,118,160,171,167,214,234,192,212,244,260,257,272,259,222,190,159,134,140,144,191,175,165,135,130,89,85,61,46,37,32,27],[94,70,74,90,84,97,105,138,154,180,222,199,171,190,215,226,261,234,273,222,189,181,163,117,112,126,132,123,112,120,114,96,67,48,38,32,26],[86,76,87,92,98,96,115,161,178,204,238,193,159,169,182,201,212,231,262,248,237,206,157,154,111,86,88,91,84,82,82,93,64,49,37,28,22],[92,96,109,114,115,109,118,155,196,219,202,213,166,142,155,161,187,240,266,260,246,205,201,189,149,109,102,103,81,76,50,73,70,42,35,27,20],[100,93,113,130,139,122,121,144,174,180,170,200,182,141,130,162,197,205,214,224,196,238,234,219,181,153,139,107,114,104,88,81,51,32,29,27,20],[104,96,104,121,138,134,119,134,169,161,143,169,173,136,120,142,159,187,161,164,157,188,212,204,193,144,145,121,93,91,93,71,48,33,26,22,19],[97,91,92,102,119,146,125,122,148,154,118,140,178,145,110,133,163,174,140,139,134,174,180,180,160,149,112,119,110,79,78,55,40,33,25,21,16],[100,92,89,95,110,136,135,111,116,127,107,118,162,142,109,127,164,159,101,100,124,165,146,143,142,134,132,100,97,74,60,46,32,23,22,20,13],[116,99,86,90,108,127,151,132,111,94,84,110,131,143,106,120,157,183,134,82,108,153,140,122,143,94,110,98,71,68,48,30,24,17,13,11,9],[117,102,89,87,109,121,138,161,132,107,79,93,102,123,95,113,152,151,118,87,89,130,146,108,96,102,75,78,56,50,30,25,21,16,11,4,5],[129,117,94,83,90,120,119,146,144,125,88,76,92,93,85,102,131,128,129,74,87,104,116,108,73,85,54,62,41,31,24,20,16,11,6,2,1],[111,99,90,82,89,93,107,134,126,109,96,64,84,90,77,81,91,114,109,92,57,89,74,81,61,57,46,31,24,17,19,13,9,5,3,0,0],[120,112,105,88,80,77,96,112,125,101,79,68,91,93,71,71,70,86,90,93,73,64,63,48,45,32,26,23,20,14,12,10,6,3,1,0,0],[148,134,104,100,85,79,82,110,126,116,93,74,70,84,69,78,76,71,75,73,68,56,43,35,28,26,22,20,17,13,10,8,5,1,0,0,0],[158,148,123,120,102,91,75,82,95,113,101,82,61,73,60,72,65,50,52,47,39,39,35,33,29,23,21,18,15,12,9,7,3,1,0,0,0],[137,144,136,136,129,114,86,62,74,93,93,85,73,54,66,53,50,46,43,39,30,29,30,29,25,23,19,15,13,10,8,5,3,0,0,0,0],[130,116,117,126,132,127,92,83,69,71,73,66,57,57,55,42,47,46,38,31,24,25,24,23,22,19,16,13,11,8,6,4,2,1,0,0,0],[106,101,102,103,108,112,116,99,76,60,62,48,44,59,46,36,33,33,37,31,25,23,24,19,18,16,13,10,9,6,4,3,1,1,0,0,0],[94,89,79,82,81,86,91,114,106,76,89,62,44,42,35,29,25,32,32,26,26,31,18,16,15,12,10,8,6,5,3,2,1,1,1,1,1],[130,116,84,77,67,60,69,84,96,89,67,58,40,38,36,32,26,23,24,22,18,15,14,14,13,11,9,7,6,4,2,2,1,1,1,1,1]];
+const olyBand=e=>Math.max(0,Math.min(11,Math.floor((e-250)/216.7)));
+const olyCache={};
+function olyBackdrop(lvl){
+ if(olyCache[lvl])return olyCache[lvl];
+ const c=document.createElement('canvas');c.width=420;c.height=330;
+ const g2=c.getContext('2d');
+ const cw=8.6,ch=4.3,hs=150/2850; // cell w, depth step, height scale
+ // far (north, row 36) to near (south, row 0); east falls right to sea
+ for(let row=36;row>=0;row--)for(let col=0;col<37;col++){
+  const e=OLY_DEM[row][col]*10;if(e<120)continue; // sea / plain: leave sky
+  const band=olyBand(e),pal=GWALENN[band].pal,det=GWALENN[band];
+  const sx=210+(col-18)*cw-(18-row)*cw*.28;
+  const sy=318-(36-row)*ch-(e*hs);
+  const cur=band===lvl,above=band>lvl;
+  let li=cur?1.45:above?.62:.85;
+  const top=pal[0].map(v=>Math.min(255,Math.round(v*li)));
+  const face=pal[2].map(v=>Math.min(255,Math.round(v*li*.72)));
+  // stacked slices: front face in band-height steps, top diamond cap
+  g2.fillStyle=`rgb(${face[0]},${face[1]},${face[2]})`;
+  g2.beginPath();g2.moveTo(sx-cw/2,sy);g2.lineTo(sx,sy+ch/2);g2.lineTo(sx,sy+ch/2+Math.max(2,e*hs*.16));
+  g2.lineTo(sx-cw/2,sy+Math.max(2,e*hs*.16));g2.closePath();g2.fill();
+  g2.fillStyle=`rgb(${top[0]},${top[1]},${top[2]})`;
+  g2.beginPath();g2.moveTo(sx,sy-ch/2);g2.lineTo(sx+cw/2,sy);g2.lineTo(sx,sy+ch/2);g2.lineTo(sx-cw/2,sy);
+  g2.closePath();g2.fill();
+  if(cur){g2.strokeStyle='rgba(255,226,150,.85)';g2.lineWidth=1;
+   g2.beginPath();g2.moveTo(sx,sy-ch/2);g2.lineTo(sx+cw/2,sy);g2.lineTo(sx,sy+ch/2);g2.lineTo(sx-cw/2,sy);
+   g2.closePath();g2.stroke()}
+  if(band>=9&&((row*37+col)%5===0)){g2.fillStyle='rgba(235,242,255,.8)';g2.fillRect(sx-1,sy-2,2,2)} // snow flecks
+ }
+ // summit marker: small true peak, gold
+ g2.fillStyle='#ffe9a8';g2.font='bold 11px Georgia';g2.textAlign='center';
+ g2.fillText('⛰',210+(18-18)*cw,318-18*ch-2729*hs-8);
+ // fade edges into sky (no hard voxel rectangle)
+ g2.globalCompositeOperation='destination-in';
+ const mg=g2.createLinearGradient(0,0,420,0);
+ mg.addColorStop(0,'rgba(0,0,0,0)');mg.addColorStop(.16,'rgba(0,0,0,1)');
+ mg.addColorStop(.84,'rgba(0,0,0,1)');mg.addColorStop(1,'rgba(0,0,0,0)');
+ g2.fillStyle=mg;g2.fillRect(0,0,420,330);
+ const vg=g2.createLinearGradient(0,40,0,330);
+ vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(.25,'rgba(0,0,0,1)');vg.addColorStop(1,'rgba(0,0,0,.55)');
+ g2.fillStyle=vg;g2.fillRect(0,0,420,330);
+ g2.globalCompositeOperation='source-over';
+ olyCache[lvl]=c;return c;
+}
+function drawOlympusBackdrop(now){
+ if(!OLYMPUS_ON||isDown()||level>10)return;
+ const img=olyBackdrop(level);
+ const grow=.90+level*.04; // climb closer: ring rises midway -> top
+ const w=420*grow,h=330*grow;
+ const par=-Math.sin(camAng)*16;
+ x.save();x.globalAlpha=.92;
+ x.drawImage(img,W/2-w/2+par,26-level*8,w,h); // summit ~y110 ring1, base behind terrace
+ // haze seat so terraces sit in front of the real mountain
+ const hz=x.createLinearGradient(0,120,0,300);
+ hz.addColorStop(0,'rgba(10,12,28,0)');hz.addColorStop(1,'rgba(10,12,28,.38)');
+ x.fillStyle=hz;x.fillRect(0,120,W,180);
+ // elevation label for current band
+ x.globalAlpha=1;x.font='bold 10px Georgia';x.textAlign='center';
+ const lab=`⛰ OLYMPUS · Ring ${level+1} · ${OLY_EDGES[level]}–${OLY_EDGES[level+1]} m`;
+ x.fillStyle='rgba(5,8,20,.55)';const tw=x.measureText(lab).width+14;
+ x.beginPath();x.roundRect(W/2-tw/2,150,tw,16,8);x.fill();
+ x.fillStyle=ringDetail(level).css;x.fillText(lab,W/2,162);
+ x.restore();
+}
+function drawOlympusMinimap(mx,my,mw,mh){
+ // real contour map in the minimap frame: DEM cells coloured by band,
+ // current band bright, Aegean dark east, summit gold dot.
+ x.fillStyle='#0a1428';x.fillRect(mx,my,mw,mh);
+ const cw=mw/37,ch=mh/37;
+ for(let row=0;row<37;row++)for(let col=0;col<37;col++){
+  const e=OLY_DEM[row][col]*10;if(e<120)continue;
+  const band=olyBand(e),pal=GWALENN[band].pal;
+  const li=band===level?1.6:band>level?.55:.85;
+  x.fillStyle=`rgb(${pal[0].map(v=>Math.min(255,Math.round(v*li))).join(',')})`;
+  x.fillRect(mx+col*cw,my+(36-row)*ch,cw+.6,ch+.6);
+ }
+ x.fillStyle='#ffe9a8';x.beginPath();
+ x.arc(mx+18.5*cw,my+(36-18)*ch,2.6,0,7);x.fill();
+ x.font='bold 8px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
+ x.fillText(OLY_EDGES[level]+'m',mx+mw/2,my+mh-3);
+}
+window.PUGNA_OLYMPUS={on:OLYMPUS_ON,edges:OLY_EDGES,band:olyBand,
+ dem:{n:37,centre:[40.08556,22.35861],peakTrueM:2917.727,source:'SRTM 30m via OpenTopoData, NASA public domain, stylised stacks'},
+ state:()=>({level,band:level,elev:[OLY_EDGES[level],OLY_EDGES[level+1]],cached:Object.keys(olyCache).length})};
+
 function draw3D(now,dt){
  if(level===11){drawThroneRoom(now,dt);return}
  // smooth camera around the ring
@@ -5894,6 +5996,7 @@ function draw3D(now,dt){
  if(!isDown()){const moonX=((W*.78-camAng*30)%W+W)%W;
   x.fillStyle='#e8e4cf';x.beginPath();x.arc(moonX,64,17,0,7);x.fill();
   x.fillStyle=sk[1];x.beginPath();x.arc(moonX+8,58,15,0,7);x.fill()}
+ drawOlympusBackdrop(now); // real Olympus contour rings behind terraces
  // terraced ring bands, far (summit) to near (foreground)
  const outer=Math.min(outerBound(0),pp.rn+(isDown() ? .16 : .11));
  const cuts=[outer];for(let i=0;i<12;i++){const b=bound(i);if(b<outer-.001)cuts.push(b)}cuts.push(0);
@@ -6049,7 +6152,7 @@ function draw3D(now,dt){
  // minimap: the whole mountain, you are the gold dot
  x.save();x.globalAlpha=.92;
  x.fillStyle='#0a0e1eee';x.fillRect(272,132,80,142);
- x.drawImage(mtn,272,132,80,142);
+ if(OLYMPUS_ON&&!isDown())drawOlympusMinimap(272,132,80,142);else x.drawImage(mtn,272,132,80,142);
  x.strokeStyle='#e8d5a3';x.lineWidth=1.4;x.strokeRect(272,132,80,142);
  if(isDown()){x.fillStyle='rgba(220,228,245,.8)';
    for(const sh of SHADES){const sp=shadePos(sh,now).pos;
