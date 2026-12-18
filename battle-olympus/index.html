@@ -1827,7 +1827,7 @@ function cardSlotBlockReason(){if(!hero||over)return'—';
  if(performance.now()<cardCdUntil)return'···';
  if(dist()>170)return'TOO FAR';return''}
 function refreshCardSlot(){const b=document.getElementById('cardSlot');if(!b)return;
- if(!hero){b.classList.add('hidden');return}
+ if(!hero||over||runFinished){b.classList.add('hidden');return}
  b.classList.remove('hidden');
  const held=cardHand[0];
  if(!held){b.className='empty';b.innerHTML='<b>🂠 NO CARD</b><small>drawn cards play as specials</small>';
@@ -2183,6 +2183,7 @@ function toggleBoard(){$('menuPanel').classList.add('hidden');const b=$('board')
   <button onclick="toggleBoard()">Close</button>`;
   b.classList.remove('hidden')}
 function finishRun(won){if(runFinished||!hero)return;runFinished=true;runMs=performance.now()-runStart;
+ for(const id of ['cardSlot','btns','joy'])document.getElementById(id)?.classList.add('hidden'); /* death/summit screen owns the glass */
   if(won)score+=Math.round((1000+Math.max(0,600-Math.round(runMs/1000)))*mode().score);
   const st=stats();if(won){st.wins=(st.wins||0)+1;const wk=difficulty==='normal'?'winsNormal':'winsEasy',bk=difficulty==='normal'?'bestNormalMs':'bestEasyMs';st[wk]=(st[wk]||0)+1;if(!st[bk]||runMs<st[bk])st[bk]=Math.round(runMs);if(!st.bestMs||runMs<st.bestMs)st.bestMs=Math.round(runMs)}
   st.lastMs=Math.round(runMs);st.lastScore=score;st.lastArtifacts=foundCount;
@@ -3255,14 +3256,14 @@ let baArrowCd=1.4,baAimT=0,baAimX=0,baAimY=0,baSecondShot=0,baShotQueue=[];
    (strafe/dodge breaks the lead), patterns by HP, moonbeam circle,
    Ceryneian Hinds harassing. Every pressure telegraphed; guard deflects,
    dodge i-frames evade. Apollo stays distinct: sun fan, rhythm. */
-const ARTEMIS_TUNE={range:128,rangeNormal:138,strafe:52,strafeNormal:72,
- approach:76,backstepRange:68,backstepCd:3.8,backstepCdNormal:2.0,
- backstepSpeed:268,backstepMs:.30,aimEasy:.72,aimNormal:.38,
- arrowSpeed:292,arrowSpeedNormal:392,lead:.30,leadNormal:.78,leadCap:48,leadCapEasy:34,
- cdEasy:2.8,cdNormal:1.55,doubleAt:.65,tripleAt:.35,doubleAtEasy:.50,tripleAtEasy:.22,
- moonCdEasy:10,moonCdNormal:4.8,moonWarn:1.05,moonWarnNormal:.70,
- moonRadius:37,moonDmg:1.05,moonDmgEasy:.8,hindAggro:128,hindAggroEasy:104,
- hindSpeedBonus:9,hindSpeedBonusEasy:0,hindWindup:460,hindWindupEasy:620};
+const ARTEMIS_TUNE={range:104,rangeNormal:138,strafe:34,strafeNormal:72,
+ approach:76,approachEasy:48,backstepRange:68,backstepRangeEasy:52,backstepCd:5.5,backstepCdNormal:2.0,
+ backstepSpeed:268,backstepSpeedEasy:205,backstepMs:.30,aimEasy:.95,aimNormal:.38,
+ arrowSpeed:255,arrowSpeedNormal:392,lead:.18,leadNormal:.78,leadCap:48,leadCapEasy:24,
+ cdEasy:3.6,cdNormal:1.55,doubleAt:.65,tripleAt:.35,doubleAtEasy:.42,tripleAtEasy:.18,
+ moonCdEasy:13,moonCdNormal:4.8,moonWarn:1.25,moonWarnNormal:.70,
+ moonRadius:37,moonRadiusEasy:31,moonDmg:1.05,moonDmgEasy:.6,hindAggro:128,hindAggroEasy:88,
+ hindSpeedBonus:9,hindSpeedBonusEasy:0,hindWindup:460,hindWindupEasy:750};
 let baArt={strafeDir:1,strafeT:2.4,backCd:0,dashT:0,dashVx:0,dashVy:0,
  moonCd:5.5,moonT:0,moonX:0,moonY:0,phase:1};
 const baArtPhase=()=>{const T=ARTEMIS_TUNE,n=difficulty==='normal';return ehp<=emax*(n?T.tripleAt:T.tripleAtEasy)?3:ehp<=emax*(n?T.doubleAt:T.doubleAtEasy)?2:1};
@@ -3351,7 +3352,7 @@ function baLooseArrow(now,spread,pow){spread=spread||0;pow=pow||1;
  const a=Math.atan2(baAimY-ey,baAimX-ex)+spread,
   spd=level===3?(difficulty==='normal'?ARTEMIS_TUNE.arrowSpeedNormal:ARTEMIS_TUNE.arrowSpeed):264;
  baArrows.push({x:ex,y:ey-6,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,life:1.15,
-  apollo:level===4,dmg:Math.round(foe().atk*mode().atk*(level===4?.62:difficulty==='normal'?.82:.70)*pow),trail:[],hit:false});
+  apollo:level===4,dmg:Math.round(foe().atk*mode().atk*(level===4?.62:difficulty==='normal'?.82:.48)*pow),trail:[],hit:false});
  noiseBurst(.16,.10,2600);tone(level===4?1180:940,420,.14,'triangle',.07)}
 function baAimTarget(){ /* Artemis leads your run; Apollo aims at you */
  if(level!==3)return{x:px,y:py};
@@ -3368,7 +3369,7 @@ function baArtemisMove(now,dt,d){ /* kiting huntress: strafe at bow range */
  const dx=ex-px,dy=ey-py,m=Math.hypot(dx,dy)||1,ux=dx/m,uy=dy/m;
  if(A.dashT>0){A.dashT-=dt;ex+=A.dashVx*dt;ey+=A.dashVy*dt;baClampEnemy();
   burst(ex,ey-14,1,['#d2f0e2','#e8f4ee'],12,340,8);return}
- if(d<T.backstepRange&&A.backCd<=0&&now>=enemyStaggerUntil){
+ if(d<(norm?T.backstepRange:T.backstepRangeEasy)&&A.backCd<=0&&now>=enemyStaggerUntil){
   /* crowded: readable backstep, then a cooldown window to corner her */
   A.backCd=norm?T.backstepCdNormal:T.backstepCd;A.dashT=T.backstepMs;
   const ep0=polar(ex,ey),pp0=polar(px,py);
@@ -3378,7 +3379,7 @@ function baArtemisMove(now,dt,d){ /* kiting huntress: strafe at bow range */
   const away0=da0>=0?1:-1;
   let vx=ux*.55+tx0*away0*.84,vy=uy*.55+ty0*away0*.84; /* back along the ring */
   const vm=Math.hypot(vx,vy)||1;
-  A.dashVx=vx/vm*T.backstepSpeed;A.dashVy=vy/vm*T.backstepSpeed;
+  const _bs=norm?T.backstepSpeed:T.backstepSpeedEasy;A.dashVx=vx/vm*_bs;A.dashVy=vy/vm*_bs;
   if(baAimT>0){baAimT=0;baArrowCd=Math.max(baArrowCd,.7)} /* bow stops, she moves */
   floater('🏹💨',ex,ey-52,'#d2f0e2');noiseBurst(.18,.12,1900);buzz(12);
   if(!baArtemisMove._seen){baArtemisMove._seen=true;
@@ -3395,7 +3396,7 @@ function baArtemisMove(now,dt,d){ /* kiting huntress: strafe at bow range */
  const away=da>=0?1:-1;
  if(d<want-22)A.strafeDir=away;else if(d>want+16)A.strafeDir=-away;
  const dir=A.strafeDir; /* hysteresis: direction persists through the band */
- const spd=d>want+16?T.approach:(norm?T.strafeNormal:T.strafe);
+ const spd=d>want+16?(norm?T.approach:T.approachEasy):(norm?T.strafeNormal:T.strafe);
  let vx=tx*dir*spd,vy=ty*dir*spd;
  /* gentle terrace-centring so she does not hug the cliff or the rim */
  const midRn=bound(level)+ringWidth(level)/2;
@@ -3410,7 +3411,7 @@ function baArtemisMoon(now,dt,d){const A=baArt,T=ARTEMIS_TUNE,norm=difficulty===
   if(A.moonT<=0){A.moonCd=(norm?T.moonCdNormal:T.moonCdEasy)+Math.random()*1.2;
    burst(A.moonX,A.moonY-10,30,['#e8f4ee','#d2f0e2','#c8ccd4'],38,850,46);
    floaterBig('🌙',A.moonX,A.moonY-46,'#e8f4ee');tone(1240,620,.3,'triangle',.09);
-   if(Math.hypot(px-A.moonX,py-A.moonY)<T.moonRadius)
+   if(Math.hypot(px-A.moonX,py-A.moonY)<(norm?T.moonRadius:T.moonRadiusEasy))
     baHurtHero(Math.round(foe().atk*mode().atk*(norm?T.moonDmg:T.moonDmgEasy)),'🌙',A.moonX,A.moonY,now,true)}
   return}
  A.moonCd-=dt;
@@ -3434,7 +3435,7 @@ function baArcherTick(now,dt){const d=dist();
              :'🏹 Artemis under two-thirds — double-tap arrows now. The second shot follows the first; keep strafing.')}
   baArtemisMove(now,dt,d);baArtemisMoon(now,dt,d)}
  if(baAimT>0){baAimT-=dt;baEnemyHold=true;
-  const lag=Math.min(1,dt*(level===3?6.4:4.2)),tgt=baAimTarget();
+  const lag=Math.min(1,dt*(level===3?(difficulty==='normal'?6.4:3.8):4.2)),tgt=baAimTarget();
   baAimX+=(tgt.x-baAimX)*lag;baAimY+=(tgt.y-baAimY)*lag;
   if(level===4&&d<52){baAimT=0;baArrowCd=.9;floater('🏹',ex,ey-50,'#ffe9a8')} // Apollo crowded: bow stops
   else if(baAimT<=0){baAimT=0;
@@ -3751,11 +3752,11 @@ function realmBeastTick(now,dt){
   if(b.hp<=0)continue;
   const dx=px-b.x,dy=py-b.y,d=Math.hypot(dx,dy);
   if(b.windupUntil){ /* telegraphed nip resolves */
-   if(now>=b.windupUntil){b.windupUntil=0;b.atkAt=now+(level===3?(difficulty==='normal'?1500:2100):level===5?mythSerpentCooldownMs():REALM_BEAST_TUNE.cooldown);
+   if(now>=b.windupUntil){b.windupUntil=0;b.atkAt=now+(level===3?(difficulty==='normal'?1500:2600):level===5?mythSerpentCooldownMs():REALM_BEAST_TUNE.cooldown);
     if(realmAttacker===b)realmAttacker=null;
     if(!gateOpen&&d<REALM_BEAST_TUNE.nipHit&&feel2TryPerfect(now,b.x,b.y)){hud()}
     else if(!gateOpen&&d<REALM_BEAST_TUNE.nipHit){
-     let dmg=Math.round(b.atk*mode().atk*(level===3&&difficulty!=='normal'?.6:1));const guarded=now<guardUntil;
+     let dmg=Math.round(b.atk*mode().atk*(level===3&&difficulty!=='normal'?.4:1));const guarded=now<guardUntil;
      if(guarded)dmg=Math.max(1,Math.round(dmg/2));
      php-=dmg;heroFlash=now+160;combo=0;shake=guarded?2:5;feel2Trauma(guarded?FEEL2.traumaGuarded:FEEL2.traumaHurt);
      floater((guarded?'🛡️ ':'')+b.name+' -'+dmg+' HP',px,py-38,'#ff8a6a');
