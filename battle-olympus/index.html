@@ -278,7 +278,7 @@ const mythKey=()=> (isDown()?'descent':'ascent')+'-'+(level+1);
 const myth=()=>MYTHS[isDown()?'descent':'ascent'][level];
 const mythPersisted=()=>{try{return !!(stats().mythsHeard||{})[mythKey()]}catch(e){return false}};
 const mythIsHeard=()=>mythHeardRun.has(mythKey());
-function mythResetRun(){mythHeardRun=new Set();mythBossDown=new Set();mythsHeardRun=0;mythStance='';mythBossModifier='none';mythFirstVolleyCdApplied=null;mythDiveCdApplied=null;mythVineCdApplied=null;mythCharmMsApplied=null;mythCourtCdApplied=null;mythSunCdApplied=null;mythSerpentMsApplied=null;mythDlg=null;closeMythDialogue(true)}
+function mythResetRun(){mythHeardRun=new Set();mythBossDown=new Set();mythsHeardRun=0;mythStance='';mythBossModifier='none';mythFirstVolleyCdApplied=null;mythDiveCdApplied=null;mythVineCdApplied=null;mythCharmMsApplied=null;mythCourtCdApplied=null;mythSunCdApplied=null;mythSerpentMsApplied=null;mythDlg=null;mythStageRun={};closeMythDialogue(true)}
 /* PLACEMENT LAW (Matthew 2026-12-17): WITHIN the existing ring, no fork
    screens. Gatekeeper holds the gate arc; the inscription/myth stone
    stands on the opposite arc (MYTH_ARC rad from the gate), and the myth
@@ -299,20 +299,20 @@ function mythLensLine(m){return hero&&hero.name==='HESTIA'?m.hestia:m.hades}
 function hearMyth(how){const m=myth(),k=mythKey();if(mythHeardRun.has(k))return false;
  const repeat=mythPersisted();mythHeardRun.add(k);mythsHeardRun++;
  try{const st=stats();st.mythsHeard=st.mythsHeard||{};st.mythsHeard[k]=true;saveStats(st)}catch(e){}
- if(typeof floaterBig==='function')floaterBig('📜 MYTH '+(level+1)+' HEARD',px,py-56,'#ffe9a8');
- if(repeat){msg('📜 '+m.reminder+' (heard before — gate needs only the fight)')}
+ if(how!=='stages'&&typeof floaterBig==='function')floaterBig('📜 MYTH '+(level+1)+' HEARD',px,py-56,'#ffe9a8');
+ if(how==='stages'){score+=repeat?10:25;msg('🎭 MYTH '+(level+1)+' HEARD in three acts — '+m.title+'. '+(mythBossDown.has(k)?'The gatekeeper has fallen — the gate opens.':'Hearing is one lock; the fight is the other.')+' (+'+(repeat?10:25)+')')}
+ else if(repeat){msg('📜 '+m.reminder+' (heard before — the stages still play)')}
  else if(how==='dialogue'){score+=25;msg('📜 MYTH '+(level+1)+' HEARD — '+m.title+' ('+m.source+'). '+(mythBossDown.has(k)?'The gatekeeper has fallen — the gate opens.':'Hearing is one lock; the fight is the other.')+' (+25)')}else{score+=25;msg('📜 '+(mythReader()?mythReader().name+' reads: ':'')+'MYTH '+(level+1)+' — '+m.title+' ('+m.source+'). '+m.inscription+' '+m.gatekeeper+' '+mythLensLine(m)+' 🃏 '+m.tarot+' (+25)')}
  if(mythBossDown.has(k)&&!gateOpen){gateOpen=true;try{sfx.gate()}catch(e){}
   setTimeout(()=>{if(hero&&!over)msg('⛩️ Myth heard and gatekeeper fallen — Gate '+(level+1)+' opens. Walk inward'+(isDown()?' and down':'')+'.')},900)}
  try{hud();renderMountain();updateTimer()}catch(e){}
  return true}
 function mythAnnounce(){const m=myth();if(!m)return;
- if(mythPersisted()&&!mythIsHeard()){hearMyth('repeat');return}
- if(level===0&&!isDown())return; /* start() carries Myth I title */
- const el=document.getElementById('msg');if(el)el.textContent+=' 📜 Myth '+(level+1)+': '+m.title+' — '+foe().name+' holds the gate arc; the glowing inscription stone stands on the opposite arc, run '+mythPlacement().side+' around the ring for it. Fight first or hear the myth first — both locks must open the gate.'}
-function mythTick(now){if(!hero||over||gateOpen||mythIsHeard()||mythDlgOpen)return;
- const p=mythStonePos();if(Math.hypot(px-p.x,py-p.y)<46){if(MYTH_STORIES[mythKey()])openMythDialogue();else hearMyth('inscription')}}
-function drawMythStone(now){if(!hero||over||gateOpen||mythIsHeard())return;
+ /* repeat runs: NO auto-hear — the stages always play (Matthew
+    2026-12-18: see all myths even if progressed before) */
+ const el=document.getElementById('msg');if(el)el.textContent+=' 🎭 Myth '+(level+1)+': '+m.title+' — walk the myth half '+mythPlacement().side+': Homer, Virgil, Plato, Socrates tell it in three acts. Fight first or hear first — both locks open the gate.'}
+function mythTick(now){mythStageTick(now)}
+function drawMythStone(now){if(!hero||over)return;
  try{const p=mythStonePos(),q=project(p.x,p.y,now);if(!q)return;
    laneCInscriptionGlow(q,now); /* LANE C anchor: inscription emissive */
   x.save();const pulse=.65+.35*Math.sin(now/280);
@@ -355,7 +355,7 @@ function confineFighters(){if(level>=11||!hero)return;
  const e={x:ex,y:ey};confineBattleHalf(e);ex=e.x;ey=e.y;
  for(const b of realmBeasts)if(b.hp>0)confineBattleHalf(b);
  for(const b of beasts)if(b.hp>0)confineBattleHalf(b)}
-function drawBisect3D(now){if(!BISECT_ON||!hero||level>=11)return;
+function drawBisect3D(now){if(!BISECT_ON||!hero)return;
  const ga=gateAngle(level),rnI=bound(level),rnO=outerBound(level),elev=terraceElev((rnI+rnO)/2);
  // half tints across visible arc
  for(let k=0;k<44;k++){const a0=camAng-1.46+2.92*k/44,a1=camAng-1.46+2.92*(k+1)/44,am=(a0+a1)/2;
@@ -398,6 +398,206 @@ function drawBisect3D(now){if(!BISECT_ON||!hero||level>=11)return;
   x.fillStyle='rgba(0,0,0,.55)';x.fillText(t,q.x+1,q.y-.16*q.s+1);
   x.fillStyle=col;x.globalAlpha=.85;x.fillText(t,q.x,q.y-.16*q.s);x.globalAlpha=1});
 }
+/* ===== MYTH STAGES (Matthew 2026-12-18 08:31) — no textbox.
+   "they are way too long and so I don't want a text box to come up.
+    I want there to be stages... Homer. Virgil. Plato. Socrates.
+    Use these guys to tell passages of the story within the world
+    and have the actors act out the scene as you progress through
+    the ring. Make hades/hestia slow down through it but dont
+    block the gameplay with text"
+   + comic-book dialogue, 3-act structure (08:33): Act I setup
+   (Homer), Act II turn in two panels (Virgil, Plato), Act III
+   judgment/stance (Socrates). Speech bubbles with tails, stage
+   markers I / II / III on the ground. Assigned reader keeps
+   their myth and stands at the stance stones. Scenes ALWAYS
+   play — repeat runs included; no auto-hear removes the theatre.
+   Gate law unchanged: myth heard = panels walked + stance stone
+   chosen in-world (pity / accuse / silence, dwell to choose). */
+const MYTH_ORATORS=[
+ {name:'Homer',sprite:'homer-recite',act:'I',panel:'ACT I · SETUP'},
+ {name:'Virgil',sprite:'virgil-guide',act:'II',panel:'ACT II · TURN'},
+ {name:'Plato',sprite:'plato-forms',act:'II',panel:'ACT II · TURN'},
+ {name:'Socrates',sprite:'socrates-question',act:'III',panel:'ACT III · JUDGMENT'}];
+const MYTH_STAGE_LINES={
+ 'ascent-1':['A woodcutter lost his axe in the river.','Hermes offered gold. “Not mine.” Silver. “Not mine.”','His own plain axe. “That one is mine.” All three were given.','A greedy neighbour claimed the gold — and got nothing.'],
+ 'ascent-2':['Dionysus came to Thebes. King Pentheus banned his rites.','The stranger persuaded Pentheus to spy on the maenads.','He climbed a pine. The maddened women pulled him down.','Agave carried his head home, believing it a lion’s.'],
+ 'ascent-3':['Aphrodite loved Adonis — and warned him off great beasts.','He hunted anyway. His spear found the boar.','The boar turned, and gored him.','From his blood sprang the anemone, brief and red.'],
+ 'ascent-4':['Actaeon hunted all morning, then wandered at noon.','He came on Artemis bathing at her spring. Seen.','She flung spring-water: “Tell it — if you can.” Antlers answered.','His own hounds tore the stag apart, not knowing him.'],
+ 'ascent-5':['Cupid’s gold arrow struck Apollo; lead struck Daphne. (Ovid)','Apollo pursued. Daphne ran.','She prayed to her father the river: change me. Bark closed.','Apollo took the laurel as his crown, evergreen.'],
+ 'ascent-6':['Persephone was taken below. Demeter heard her cry.','Nine days with torches, searching. Then famine pressed.','One seed, secretly given and forced — a third of the year bound.','The mysteries were given; grain returned to the world.'],
+ 'descent-12':['The pomegranate court — Persephone reigns below.','Before release, one seed was secretly given.','Forced to taste against her will — a third of the year bound.','Two-thirds above, one-third below. She reigns in both.']};
+let mythStageRun={},mythBubblePending=null;
+function mythStageState(key){key=key||mythKey();
+ if(!mythStageRun[key])mythStageRun[key]={stage:0,stance:'',done:false,at:0,bubbleUntil:0,judgment:'',judgmentUntil:0,dwellStance:'',dwellSince:0};
+ return mythStageRun[key]}
+function mythStageLines(key){key=key||mythKey();
+ if(MYTH_STAGE_LINES[key])return MYTH_STAGE_LINES[key];
+ const m=(MYTHS[key.startsWith('descent')?'descent':'ascent']||[])[parseInt(key.split('-')[1],10)-1]||myth();
+ const clean=t=>String(t||'').replace(/^📜\s*/,'').trim();
+ const sents=clean(m.inscription).split(/(?<=[.!?])\s+/).filter(Boolean);
+ const short=t=>t.length>96?t.slice(0,93).trim()+'…':t;
+ return[short(m.title+' — '+m.source+'.'),
+  short(sents[0]||clean(m.fact)),
+  short(sents.slice(1).join(' ')||clean(m.fact)),
+  short(clean(m.gatekeeper).replace(/^[^:]+:\s*/,''))]}
+function mythStageChoices(key){key=key||mythKey();
+ try{const st=(typeof MYTH_STORIES!=='undefined')&&MYTH_STORIES[key];
+  if(st&&st.knots.answer&&st.knots.answer.choices)return st.knots.answer.choices.map(c=>({stance:c.set.stance,text:c.text}))}catch(e){}
+ return[{stance:'pity',text:'Pity the mortal. The god held every card.'},
+  {stance:'accuse',text:'Accuse the mortal. The warning was given.'},
+  {stance:'silence',text:'Say nothing. Let the myth answer.'}]}
+function mythStageQuestion(key){key=key||mythKey();
+ try{const st=(typeof MYTH_STORIES!=='undefined')&&MYTH_STORIES[key];
+  if(st&&st.knots.answer&&st.knots.answer.lines&&st.knots.answer.lines[0])return st.knots.answer.lines[0].text}catch(e){}
+ return 'What do you say, standing in the story?'}
+function mythStageJudgment(key,stance){key=key||mythKey();
+ try{const st=(typeof MYTH_STORIES!=='undefined')&&MYTH_STORIES[key];
+  if(st&&st.knots.judgment){const l=st.knots.judgment.lines.find(l=>l.when&&l.when.stance===stance);
+   if(l)return l.text}}catch(e){}
+ return myth().gatekeeper.replace(/^[^:]+:\s*/,'')}
+const MYTH_STAGE_OFF=[-.95,-.48,0,.48];
+function mythStagePoint(i,f){const pl=mythPlacement();
+ return at(bound(level)+ringWidth(level)*(f==null?.52:f),pl.mythArc+pl.sideSign*MYTH_STAGE_OFF[i])}
+function mythStancePoint(stance,f){const pl=mythPlacement();
+ const idx=['pity','accuse','silence'].indexOf(stance);
+ return at(bound(level)+ringWidth(level)*(f==null?[.30,.52,.74][idx]:f),pl.mythArc+pl.sideSign*.95)}
+function mythStageSpeedFactor(){try{
+ if(!hero||over)return 1;const st=mythStageState();if(st.done)return 1;
+ if(bisectHalf(polar(px,py).ang)!=='myth')return 1;
+ const repeat=mythPersisted();
+ let near=false;
+ if(st.stage<4){const p=mythStagePoint(st.stage);near=Math.hypot(px-p.x,py-p.y)<110}
+ else{for(const s of['pity','accuse','silence']){const p=mythStancePoint(s);
+  if(Math.hypot(px-p.x,py-p.y)<80)near=true}}
+ return near?(repeat?.55:.40):(repeat?.78:.62)}catch(e){return 1}}
+function mythStageTrigger(i,now){const st=mythStageState();if(i!==st.stage||i>3)return false;
+ st.stage=i+1;st.at=now;st.bubbleUntil=now+6000;
+ const o=MYTH_ORATORS[i];
+ if(typeof floater==='function')floater('🎭 '+o.act,px,py-58,'#ffe9a8');
+ msg('🎭 '+o.panel+' — '+o.name+' speaks. Walk on.');
+ try{if(typeof mythSpeak==='function')mythSpeak(mythStageLines()[i])}catch(e){}
+ try{hud()}catch(e){}return true}
+function mythChooseStance(stance,now){const st=mythStageState();
+ if(st.stage<4||st.done)return false;
+ st.stance=stance;st.done=true;st.at=now||performance.now();
+ st.judgment=mythStageJudgment(mythKey(),stance);
+ st.judgmentUntil=(now||performance.now())+7000;st.bubbleUntil=st.judgmentUntil;
+ mythStance=stance;
+ mythBossModifier={pity:'enraged',silence:'wary',accuse:'none'}[stance]||'none';
+ hearMyth('stages');
+ try{applyMythBossModifier()}catch(e){}
+ msg('🎭 ACT III — you chose '+stance.toUpperCase()+'. '+st.judgment);
+ try{hud();renderMountain()}catch(e){}return true}
+function mythStageTick(now){if(!hero||over)return;
+ const st=mythStageState();if(st.done)return;
+ if(st.stage<4){const p=mythStagePoint(st.stage);
+  if(now-st.at<900&&st.stage>0)return;
+  if(Math.hypot(px-p.x,py-p.y)<(mythPersisted()?54:46))mythStageTrigger(st.stage,now);
+  return}
+ /* stance stones: dwell to choose, walk on to refuse */
+ let near='';
+ for(const s of['pity','accuse','silence']){const p=mythStancePoint(s);
+  if(Math.hypot(px-p.x,py-p.y)<40)near=s}
+ if(!near){st.dwellStance='';st.dwellSince=0;return}
+ if(st.dwellStance!==near){st.dwellStance=near;st.dwellSince=now;return}
+ if(now-st.dwellSince>=650)mythChooseStance(near,now)}
+function mythBubbleWrap(text,maxChars){const words=String(text).split(/\s+/),lines=[];let cur='';
+ for(const w of words){if((cur+' '+w).trim().length>maxChars&&cur){lines.push(cur);cur=w}else cur=(cur+' '+w).trim()}
+ if(cur)lines.push(cur);return lines.slice(0,4)}
+function drawComicBubble(qx,qy,headY,title,text,accent){try{
+ x.save();x.font='bold 10.5px Georgia';
+ const lines=mythBubbleWrap(text,30);
+ const tw=Math.max(x.measureText(title).width,...lines.map(l=>x.measureText(l).width));
+ const bw=Math.min(W-18,tw+22),bh=26+lines.length*13.5;
+ const bx=Math.max(8,Math.min(W-bw-8,qx-bw/2)),by=Math.max(64,qy-bh);
+ /* tail to the orator's head */
+ x.fillStyle='#fff8e6';x.strokeStyle='#14101f';x.lineWidth=2.4;
+ x.beginPath();x.moveTo(qx-9,by+bh-2);x.lineTo(qx+11,by+bh-2);x.lineTo(qx,headY);x.closePath();x.fill();
+ x.beginPath();x.roundRect(bx,by,bw,bh,13);x.fill();x.stroke();
+ x.beginPath();x.moveTo(qx-9,by+bh-3);x.lineTo(qx+11,by+bh-3);x.lineTo(qx,headY);x.closePath();
+ x.fillStyle='#fff8e6';x.fill();x.strokeStyle='#14101f';x.beginPath();
+ x.moveTo(qx-9,by+bh-3);x.lineTo(qx,headY);x.lineTo(qx+11,by+bh-3);x.stroke();
+ /* act tab, comic caption box */
+ x.font='bold 8px Georgia';const tabW=x.measureText(title).width+16;
+ x.fillStyle=accent||'#ffd76a';x.strokeStyle='#14101f';x.lineWidth=1.8;
+ x.beginPath();x.roundRect(bx+8,by-9,tabW,17,4);x.fill();x.stroke();
+ x.fillStyle='#14101f';x.textAlign='center';x.fillText(title,bx+8+tabW/2,by+3);
+ x.font='bold 10.5px Georgia';x.fillStyle='#1c1830';
+ lines.forEach((l,i)=>x.fillText(l,bx+bw/2,by+21+i*13.5));
+ x.restore()}catch(e){}}
+function drawStageFigure(sprite,p,now,label,scale){const q=project(p.x,p.y,now);
+ if(!q||q.f<.05||q.x<-80||q.x>W+80)return null;
+ const hs=.138*q.s*(scale||.95);if(hs<6||hs>150)return null;
+ x.save();x.fillStyle='rgba(0,0,0,.35)';x.beginPath();
+ x.ellipse(q.x,q.y,hs*.32,hs*.08,0,0,7);x.fill();
+ const im=imgs[sprite];
+ if(im&&im.complete&&im.width){const fw=im.width/4,fh=im.height/2,
+  f=Math.floor(now/240)%8;x.imageSmoothingEnabled=false;
+  x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,q.x-hs/2,q.y-hs,hs,hs)}
+ if(label){x.font='bold '+Math.max(8,Math.min(11,hs*.14))+'px Georgia';x.textAlign='center';
+  const lw=x.measureText(label).width+10,lx=Math.max(lw/2+2,Math.min(W-lw/2-2,q.x));
+  x.fillStyle='rgba(8,10,24,.72)';x.beginPath();x.roundRect(lx-lw/2,q.y-hs-16,lw,14,7);x.fill();
+  x.strokeStyle='rgba(159,232,168,.6)';x.lineWidth=1;x.stroke();
+  x.fillStyle='#c9f2d4';x.fillText(label,lx,q.y-hs-5.5)}
+ x.restore();return{q,hs}}
+function drawMythStages(now){if(!hero||over)return;
+ try{const st=mythStageState(),pl=mythPlacement(),lines=mythStageLines();let _bubble=null;
+  const offer=(pri,qx,qy,headY,title,text,accent)=>{if(!_bubble||pri>=_bubble.pri)_bubble={pri,qx,qy,headY,title,text,accent}};
+  /* stage markers + orators, always present (repeat runs too) */
+  for(let i=0;i<4;i++){const o=MYTH_ORATORS[i];
+   const mp=mythStagePoint(i,.52),mq=project(mp.x,mp.y,now);
+   const donePanel=st.stage>i,nextPanel=st.stage===i;
+   if(mq&&mq.f>.05&&mq.x>-60&&mq.x<W+60){x.save();
+    const pulse=nextPanel?.75+.25*Math.sin(now/260):1;
+    x.fillStyle=donePanel?'rgba(120,220,150,.30)':nextPanel?'rgba(255,215,106,'+(.42*pulse)+')':'rgba(160,190,255,.20)';
+    x.beginPath();x.ellipse(mq.x,mq.y,26,9,0,0,7);x.fill();
+    x.strokeStyle=donePanel?'#9fe8a8':nextPanel?'#ffd76a':'rgba(190,220,255,.6)';
+    x.lineWidth=nextPanel?2.4:1.4;x.stroke();
+    x.font='bold 13px Georgia';x.textAlign='center';
+    x.fillStyle='#14101f';x.fillText(o.act,mq.x,mq.y+4.5);x.restore()}
+   const op=mythStagePoint(i,.72);
+   const fig=drawStageFigure(o.sprite,op,now,o.name,.95);
+   /* comic bubble: active panel while hero is near / just heard */
+   const heroNear=Math.hypot(px-mp.x,py-mp.y)<170;
+   if(fig&&donePanel&&i===st.stage-1&&(heroNear||now<st.bubbleUntil)){
+    offer(2,fig.q.x,fig.q.y-fig.hs-26,fig.q.y-fig.hs+6,
+     o.panel+' · '+o.name.toUpperCase(),lines[i],
+     i===0?'#ffd76a':i===3?'#ffb59a':'#bfeaff')}}
+  /* stance stones at the Act III end of the arc */
+  const choices=mythStageChoices();
+  for(const c of choices){const p=mythStancePoint(c.stance),q=project(p.x,p.y,now);
+   if(!q||q.f<.05||q.x<-60||q.x>W+60)continue;
+   const active=st.stage>=4&&!st.done,chosen=st.done&&st.stance===c.stance;
+   const dwell=st.dwellStance===c.stance?Math.min(1,(now-st.dwellSince)/650):0;
+   x.save();const pulse=active?.7+.3*Math.sin(now/300):1;
+   x.fillStyle=chosen?'rgba(255,215,106,.55)':active?'rgba(255,215,106,'+(.30*pulse)+')':'rgba(140,150,190,.18)';
+   x.beginPath();x.ellipse(q.x,q.y,24,8,0,0,7);x.fill();
+   x.fillStyle='#2a2438';x.strokeStyle=chosen||active?'#ffd76a':'rgba(190,200,230,.55)';
+   x.lineWidth=chosen?2.6:1.6;
+   x.fillRect(q.x-9,q.y-34,18,34);x.strokeRect(q.x-9,q.y-34,18,34);
+   x.font='13px serif';x.textAlign='center';
+   x.fillText(c.stance==='pity'?'🕊️':c.stance==='accuse'?'⚖️':'🤫',q.x,q.y-38);
+   x.font='bold 9px Georgia';x.fillStyle=chosen||active?'#ffe9a8':'rgba(220,228,255,.75)';
+   x.fillText(c.stance.toUpperCase(),q.x,q.y-12);
+   if(dwell>0){x.strokeStyle='#9fe8a8';x.lineWidth=3;x.beginPath();
+    x.arc(q.x,q.y-17,15,-Math.PI/2,-Math.PI/2+dwell*Math.PI*2);x.stroke()}
+   x.restore();
+   if(active&&Math.hypot(px-p.x,py-p.y)<95)
+    offer(3,q.x,q.y-58,q.y-36,'ACT III · '+c.stance.toUpperCase(),
+     c.text+'  (stand to choose)','#ffb59a')}
+  /* assigned reader keeps their myth, at the stance stones */
+  const rd=mythReader();
+  if(rd){const rp=mythStancePoint('accuse',.90);
+   const fig=drawStageFigure(rd.sprite,rp,now,rd.name+' reads',.9);
+   if(fig&&st.done&&now<st.judgmentUntil)
+    offer(4,fig.q.x,fig.q.y-fig.hs-26,fig.q.y-fig.hs+6,
+     'ACT III · JUDGMENT',st.judgment,'#ffb59a');
+   else if(fig&&st.stage>=4&&!st.done&&Math.hypot(px-rp.x,py-rp.y)<170)
+    offer(1,fig.q.x,fig.q.y-fig.hs-26,fig.q.y-fig.hs+6,
+     'ACT III · '+rd.name.toUpperCase(),mythStageQuestion(),'#ffb59a')}
+  mythBubblePending=_bubble;
+ }catch(e){}}
+
 /* --- reenactment scene scripts: data-driven, actors in myth-half coords
    a = angle offset from myth stone arc, f = fraction across band,
    sprite = grid key, ph = placeholder stand-in (labelled, prompt pack) */
@@ -493,14 +693,21 @@ let sceneT=0,sceneLast=0,sceneKey='';
 const sceneLerp=(a,b,t)=>a+(b-a)*Math.max(0,Math.min(1,t));
 function sceneActors(now){
  const key=mythKey(),pl=mythPlacement(),side=pl.sideSign;
- const rd=mythReader();
- const reader=rd?{sprite:rd.sprite,a:-.52*side,f:.50,s:.9,label:rd.name+' reads',reader:true}:null;
- if(key!=='ascent-4'){const sc2=SCENE_SCRIPTS[key];if(!sc2)return{key,beat:'none',beatIndex:-1,beats:0,caption:'',actors:reader?[reader]:[]};
-  const dur=sc2.beats[sc2.beats.length-1].until,t=sceneT%dur;
-  const bi=sc2.beats.findIndex(b=>t<b.until),beat=sc2.beats[bi<0?sc2.beats.length-1:bi];
-  const prev=sc2.beats[(bi<=0?sc2.beats.length:bi)-1];
-  const t0=bi<=0?0:sc2.beats[bi-1].until;
-  let k=Math.min(1,(t-t0)/Math.max(.01,(beat.until-t0)*.72));k=k*k*(3-2*k); /* ease, then hold */
+ const reader=null; /* orators + assigned reader drawn by drawMythStages */
+ const _st=mythStageState(key);
+ if(key!=='ascent-4'){const sc2=SCENE_SCRIPTS[key];
+  if(!sc2){/* stub template: gatekeeper actor acts the panels */
+   const bi=Math.max(0,Math.min(3,_st.stage-1));
+   return{key,beat:'act-'+['I','II','II','III'][bi],beatIndex:bi,beats:4,
+    caption:mythStageLines(key)[bi],t:sceneT,
+    actors:[{sprite:foe().sprite,a:(-.30+bi*.20)*side,f:.46,s:.95,label:foe().name,
+     moving:_st.stage>0&&performance.now()-_st.at<2200,bob:Math.abs(Math.sin(sceneT*7))*.03},
+     {emblem:'📜',a:.30*side,f:.34,alpha:1}]}}
+  const bi=_st.done?sc2.beats.length-1:Math.max(0,Math.min(sc2.beats.length-1,_st.stage-1));
+  const beat=sc2.beats[bi];
+  const prev=sc2.beats[Math.max(0,bi-1)];
+  const t=sceneT;
+  let k=_st.stage===0?0:Math.min(1,(performance.now()-_st.at)/2400);k=k*k*(3-2*k); /* ease into the panel, then hold */
   const acts=Object.keys(sc2.actors).map(id=>{
    const def=sc2.actors[id],p1=beat.pose[id]||[0,.5],p0=prev.pose[id]||p1;
    const a=sceneLerp(p0[0],p1[0],k),f=sceneLerp(p0[1],p1[1],k);
@@ -510,9 +717,11 @@ function sceneActors(now){
     bob:moving?Math.abs(Math.sin(sceneT*7))*.035:0}});
   return{key,beat:beat.name,beatIndex:bi,beats:sc2.beats.length,caption:beat.caption,t,
    actors:[...(reader?[reader]:[]),...acts]}}
- const t=sceneT%20,beat=ACTAEON_BEATS.find(b=>t<b.until)||ACTAEON_BEATS[4];
+ const _panelBeat=[1,2,3,4],_bi=_st.done?4:(_st.stage===0?0:_panelBeat[_st.stage-1]);
+ const _bt=[0,5,7,10,17][_bi];
+ const t=_st.stage===0?Math.min(4.9,sceneT%5):Math.min(19.9,_bt+Math.min(2.8,(performance.now()-_st.at)/1000));
+ const beat=ACTAEON_BEATS[_bi];
  const A=[];
- if(reader)A.push(reader);
  // Artemis at veiled spring (tasteful: mist + veil, no nudity)
  A.push({sprite:'artemis-loose',a:.12*side,f:.66,s:1.02,veil:true,label:'Artemis'});
  if(t<7){const k=t<5?t/5:1;
@@ -524,7 +733,7 @@ function sceneActors(now){
   A.push({sprite:'ceryneian-hind',a:run*side,f:.5+Math.sin(t*3)*.04,s:.95,beast:'hind',label:'the stag',ph:'Actaeon stag (hind grid)'});
   A.push({sprite:'actaeon-hound',a:(run-.18)*side,f:.38,s:.8,beast:'hound',label:'the hounds'});
   A.push({sprite:'actaeon-hound',a:(run-.30)*side,f:.62,s:.8,beast:'hound'})}
- return{key,beat:beat.name,beatIndex:ACTAEON_BEATS.indexOf(beat),beats:ACTAEON_BEATS.length,caption:beat.caption,actors:A,t};
+ return{key,beat:beat.name,beatIndex:_bi,beats:ACTAEON_BEATS.length,caption:beat.caption,actors:A,t};
 }
 function drawSceneActor(ac,now){
  const pl=mythPlacement(),ang=pl.mythArc+ac.a,rn=bound(level)+ringWidth(level)*ac.f;
@@ -537,7 +746,7 @@ function drawReenact3D(now){if(!BISECT_ON||!hero||level>=11)return;
  const dt=sceneLast?Math.min(.05,(now-sceneLast)/1000):0;sceneLast=now;
  const key=mythKey();if(key!==sceneKey){sceneKey=key;sceneT=0}
  const bossNear=!gateOpen&&ehp>0&&Math.hypot(px-ex,py-ey)<95;
- const paused=mythDlgOpen||bossNear;
+ const paused=bossNear;
  if(!paused)sceneT+=dt;
  const sc=sceneActors(now);
  // spring pool + mist for Actaeon grove
@@ -580,9 +789,9 @@ function drawReenact3D(now){if(!BISECT_ON||!hero||level>=11)return;
  if(sc.caption&&bisectHalf(polar(px,py).ang)==='myth'){
   x.font='italic 12px Georgia';x.textAlign='center';
   const tw=Math.min(W-16,x.measureText(sc.caption).width+30);
-  x.fillStyle='rgba(8,10,24,.78)';x.beginPath();x.roundRect(W/2-tw/2,424,tw,24,12);x.fill();
-  x.strokeStyle='rgba(255,215,106,.55)';x.lineWidth=1;x.stroke();
-  x.fillStyle='#ffe9a8';x.fillText('🎭 '+sc.caption,W/2,440);
+  x.fillStyle='#ffd76a';x.beginPath();x.roundRect(W/2-tw/2,424,tw,24,3);x.fill();
+  x.strokeStyle='#14101f';x.lineWidth=2;x.stroke();
+  x.fillStyle='#14101f';x.font='bold italic 12px Georgia';x.fillText('🎭 '+sc.caption,W/2,440);
   if(sc.beats>1){for(let i=0;i<sc.beats;i++){const dx=W/2+(i-(sc.beats-1)/2)*11;
    x.fillStyle=i===sc.beatIndex?'#ffd76a':'rgba(255,233,168,.35)';
    x.beginPath();x.arc(dx,455,i===sc.beatIndex?3:2,0,7);x.fill()}}}
@@ -590,7 +799,7 @@ function drawReenact3D(now){if(!BISECT_ON||!hero||level>=11)return;
 window.PUGNA_SCENE={registry:()=>({full:['ascent-4'],stubs:Object.keys(SCENE_STUBS),
   placeholders:['Actaeon stag (ceryneian-hind grid)','Daphne (bellerophon-bridle stand-in)']}),
  state:()=>{const sc=sceneActors(performance.now());return{key:sc.key,beat:sc.beat,beatIndex:sc.beatIndex,beats:sc.beats,t:sceneT,caption:sc.caption,
-  actors:sc.actors.map(a=>({sprite:a.sprite||a.emblem,label:a.label||null,ph:a.ph||null,a:a.a,f:a.f,alpha:a.alpha==null?1:a.alpha}))}},
+  stage:mythStageState(sc.key).stage,stance:mythStageState(sc.key).stance,done:mythStageState(sc.key).done,actors:sc.actors.map(a=>({sprite:a.sprite||a.emblem,label:a.label||null,ph:a.ph||null,a:a.a,f:a.f,alpha:a.alpha==null?1:a.alpha}))}},
  seek:t=>{sceneT=t;return window.PUGNA_SCENE.state()}};
 window.PUGNA_RING={expand:1.38,bandFactor:1.33,mythArc:MYTH_ARC,
  half:()=>bisectHalf(polar(px,py).ang),placement:()=>mythPlacement()};
@@ -801,25 +1010,10 @@ function mythDlgAdvance(){if(!mythDlgOpen||!mythDlg)return false;
 function mythDlgChoose(i){if(!mythDlgOpen||!mythDlg)return false;
  const ch=mythDlg.currentChoices();if(!ch[i])return false;
  mythDlgAppend({speaker:'you',text:ch[i].text});mythDlg.choose(i);return mythDlgAdvance()}
-function openMythDialogue(key){key=key||mythKey();const story=MYTH_STORIES[key];
- if(!story||mythDlgOpen||!hero||over)return false;
- if(key===mythKey()&&mythIsHeard())return false;
- mythDlg=new HouseMyth(story,hero.name==='HESTIA'?'hestia':'hades');
- mythDlgKey=key;mythDlgOpen=true;mythDlgOpenedAt=performance.now();keys={};jx=0;jy=0;
- const el=document.getElementById('mythDlg');if(!el){mythDlgOpen=false;mythDlg=null;return false}
- const rd=mythReader(key);
- el.innerHTML='<h2>📜 '+mythEsc(story.meta.title)+'</h2><div class="mythSrc">'+mythEsc(story.meta.source)+'</div>'+(rd?'<div class="mythReader"><div class="mythReaderChip" id="mythReaderChip" role="img" aria-label="'+mythEsc(rd.name)+'"></div><div><div class="mythReaderName">'+mythEsc(rd.name)+' reads</div><div class="mythReaderWhy">'+mythEsc(rd.why)+'</div></div><button type="button" id="mythTts" aria-pressed="'+mythTtsOn+'">'+(mythTtsOn?'🔊 Reading':'🔇 Read aloud')+'</button></div>':'')+
-  '<div id="mythLog"></div><div id="mythActs"></div>'+
-  '<div class="mythHint">tap to advance · the mountain waits</div>';
- el.onclick=e=>{if(e.target.closest('button'))return;
-  if(mythDlg&&!mythDlg.currentChoices().length)mythDlgAdvance()};
- el.classList.remove('hidden');
- if(rd){const chip=document.getElementById('mythReaderChip');if(chip&&typeof SPRITES!=='undefined'&&SPRITES[rd.sprite])chip.style.backgroundImage='url('+SPRITES[rd.sprite]+')';
-  const tb=document.getElementById('mythTts');if(tb)tb.onclick=()=>{mythTtsOn=!mythTtsOn;try{localStorage.setItem('pugna.mythTts',mythTtsOn?'1':'0')}catch(e){}tb.textContent=mythTtsOn?'🔊 Reading':'🔇 Read aloud';tb.setAttribute('aria-pressed',mythTtsOn);if(!mythTtsOn)mythSpeakStop();else mythSpeak(rd.intro)};
-  mythDlgAppend({speaker:rd.name.toLowerCase(),text:rd.intro})}
- mythDlgAdvance();
- try{if(AC)sfx.ui()}catch(e){}
- return true}
+function openMythDialogue(key){/* NO TEXTBOX (Matthew 2026-12-18):
+ myths are told in-world in three acts — walk the myth half. */
+ msg('🎭 No textbox — walk the myth half: Homer, Virgil, Plato and Socrates tell it in three acts.');
+ return false}
 function closeMythDialogue(silent){mythSpeakStop();const el=document.getElementById('mythDlg');
  if(el)el.classList.add('hidden');
  if(mythDlgOpen&&!silent){const pausedFor=performance.now()-mythDlgOpenedAt;
@@ -836,7 +1030,7 @@ function finishMythDialogue(){if(!mythDlg)return false;const v=mythDlg.vars;myth
  try{hud();renderMountain()}catch(e){}
  return true}
 window.PUGNA_MYTH={MYTHS,MYTH_READERS,mythReader,myth,mythKey,hearMyth,mythIsHeard,mythPersisted,mythStonePos,
- heardRun:()=>[...mythHeardRun],bossDown:()=>[...mythBossDown],count:()=>mythsHeardRun,
+ heardRun:()=>[...mythHeardRun],bossDown:()=>[...mythBossDown],count:()=>mythsHeardRun,stages:()=>({key:mythKey(),...mythStageState(),lines:mythStageLines(),choices:mythStageChoices(),orators:MYTH_ORATORS.map(o=>o.name),speed:mythStageSpeedFactor()}),stagePoint:mythStagePoint,stancePoint:mythStancePoint,triggerStage:i=>mythStageTrigger(i,performance.now()),chooseStance:s2=>mythChooseStance(s2,performance.now()),
  lens:(heroName,i,down)=>{const m=MYTHS[down?'descent':'ascent'][i||0];return heroName==='HESTIA'?m.hestia:m.hades},placement:mythPlacement,placements:()=>({ascent:Array.from({length:12},(_,i)=>mythPlacement(i,false)),descent:Array.from({length:12},(_,i)=>mythPlacement(i,true))}),stories:MYTH_STORIES,HouseMyth,openDialogue:openMythDialogue,advance:mythDlgAdvance,choose:mythDlgChoose,snapshot:mythSnapshot,stance:()=>mythStance,modifier:()=>mythBossModifier,firstVolleyCd:mythFirstVolleyCd,tune:MYTH_BOSS_TUNE,firstDiveCd:mythFirstDiveCd,diveTune:MYTH_DIVE_TUNE,firstVineCd:mythFirstVineCd,vineTune:MYTH_VINE_TUNE,firstCharmMs:mythFirstCharmMs,charmTune:MYTH_CHARM_TUNE,firstCourtCd:mythFirstCourtCd,courtTune:MYTH_COURT_TUNE};
 
 const depthWord=()=>isDown()?'Depth':'Ring';
@@ -1831,7 +2025,7 @@ function grantCardCharge(card,reversed,how){
 function resetCardHand(){cardHand=[];cardProjectiles=[];cardBurn=null;cardCdUntil=0;cardPlays=0;refreshCardSlot()}
 function cardSlotBlockReason(){if(!hero||over)return'—';
  if(!cardHand.length)return'NO CARD';
- if(altarPending||mythDlgOpen)return'WAIT';
+ if(altarPending)return'WAIT';
  if(gateOpen||ehp<=0)return'GATE OPEN';
  if(level===0&&phase!=='battle'&&!isDown())return'AXE FIRST';
  if(typeof zeusCloudUntouchable==='function'&&zeusCloudUntouchable())return'ZEUS IN CLOUDS';
@@ -1879,7 +2073,7 @@ function applyCardHit(pr){if(ehp<=0||over)return;const now=performance.now(),E=C
  if(pr.id==='major_15'){php=Math.min(pmax,php+8);floater('🗝️ +8 HP taken',px,py-40,'#c9b8ff')}
  if(pr.id==='major_21'){php=Math.min(pmax,php+8);shake=14}
  feelEnemyHit(now,crit,true);hud();checkWin();refreshCardSlot()}
-function cardTick(now,dt){if(!hero||over||altarPending||mythDlgOpen)return;
+function cardTick(now,dt){if(!hero||over||altarPending)return;
  if(cardBurn&&ehp>0){if(now>cardBurn.until)cardBurn=null;
   else if(now>=cardBurn.tickAt){cardBurn.tickAt=now+900;ehp-=cardBurn.dmg;
    floater('🔥 -'+cardBurn.dmg+' burn',ex,ey-40,'#ff8a3a');
@@ -2558,20 +2752,21 @@ function msg(t){$('msg').textContent=t}
    counts start/ring-3/gates/summit/descend-click/charon-paid-return. */
 function objectiveText(){try{
   if(!hero||over)return'';
-  if(mythBossDown.has(mythKey())&&!mythIsHeard())return'🎯 Hear the myth — walk to the glowing 📜 inscription stone.';
+  if(!mythIsHeard()){const _st=mythStageState();if(mythBossDown.has(mythKey()))return _st.stage<4?'🎯 Gatekeeper down — walk the myth stages: '+MYTH_ORATORS[_st.stage].panel+' with '+MYTH_ORATORS[_st.stage].name+'.':'🎯 Stand on a stance stone: PITY, ACCUSE or SILENCE.'}
   if(level===0&&!isDown()){
     if(gateOpen)return'🎯 Gate glows — walk inward through it.';
     if(phase==='intro')return'🎯 Watch Hermes — the golden axe is coming.';
     if(phase==='retrieve'||!hasAxe)return'🎯 Retrieve the golden axe from the river.';
-    return'🎯 Strike Hermes — beat him to open the gate.'}
+    return mythIsHeard()?'🎯 Strike Hermes — beat him to open the gate.':'🎯 Beat Hermes, or walk the myth stages on the opposite half.'}
   if(gateOpen)return level===11
     ?(isDown()?'🎯 Walk inward — reunite with Persephone.':'🎯 Walk inward — take the throne.')
     :'🎯 Gate '+(level+1)+' glows — walk inward'+(isDown()?' and down':'')+'.';
   if(level===11&&!isDown()&&typeof zeusCloud!=='undefined'){
     if(zeusCloud.state==='rise'||zeusCloud.state==='cloud')return'🎯 Zeus is in the clouds — dodge the gold circles!';
     if(zeusCloud.state==='fall')return'🎯 Zeus descends — strike now!';}
-  if(level===3&&!isDown())return mythIsHeard()?'🎯 Artemis: first wall — strafe her aim, dodge the moonbeam.':'🎯 Hear Myth IV (Actaeon) at the 📜 stone — then face Artemis, first wall.';
-  return'🎯 Beat '+foe().name+' — then through the glowing gate.';
+  if(level===3&&!isDown()&&mythIsHeard())return'🎯 Artemis: first wall — strafe her aim, dodge the moonbeam.';
+  if(!mythIsHeard()){const _st=mythStageState();return _st.stage<4?'🎯 Beat '+foe().name+', or walk the myth stages '+mythPlacement().side+' — '+MYTH_ORATORS[_st.stage].panel+'.':'🎯 Stand on a stance stone: PITY, ACCUSE or SILENCE.'}
+   return'🎯 Beat '+foe().name+' — then through the glowing gate.';
  }catch(e){return''}}
 var __objText='',__objAt=0;
 function refreshObjective(){try{
@@ -3035,7 +3230,7 @@ function strike(){if(!hero||over||altarPending)return;const _ns=performance.now(
  if(strikeRealmBeast(now))return;
   if(strikeBeast(now))return;
   if(gateOpen){msg('⛩️ Gate open — walk inward.');return}
-  if(ehp<=0){msg('🔒 '+foe().name+' has fallen — hear the myth at the glowing 📜 inscription stone to open the gate.');return}
+  if(ehp<=0){msg('🔒 '+foe().name+' has fallen — walk the myth stages on the myth half to open the gate.');return}
  if(dist()>(level===11?72:46)){msg(level===11?(zeusCloudUntouchable()?'☁️ Zeus is up in the clouds — too high to strike. Dodge the thunderbolts until he descends!':`Too far — ${foe().name} fills the hall. Close in under their guard.`):'Too far — close the distance on the ring.');return}
  if(zeusCloudUntouchable()){floaterBig('☁️ TOO HIGH — DODGE!',ex,ey-64,'#c9d4f8');msg('☁️ Your axe cuts cloud. Zeus is untouchable up there — dodge the gold circles, then strike as he descends!');return}
  if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}
@@ -3054,7 +3249,7 @@ function strike(){if(!hero||over||altarPending)return;const _ns=performance.now(
  if(combo>=3)floater(combo+'× combo',px,py-44,'#9fe8a8');
  buzz(crit||counterMult>1?45:18);feelEnemyHit(now,crit||counterMult>1,false);
  ex+=(ex-px)*(crit?.11:.06);ey+=(ey-py)*(crit?.11:.06);confineFighters();hud();checkWin();feelHitstop(ehp<=0?FEEL.hitstopKill:(crit?FEEL.hitstopCrit:FEEL.hitstopStrike))}
-function special(){if(!hero||over||gateOpen||altarPending)return;if(ehp<=0){msg('🔒 '+foe().name+' has fallen — hear the myth at the glowing 📜 inscription stone to open the gate.');return}const _nsp=performance.now();if(_nsp<heroStaggerUntil||_nsp<dodgeUntil)return;if(level===0&&phase!=='battle'){msg('🪓 Retrieve the golden axe first!');return}if(energy<altarSpecCost()){msg('Special needs '+altarSpecCost()+' ⚡ — strike and guard to build it.');return}
+function special(){if(!hero||over||gateOpen||altarPending)return;if(ehp<=0){msg('🔒 '+foe().name+' has fallen — walk the myth stages on the myth half to open the gate.');return}const _nsp=performance.now();if(_nsp<heroStaggerUntil||_nsp<dodgeUntil)return;if(level===0&&phase!=='battle'){msg('🪓 Retrieve the golden axe first!');return}if(energy<altarSpecCost()){msg('Special needs '+altarSpecCost()+' ⚡ — strike and guard to build it.');return}
  if(zeusCloudUntouchable()){msg('☁️ Zeus is in the clouds — save the special for his descent. Dodge!');return}
  if(dist()>(level===11?92:64)){msg('Special needs you closer.');return}if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}energy-=altarSpecCost();heroActStart=performance.now();heroActUntil=heroActStart+1100;heroActSprite=hero.specSprite||hero.actSprite;face=screenDir(ex-px,ey-py)||face;heroFaceLockUntil=now+1150;const d=Math.round((hero.spec+runAtkBonus*2)*(.85+Math.random()*.4));ehp-=d;shake=11;
  enemyFlash=performance.now()+220;
@@ -3150,7 +3345,7 @@ function introTick(now){if(!axeFrom||!axeTo)return;
   floaterBig('🪓 GOLDEN AXE!',px,py-52,'#ffe9a8');
   $('fist').innerHTML='🪓<small>AXE</small>';
   enemyAtkAt=now+1400;
-  hearMyth('axe');msg('🪽 Hermes raises his caduceus: “Honest hands. Now prove them — golden axe against caduceus!”');hud()}
+  msg('🎭 Myth I stages wait on the myth half. 🪽 Hermes raises his caduceus: “Honest hands. Now prove them — golden axe against caduceus!”');hud()}
 }
 function clampPlayer(){
  let p=polar(px,py);
@@ -3160,7 +3355,7 @@ function clampPlayer(){
  const atGate=gateOpen&&angDiff(p.ang,gateAngle(level))<.22;
  if(p.rn<inner&&!atGate){if(p.rn<.001){const q=at(inner,Math.PI);px=q.x;py=q.y}else{const s=inner/p.rn;px=CX+(px-CX)*s;py=CY+(py-CY)*s}}
 }
-function update(now,dt){if(!hero||over||altarPending||mythDlgOpen)return;
+function update(now,dt){if(!hero||over||altarPending)return;
  let mx=jx,my=jy;
  if(keys.ArrowLeft||keys.KeyA)mx=-1;if(keys.ArrowRight||keys.KeyD)mx=1;if(keys.ArrowUp||keys.KeyW)my=-1;if(keys.ArrowDown||keys.KeyS)my=1;
  const m=Math.hypot(mx,my);if(m>1){mx/=m;my/=m}
@@ -3173,10 +3368,10 @@ function update(now,dt){if(!hero||over||altarPending||mythDlgOpen)return;
    /* FACING: screen-space velocity, locked through strike/special so a held
       stick cannot flip the chop back right mid-swing (Matthew 2026-12-18) */
    if(m>.12&&!_dodge&&now>=heroFaceLockUntil){const _sf=screenDir(vx,vy);if(_sf)face=_sf}
-   const vm=Math.hypot(vx,vy)||1,sp=(poseidonGift==='tide'?134:114)*Math.min(1,m)*_spd*(now<baRootUntil?.35:1);
+   const vm=Math.hypot(vx,vy)||1,sp=(poseidonGift==='tide'?134:114)*Math.min(1,m)*_spd*(now<baRootUntil?.35:1)*mythStageSpeedFactor();
    if(m>.12){feelMoveX=vx/vm;feelMoveY=vy/vm;feelMoveAt=now}
    px+=vx/vm*sp*dt;py+=vy/vm*sp*dt;
- }else{const _sp=(poseidonGift==='tide'?134:114)*_spd*(now<baRootUntil?.35:1);if(m>.12&&!_dodge&&now>=heroFaceLockUntil&&Math.abs(mx)>.12)face=mx>=0?1:-1;if(m>.12){feelMoveX=mx;feelMoveY=my;feelMoveAt=now}px+=mx*_sp*dt;py+=my*_sp*dt}
+ }else{const _sp=(poseidonGift==='tide'?134:114)*_spd*(now<baRootUntil?.35:1)*mythStageSpeedFactor();if(m>.12&&!_dodge&&now>=heroFaceLockUntil&&Math.abs(mx)>.12)face=mx>=0?1:-1;if(m>.12){feelMoveX=mx;feelMoveY=my;feelMoveAt=now}px+=mx*_sp*dt;py+=my*_sp*dt}
  if(_dodge){px+=dodgeVx*FEEL.dodgeSpeed*dt;py+=dodgeVy*FEEL.dodgeSpeed*dt;
   if(now-feelDustAt>34){feelDustAt=now;feelTrail.push({x:px,y:py,until:now+240});
    particles.push({x:px,y:py,vx:-dodgeVx*14+(Math.random()-.5)*8,vy:-6,col:'rgba(232,213,163,.75)',until:now+430,born:now,sz:2.2})}}
@@ -6649,7 +6844,7 @@ function draw3D(now,dt){
  drawDescentScenery(now); // braziers, chains, asphodel (descent only)
  flushStackProps(.55,1e9); // far stacked props behind shades/NPCs
  drawShades3D(now);       // the common dead, wandering (descent only)
- drawLiminals3D(now);drawReenact3D(now);drawMythStone(now);     // first-ring commons: pagans, liminal gods, dumb props
+ drawLiminals3D(now);drawReenact3D(now);drawMythStone(now);drawMythStages(now); /* bubble overlay after minimap */     // first-ring commons: pagans, liminal gods, dumb props
  // gates: next ones up the spiral, then this ring's gate
  for(let ring=Math.min(11,level+2);ring>level;ring--)drawGate3D(ring,now);
  drawGate3D(level,now);
@@ -6702,6 +6897,7 @@ function draw3D(now,dt){
  x.restore();
  x.font='10px Georgia';x.textAlign='center';x.fillStyle='#e8d5a3';
  x.fillText(`${depthWord().toUpperCase()} ${level+1} / 12`,312,288);
+ if(mythBubblePending){const b=mythBubblePending;drawComicBubble(b.qx,b.qy,b.headY,b.title,b.text,b.accent)}
  // ambient embers drifting off the terraces
  if(particles.length<110&&Math.random()<.35){const a=camAng+(Math.random()-.5)*1.6,rn=Math.max(.03,pp.rn-Math.random()*.16);
    const ep=at(rn,a);particles.push({x:ep.x,y:ep.y,vx:(Math.random()-.5)*5,vy:isDown()?8+Math.random()*9:-7-Math.random()*8, // motes sink below
@@ -6822,7 +7018,7 @@ function checkpoint(){
   clearedOnce:clearedOnce.slice(),foundRings:artifacts.filter(a=>a.found).map(a=>a.ring),
   foundCount:foundCount,runAtkBonus:runAtkBonus,banishCount:banishCount,zeusHpSaved:zeusHpSaved,
   storiesHeard:storiesHeard,dumbDone:dumbDone,realmBeastsSlain:realmBeastsSlain,
-  mythHeard:[...mythHeardRun],mythBossDown:[...mythBossDown],mythsHeardRun:mythsHeardRun,mythStance:mythStance,
+  mythHeard:[...mythHeardRun],mythBossDown:[...mythBossDown],mythsHeardRun:mythsHeardRun,mythStance:mythStance,mythStages:JSON.parse(JSON.stringify(mythStageRun)),
   runCards:JSON.parse(JSON.stringify(runCards)),cardHand:JSON.parse(JSON.stringify(cardHand)),
   cardPlays:cardPlays,openingId:openingCard?openingCard[0]:null,openingReversed:!!openingReversed,
   cardCritBonus:cardCritBonus,cardGateHeal:cardGateHeal,
@@ -6869,7 +7065,7 @@ function continueRun(){
  placeArtifacts();(c.foundRings||[]).forEach(r=>{const a=artifacts.find(a=>a.ring===r);if(a)a.found=true});
  foundCount=artifacts.filter(a=>a.found).length;
  mythHeardRun=new Set(c.mythHeard||[]);mythBossDown=new Set(c.mythBossDown||[]);
- mythsHeardRun=c.mythsHeardRun||mythHeardRun.size;mythStance=c.mythStance||'';
+ mythsHeardRun=c.mythsHeardRun||mythHeardRun.size;mythStance=c.mythStance||'';mythStageRun=c.mythStages||{};
  runCards=Array.isArray(c.runCards)?c.runCards:runCards;
  cardHand=Array.isArray(c.cardHand)?c.cardHand:cardHand;cardPlays=c.cardPlays||0;
  openingCard=c.openingId?(TAROT_MAJOR.find(m=>m[0]===c.openingId)||openingCard):openingCard;
