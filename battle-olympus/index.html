@@ -6796,4 +6796,229 @@ function draw(now){requestAnimationFrame(draw);
    x.fillText(f.t,f.x,f.y-(900-(f.until-now))*.02)});
 }
 requestAnimationFrame(draw);
-</script><noscript><div style="padding:24px;font-family:Georgia,serif;color:#e8d5a3;background:#070a16"><h1>Pugna Olympi (Battle Olympus) — Fight the Twelve Gods</h1><p>A free Greek mythology browser game by Ealdforn Studios. Play as Hades or Hestia: retrieve Hermes' golden axe, ascend the twelve concentric rings of Mount Olympus battling Dionysus, Aphrodite, Artemis, Apollo, Demeter, Hephaestus, Ares, Athena, Hera and Poseidon, and face Zeus in his dimensional throne room — The Ascent is free; the Descent (Katabasis) is Charon-locked — one $1.61 obol at Stripe opens the twelve Underworld depths past Charon, the Erinyes and the Judgement to Persephone and the Moirae, permanently. The rings API (api.html) stays open to inspect. Enable JavaScript to play.</p></div></noscript><script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script></body></html>
+</script><noscript><div style="padding:24px;font-family:Georgia,serif;color:#e8d5a3;background:#070a16"><h1>Pugna Olympi (Battle Olympus) — Fight the Twelve Gods</h1><p>A free Greek mythology browser game by Ealdforn Studios. Play as Hades or Hestia: retrieve Hermes' golden axe, ascend the twelve concentric rings of Mount Olympus battling Dionysus, Aphrodite, Artemis, Apollo, Demeter, Hephaestus, Ares, Athena, Hera and Poseidon, and face Zeus in his dimensional throne room — The Ascent is free; the Descent (Katabasis) is Charon-locked — one $1.61 obol at Stripe opens the twelve Underworld depths past Charon, the Erinyes and the Judgement to Persephone and the Moirae, permanently. The rings API (api.html) stays open to inspect. Enable JavaScript to play.</p></div></noscript><script>
+/* ===== SAVE PROGRESS + PROMETHEUS TEST DOOR (Matthew 2026-12-18) =====
+   "save our progress i don't wanna keep replaying every time I wanna be
+   able to test all the way through" + "hide test tools behind
+   Prometheus. Tap Prometheus chained Ring1 commons (long press /
+   repeated taps) opens test menu ring jump etc. ?test=1 also works.
+   Promotion law hidden door."
+   Checkpoint lives in the save envelope (pugnaSaveData.runCheckpoint),
+   autosaved on ring entry / gate open / myth heard / altar pick and
+   every 2.5s in-run. Continue button on the title. Death or summit
+   clears it. Test tools are NOT in normal UI: Prometheus taps or
+   ?test=1 only. Descent jumps still respect the Charon lock. */
+(function(){
+'use strict';
+const TEST_Q=new URLSearchParams(location.search).get('test')==='1';
+let godMode=false,restoring=false,promTaps=[],promPressAt=0,promPressPos=null;
+const heroKey=()=>hero&&hero.name==='HESTIA'?'hestia':'hades';
+function checkpoint(){
+ if(!hero||over||runFinished)return null;
+ return{v:1,at:new Date().toISOString(),hero:heroKey(),route:route,difficulty:difficulty,
+  level:level,php:Math.round(php),pmax:pmax,energy:energy,score:score,
+  elapsed:Math.round(performance.now()-runStart),px:Math.round(px),py:Math.round(py),camAng:camAng,
+  phase:phase,hasAxe:!!hasAxe,gateOpen:!!gateOpen,ehp:Math.round(ehp),
+  clearedOnce:clearedOnce.slice(),foundRings:artifacts.filter(a=>a.found).map(a=>a.ring),
+  foundCount:foundCount,runAtkBonus:runAtkBonus,banishCount:banishCount,zeusHpSaved:zeusHpSaved,
+  storiesHeard:storiesHeard,dumbDone:dumbDone,realmBeastsSlain:realmBeastsSlain,
+  mythHeard:[...mythHeardRun],mythBossDown:[...mythBossDown],mythsHeardRun:mythsHeardRun,mythStance:mythStance,
+  runCards:JSON.parse(JSON.stringify(runCards)),cardHand:JSON.parse(JSON.stringify(cardHand)),
+  cardPlays:cardPlays,openingId:openingCard?openingCard[0]:null,openingReversed:!!openingReversed,
+  cardCritBonus:cardCritBonus,cardGateHeal:cardGateHeal,
+  altarTotals:JSON.parse(JSON.stringify(altarTotals)),altarOffered:JSON.parse(JSON.stringify(altarOffered)),
+  altarSpecTax:!!altarSpecTax,poseidonGift:poseidonGift};
+}
+function saveCheckpoint(why){
+ const c=checkpoint();if(!c)return false;
+ pugnaSaveData.runCheckpoint=c;const ok=pugnaWriteSave(false);
+ if(ok)refreshContinue();return ok;
+}
+function readCheckpoint(){
+ const c=pugnaSaveData&&pugnaSaveData.runCheckpoint;
+ if(!c||c.v!==1||typeof c.level!=='number'||c.level<0||c.level>11)return null;
+ if(c.hero!=='hades'&&c.hero!=='hestia')return null;
+ return c;
+}
+function clearCheckpoint(){
+ if(pugnaSaveData&&pugnaSaveData.runCheckpoint){delete pugnaSaveData.runCheckpoint;pugnaWriteSave(false)}
+ refreshContinue();
+}
+function continueRun(){
+ const c=readCheckpoint();if(!c){msg('No saved climb on this device yet.');return false}
+ if(c.route==='katabasis'&&!katabasisUnlocked()){openCharonGate();return false}
+ restoring=true;
+ route=c.route==='katabasis'?'katabasis':'olympus';
+ $('routeUp').classList.toggle('selected',route==='olympus');
+ $('routeDown').classList.toggle('selected',route==='katabasis');
+ difficulty=c.difficulty==='normal'?'normal':'easy';
+ $('modeEasy').classList.toggle('selected',difficulty==='easy');
+ $('modeNormal').classList.toggle('selected',difficulty==='normal');
+ start(c.hero);
+ level=c.level;phase=c.level>0||c.hasAxe?'battle':(c.phase||'intro');
+ hasAxe=!!c.hasAxe||c.level>0;axeState=hasAxe?'taken':axeState;
+ if(hasAxe)$('fist').innerHTML='🪓<small>AXE</small>';
+ setupLevel();
+ /* restore run state over the fresh start */
+ pmax=c.pmax||pmax;php=Math.max(1,Math.min(pmax,c.php||php));energy=c.energy!=null?c.energy:energy;
+ score=c.score||0;runAtkBonus=c.runAtkBonus||0;banishCount=c.banishCount||0;
+ zeusHpSaved=c.zeusHpSaved!=null?c.zeusHpSaved:null;
+ storiesHeard=c.storiesHeard||0;dumbDone=c.dumbDone||0;realmBeastsSlain=c.realmBeastsSlain||0;
+ clearedOnce=Array.isArray(c.clearedOnce)?c.clearedOnce.slice(0,12):clearedOnce;
+ while(clearedOnce.length<12)clearedOnce.push(false);
+ placeArtifacts();(c.foundRings||[]).forEach(r=>{const a=artifacts.find(a=>a.ring===r);if(a)a.found=true});
+ foundCount=artifacts.filter(a=>a.found).length;
+ mythHeardRun=new Set(c.mythHeard||[]);mythBossDown=new Set(c.mythBossDown||[]);
+ mythsHeardRun=c.mythsHeardRun||mythHeardRun.size;mythStance=c.mythStance||'';
+ runCards=Array.isArray(c.runCards)?c.runCards:runCards;
+ cardHand=Array.isArray(c.cardHand)?c.cardHand:cardHand;cardPlays=c.cardPlays||0;
+ openingCard=c.openingId?(TAROT_MAJOR.find(m=>m[0]===c.openingId)||openingCard):openingCard;
+ openingReversed=!!c.openingReversed;cardCritBonus=c.cardCritBonus||0;cardGateHeal=c.cardGateHeal||0;
+ altarTotals=c.altarTotals||altarTotals;altarOffered=c.altarOffered||{};altarSpecTax=!!c.altarSpecTax;
+ poseidonGift=c.poseidonGift||null;giftPending=false;
+ gateOpen=!!c.gateOpen;
+ if(mythBossDown.has(mythKey()))ehp=0;else if(typeof c.ehp==='number'&&c.ehp>0)ehp=Math.min(emax,c.ehp);
+ if(gateOpen)ehp=0;
+ if(typeof c.px==='number'){px=c.px;py=c.py;camAng=c.camAng!=null?c.camAng:camAng}
+ runStart=performance.now()-(c.elapsed||0);runMs=c.elapsed||0;over=false;runFinished=false;
+ truce=c.level===0&&!gateOpen;
+ refreshCardSlot();hud();updateTimer();renderMountain();
+ msg('💾 Continued — '+(isDown()?'Depth ':'Ring ')+(level+1)+'/12 · '+hero.name+' · '+Math.ceil(php)+'/'+pmax+' HP. The mountain remembers where you left it.');
+ restoring=false;saveCheckpoint('continue');
+ return true;
+}
+/* ---- Continue button on the title ---- */
+function refreshContinue(){
+ const box=$('choose');if(!box)return;
+ let b=document.getElementById('continueBtn'),e=document.getElementById('eraseSaveBtn');
+ const c=readCheckpoint();
+ if(!c){if(b)b.remove();if(e)e.remove();return}
+ if(!b){b=document.createElement('button');b.id='continueBtn';
+  b.style.cssText='border-color:#ffe9a8;background:#3a2c10';
+  b.onclick=()=>continueRun();box.insertBefore(b,box.firstChild)}
+ if(!e){e=document.createElement('button');e.id='eraseSaveBtn';
+  e.style.cssText='opacity:.75;font-size:13px';
+  e.onclick=()=>{clearCheckpoint();msg('Saved climb erased. Fresh mountain.')};
+  box.appendChild(e)}
+ const where=(c.route==='katabasis'?'Depth ':'Ring ')+(c.level+1)+'/12';
+ b.innerHTML='💾 CONTINUE — '+where+'<small>'+(c.hero==='hestia'?'🔥 Hestia':'🗝️ Hades')+' · '+
+  Math.ceil(c.php)+'/'+c.pmax+' HP · '+(c.difficulty==='normal'?'NORMAL':'EASY')+' · '+fmtMs(c.elapsed||0)+
+  ' · saved '+(c.at?new Date(c.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'')+'</small>';
+ e.innerHTML='🗑️ Erase saved climb<small>start the mountain over</small>';
+}
+/* ---- autosave hooks ---- */
+const _setupLevel=setupLevel;
+setupLevel=function(){const r=_setupLevel.apply(this,arguments);
+ if(hero&&!over&&!restoring)setTimeout(()=>saveCheckpoint('ring-entry'),60);return r};
+const _checkWin=checkWin;
+checkWin=function(){const was=gateOpen;const r=_checkWin.apply(this,arguments);
+ if(hero&&!over)setTimeout(()=>saveCheckpoint('gate'),80);return r};
+const _hearMyth=hearMyth;
+hearMyth=function(){const r=_hearMyth.apply(this,arguments);
+ if(r&&hero&&!over)setTimeout(()=>saveCheckpoint('myth'),80);return r};
+if(typeof pickAltar==='function'){const _pickAltar=pickAltar;
+ pickAltar=function(){const r=_pickAltar.apply(this,arguments);
+  setTimeout(()=>saveCheckpoint('altar'),80);return r}}
+const _finishRun=finishRun;
+finishRun=function(won){const r=_finishRun.apply(this,arguments);
+ clearCheckpoint();return r}; /* death or summit: the climb is done */
+setInterval(()=>{if(hero&&!over&&!runFinished&&!restoring)saveCheckpoint('tick')},2500);
+addEventListener('pagehide',()=>{if(hero&&!over)saveCheckpoint('hide')});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&hero&&!over)saveCheckpoint('hidden')});
+/* ---- test tools (Prometheus door / ?test=1) ---- */
+function testJump(n){
+ if(n<0||n>11)return;
+ if(isDown()&&!katabasisUnlocked()){msg('🔒 Charon still holds the descent.');return}
+ if(!hero)start('hades');
+ level=n;phase='battle';hasAxe=true;axeState='taken';over=false;runFinished=false;
+ $('fist').innerHTML='🪓<small>AXE</small>';$('banner').classList.add('hidden');
+ $('choose').classList.add('hidden');$('joy').classList.remove('hidden');$('btns').classList.remove('hidden');
+ document.body.classList.add('playing');
+ const p=at(isDown()?1.045:.965,Math.PI/2);px=p.x;py=p.y;camAng=Math.PI/2;
+ setupLevel();enemyAtkAt=performance.now()+2500;hud();renderMountain();
+ msg('🔥 Prometheus: '+(isDown()?'Depth ':'Ring ')+(n+1)+'/12 — '+foe().name+' waits.');
+ saveCheckpoint('test-jump');renderTestMenu();
+}
+function testSkip(){
+ if(!hero||over)return;
+ if(!mythIsHeard())hearMyth('inscription');
+ ehp=0;checkWin();gateOpen=true;hud();renderMountain();
+ msg('🔥 Prometheus: gatekeeper skipped — gate open, walk inward.');
+ saveCheckpoint('test-skip');renderTestMenu();
+}
+function renderTestMenu(){
+ let m=document.getElementById('testMenu');
+ if(!m){m=document.createElement('div');m.id='testMenu';
+  m.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:60;background:rgba(16,10,6,.94);'+
+   'border:1px solid #ff9a6a;border-radius:14px;padding:10px;color:#f2ead8;font-family:Georgia,serif;'+
+   'max-height:52vh;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.6)';
+  document.body.appendChild(m)}
+ const ringBtns=Array.from({length:12},(_,i)=>
+  '<button data-jump="'+i+'" style="margin:2px;padding:8px 0;width:15%;border-radius:8px;border:1px solid '+
+  (hero&&level===i?'#ffe9a8':'#7a5a3a')+';background:'+(hero&&level===i?'#5a3a10':'#241408')+
+  ';color:#ffe9a8;font-family:Georgia,serif">'+(i+1)+'</button>').join('');
+ m.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center">'+
+  '<b>🔥 PROMETHEUS · DEV</b><span style="opacity:.8;font-size:12px">'+
+  (hero?hero.name+' · '+(isDown()?'Depth ':'Ring ')+(level+1)+'/12 · '+Math.ceil(php)+'/'+pmax+' HP':'no run yet')+
+  '</span><button id="testClose" style="padding:6px 12px;border-radius:8px;border:1px solid #7a5a3a;background:#241408;color:#ffe9a8">✕</button></div>'+
+  '<div style="margin:6px 0 2px;font-size:12px;opacity:.85">Jump '+(isDown()?'depth':'ring')+' (route as chosen on title):</div>'+ringBtns+
+  '<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">'+
+  '<button id="testSkip" style="padding:9px 12px;border-radius:9px;border:1px solid #ff9a6a;background:#4a2410;color:#ffe9a8">⏭️ Skip gatekeeper</button>'+
+  '<button id="testGod" style="padding:9px 12px;border-radius:9px;border:1px solid '+(godMode?'#9fe8a8':'#7a5a3a')+';background:#241408;color:#ffe9a8">'+(godMode?'🛡️ GOD ON':'🛡️ God mode')+'</button>'+
+  '<button id="testHeal" style="padding:9px 12px;border-radius:9px;border:1px solid #7a5a3a;background:#241408;color:#ffe9a8">❤️ Full heal + ⚡</button>'+
+  '<button id="testSave" style="padding:9px 12px;border-radius:9px;border:1px solid #7a5a3a;background:#241408;color:#ffe9a8">💾 Save now</button>'+
+  '</div><div style="margin-top:6px;font-size:11px;opacity:.7">Hidden door: tap Prometheus chained in Ring 1 five times, or long-press him. ?test=1 also opens this.</div>';
+ m.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>testJump(+b.dataset.jump));
+ m.querySelector('#testClose').onclick=()=>m.remove();
+ m.querySelector('#testSkip').onclick=testSkip;
+ m.querySelector('#testGod').onclick=()=>{godMode=!godMode;
+  msg(godMode?'🛡️ God mode ON — the house cannot fall.':'🛡️ God mode off.');renderTestMenu()};
+ m.querySelector('#testHeal').onclick=()=>{if(hero){php=pmax;energy=4;hud();
+  msg('❤️ Healed.');saveCheckpoint('test-heal')}renderTestMenu()};
+ m.querySelector('#testSave').onclick=()=>{msg(saveCheckpoint('manual')?'💾 Progress saved.':'Nothing to save yet.')};
+}
+setInterval(()=>{if(godMode&&hero&&!over){if(php<pmax){php=pmax;hud()}energy=4}},200);
+/* Prometheus chained in the Ring 1 commons: the hidden door */
+function promScreenPos(){
+ if(!hero||level!==0||isDown())return null;
+ const n=LIMINAL_UP.find(a=>a[0]==='Prometheus');if(!n)return null;
+ const pos=liminalPos(n,LIMINAL_UP.indexOf(n),performance.now());
+ if(viewMode!=='3d')return{x:pos.x,y:pos.y};
+ const q=project(pos.x,pos.y,performance.now());
+ if(q.f<.04)return null;
+ return{x:q.x,y:q.y-q.s*.05};
+}
+function canvasPoint(e){
+ const r=cv.getBoundingClientRect();
+ return{x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height};
+}
+function nearPrometheus(e){
+ const p=promScreenPos();if(!p)return false;
+ const t=canvasPoint(e);
+ return Math.hypot(t.x-p.x,t.y-p.y)<72;
+}
+cv.addEventListener('pointerdown',e=>{
+ if(!nearPrometheus(e)){promPressPos=null;return}
+ promPressAt=performance.now();promPressPos={x:e.clientX,y:e.clientY};
+ setTimeout(()=>{if(promPressPos&&performance.now()-promPressAt>=780){
+  promPressPos=null;promTaps=[];renderTestMenu();
+  msg('🔥 Prometheus: “I gave fire away. Take the shortcut too.”')}},800);
+});
+cv.addEventListener('pointerup',e=>{
+ const held=performance.now()-promPressAt;promPressPos=null;
+ if(held>=780||!nearPrometheus(e))return;
+ const now=performance.now();
+ promTaps=promTaps.filter(t=>now-t<4000);promTaps.push(now);
+ if(promTaps.length>=5){promTaps=[];renderTestMenu();
+  msg('🔥 Prometheus: “I gave fire away. Take the shortcut too.”')}
+ else if(promTaps.length===3)floaterBig('🔥 …',px,py-56,'#ff9a6a');
+});
+cv.addEventListener('pointercancel',()=>{promPressPos=null});
+window.PUGNA_TEST={open:renderTestMenu,jump:testJump,skip:testSkip,
+ get god(){return godMode},set god(v){godMode=!!v},
+ save:()=>saveCheckpoint('api'),checkpoint:readCheckpoint,continueRun:continueRun};
+refreshContinue();
+if(TEST_Q){renderTestMenu();msg('🔥 Prometheus door open (?test=1).')}
+})();
+</script>
+<script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script></body></html>
