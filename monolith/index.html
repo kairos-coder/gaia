@@ -33,7 +33,7 @@ canvas#c{display:block;width:100%;height:min(68vh,620px);border:2px solid #8a6d2
 #dock{position:sticky;bottom:0;z-index:6;background:rgba(23,18,8,.97);border-top:2px solid #8a6d2f;border-radius:14px 14px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.5)}
 #panelBar{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px 6px 0}
 #panelBar button{padding:8px 2px;font-size:12.5px}
-#panelSheet{display:none;max-height:48vh;overflow-y:auto;padding:10px 12px 4px;font-size:13px;line-height:1.5}
+#panelSheet{display:none;max-height:62vh;overflow-y:auto;padding:10px 12px 8px;font-size:13px;line-height:1.5}
 #panelSheet h2{font-size:15px;margin:0 0 6px;letter-spacing:.12em}
 #panelSheet h3{font-size:12px;margin:10px 0 4px;letter-spacing:.1em;color:#ffd873;text-transform:uppercase}
 #panelSheet table{width:100%;border-collapse:collapse;font-size:12.5px}
@@ -46,7 +46,24 @@ canvas#c{display:block;width:100%;height:min(68vh,620px);border:2px solid #8a6d2
 #panelSheet .meter i{display:block;height:100%;background:linear-gradient(90deg,#8a6d2f,#ffd873)}
 #panelSheet .neg{color:#ff9a7a;font-weight:bold} #panelSheet .pos{color:#b7e39a;font-weight:bold}
 #panelSheet button:disabled{opacity:.45}
-#tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px}
+#tools{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:6px}
+#tools button{min-height:54px;padding:7px 1px}
+#panelSheet select{width:100%;min-height:54px;font:inherit;font-size:17px;font-weight:bold;padding:10px 12px;border-radius:11px;border:2px solid #c9972f;background:#2a1f0d;color:#f3e5c3}
+.buildCats{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.buildCats button{flex:0 0 auto;min-height:46px;padding:8px 13px;border-radius:999px}
+.resStrip{display:flex;gap:5px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.resStrip span{flex:0 0 auto;background:#2a1f0d;border:1px solid #8a6d2f;border-radius:999px;padding:4px 9px;white-space:nowrap}
+.buildGrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0}
+.buildCard{min-height:76px;text-align:left;padding:9px 10px;line-height:1.25}
+.buildCard b{display:block;font-size:14px}
+.buildCard small{font-size:11.5px}
+.buildCard .lock{color:#ff9a7a;font-weight:bold}
+.buildPreview{position:sticky;bottom:0;background:#241a08;border:2px solid #c9972f;border-radius:12px;padding:10px;margin-top:8px;box-shadow:0 -6px 18px rgba(0,0,0,.45)}
+.buildPreview h3{margin-top:0!important;font-size:15px!important}
+.fpGrid{display:inline-grid;gap:2px;vertical-align:middle;margin:2px 8px 2px 0}
+.fpGrid i{width:13px;height:13px;background:#c9972f;border-radius:2px;display:block}
+.placeBtn{width:100%;min-height:56px;font-size:16px;font-weight:bold;margin-top:8px;background:#c9972f;color:#1d1405}
+.placeBtn:disabled{background:#2a1f0d;color:#f3e5c3}
 button{font:inherit;font-size:13px;padding:9px 2px;border-radius:9px;border:1px solid #8a6d2f;background:#2a1f0d;color:#f3e5c3;cursor:pointer}
 button.on{background:#c9972f;color:#1d1405;font-weight:bold}
 button small{display:block;font-size:11px;opacity:.85}
@@ -132,6 +149,7 @@ const COSTS = { road: 2, bridge: 6, house: 5, well: 18, market: 30, temple: 45, 
 const BUILDINGS = {
   road:     { label:'Road', icon:'🛣', cost: 2,   workers: 0,  footprint: [1,1] },
   bridge:   { label:'Bridge', icon:'🌉', cost: 6, workers: 0,  footprint: [1,1] },
+  roadblock:{ label:'Roadblock', icon:'🚧', cost: 2, workers: 0, footprint: [1,1] },
   house:    { label:'Housing plot', icon:'🏠', cost: 5, workers: 0, footprint: [1,1] },
   well:     { label:'Well', icon:'💧', cost: 18, workers: 2, footprint: [1,1], service: 'water', walkers: 2 },
   market:   { label:'Market', icon:'🛒', cost: 30, workers: 3, footprint: [1,1], service: 'food', walkers: 2 },
@@ -1971,7 +1989,7 @@ function draw() {
 let statsClock = 14;
 function drawStats() {
   if (++statsClock % 15 !== 0) return; // DOM stats ~4/s, not per frame
-  if (openPanelId && !panelTouch && ++panelClock % 6 === 0) renderPanel();
+  if (openPanelId && !panelTouch && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.buildCat !== undefined) && ++panelClock % 6 === 0) renderPanel();
   const hs = Object.values(houses);
   document.getElementById('sentiment').textContent = sentimentLine();
   document.getElementById('stats').innerHTML =
@@ -2097,17 +2115,28 @@ const hintEl = document.getElementById('hint');
 function setHint(html) { hintEl.innerHTML = html; }
 function selectTool(id) {
   tool = id;
-  [...toolsEl.children].forEach(x => x.classList.toggle('on', x.dataset.tool === id));
+  renderQuickTools();
   setHint(HINTS[id]);
 }
-TOOLS.filter(([id]) => CORE_TOOLS.includes(id)).forEach(([id, label, sub]) => {
-  const b = document.createElement('button');
-  b.dataset.tool = id;
-  b.innerHTML = label + '<small>' + sub + '</small>';
-  b.className = id === tool ? 'on' : '';
-  b.onclick = () => selectTool(id);
-  toolsEl.appendChild(b);
-});
+function renderQuickTools() {
+  toolsEl.innerHTML = '';
+  const quick = ['pan', 'road', 'house'];
+  if (!quick.includes(tool) && tool !== 'erase') quick.push(tool);
+  else quick.push('temple');
+  quick.push('erase');
+  quick.forEach(id => {
+    const t = TOOLS.find(([tid]) => tid === id);
+    if (!t) return;
+    const b = document.createElement('button');
+    b.dataset.tool = id;
+    b.innerHTML = t[1] + '<small>' + (BUILDINGS[id] ? BUILDINGS[id].footprint.join('×') + ' · ' +
+      (id === 'beacon' ? BEACON_GOLD + ' ◆' : BUILDINGS[id].cost + ' 🪙') : t[2]) + '</small>';
+    b.className = id === tool ? 'on' : '';
+    b.onclick = () => selectTool(id);
+    toolsEl.appendChild(b);
+  });
+}
+renderQuickTools();
 const overlaysEl = document.getElementById('overlays');
 [['🧭 Advisor', () => advisorReport()],
  ['📜 First Bank', () => { const t = tutorialStep();
@@ -2159,31 +2188,121 @@ function toolBtn(id) {
   return '<button data-tool-pick="' + id + '" class="' + (tool === id ? 'on' : '') + '">' +
     t[1] + '<small>' + t[2] + '</small></button>';
 }
+const BUILD_CATS = [
+  ['roads', '🛣 Roads', ['road', 'roadblock', 'gatehouse']],
+  ['housing', '🏠 Housing', ['house']],
+  ['food', '🌾 Food', ['market', 'bazaar', 'granary', 'farmFlood', 'farmMeadow', 'lodge', 'camp', 'bakery']],
+  ['industry', '⛏ Industry', ['mine', 'quarry', 'clay', 'lumber', 'pottery', 'brewery', 'weaver', 'warehouse', 'storage', 'dock', 'ferry', 'shipyard']],
+  ['services', '💧 Services', ['well', 'waterworks', 'firehouse', 'architect', 'police', 'physician', 'school', 'scribe']],
+  ['religion', '🙏 Religion', ['temple', 'shrine', 'festival', 'necropolis']],
+  ['government', '🏛 Government', ['palace', 'tax']],
+  ['beauty', '🌸 Beauty', ['garden', 'statue', 'plaza']],
+  ['monument', '🛕 Monument', ['monument', 'beacon']],
+];
+let buildCat = 'housing', buildPick = 'house';
+function buildCatOf(id) {
+  const c = BUILD_CATS.find(([, , ids]) => ids.includes(id));
+  return c ? c[0] : 'housing';
+}
+function setBuildCategory(cat, pick) {
+  const found = BUILD_CATS.find(([id]) => id === cat);
+  if (!found) return buildCat;
+  buildCat = cat;
+  buildPick = pick && found[2].includes(pick) ? pick : found[2][0];
+  return buildCat;
+}
+function buildBlocker(id) {
+  const b = BUILDINGS[id];
+  if (!b) return 'Unknown building.';
+  if (id === 'beacon' && ledger.gold < BEACON_GOLD)
+    return 'Needs ' + BEACON_GOLD + ' ◆ toll-gold — you hold ' + ledger.gold + '.';
+  if (b.unlockPop && popTotal() < b.unlockPop)
+    return 'Locked until ' + b.unlockPop + ' souls — now ' + popTotal() + '.';
+  if (b.needs && !structuresOf(b.needs).length)
+    return 'Needs a ' + BUILDINGS[b.needs].label + ' standing first.';
+  if (treasury < b.cost)
+    return 'Needs ' + b.cost + ' 🪙 gold — treasury holds ' + treasury + '.';
+  for (const [r, n] of Object.entries(b.materials || {}))
+    if ((stockpile[r] || 0) < n)
+      return 'Needs ' + n + ' ' + RES[r][0] + ' ' + r + ' — stores hold ' + (stockpile[r] || 0) + '.';
+  return '';
+}
+function buildEffect(id) {
+  const b = BUILDINGS[id];
+  const bits = [];
+  if (id === 'road') bits.push('Drag an L-preview; river tiles become bridges.');
+  if (id === 'house') bits.push('Vacant plot — a family walks in from the border, then services evolve it.');
+  if (id === 'beacon') bits.push('Civic light: steadies houses, holds back flood.');
+  if (b.service) bits.push('Sends a ' + b.service + ' walker past doors.');
+  if (b.produce) bits.push('Produces ' + b.produce.amount + ' ' + (RES[b.produce.res] ? RES[b.produce.res][0] + ' ' : '') + b.produce.res + ' per cycle; haulers carry it by road.');
+  if (b.consume) bits.push('Consumes ' + b.consume.amount + ' ' + b.consume.res + ' per cycle.');
+  if (b.deposit) bits.push('Place within 7 tiles of a ' + b.deposit + ' deposit (minimap dot).');
+  if (b.river) bits.push('Must touch the river.');
+  if (b.terrain) bits.push('Ground: ' + b.terrain.join(' / ') + '.');
+  if (b.grainCap) bits.push('Raises 🌾 grain storage by ' + b.grainCap + '.');
+  if (b.stockCap) bits.push('Raises material storage by ' + b.stockCap + '.');
+  if (b.popCover) bits.push('Covers ' + b.popCover + ' souls for religion.');
+  if (b.desire) bits.push('Desirability +' + b.desire + ' within ' + b.radius + ' tiles.');
+  if (id === 'monument') bits.push('Haulers deliver stone + timber; the Labyrinth waits below — later.');
+  return bits.join(' ') || 'Tap the map to place; roads must touch it for walkers to leave.';
+}
+function resourceStripHTML() {
+  const goods = ['stone', 'clay', 'timber', 'copper', 'pottery', 'bread', 'beer', 'cloth']
+    .map(r => '<span>' + RES[r][0] + ' ' + (stockpile[r] || 0) + ' ' + r + '</span>').join('');
+  return '<div class="resStrip" aria-label="Resources">' +
+    '<span><b>🪙 ' + treasury + ' gold</b> · builds</span>' +
+    '<span><b>🌾 ' + Math.floor(grain) + '/' + grainCap() + ' grain</b> · feeds</span>' +
+    '<span>◆ ' + ledger.gold + ' toll-gold</span>' + goods +
+    '<span>🧑‍🏭 ' + laborCache.employed + '/' + laborCache.jobs + ' jobs · ' +
+      Math.round(laborCache.rate * 100) + '% idle</span></div>';
+}
+function buildCardHTML(id) {
+  const b = BUILDINGS[id], blocker = buildBlocker(id);
+  const standing = id === 'house' ? Object.keys(houses).length
+    : id === 'road' ? (countCells().road || 0)
+    : STRUCT_TYPES.includes(id) ? structuresOf(id).length
+    : (countCells()[id] || 0);
+  const cost = id === 'beacon' ? BEACON_GOLD + ' ◆ toll-gold' : b.cost + ' 🪙 gold';
+  const mats = b.materials ? ' + ' + Object.entries(b.materials)
+    .map(([r, n]) => n + ' ' + RES[r][0]).join(' ') : '';
+  return '<button class="buildCard ' + (buildPick === id ? 'on' : '') + '" data-build-pick="' + id + '">' +
+    '<b>' + b.icon + ' ' + b.label + '</b><small>' + b.footprint.join('×') + ' footprint · ' +
+    cost + mats + '<br>' + b.workers + ' workers · ' + standing + ' standing' +
+    (blocker ? '<br><span class="lock">🔒 ' + blocker + '</span>' : '') + '</small></button>';
+}
+function buildPreviewHTML() {
+  const id = buildPick, b = BUILDINGS[id], blocker = buildBlocker(id);
+  const [w, h] = b.footprint;
+  const fp = '<span class="fpGrid" style="grid-template-columns:repeat(' + w + ',13px)">' +
+    '<i></i>'.repeat(w * h) + '</span>';
+  const mats = Object.entries(b.materials || {}).map(([r, n]) =>
+    '<tr><td>' + RES[r][0] + ' ' + r + '</td><td>' + (stockpile[r] || 0) + ' / ' + n + ' needed</td></tr>').join('');
+  return '<div class="buildPreview"><h3>' + b.icon + ' ' + b.label + ' — preview</h3>' +
+    '<p>' + fp + '<b>' + w + '×' + h + ' footprint</b> · tap map = footprint corner, ghost shows tiles.</p>' +
+    '<table><tr><td>Cost</td><td>' + (id === 'beacon' ? BEACON_GOLD + ' ◆ toll-gold (hold ' + ledger.gold + ')'
+      : b.cost + ' 🪙 gold (treasury ' + treasury + ')') + '</td></tr>' +
+    '<tr><td>Workers</td><td>' + b.workers + ' jobs · labor ' + laborCache.employed + '/' + laborCache.jobs +
+      ' employed, ' + Math.round(laborCache.rate * 100) + '% idle</td></tr>' + mats +
+    '<tr><td>Grain</td><td>🌾 ' + Math.floor(grain) + '/' + grainCap() + ' stored — food, never building money</td></tr></table>' +
+    '<p>' + buildEffect(id) + '</p>' +
+    (blocker ? '<p class="neg">🔒 ' + blocker + '</p>' : '') +
+    '<button class="placeBtn" data-build-place="' + id + '"' + (blocker ? ' disabled' : '') + '>' +
+    (blocker ? '🔒 Cannot place yet' : '👉 Place ' + b.label + ' on map') + '</button></div>';
+}
 function buildPanelHTML() {
-  const c = countCells();
-  const row = ids => '<div class="row">' + ids.map(toolBtn).join('') + '</div>';
-  const standing = STRUCT_TYPES.filter(id => structuresOf(id).length)
-    .map(id => BUILDINGS[id].icon + ' ' + structuresOf(id).length).join(' · ');
-  return panelHead('🏗 BUILD') +
-    '<h3>Roads &amp; homes</h3>' + row(['pan', 'road', 'house']) + row(['roadblock', 'gatehouse', 'erase']) +
-    '<h3>Services — walkers pass doors</h3>' + row(['well', 'waterworks', 'market']) +
-    row(['temple', 'shrine', 'festival']) + row(['firehouse', 'architect', 'police']) +
-    row(['physician', 'school', 'scribe']) +
-    '<h3>Food &amp; trade</h3>' + row(['granary', 'warehouse', 'storage']) +
-    row(['bazaar', 'dock', 'ferry']) + row(['shipyard', 'farmFlood', 'farmMeadow']) +
-    row(['lodge', 'camp', 'bakery']) +
-    '<h3>Industry — deposits on the minimap</h3>' + row(['mine', 'quarry', 'clay']) +
-    row(['lumber', 'pottery', 'brewery']) + row(['weaver']) +
-    '<h3>Government &amp; beauty</h3>' + row(['palace', 'tax', 'garden']) +
-    row(['statue', 'plaza', 'necropolis']) + row(['monument', 'beacon']) +
-    '<p>Standing: ' + (c.road || 0) + ' road tiles · ' + Object.keys(houses).length +
-      ' plots · ' + (c.well || 0) + ' wells · ' + (c.market || 0) + ' markets · ' +
-      (c.temple || 0) + ' temples' + (standing ? ' · ' + standing : '') +
-      '. Treasury 🪙 ' + treasury + ' gold · 🌾 ' + Math.floor(grain) + '/' + grainCap() +
-      ' grain · ◆ ' + ledger.gold + ' toll-gold · labor ' + laborCache.employed + '/' + laborCache.jobs +
-      ' jobs, ' + Math.round(laborCache.rate * 100) + '% unemployed.</p>' +
-    '<p><i>Gold builds. Grain feeds. Materials come from deposits by hauler. Vacant plots fill by families walking in from the border gates.</i></p>' +
-    '<p><i>Pick a tool, then tap the map — tap is the footprint corner, ghost shows the tiles. Drag roads for an L-preview.</i></p>';
+  const cat = BUILD_CATS.find(([id]) => id === buildCat) || BUILD_CATS[1];
+  if (!cat[2].includes(buildPick)) buildPick = cat[2][0];
+  return panelHead('🏗 BUILD') + resourceStripHTML() +
+    '<label for="buildCatSelect"><b>Building type</b></label>' +
+    '<select id="buildCatSelect" data-build-cat aria-label="Building category">' +
+    BUILD_CATS.map(([id, label, ids]) => '<option value="' + id + '"' +
+      (id === buildCat ? ' selected' : '') + '>' + label + ' (' + ids.length + ')</option>').join('') +
+    '</select><div class="buildCats">' +
+    BUILD_CATS.map(([id, label]) => '<button data-build-cat-chip="' + id + '" class="' +
+      (id === buildCat ? 'on' : '') + '">' + label + '</button>').join('') + '</div>' +
+    '<h3>' + cat[1] + ' — tap a building</h3><div class="buildGrid">' +
+    cat[2].map(buildCardHTML).join('') + '</div>' + buildPreviewHTML() +
+    '<p><i>🪙 Gold builds. 🌾 Grain feeds. Stone, clay, timber and goods come from deposits and workshops by hauler.</i></p>';
 }
 function religionPanelHTML() {
   const pop = popTotal(), templesN = Object.keys(temples).length;
@@ -2326,6 +2445,16 @@ function renderPanel() {
     : openPanelId === 'religion' ? religionPanelHTML()
     : openPanelId === 'treasury' ? treasuryPanelHTML() : commercePanelHTML();
   panelSheetEl.scrollTop = scroll;
+  panelSheetEl.querySelectorAll('[data-build-cat]').forEach(sel =>
+    sel.onchange = () => { setBuildCategory(sel.value); renderPanel(); });
+  panelSheetEl.querySelectorAll('[data-build-cat-chip]').forEach(b =>
+    b.onclick = () => { setBuildCategory(b.dataset.buildCatChip); renderPanel(); });
+  panelSheetEl.querySelectorAll('[data-build-pick]').forEach(b =>
+    b.onclick = () => { buildPick = b.dataset.buildPick; renderPanel();
+      const prev = panelSheetEl.querySelector('.buildPreview');
+      if (prev) prev.scrollIntoView({ block: 'nearest' }); });
+  panelSheetEl.querySelectorAll('[data-build-place]').forEach(b =>
+    b.onclick = () => { selectTool(b.dataset.buildPlace); closePanel(); });
   panelSheetEl.querySelectorAll('[data-tool-pick]').forEach(b =>
     b.onclick = () => { selectTool(b.dataset.toolPick); closePanel(); });
   panelSheetEl.querySelectorAll('[data-patron-pick]').forEach(b =>
@@ -2592,7 +2721,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveG
 
 // ---------- headless QA API ----------
 window.MONOLITH = {
-  version: 'monolith-6-roster',
+  version: 'monolith-7-build-dropdown',
   state() {
     const counts = {};
     for (const cell of Object.values(gridIndex())) counts[cell] = (counts[cell] || 0) + 1;
@@ -2630,6 +2759,13 @@ window.MONOLITH = {
   panel(id) { if (id === undefined) return openPanelId; openPanelId = id; renderPanel(); return openPanelId; },
   panelHTML(id) { return id === 'build' ? buildPanelHTML() : id === 'religion' ? religionPanelHTML() : id === 'treasury' ? treasuryPanelHTML() : commercePanelHTML(); },
   buildings: BUILDINGS,
+  buildCategories: BUILD_CATS.map(([id, label, ids]) => ({ id, label, ids: [...ids] })),
+  buildMenu(cat, pick) {
+    if (cat) setBuildCategory(cat, pick);
+    else if (pick && BUILDINGS[pick]) { buildCat = buildCatOf(pick); buildPick = pick; }
+    openPanelId = 'build'; renderPanel();
+    return { cat: buildCat, pick: buildPick, blocker: buildBlocker(buildPick) };
+  },
   perf() { draw(); return { ...perf, chunksCached: chunkCache.size, zoom: cam.zoom }; },
   tick(n) { for (let i = 0; i < (n || 1); i++) step(); draw(); return this.state(); },
   setStance(x, y, stance) { return setStance(x, y, stance); },
@@ -2646,7 +2782,12 @@ resize();
 if (!hadSave) cam.zoom = Math.max(0.35, Math.min(0.95, viewW / (15 * TW / 2))); // ~15 tiles across, portrait
 clampCamera();
 refreshLedger();
-try { const q = new URLSearchParams(location.search).get('panel');
+try { const params = new URLSearchParams(location.search);
+  const q = params.get('panel');
+  if (params.get('cat') || params.get('pick')) {
+    if (params.get('cat')) setBuildCategory(params.get('cat'), params.get('pick'));
+    else if (BUILDINGS[params.get('pick')]) { buildCat = buildCatOf(params.get('pick')); buildPick = params.get('pick'); }
+  }
   if (PANELS.some(([id]) => id === q)) { openPanelId = q; renderPanel(); } } catch (e) {}
 setHint(HINTS[tool]);
 draw(); drawStats(); mmClock = 14; drawMinimap();
