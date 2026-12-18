@@ -362,7 +362,7 @@ function refreshCharonDoor(){const d=$('routeDown');if(!d)return;const open=kata
  d.classList.toggle('locked',!open);
  d.innerHTML=open?'🌑 DESCEND<small>obol paid · crossing open · down the Underworld to Persephone</small>'
   :'🔒 DESCEND<small>Katabasis · Charon-locked · one '+CHARON_PRICE+' obol · Persephone below</small>'}
-function openCharonGate(){/* locked DESCEND: straight to Stripe Charon, same tab, play blocked */
+function openCharonGate(){track('descend-click');/* locked DESCEND: straight to Stripe Charon, same tab, play blocked */
  route='olympus';const u=$('routeUp'),d=$('routeDown');
  if(u)u.classList.add('selected');if(d)d.classList.remove('selected');
  msg('⛵ Charon: “No coin, no crossing.” To Stripe for the obol…');
@@ -371,7 +371,7 @@ function closeCharonGate(){$('charonGate').classList.add('hidden');if(AC)sfx.ui(
 function checkCharonReturn(){try{const p=new URLSearchParams(location.search);
  if(p.get('charon')==='paid'||p.get('crossing')==='paid'){const st=stats();
   if(!st.katabasisUnlocked){st.katabasisUnlocked=true;st.katabasisPaidAt=new Date().toISOString();saveStats(st)}
-  history.replaceState(null,'',location.pathname);refreshCharonDoor();
+  history.replaceState(null,'',location.pathname);refreshCharonDoor();track('charon-paid-return');
   msg('🪙 Obol received. Charon: “Crossing open — for good.” 🌑 DESCEND when ready.')}}catch(e){}}
 /* ---- Hades' Throne Room (Matthew 2026-12-17): win the DESCENT as Hades and
    the throne room below unlocks for good. Build it how you want — style,
@@ -669,9 +669,14 @@ function polar(pxx,pyy){const dx=(pxx-CX)/RX,dy=(pyy-CY)/RY;return{rn:Math.hypot
 function at(rn,ang){return{x:CX+Math.cos(ang)*RX*rn,y:CY+Math.sin(ang)*RY*rn}}
 function angDiff(a,b){let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return Math.abs(d)}
 function msg(t){$('msg').textContent=t}
+/* Funnel events (Phase 0): anonymous GoatCounter events only — start, ring 3,
+   each gate, Poseidon domain, summit/reunion, descend click, paid return.
+   No names, no recording; counts so strangers' climb is measurable. */
+let ring3Tracked=false;
+function track(n){try{if(window.goatcounter&&goatcounter.count)goatcounter.count({path:'event/'+n,event:true})}catch(e){}}
 function specialBlockReason(){if(!hero||over)return'—';if(gateOpen)return'GATE OPEN';if(level===0&&phase!=='battle'&&!isDown())return'AXE FIRST';if(energy<2)return'NEEDS 2 ⚡';if(dist()>(level===11?92:64))return'TOO FAR';return''}
 function hud(){if(!hero)return;const g=foe(),phpN=Math.max(0,Math.ceil(php)),ehpN=Math.max(0,Math.ceil(ehp)),blocked=specialBlockReason();
- $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${phpN}/${pmax} HP · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name}${difficulty==='normal'?' · NORMAL':''} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
+ $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${phpN}/${pmax} HP · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name}${difficulty==='normal'?' · NORMAL':''}${poseidonGift==='tide'?' · 🌊 Tide Step':poseidonGift==='storm'?' · 🛡️ Storm Guard':''} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
  $('special').classList.toggle('ready',!blocked);
  $('special').classList.toggle('blocked',!!blocked);
  $('special').setAttribute('aria-disabled',blocked?'true':'false');
@@ -818,9 +823,152 @@ function renderMountain(){
 }
 renderMountain();refreshThroneDoor();refreshCharonDoor();checkCharonReturn();
 /* ---------- game flow ---------- */
+
+/* ---- POSEIDON DOMAIN: First Expanded Domain (Ring 11, Ascent only) ----
+   Template for the Twelve Domains: the god changes the arena, beasts
+   inhabit the ring, a secret/reward choice follows the gate.
+   Poseidon floods the Sea Ring: telegraphed tide surges, three safe
+   stones, current that shoves you around the ring, hippocamp + sea
+   serpent harassing between you and the gatekeeper. Win and choose a
+   divine gift: Tide Step (fast, tide-proof) or Storm Guard (long guard,
+   +20 HP). Canvas beasts until Meta grids land — no new assets. */
+let beasts=[],tideAt=0,tideWarnUntil=0,tideUntil=0,poseidonGift=null,giftPending=false;
+const poseidonDomain=()=>!isDown()&&level===10&&hero&&!over;
+const safeStones=()=>{const ga=gateAngle(10);return[-1.15,0,1.15].map(o=>at(bound(10)+ringWidth(10)*.52,ga+o))};
+const onSafeStone=()=>safeStones().some(s=>Math.hypot(px-s.x,py-s.y)<32);
+function setupPoseidonDomain(now){
+ beasts=[];tideWarnUntil=0;tideUntil=0;
+ if(!poseidonDomain())return;
+ tideAt=now+5200;track('poseidon-domain');
+ const ga=gateAngle(10),mk=(kind,sym,name,hp,atk,off,spd)=>{const q=at(bound(10)+ringWidth(10)*.5,ga+off);
+  return{kind,sym,name,hp,max:hp,atk,x:q.x,y:q.y,spd,atkAt:now+2200,flash:0}};
+ beasts=[mk('hippocamp','🐴','Hippocamp',36,8,-2.25,38),mk('serpent','🐍','Sea Serpent',48,10,2.25,29)];
+ msg('🔱 THE SEA RING — Poseidon floods his domain. 🌊 Tide surges are telegraphed: stand on a pale safe stone, or guard. 🐴 Hippocamp and 🐍 Sea Serpent guard the approach — strike them, or run past. “The sea claims this mountain too.”');
+}
+function hurtHero(dmg,label,now){
+ const guarded=now<guardUntil;if(guarded)dmg=Math.max(1,Math.round(dmg/2));
+ php-=dmg;heroFlash=now+170;combo=0;shake=guarded?3:7;
+ floater((guarded?'🛡️ ':'')+label+' -'+dmg+' HP',px,py-38,'#ff8a6a');
+ if(!guarded){sfx.hurt();$('hurt').style.opacity=.9;setTimeout(()=>hud(),180)}else sfx.guard();
+ buzz(guarded?20:55);hud();
+ if(php<=0){over=true;finishRun(false);sfx.lose();$('banner').classList.remove('hidden');
+  $('banner').innerHTML=`The sea takes the house at Ring 11.<br><small style="font-size:15px">Poseidon keeps the Sea Ring — this time.</small>${runSummary()}<br><button onclick="location.reload()">Climb again</button>`}
+}
+function beastTick(now,dt){
+ if(!poseidonDomain()||gateOpen)return;
+ for(const b of beasts){if(b.hp<=0)continue;
+  const d=Math.hypot(px-b.x,py-b.y);
+  if(d>34){b.x+=(px-b.x)/d*b.spd*dt;b.y+=(py-b.y)/d*b.spd*dt;
+   let q=polar(b.x,b.y);const lo=bound(10)+.016,hi=outerBound(10)-.012;
+   if(q.rn<lo||q.rn>hi){const s=Math.max(lo,Math.min(hi,q.rn))/Math.max(q.rn,.001);b.x=CX+(b.x-CX)*s;b.y=CY+(b.y-CY)*s}}
+  if(d<40&&now>b.atkAt){b.atkAt=now+(difficulty==='normal'?1250:1550);
+   hurtHero(Math.round(b.atk*mode().atk*(.75+Math.random()*.5)),b.sym,now);if(over)return}}
+ // tide surge cycle: warn -> flood -> calm
+ if(!tideWarnUntil&&!tideUntil&&now>tideAt){
+  tideWarnUntil=now+(difficulty==='normal'?900:1150);
+  floaterBig('🌊 TIDE SURGE — SAFE STONES!',px,py-62,'#96e6ff');tone(420,760,.3,'triangle',.12);buzz([35,40,35]);
+  msg('🌊 Poseidon raises the sea — get on a pale safe stone, or guard!');hud()}
+ else if(tideWarnUntil&&now>=tideWarnUntil){
+  tideWarnUntil=0;tideUntil=now+1700;sfx.splash();shake=Math.max(shake,6);buzz(60);
+  burst(px,py-6,26,['#96e6ff','#4aa8dc','#dff4ff'],40,900,30);
+  if(poseidonGift==='tide'){floaterBig('🌊 TIDE STEP — the sea parts',px,py-56,'#96e6ff');
+   const pts=Math.round(25*mode().score);score+=pts;updateTimer()}
+  else if(onSafeStone()){const pts=Math.round(25*mode().score);score+=pts;energy=Math.min(4,energy+1);updateTimer();
+   floaterBig('🪨 SAFE STONE +'+pts,px,py-56,'#9fe8a8');msg('🪨 The tide breaks around your stone. Poseidon snarls. Strike now!')}
+  else{hurtHero(difficulty==='normal'?16:12,'🌊',now);if(over)return;
+   msg('🌊 The tide slams you around the Sea Ring! Safe stones are pale — stand on one before the surge.')}
+  hud()}
+ else if(tideUntil&&now>=tideUntil){tideUntil=0;tideAt=now+(difficulty==='normal'?5200:6800)+Math.random()*1400}
+ if(tideUntil&&poseidonGift!=='tide'&&!onSafeStone()){ // current shoves you around the ring
+  const a=polar(px,py).ang;px+=-Math.sin(a)*44*dt;py+=Math.cos(a)*44*dt*(RY/RX);clampPlayer()}
+}
+function strikeBeast(now){
+ if(!poseidonDomain()||gateOpen)return false;
+ let best=null,bd=1e9;for(const b of beasts){if(b.hp<=0)continue;
+  const d=Math.hypot(px-b.x,py-b.y);if(d<bd){bd=d;best=b}}
+ if(!best||bd>50||(dist()<=46&&dist()<=bd))return false;
+ face=best.x>=px?1:-1;
+ const crit=Math.random()<(.15+cardCritBonus);
+ const d=Math.round((hero.atk+(hasAxe?4:0)+runAtkBonus)*(.8+Math.random()*.5)*(crit?1.6:1));
+ best.hp-=d;best.flash=now+140;energy=Math.min(4,energy+1);
+ combo=now<comboUntil?combo+1:1;comboUntil=now+2600;
+ sfx.hit();floater((crit?'CRIT ':'')+'-'+d,best.x,best.y-36,crit?'#ffe9a8':'#96e6ff');
+ burst(best.x,best.y-12,14,['#96e6ff','#dff4ff','#ffd76a'],30,650);buzz(crit?40:18);
+ best.x+=(best.x-px)*.08;best.y+=(best.y-py)*.08;
+ if(best.hp<=0){const pts=Math.round(100*mode().score);score+=pts;updateTimer();
+  floaterBig(best.sym+' '+best.name.toUpperCase()+' DOWN +'+pts,best.x,best.y-52,'#9fe8a8');
+  burst(best.x,best.y-14,34,['#96e6ff','#9fe8a8','#dff4ff'],42,1100,30);sfx.pickup();
+  msg(best.sym+' '+best.name+' sinks beneath the foam. The way to Poseidon opens.')}
+ hud();return true;
+}
+function offerPoseidonGift(){
+ if(poseidonGift||giftPending)return;giftPending=true;track('poseidon-gift-offer');
+ let el=$('giftChoice');
+ if(!el){el=document.createElement('div');el.id='giftChoice';
+  el.style.cssText='position:absolute;left:50%;transform:translateX(-50%);bottom:118px;z-index:40;background:rgba(6,18,34,.94);border:2px solid #d8bc78;border-radius:14px;padding:12px 14px;text-align:center;color:#ffe9a8;font-family:Georgia,serif;max-width:92vw;box-shadow:0 6px 30px #000c';
+  el.innerHTML='<div style="font-weight:bold;margin-bottom:8px">🔱 Poseidon yields a divine gift — choose one</div>'+
+   '<button onclick="choosePoseidonGift(\'tide\')" style="margin:4px;padding:10px 12px;border-radius:10px;border:1px solid #96e6ff;background:#0d3a5c;color:#dff4ff;font-family:Georgia,serif">🌊 TIDE STEP<br><small>faster · tide-proof · for Zeus</small></button>'+
+   '<button onclick="choosePoseidonGift(\'storm\')" style="margin:4px;padding:10px 12px;border-radius:10px;border:1px solid #ffd76a;background:#4a3410;color:#ffe9a8;font-family:Georgia,serif">🛡️ STORM GUARD<br><small>longer guard · +20 HP now</small></button>';
+  document.body.appendChild(el)}
+ el.style.display='block';
+}
+function choosePoseidonGift(k){
+ if(!giftPending||poseidonGift)return;giftPending=false;poseidonGift=k;track('poseidon-gift-'+k);
+ const el=$('giftChoice');if(el)el.style.display='none';sfx.pickup();buzz([30,50,30]);
+ if(k==='storm'){pmax+=20;php=Math.min(pmax,php+20);
+  floaterBig('🛡️ STORM GUARD +20 HP',px,py-56,'#ffd76a');
+  msg('🛡️ Storm Guard: Poseidon\'s weather rides your shield — guard lasts longer, +20 HP. Zeus is above. Walk through the gate.')}
+ else{floaterBig('🌊 TIDE STEP',px,py-56,'#96e6ff');
+  msg('🌊 Tide Step: you move faster and no tide can touch you. Zeus is above. Walk through the gate.')}
+ hud();
+}
+addEventListener('keydown',e=>{if(giftPending&&e.code==='Digit1')choosePoseidonGift('tide');
+ else if(giftPending&&e.code==='Digit2')choosePoseidonGift('storm')});
+function drawPoseidonDomain3D(now){
+ if(!poseidonDomain())return;
+ for(const s of safeStones()){const q=project(s.x,s.y,now);if(q.f<.04)continue;
+  const w=.055*q.s,warn=tideWarnUntil&&Math.sin(now/90)>0;
+  x.fillStyle=warn?'#dff4ff':'#c8ccd4';x.beginPath();x.ellipse(q.x,q.y,w,w*.34,0,0,7);x.fill();
+  x.strokeStyle=warn?'#96e6ff':'rgba(150,230,255,.65)';x.lineWidth=warn?3:2;
+  x.beginPath();x.ellipse(q.x,q.y,w*1.12,w*.4,0,0,7);x.stroke();
+  x.font=`${Math.max(11,.032*q.s)}px Georgia`;x.textAlign='center';x.fillText('🪨',q.x,q.y-w*.32)}
+ if(tideWarnUntil){x.font='bold 17px Georgia';x.textAlign='center';
+  x.fillStyle='#000a';x.fillText('🌊 TIDE SURGE — SAFE STONES!',151,141);
+  x.fillStyle='#96e6ff';x.fillText('🌊 TIDE SURGE — SAFE STONES!',150,140)}
+ if(tideUntil){const a=.20+.10*Math.sin(now/120);
+  const g=x.createLinearGradient(0,330,0,H);g.addColorStop(0,'rgba(40,140,210,0)');
+  g.addColorStop(1,`rgba(40,140,210,${a+.18})`);x.fillStyle=g;x.fillRect(0,330,W,H-330);
+  x.strokeStyle='rgba(223,244,255,.75)';x.lineWidth=2;
+  for(let i=0;i<4;i++){const yy=400+i*52+Math.sin(now/160+i)*5;x.beginPath();
+   for(let xx=0;xx<=W;xx+=18)x.lineTo(xx,yy+Math.sin(xx/26+now/130+i)*4);x.stroke()}}
+ for(const b of beasts){if(b.hp<=0)continue;const q=project(b.x,b.y,now);if(q.f<.04)continue;
+  const s=.115*q.s,bob=Math.sin(now/260+b.x)*s*.06;
+  x.fillStyle='rgba(0,0,0,.45)';x.beginPath();x.ellipse(q.x,q.y,s*.42,s*.12,0,0,7);x.fill();
+  x.strokeStyle='rgba(150,230,255,.8)';x.lineWidth=2;
+  x.beginPath();x.ellipse(q.x,q.y,s*.52,s*.16,0,0,7);x.stroke();
+  x.font=`${Math.max(24,s)}px serif`;x.textAlign='center';
+  if(now<b.flash){x.shadowColor='#fff';x.shadowBlur=16}
+  x.fillText(b.sym,q.x,q.y-s*.35+bob);x.shadowBlur=0;
+  x.font='bold 10px Georgia';x.fillStyle='#dff4ff';x.fillText(b.name,q.x,q.y-s*1.02+bob);
+  const bw=Math.max(44,s*.9);x.fillStyle='rgba(0,0,0,.65)';x.fillRect(q.x-bw/2,q.y-s*.95+bob,bw,5);
+  x.fillStyle='#4aa8dc';x.fillRect(q.x-bw/2+1,q.y-s*.95+bob+1,(bw-2)*Math.max(0,b.hp/b.max),3)}
+}
+function drawPoseidonDomainMap(now){
+ if(!poseidonDomain())return;
+ for(const s of safeStones()){x.fillStyle=tideWarnUntil?'#dff4ff':'#c8ccd4';
+  x.beginPath();x.ellipse(s.x,s.y,11,7,0,0,7);x.fill();
+  x.strokeStyle='#96e6ff';x.lineWidth=1.6;x.stroke()}
+ for(const b of beasts){if(b.hp<=0)continue;x.font='20px serif';x.textAlign='center';
+  x.fillText(b.sym,b.x,b.y-4);
+  x.fillStyle='rgba(0,0,0,.65)';x.fillRect(b.x-16,b.y+2,32,4);
+  x.fillStyle='#4aa8dc';x.fillRect(b.x-15,b.y+3,30*Math.max(0,b.hp/b.max),2)}
+ if(tideWarnUntil){x.font='bold 15px Georgia';x.textAlign='center';x.fillStyle='#96e6ff';
+  x.fillText('🌊 TIDE SURGE — SAFE STONES!',CX,58)}
+}
+
 function start(k){if(isDown()&&!katabasisUnlocked()){openCharonGate();return}if(document.activeElement)document.activeElement.blur();audioInit();sfx.ui();hero=HEROES[k];pmax=php=hero.hp;level=0;energy=1;over=false;runAtkBonus=0;
  const _st=throneState();if(k==='hades'&&!isDown()&&_st.throneUnlocked){const b=throneBlessing(_st);if(b.n){pmax+=b.hp;php=pmax;runAtkBonus=b.atk;energy=Math.min(4,energy+b.energy);setTimeout(()=>{if(hero&&!over)msg(`🌺 Persephone's blessing rides up with you: ${b.n} throne artifact${b.n>1?'s':''} placed — +${b.hp} HP${b.atk?`, +${b.atk} attack`:''}${b.energy?', +1 ⚡':''}. Zeus is waiting.`)},2600)}}
- runStart=performance.now();runMs=0;score=0;foundCount=0;runFinished=false;banishCount=0;banishWarnUntil=0;zeusHpSaved=null;clearedOnce=Array(12).fill(false);truce=true;storiesHeard=0;dumbDone=0;limState={};propState={};runCards=[];openingCard=null;openingReversed=false;cardCritBonus=0;cardGateHeal=0;
+ track(isDown()?'start-descent':'start-ascent');ring3Tracked=false;poseidonGift=null;giftPending=false;beasts=[];runStart=performance.now();runMs=0;score=0;foundCount=0;runFinished=false;banishCount=0;banishWarnUntil=0;zeusHpSaved=null;clearedOnce=Array(12).fill(false);truce=true;storiesHeard=0;dumbDone=0;limState={};propState={};runCards=[];openingCard=null;openingReversed=false;cardCritBonus=0;cardGateHeal=0;
  const _heroCard=collectCard(TAROT_HERO[hero.name],'the house you carry',false);const _draw=drawOpeningCard();setTimeout(()=>{if(hero&&!over)msg(`🃏 Opening draw — ${_draw.card.roman} ${_draw.card.name}${openingReversed?' ↺ reversed':''}, ${_draw.card.title}: ${_draw.card.keys.join(' · ')}. Weather: ${_draw.w.label}. ${_heroCard.card.roman} ${_heroCard.card.name} rides with ${hero.name}. The cards show the weather, not a verdict.`)},3400);
  if(!runCounted){runCounted=true;const st=stats();st.plays=(st.plays||0)+1;saveStats(st)}
  $('timer').classList.remove('hidden');document.body.classList.add('playing');$('menuPanel').classList.add('hidden');$('board').classList.add('hidden');
@@ -842,11 +990,13 @@ function setupLevel(){if(level>0)truce=false;const g=foe(),now=performance.now()
   setTimeout(()=>{if(level===11&&!over){sfx.thunder();shake=8}},900)}
  const e=at(bound(level)+.04,gateAngle(level));ex=e.x;ey=e.y;
  enemyAtkAt=now+1700;zoomAt=now;hud();renderMountain();
- msg(level===11?(returning?`🌀 You return to the dimensional ${isDown()?'Pomegranate Court':'throne room'}. ${g.name} remembers the wound — ${ehp}/${emax} HP remains. Phase ${['I','II','III'][zeusPhase-1]}.`:isDown()?'🌺 THE POMEGRANATE COURT OPENS — Persephone stands among the dead, spring folded inside winter, and the Moirae attend her: Clotho spins your thread, Lachesis measures it, Atropos waits with the shears. Reunite her with the house.':difficulty==='normal'?'⚡ THE MULTIDIMENSIONAL THRONE ROOM OPENS — Zeus is enormous, and from Phase II he can cast you back to a random ring.':'⚡ THE THRONE ROOM OPENS — the summit unfolds into a hall bigger than the mountain. Zeus awaits, enormous.'):`${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · altar of the ${ringDetail(level).altar} — ${g.sym} ${g.name}: “${g.taunt}”`)}
+ if(level===2&&!ring3Tracked){ring3Tracked=true;track(isDown()?'depth-3':'ring-3')}
+ msg(level===11?(returning?`🌀 You return to the dimensional ${isDown()?'Pomegranate Court':'throne room'}. ${g.name} remembers the wound — ${ehp}/${emax} HP remains. Phase ${['I','II','III'][zeusPhase-1]}.`:isDown()?'🌺 THE POMEGRANATE COURT OPENS — Persephone stands among the dead, spring folded inside winter, and the Moirae attend her: Clotho spins your thread, Lachesis measures it, Atropos waits with the shears. Reunite her with the house.':difficulty==='normal'?'⚡ THE MULTIDIMENSIONAL THRONE ROOM OPENS — Zeus is enormous, and from Phase II he can cast you back to a random ring.':'⚡ THE THRONE ROOM OPENS — the summit unfolds into a hall bigger than the mountain. Zeus awaits, enormous.'):`${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · altar of the ${ringDetail(level).altar} — ${g.sym} ${g.name}: “${g.taunt}”`);setupPoseidonDomain(now)}
 function dist(){return Math.hypot(px-ex,py-ey)}
 function floater(t,fx,fy,col){floaters.push({t,x:fx,y:fy,col,until:performance.now()+900})}
 function strike(){if(!hero||over||gateOpen)return;if(level===0&&phase!=='battle'){msg(phase==='retrieve'?'🪓 Retrieve the golden axe from the river first!':'🪽 Hermes: “Wait for it…”');return}const now=performance.now();if(now-lastHit<380)return;lastHit=now;heroActUntil=now+650;heroActSprite=hero.actSprite;heroActStart=now;face=ex>=px?1:-1;
  sfx.swing();$('fist').classList.add('cool');setTimeout(()=>$('fist').classList.remove('cool'),380);
+ if(strikeBeast(now))return;
  if(dist()>(level===11?72:46)){msg(level===11?`Too far — ${foe().name} fills the hall. Close in under their guard.`:'Too far — close the distance on the ring.');return}
  if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}
   const crit=Math.random()<(.15+cardCritBonus);
@@ -868,7 +1018,7 @@ function special(){if(!hero||over||gateOpen)return;if(level===0&&phase!=='battle
  floaterBig('✨-'+d,ex,ey-42,'#ffe9a8');
  if(hero.heal){php=Math.min(pmax,php+hero.heal);msg(`🔥 Hearthfire! ${d} damage, +${hero.heal} HP.`)}else msg(`🗝️ Gate of the Dead! ${d} damage.`);
  hud();checkWin()}
-function guard(){if(!hero||over)return;guardUntil=performance.now()+1100;energy=Math.min(4,energy+1);sfx.guard();buzz(12);
+function guard(){if(!hero||over)return;guardUntil=performance.now()+(poseidonGift==='storm'?1750:1100);energy=Math.min(4,energy+1);sfx.guard();buzz(12);
  burst(px,py-12,8,['#ffe9a8','#e8d5a3'],18,500,8);msg('🛡️ Guarding the threshold.');hud()}
 function thronePhaseCheck(){if(level!==11||ehp<=0)return;
  const frac=ehp/emax;
@@ -882,7 +1032,7 @@ function thronePhaseCheck(){if(level!==11||ehp<=0)return;
   burst(ex,ey-30,70,['#ffe9a8','#ff8a6a','#c9b8ff'],60,1500,46);
   banishAt=performance.now()+(difficulty==='normal'?3600:5200);
   msg(isDown()?'✂️ Atropos opens the shears over your thread. She will fold the court under you and cast you back up the depths — move out of the portal, or guard to anchor the thread uncut!':'🌩️ The throne room cracks across dimensions. Zeus will open a banishment portal under you — move out of it or guard to stay on the summit!')}}
-function checkWin(){thronePhaseCheck();if(ehp>0)return;const g=foe(),firstClear=!clearedOnce[level];clearedOnce[level]=true;gateOpen=true;banishWarnUntil=0;boltWarnUntil=0;
+function checkWin(){thronePhaseCheck();if(ehp>0)return;track((isDown()?'depth-':'gate-')+(level+1));const g=foe(),firstClear=!clearedOnce[level];clearedOnce[level]=true;gateOpen=true;banishWarnUntil=0;boltWarnUntil=0;
  if(firstClear)score+=Math.round(250*mode().score);updateTimer();
  const heal=Math.round(pmax*(firstClear?mode().gateHeal:.05))+(firstClear?cardGateHeal:0);php=Math.min(pmax,php+heal);
  const gc=firstClear?drawGateCard():null;if(gc){floaterBig('🃏 '+(gc.card.roman?gc.card.roman+' ':'')+gc.card.name+' — '+gc.card.title,ex,ey-76,'#c9b8ff');updateTimer()}
@@ -890,7 +1040,7 @@ function checkWin(){thronePhaseCheck();if(ehp>0)return;const g=foe(),firstClear=
  sfx.fall();setTimeout(()=>sfx.gate(),420);buzz([40,60,40]);
  burst(ex,ey-14,42,['#ffe9a8','#ffd76a','#9fe8a8','#fff6d8'],46,1200,30);
  floaterBig(isDown()&&level===11?'🌺 PERSEPHONE YIELDS':isDown()&&level===10?'🐍 JUDGEMENT PASSED':g.sym+' FALLS',ex,ey-46,'#ffe9a8');if(heal)floater('+'+heal+' HP',px,py-40,'#9fe8a8');
- msg((gc?`🃏 Card won: ${gc.card.sym} ${gc.card.roman?gc.card.roman+' ':''}${gc.card.name} — ${gc.card.title}${gc.first?' · NEW':''} · ${gc.bonus}. `:'')+(level===11?(isDown()?`🌺 Persephone yields — the Moirae witness: the thread was measured, not cut. Walk inward and reunite.`:`⚡ Zeus yields! The throne stands empty — walk inward and take it.`):`${g.sym} ${g.name} falls${firstClear?'':' again'}! Gate ${level+1} opens — walk inward${isDown()?' and down':''} ⛩️`));hud();renderMountain()}
+ msg((gc?`🃏 Card won: ${gc.card.sym} ${gc.card.roman?gc.card.roman+' ':''}${gc.card.name} — ${gc.card.title}${gc.first?' · NEW':''} · ${gc.bonus}. `:'')+(level===11?(isDown()?`🌺 Persephone yields — the Moirae witness: the thread was measured, not cut. Walk inward and reunite.`:`⚡ Zeus yields! The throne stands empty — walk inward and take it.`):`${g.sym} ${g.name} falls${firstClear?'':' again'}! Gate ${level+1} opens — walk inward${isDown()?' and down':''} ⛩️`));hud();renderMountain();if(level===10&&!isDown()&&firstClear)setTimeout(offerPoseidonGift,900)}
 function scheduleBanish(now,delay){banishAt=zeusPhase>=mode().banishPhase?now+(delay||mode().banishEvery*(zeusPhase===3?.78:1)+Math.random()*1800):now+1e12}
 function castBack(now){zeusHpSaved=ehp;banishCount++;score=Math.max(0,score-(difficulty==='normal'?200:100));updateTimer();
  const oldX=px,oldY=py,target=mode().banishMin+Math.floor(Math.random()*(mode().banishMax-mode().banishMin+1));
@@ -969,14 +1119,14 @@ function update(now,dt){if(!hero||over)return;
  if(viewMode==='3d'){const a=polar(px,py).ang;
    // right on the stick = right around the ring; up = inward toward the summit
    const vx=(-mx*-Math.sin(a)+my*Math.cos(a))*RX, vy=(-mx*Math.cos(a)+my*Math.sin(a))*RY;
-   const vm=Math.hypot(vx,vy)||1,sp=105*Math.min(1,m);
+   const vm=Math.hypot(vx,vy)||1,sp=(poseidonGift==='tide'?124:105)*Math.min(1,m);
    px+=vx/vm*sp*dt;py+=vy/vm*sp*dt;
- }else{px+=mx*105*dt;py+=my*105*dt}
+ }else{const _sp=poseidonGift==='tide'?124:105;px+=mx*_sp*dt;py+=my*_sp*dt}
  clampPlayer();
  const p=polar(px,py),g=foe();artifactTick(now);liminalTick(now);
  if(level===0&&phase!=='battle'){introTick(now);return}
  if(gateOpen&&p.rn<Math.max(.02,bound(level)-.012)){
-   if(level===11){over=true;finishRun(true);sfx.win();buzz([60,80,60,80,140]);$('banner').classList.remove('hidden');
+   if(level===11){over=true;track(isDown()?'reunion':'summit');finishRun(true);sfx.win();buzz([60,80,60,80,140]);$('banner').classList.remove('hidden');
      for(let i=0;i<5;i++)setTimeout(()=>burst(px+(Math.random()-.5)*60,py-20-Math.random()*30,30,['#ffe9a8','#ffd76a','#9fe8a8','#c9b8ff'],42,1400,36),i*220);
      $('banner').innerHTML=(isDown()?`🌺 PERSEPHONE REUNITED<br><small style="font-size:16px">${hero.name==='HADES'?'Hades and Persephone, king and queen of the dead, together again — spring folded inside winter, the house whole below. The Moirae lower their hands — Clotho spins on, Lachesis rests the rod, Atropos closes the shears.':'Hestia brings the hearth down to Persephone — the fire kept, the queen found, spring remembered below. The Moirae witness — the thread measured, never cut. 👑 Win the descent as HADES to unlock his throne room.'}</small>`:`🏆 ${hero.name} TAKES MOUNT OLYMPUS<br><small style="font-size:16px">The house that kept the fire and the gate now keeps the mountain.</small>`)+runSummary()+(isDown()&&hero.name==='HADES'?`<br><small style="font-size:16px">👑 ${lastUnlockNew?'THRONE ROOM UNLOCKED':'THE THRONE ROOM IS YOURS'} — build it how you want, place the artifacts you collected, then carry Persephone's blessing back up against Zeus.</small><br><button onclick="openThrone('win')">👑 ENTER THRONE ROOM</button><button onclick="returnToAscent()">⚔️ ASCENT vs ZEUS</button><br><button onclick="location.reload()">Descend again</button>`:`<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`);msg('')}
    else{level++;setupLevel()}return;
@@ -998,6 +1148,7 @@ function update(now,dt){if(!hero||over)return;
        if(php<=0){over=true;finishRun(false);sfx.lose();$('banner').classList.remove('hidden');
          $('banner').innerHTML=(isDown()?`The seeds take the house in the Pomegranate Court.<br><small style="font-size:15px">Persephone keeps the Underworld — this time.</small>`:`The storm takes the house at the throne.<br><small style="font-size:15px">Zeus keeps Olympus — this time.</small>`)+runSummary()+`<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`}}}}
  if(banishTick(now))return;
+ beastTick(now,dt);if(over)return;
  if(level===0&&truce&&!gateOpen){const hp2=at(bound(0)+.04,gateAngle(0));ex+=(hp2.x-ex)*dt*1.4;ey+=(hp2.y-ey)*dt*1.4;windupAt=0;enemyAtkAt=now+900}
   else if(!gateOpen&&(level>0||phase==='battle')){
    const ep=polar(ex,ey),sameRing=p.rn<outerBound(level)+.02;
@@ -2080,6 +2231,7 @@ function draw3D(now,dt){
  // gates: next ones up the spiral, then this ring's gate
  for(let ring=Math.min(11,level+2);ring>level;ring--)drawGate3D(ring,now);
  drawGate3D(level,now);
+ drawPoseidonDomain3D(now); // safe stones, tide, beasts
  drawFigure3D(now);
  drawArtifacts3D(now);drawAxe3D(now);
  // drifting clouds above only — no sky down here
@@ -2179,7 +2331,7 @@ function draw(now){requestAnimationFrame(draw);
  const drawables=[];
  for(let i=0;i<12;i++)drawables.push({y:at(bound(i),gateAngle(i)).y,fn:()=>drawGate(i,now)});
  if(hero){drawables.push({y:ey,fn:()=>drawEnemy(now)});drawables.push({y:py,fn:()=>drawHero(now)})}
- drawShadesMap(now);drawLiminalsMap(now);drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.fn());drawArtifactsMap(now);
+ drawShadesMap(now);drawLiminalsMap(now);drawPoseidonDomainMap(now);drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.fn());drawArtifactsMap(now);
  if(axeState==='flying'||axeState==='river'){x.font='22px serif';x.textAlign='center';
   x.shadowColor='#ffd76a';x.shadowBlur=14;x.fillText('🪓',axeX,axeY-8);x.shadowBlur=0;
   if(axeState==='river'){x.strokeStyle='rgba(255,220,140,.8)';x.beginPath();x.ellipse(axeX,axeY,20,7,0,0,7);x.stroke()}}
