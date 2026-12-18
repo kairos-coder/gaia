@@ -2866,11 +2866,12 @@ function ambientBeastTick(now,dt){
   }
  }
 }
-function drawAmbientBeasts3D(now){
+function drawAmbientBeasts3D(now,over){ /* ground beasts behind figures; eagle over throne */
  if(isDown()||!ambientBeasts.length)return;
  for(const b of ambientBeasts){
+  if((b.kind==='eagle')!==!!over)continue;
   const q=project(b.x,b.y,now);if(q.f<.12||q.x<-90||q.x>W+90)continue;
-  const hs=Math.max(28,Math.min(128,.10*q.s)),art=BEAST_ART[b.kind],w=hs*art.scale;
+  const hs=Math.max(24,Math.min(84,.072*q.s)),art=BEAST_ART[b.kind],w=hs*art.scale; /* ambient, not hero-sized */
   if(b.kind==='ram'||b.kind==='pegasus'){
    x.fillStyle='rgba(0,0,0,.45)';x.beginPath();x.ellipse(q.x,q.y,hs*.62,hs*.14,0,0,7);x.fill();
    drawBeastSprite(art.sprite,q.x,q.y,w,b.face,now,b.ph,false,0,art.graze,b.kind==='pegasus'?320:260);
@@ -3026,43 +3027,50 @@ function stackPlacements(){ /* current-ring dressing, deterministic, gate path k
   let ang=i/count*Math.PI*2+hash(level*31+i*7,seed)*.6+level*.37;
   let gd=ang-ga;while(gd>Math.PI)gd-=2*Math.PI;while(gd<-Math.PI)gd+=2*Math.PI;
   if(Math.abs(gd)<.42)ang+=.6;
-  const frac=(i%2?.84:.16)+(hash(i,seed+level)-.5)*.08;
+  const frac=(i%2?.68:.32)+(hash(i,seed+level)-.5)*.06; /* mid-band: no spill over adjacent rings */
   out.push({type,ang,rn:bound(level)+ringWidth(level)*frac,scaleK,cap})}};
- add('pine',isDown()?4:6,101,.00433,1.7);add('rock',4,202,.005,1.6);
- if(!isDown())add('brazier',3,303,.005,1.7); /* descent braziers replace in drawDescentScenery */
+ add('pine',isDown()?3:4,101,.0022,.85);add('rock',3,202,.0026,.8); /* dressing, below hero height */
+ if(!isDown())add('brazier',2,303,.0026,.85); /* descent braziers replace in drawDescentScenery */
  return out}
-const STACK_ALTAR_ANG=Math.PI/2+1.05,STACK_BOAT_ANG=Math.PI/2-.95;
+const STACK_ALTAR_ANG=Math.PI/2-.30,STACK_BOAT_ANG=Math.PI/2-.95; /* altar clear of Pegasus(+.95)/Homer(+1.15) arc */
+function stackAlpha(q,now){ /* far-side haze + occlusion window: props never bury the hero */
+ let a=Math.max(.38,Math.min(1,1.12-q.f*.5));
+ const hq=project(px,py,now);
+ if(q.f<hq.f&&Math.hypot(q.x-hq.x,q.y-(hq.y-34))<78)a*=.22; /* in front of hero: see-through */
+ const eq=project(ex,ey,now);
+ if(q.f<eq.f&&Math.hypot(q.x-eq.x,q.y-(eq.y-34))<70)a*=.35; /* gatekeeper readable too */
+ return a}
 function queueStackDressing(now){stackSt.queue=[];
  if(!STACK_ON||!hero)return;
  for(const p of stackPlacements()){const wp=at(p.rn,p.ang),q=project(wp.x,wp.y,now);
   if(q.f<.07||q.x<-60||q.x>W+60)continue;
-  queueStackProp(p.type,q.f,q.x,q.y,p.ang-camAng,Math.min(p.cap,p.scaleK*q.s),now)}
+  queueStackProp(p.type,q.f,q.x,q.y,p.ang-camAng,Math.min(p.cap,p.scaleK*q.s),now,{alpha:stackAlpha(q,now)})}
  if(!isDown()&&level===0){ /* altar v3: Ring 1 commons trial ONLY */
-  const wp=at(bound(0)+ringWidth(0)*.48,STACK_ALTAR_ANG),q=project(wp.x,wp.y,now);
-  if(q.f>.06&&q.x>-80&&q.x<W+80){const sc=Math.min(1.8,.004*q.s);
+  const wp=at(bound(0)+ringWidth(0)*.34,STACK_ALTAR_ANG),q=project(wp.x,wp.y,now);
+  if(q.f>.06&&q.x>-80&&q.x<W+80){const sc=Math.min(.82,.0019*q.s); /* altar-sized vs hero */
    queueStackProp('altar',q.f,q.x,q.y,STACK_ALTAR_ANG-camAng,sc,now,
-    {pre:()=>{const gl=x.createRadialGradient(q.x,q.y-38*sc,1,q.x,q.y-38*sc,46*sc);
-      gl.addColorStop(0,'rgba(255,170,80,.34)');gl.addColorStop(1,'rgba(255,170,80,0)');
-      x.fillStyle=gl;x.beginPath();x.arc(q.x,q.y-38*sc,46*sc,0,7);x.fill()}})}}
+    {alpha:stackAlpha(q,now),pre:()=>{const gl=x.createRadialGradient(q.x,q.y-30*sc,1,q.x,q.y-30*sc,34*sc);
+      gl.addColorStop(0,'rgba(255,170,80,.26)');gl.addColorStop(1,'rgba(255,170,80,0)');
+      x.fillStyle=gl;x.beginPath();x.arc(q.x,q.y-30*sc,34*sc,0,7);x.fill()}})}}
  if(isDown()&&level===0&&katabasisUnlocked()){ /* Charon ferry: only after crossing */
   const wp=at(outerBound(0)+.035,STACK_BOAT_ANG),q=project(wp.x,wp.y,now);
-  if(q.f>.06&&q.x>-90&&q.x<W+90){const sc=Math.min(1.9,.00444*q.s);
+  if(q.f>.06&&q.x>-90&&q.x<W+90){const sc=Math.min(1.15,.0028*q.s);
    queueStackProp('boat',q.f,q.x,q.y,STACK_BOAT_ANG-camAng+Math.PI/2,sc,now,
-    {bob:Math.sin(now/700)*2.2*sc,roll:Math.sin(now/900)*.035,pitch:1+Math.sin(now/800)*.03,
+    {alpha:stackAlpha(q,now),bob:Math.sin(now/700)*2.2*sc,roll:Math.sin(now/900)*.035,pitch:1+Math.sin(now/800)*.03,
      pre:()=>{x.strokeStyle='rgba(150,210,220,.5)';x.lineWidth=2;x.beginPath();
       x.ellipse(q.x,q.y+4*sc,34*sc,8*sc,0,0,7);x.stroke()}})}}}
 function stackMapDrawables(drawables,now){ /* map view: same props, y-sorted with gates/figures */
  if(!STACK_ON||!hero)return;
  for(const p of stackPlacements()){const wp=at(p.rn,p.ang);
-  drawables.push({y:wp.y,fn:()=>{if(!drawStack(p.type,wp.x,wp.y,p.ang-camAng,.55)&&stackSt.failed.has(p.type))
-   drawStackBillboard(p.type,wp.x,wp.y,.55,now)}})}
- if(!isDown()&&level===0){const wp=at(bound(0)+ringWidth(0)*.48,STACK_ALTAR_ANG);
-  drawables.push({y:wp.y,fn:()=>{if(!drawStack('altar',wp.x,wp.y,STACK_ALTAR_ANG-camAng,1.05)&&stackSt.failed.has('altar'))
-   drawStackBillboard('altar',wp.x,wp.y,1.05,now)}})}
+  drawables.push({y:wp.y,fn:()=>{if(!drawStack(p.type,wp.x,wp.y,p.ang-camAng,.38)&&stackSt.failed.has(p.type))
+   drawStackBillboard(p.type,wp.x,wp.y,.38,now)}})}
+ if(!isDown()&&level===0){const wp=at(bound(0)+ringWidth(0)*.34,STACK_ALTAR_ANG);
+  drawables.push({y:wp.y,fn:()=>{if(!drawStack('altar',wp.x,wp.y,STACK_ALTAR_ANG-camAng,.7)&&stackSt.failed.has('altar'))
+   drawStackBillboard('altar',wp.x,wp.y,.7,now)}})}
  if(isDown()&&level===0&&katabasisUnlocked()){const wp=at(outerBound(0)+.035,STACK_BOAT_ANG);
   drawables.push({y:wp.y,fn:()=>{const o={bob:Math.sin(now/700)*1.6,roll:Math.sin(now/900)*.03};
-   if(!drawStack('boat',wp.x,wp.y,STACK_BOAT_ANG-camAng+Math.PI/2,.95,o)&&stackSt.failed.has('boat'))
-   drawStackBillboard('boat',wp.x,wp.y,.95,now)}})}}
+   if(!drawStack('boat',wp.x,wp.y,STACK_BOAT_ANG-camAng+Math.PI/2,.65,o)&&stackSt.failed.has('boat'))
+   drawStackBillboard('boat',wp.x,wp.y,.65,now)}})}}
 window.PUGNA_STACK={on:STACK_ON,
  state:()=>({on:STACK_ON,ctx:stackSt.ctx,cache:Object.keys(stackSt.cache),bytes:stackSt.bytes,
   drawn:Object.assign({},stackSt.drawn),angles:Object.assign({},stackSt.angles),
@@ -3213,6 +3221,9 @@ function drawFigure3D(now){
     cg2.addColorStop(0,'rgba(250,246,234,.96)');cg2.addColorStop(.75,'rgba(206,200,230,.78)');cg2.addColorStop(1,'rgba(120,116,160,0)');
     x.fillStyle=cg2;x.beginPath();x.ellipse(cox,0,cr,cr*.55,0,0,7);x.fill()}
    x.restore()}
+  if(!it.enemy){const hg=x.createRadialGradient(q.x,q.y-hs*.48,2,q.x,q.y-hs*.48,hs*.62);
+   hg.addColorStop(0,'rgba(8,6,16,.42)');hg.addColorStop(.75,'rgba(8,6,16,.18)');hg.addColorStop(1,'rgba(8,6,16,0)');
+   x.fillStyle=hg;x.beginPath();x.ellipse(q.x,q.y-hs*.48,hs*.5,hs*.62,0,0,7);x.fill()} /* hero halo: readability over props/beasts */
   if(key&&imgs[key]&&imgs[key].complete&&imgs[key].width){
    const im=imgs[key],fw=im.width/4,fh=im.height/2,f=(it.enemy?frame:heroFrame(now))%8;
    x.save();x.translate(q.x,q.y-_lift);x.rotate(_pose.tilt);x.scale(flip*_pose.scale,_pose.scale*(it.enemy?1:(_pose.sy||1)));if(!it.enemy&&_pose.skew)x.transform(1,0,_pose.skew,1,0,0);x.imageSmoothingEnabled=false;
@@ -4137,8 +4148,8 @@ function draw3D(now,dt){
    x.strokeStyle='rgba(255,150,135,.8)';x.lineWidth=2;x.beginPath();x.ellipse(cq.x,cq.y,cw*.62,ch*.34,0,0,7);x.stroke();
    x.fillStyle='#2c1830';[-.8,-.4,0,.4,.8].forEach(o=>x.fillRect(cq.x+o*cw/2-cw*.035,cq.y-ch*.72,cw*.07,ch*.72));
    x.font=`${Math.max(15,ch*.5)}px Georgia`;x.textAlign='center';x.fillText('🌺',cq.x,cq.y-ch*.78)}}
- const tq=isDown()?{f:0}:project(CX,CY,now,.52);
- if(tq.f>.05&&STACK_ON&&drawStack('temple',tq.x,tq.y,-camAng,Math.min(2.6,.00652*tq.s))){}
+ const tq=isDown()?{f:0}:project(CX,CY,now,.46); /* seated on the summit, not floating */
+ if(tq.f>.05&&STACK_ON&&drawStack('temple',tq.x,tq.y,-camAng,Math.min(1.35,.0036*tq.s),{alpha:.66,noShadow:true})){} /* backdrop: small + hazed */
  else if(tq.f>.05){const tw=.30*tq.s,th=.20*tq.s;
   x.fillStyle='#e6d9b8';[-.8,-.4,0,.4,.8].forEach(o=>x.fillRect(tq.x+o*tw/2-tw*.035,tq.y-th*.72,tw*.07,th*.72));
   x.fillStyle='#d8bc78';x.beginPath();x.moveTo(tq.x-tw/2,tq.y-th*.72);x.lineTo(tq.x,tq.y-th*1.25);x.lineTo(tq.x+tw/2,tq.y-th*.72);x.closePath();x.fill();
@@ -4196,9 +4207,10 @@ function draw3D(now,dt){
  drawPoseidonDomain3D(now); // safe stones, tide, beasts
  flushStackProps(.24,.55); // mid stacked props behind beasts/figures
  drawRealmBeasts3D(now); // realm beasts, Rings 2-10
+ drawAmbientBeasts3D(now,false); // Chrysomallos/Pegasus behind figures — hero readable
  drawFigure3D(now);
- flushStackProps(0,.24); // near stacked props in front of the hero
- drawAmbientBeasts3D(now); // Chrysomallos commons / eagle circling throne (ambient, over figures)
+ flushStackProps(0,.24); // near stacked props (occlusion-faded over hero)
+ drawAmbientBeasts3D(now,true); // eagle circling throne, over figures
  drawBattleAnims3D(now); // arrows, vines, Hermes flight, slash arcs
  drawArtifacts3D(now);drawAxe3D(now);
  // drifting clouds above only — no sky down here
