@@ -100,6 +100,9 @@ b.gold{color:#ffd873}
    minimap, water/food/religion overlays.
    Economy / walkers / sprites / Labyrinth ledger preserved
    from the 16×11 build; old saves migrate to the west bank.
+   Grain is not gold: 🪙 gold = treasury money, 🌾 grain = food
+   stores, ◆ toll-gold = Labyrinth. Settlers walk in from the
+   border gates to vacant plots (Pharaoh immigration).
    ============================================================ */
 
 // ---------- config ----------
@@ -107,7 +110,8 @@ const COLS = 96, ROWS = 96; // starter map; 128 = large later                   
 const TW = 64, TH = 32;                        // iso tile diamond at zoom 1
 const CHUNK = 16;                              // terrain cache chunk (tiles)
 const SAVE_KEY = 'monolith.save.v1';
-const START_TREASURY = 60;
+const START_TREASURY = 150; // 🪙 gold — the treasury's money
+const START_GRAIN = 160;    // 🌾 grain — food in stores, NOT money (Matthew: "Grain is not gold")
 const COSTS = { road: 2, bridge: 6, house: 5, well: 18, market: 30, temple: 45, erase: 0 };
 /* Building table (Daedalus spec, Matthew 2026-12-18): cost / workers /
    footprint for live tools and the slice-2/3 food + religion buildings.
@@ -134,7 +138,7 @@ const BUILDINGS = {
 };
 const SERVICE_TRAVEL = 26, LOOP_TARGET = 40, LOOP_WARN = 48; // walker anchor budget
 const LAB_KEY = 'ealdforn.labyrinth.monolith.v1'; // shared ledger written by LABYRINTH
-const BEACON_GOLD = 2, GILD_GOLD = 3, SWEEP_GRAIN = 8;
+const BEACON_GOLD = 2, GILD_GOLD = 3, SWEEP_COST = 8; // ◆ toll-gold vs 🪙 gold
 const FLOOD_PERIOD = 21600, FLOOD_LEN = 2700, FLOOD_WARN = 1800;
 const SHIP_PERIOD = 10800;
 const STANCE_CHANGE_COST = 4;
@@ -146,6 +150,13 @@ const POP = [0, 3, 7, 12];
 const SETTLE_TICKS = 240;
 const EVOLVE_TICKS = 240, DEVOLVE_TICKS = 480;
 const SPAWN_PERIOD = 60, WALKERS_PER_SOURCE = 2;
+const SECOND_WALKER_LIVED = 8; // 2nd walker per source only once 8 houses live — lean start
+/* Pharaoh immigration: families enter at a map-border entry point and
+   walk the roads to a vacant plot; only then do they spawn walkers.
+   Attraction is iterative — one dispatch at a time early on. */
+const ENTRIES = [{ x: 0, y: 48 }, { x: 46, y: 0 }, { x: 46, y: 95 }]; // west / north / south border gates
+const ATTRACT_PERIOD = 360;    // ticks between settler dispatches (6s; Hestia 240)
+const SETTLER_SPEED = 28;      // ticks/tile — purposeful stride in from the border
 const SERVICE_CAP = { water: 2400, food: 2400 }; // doubled with slower walkers: revisit interval ~2.2x, stored service holds the ratio
 const MIGRATE_OX = 34, MIGRATE_OY = 42;        // old 16×11 village → west bank
 const VILLAGE = { x: 46, y: 48 };              // seed city heart / camera home
@@ -179,25 +190,27 @@ const AMBIENT_TYPES = {
   child:   { speed: 22, life: 4000, from: ['house'],            frames: { sheet: 'child',   rows: [0,2,3,1], size: 56 } },
   sailor:  { speed: 35, life: 4400, from: ['market'],           frames: { sheet: 'sailor',  rows: [0,1,2,3], size: 64 } },
 };
-function walkerCfg(w) { return w.ambient ? AMBIENT_TYPES[w.type] : WALKER_TYPES[w.type]; }
+const SETTLER_CFG = { icon: '🧳', color: '#8a6a3a', speed: SETTLER_SPEED,
+  frames: { sheet: 'family', rows: [0,1,2,2], size: 78, flipRight: true } };
+function walkerCfg(w) { return w.settler ? SETTLER_CFG : w.ambient ? AMBIENT_TYPES[w.type] : WALKER_TYPES[w.type]; }
 const TOOLS = [
   ['pan',    '✋ Pan',     'drag map · pinch zoom'],
-  ['road',   '🛣 Road',    COSTS.road + ' grain · drag = L preview'],
-  ['house',  '🏠 Plot',    COSTS.house + ' grain · beside a road'],
-  ['temple', '🗿 Temple',  COSTS.temple + ' grain · the anchor'],
-  ['well',   '💧 Well',    COSTS.well + ' grain · water carrier'],
-  ['market', '🛒 Market',  COSTS.market + ' grain · trader'],
-  ['beacon', '🔥 Beacon',  BEACON_GOLD + ' ◆ Labyrinth gold · civic strut'],
+  ['road',   '🛣 Road',    COSTS.road + ' gold · drag = L preview'],
+  ['house',  '🏠 Plot',    COSTS.house + ' gold · beside a road'],
+  ['temple', '🗿 Temple',  COSTS.temple + ' gold · the anchor'],
+  ['well',   '💧 Well',    COSTS.well + ' gold · water carrier'],
+  ['market', '🛒 Market',  COSTS.market + ' gold · trader'],
+  ['beacon', '🔥 Beacon',  BEACON_GOLD + ' ◆ toll-gold · civic strut'],
   ['erase',  '⛏ Erase',   'free · no refund'],
 ];
 const HINTS = {
   pan:    'Gestures stay separate: <b class="gold">one finger</b> pans here or builds with a tool, <b class="gold">two fingers</b> always pinch-zoom/pan, <b class="gold">tap</b> inspects, <b class="gold">long-press</b> a road sets a roadblock. Tap the minimap pill to jump.',
-  road:   'Drag to preview an <b class="gold">L-shaped road</b> with its cost; release to lay it (2 grain a tile, 6 for a river bridge). Walkers only walk roads — layout is destiny.',
-  house:  'Place <b class="gold">housing plots</b> beside a road. A family settles, then the house grows only when feet pass its door: 💧 water, 🙏 priest, 🛒 trader. Floodplain plots flood.',
+  road:   'Drag to preview an <b class="gold">L-shaped road</b> with its cost; release to lay it (2 gold a tile, 6 for a river bridge). Walkers only walk roads — layout is destiny.',
+  house:  'Place <b class="gold">housing plots</b> beside a road. A family walks in from the map border to claim it — keep 🌾 grain in stores or nobody comes. Then the house grows only when feet pass its door: 💧 water, 🙏 priest, 🛒 trader. Floodplain plots flood.',
   temple: 'The <b class="gold">temple</b> is a stacked-stone anchor; everything routes around it. Its priest blesses houses he passes. Tap a placed temple to change its stance.',
   well:   'A <b class="gold">well</b> sends out a water carrier. Houses need water to grow past a hut.',
   market: 'A <b class="gold">market</b> sends out a trader. Great houses (level 3) need water, blessing, and goods — all three, kept fresh.',
-  beacon: 'A <b class="gold">civic strut / beacon</b> costs Labyrinth gold (◆), not grain. Its light steadies nearby houses and holds back the flood. Earn gold by returning from the <b class="gold">Labyrinth</b>.',
+  beacon: 'A <b class="gold">civic strut / beacon</b> costs Labyrinth toll-gold (◆), not treasury gold (🪙) and never grain (🌾 — grain is food). Its light steadies nearby houses and holds back the flood. Earn toll-gold by returning from the <b class="gold">Labyrinth</b>.',
   erase:  'Erase tiles. No refunds — the stone remembers.',
 };
 const OVERLAYS = [
@@ -241,7 +254,7 @@ function buildTerrain() {
 buildTerrain();
 
 // ---------- state ----------
-let grid, houses, temples, walkers, treasury, tickCount, boatY, floaters;
+let grid, houses, temples, walkers, treasury, grain, tickCount, boatY, floaters;
 let ledger = { gold: 0, ash: 0, temple: 0, lastReturn: '' };
 let ship = null, floodWarned = false, cityLit = false;
 let roadblocks = {}; // "x,y" -> true; long-press a road tile, walkers turn back
@@ -253,7 +266,8 @@ const FESTIVALS = [
 let festivalSize = 'common', patronMood = 0;
 let taxLevy = 1; // government lever: 0.5 low / 1 standard / 1.5 high
 let books = { lastTax: 0, lastWages: 0, lastNet: 0, bells: 0,
-              lastTrade: 0, tradeTotal: 0, trades: 0, missedShips: 0, lastTradeTick: 0 };
+              lastTrade: 0, tradeTotal: 0, lastTradeGrain: 0, tradeGrainTotal: 0,
+              lastEaten: 0, trades: 0, missedShips: 0, lastTradeTick: 0 };
 let patron = null; // 'hades' | 'hestia' — Matthew's house gods, chosen at the temple
 const PATRONS = {
   hades:  { label: 'Hades',  icon: '💀', flavor: 'Lord of the dead keeps the ledger: ash drags half as much, beacon light reaches one tile farther.' },
@@ -292,6 +306,11 @@ function advisorReport() {
   if (noRoadSrc.length) lines.push('✗ ' + noRoadSrc.join(', ') + ' with no road touching — no walker can leave.');
   if (unserved.length) lines.push(unserved.length + '/' + hs.length + ' houses missing a service — tap one, or check the overlays; shorten loops with roadblocks.');
   if (treasury < 0) lines.push('Treasury in debt — wages outrun tax; grow houses or erase a source.');
+  if (grain <= 0) lines.push('🌾 Grain stores empty — no settler family will come, and food service is draining. Markets import a trickle; the foreign ship brings cargo; farms are next slice.');
+  else if (grain < popTotal()) lines.push('🌾 Grain stores low (' + Math.floor(grain) + ') — the city eats ~' + Math.ceil(popTotal() / 8) + ' a bell.');
+  const waiting = Object.values(houses).filter(h => h.level === 0 && roadAdj(h.x, h.y)).length;
+  const enRoute = walkers.filter(w => w.settler && !w.leaving).length;
+  if (waiting) lines.push(waiting + ' vacant plot' + (waiting === 1 ? '' : 's') + ' awaiting a family from the border' + (enRoute ? ' — ' + enRoute + ' on the road now.' : '.'));
   if (floodHouses) lines.push(floodHouses + ' houses on the floodplain will soak at flood unless a beacon stands near.');
   if (patronMood < 0) lines.push('Patron mood is sour (' + patronMood + ') — hold a festival at the temple.');
   if (!patron) lines.push('No patron chosen — tap the temple and choose Hades or Hestia.');
@@ -304,7 +323,8 @@ function sentimentLine() {
   if (cityLit) return '“The city stands lit.”';
   if (patronMood >= 4) return '“The patron smiles on the frontier.”';
   if (patronMood < 0) return '“Offerings are thin; the temple steps are dusty.”';
-  if (treasury < 0) return '“Wages are owed and the granary echoes.”';
+  if (grain <= 0) return '“The grain stores echo. No family comes to an empty table.”';
+  if (treasury < 0) return '“Wages are owed and the treasury echoes.”';
   if (popTotal() >= 50) return '“Greek roofs, Egyptian fields — a town, truly.”';
   if (popTotal() >= 25) return '“Families put down roots on the west bank.”';
   return '“First bank, first roofs, first roads.”';
@@ -323,8 +343,8 @@ function tutorialStep() {
 } // mood: neglect drains, festivals push up (slice 3 pavilion)
 function holdFestival(x, y) {
   const f = FESTIVALS.find(v => v.id === festivalSize) || FESTIVALS[0];
-  if (treasury < f.cost) { setHint('A ' + f.label.toLowerCase() + ' festival costs <b class="gold">' + f.cost + ' grain</b> — treasury holds ' + treasury + '.'); return { ok: false, reason: 'cannot-afford', cost: f.cost }; }
-  treasury -= f.cost;
+  if (grain < f.cost) { setHint('A ' + f.label.toLowerCase() + ' festival feasts on <b class="gold">' + f.cost + ' 🌾 grain</b> from stores — only ' + Math.floor(grain) + ' stored. Grain is food, not gold.'); return { ok: false, reason: 'cannot-afford-grain', cost: f.cost }; }
+  grain -= f.cost;
   patronMood = Math.min(10, patronMood + f.mood);
   let blessed = 0;
   for (const h of Object.values(houses)) if (h.level > 0) {
@@ -378,11 +398,12 @@ function floodPhase() { // 0 dry, 1 warning, 2 flooding (floodplain under water)
 function blankState() {
   grid = Array.from({ length: ROWS }, () => Array(COLS).fill(''));
   houses = {}; temples = {}; walkers = []; floaters = [];
-  treasury = START_TREASURY; tickCount = 0; boatY = -4; ship = null;
+  treasury = START_TREASURY; grain = START_GRAIN; tickCount = 0; boatY = -4; ship = null;
   floodWarned = false; cityLit = false; beaconList = null; roadblocks = {};
   rngState = 20261218 >>> 0; selectedTemple = null;
   taxLevy = 1; books = { lastTax: 0, lastWages: 0, lastNet: 0, bells: 0,
-    lastTrade: 0, tradeTotal: 0, trades: 0, missedShips: 0, lastTradeTick: 0 };
+    lastTrade: 0, tradeTotal: 0, lastTradeGrain: 0, tradeGrainTotal: 0,
+    lastEaten: 0, trades: 0, missedShips: 0, lastTradeTick: 0 };
 }
 function addHouse(x, y, level, svc) {
   grid[y][x] = 'house';
@@ -408,19 +429,17 @@ function seedStarter() {
   addTemple(45, 47, 'pity');
   grid[49][43] = 'well';
   grid[49][50] = 'market';
+  /* Lean founding (Matthew: too many spawned at start): four families
+     already home, three vacant plots. The rest walk in from the border,
+     one dispatch at a time, as grain and services attract them. */
   addHouse(42, 47, 2, { water: 900, priest: 600 });
-  addHouse(44, 47, 2, { water: 500, priest: 1100 });
   addHouse(47, 47, 1, { priest: 500 });
-  addHouse(49, 47, 2, { water: 700, food: 600 });
-  addHouse(51, 47, 1, { food: 800 });
-  addHouse(42, 49, 2, { water: 1000, food: 600 });
-  addHouse(47, 49, 1, { food: 700 });
-  addHouse(51, 49, 1, { priest: 400 });
-  addHouse(45, 43, 1, { priest: 400 });
+  addHouse(49, 47, 1, { water: 700, food: 600 });
+  addHouse(42, 49, 1, { water: 1000, food: 600 });
+  addHouse(51, 47, 0, {});
+  addHouse(47, 49, 0, {});
   addHouse(48, 43, 0, {});
-  houses[key(48, 43)].settle = 120;
-  addHouse(45, 53, 1, { water: 600 });
-  spawnWalkers(true);
+  spawnWalkers(true); // one walker per source until the city grows
 }
 
 // ---------- placement ----------
@@ -502,7 +521,9 @@ function spawnWalkers(immediate) {
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
       if (grid[y][x] !== cfg.source) continue;
       const home = key(x, y);
-      if (walkers.filter(w => w.home === home).length >= WALKERS_PER_SOURCE) continue;
+      const lived = Object.values(houses).filter(h => h.level > 0).length;
+      const cap = lived >= SECOND_WALKER_LIVED ? WALKERS_PER_SOURCE : 1;
+      if (walkers.filter(w => w.home === home && w.service).length >= cap) continue;
       if (!immediate && tickCount % SPAWN_PERIOD !== 0) continue;
       const r = DIRS.map(([dx, dy]) => [x + dx, y + dy])
         .find(([a, b]) => inGrid(a, b) && grid[b][a] === 'road');
@@ -523,8 +544,9 @@ function walkerSpeed(w) {
 }
 function spawnAmbient() {
   const lived = Object.values(houses).filter(h => h.level > 0).length;
-  const cap = Math.min(14, 2 + lived);
+  const cap = Math.min(8, 1 + Math.floor(lived / 2)); // streets fill as families settle
   if (walkers.filter(w => w.ambient).length >= cap) return;
+  if (rng() < 0.5) return; // trickle, not a flood
   const types = Object.keys(AMBIENT_TYPES);
   const type = types[Math.floor(rng() * types.length)];
   const cfg = AMBIENT_TYPES[type];
@@ -559,7 +581,7 @@ function gridIndex() {
    building and despawns; the source sends the next. Loops longer than
    LOOP_WARN are flagged in the inspector instead of diluting service
    across the whole 96x96 map. */
-function bfsPath(sx, sy, tx, ty) {
+function bfsPath(sx, sy, tx, ty, ignoreBlocks) {
   const prev = new Map(), q = [[sx, sy]];
   prev.set(key(sx, sy), null);
   while (q.length) {
@@ -573,23 +595,88 @@ function bfsPath(sx, sy, tx, ty) {
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy, k = key(nx, ny);
       if (!inGrid(nx, ny) || prev.has(k)) continue;
-      if (grid[ny][nx] !== 'road' || roadblocks[k]) continue;
+      if (grid[ny][nx] !== 'road' || (!ignoreBlocks && roadblocks[k])) continue;
       prev.set(k, key(x, y)); q.push([nx, ny]);
     }
   }
   return null;
 }
+/* --- immigration: border entry -> roads -> vacant plot (Pharaoh) --- */
+function settlerRoute(h) {
+  const door = DIRS.map(([dx, dy]) => [h.x + dx, h.y + dy])
+    .find(([a, b]) => inGrid(a, b) && grid[b][a] === 'road');
+  if (!door) return null; // no road touches the plot: no family can arrive
+  const roads = Object.entries(gridIndex()).filter(([, c]) => c === 'road')
+    .map(([k]) => k.split(',').map(Number));
+  let best = null;
+  for (const e of ENTRIES) {
+    let near = null, nearD = 1e9;
+    for (const [rx, ry] of roads) {
+      const d = Math.abs(rx - e.x) + Math.abs(ry - e.y);
+      if (d < nearD) { nearD = d; near = [rx, ry]; }
+    }
+    if (!near) continue;
+    const roadPathTiles = bfsPath(near[0], near[1], door[0], door[1], true);
+    if (!roadPathTiles) continue; // road net doesn't reach this plot from that gate
+    const path = [];
+    let cx = e.x, cy = e.y;
+    while (cx !== near[0]) { cx += Math.sign(near[0] - cx); path.push([cx, cy]); }
+    while (cy !== near[1]) { cy += Math.sign(near[1] - cy); path.push([cx, cy]); }
+    for (const t of roadPathTiles) path.push(t);
+    path.push([h.x, h.y]); // step off the road, onto the plot
+    if (!best || path.length < best.path.length) best = { entry: e, path };
+  }
+  return best;
+}
+function dispatchSettlers() {
+  const period = patron === 'hestia' ? 240 : ATTRACT_PERIOD;
+  if (tickCount % period !== 0) return;
+  if (grain <= 0) return; // nobody migrates to an empty table
+  const lived = Object.values(houses).filter(h => h.level > 0).length;
+  const cap = 1 + Math.floor(lived / 8); // iterative: streets earn their crowds
+  if (walkers.filter(w => w.settler && !w.leaving).length >= cap) return;
+  const enRoute = new Set(walkers.filter(w => w.settler).map(w => w.home));
+  const vacant = Object.values(houses)
+    .filter(h => h.level === 0 && !enRoute.has(key(h.x, h.y)))
+    .sort((a, b) => (b.settle || 0) - (a.settle || 0)); // priest-blessed plots first, then oldest
+  for (const h of vacant) {
+    const route = settlerRoute(h);
+    if (!route) continue;
+    walkers.push({ type: 'settler', settler: true, ambient: false, service: null,
+      home: key(h.x, h.y), stance: null, entry: route.entry, path: route.path,
+      x: route.entry.x, y: route.entry.y, px: route.entry.x, py: route.entry.y,
+      dir: [1, 0], life: 1e9, moveClock: 0, phase: rng() * 6.28, steps: 0 });
+    floater(route.entry.x + 2, route.entry.y, '🧳 a family enters');
+    return; // one family per dispatch
+  }
+}
+function stepSettler(w) {
+  if (++w.moveClock < SETTLER_SPEED) return;
+  w.moveClock = 0;
+  if (!w.path || !w.path.length) { w.life = 0; return; }
+  const [nx, ny] = w.path.shift();
+  w.dir = [nx - w.x, ny - w.y]; w.px = w.x; w.py = w.y; w.x = nx; w.y = ny; w.steps++;
+  if (w.path.length) return;
+  if (w.leaving) { w.life = 0; return; } // reached the border gate, gone
+  const h = houses[w.home];
+  if (h && h.level === 0 && grid[h.y][h.x] === 'house') {
+    h.level = 1; h.settle = SETTLE_TICKS; h.evolve = 0; h.devolve = 0;
+    floater(h.x, h.y, '🏠 settled');
+  }
+  w.life = 0; // home — now the house itself spawns its walkers
+}
 function stepWalkers() {
   for (const w of walkers) {
+    if (w.settler) { stepSettler(w); continue; }
     w.life--;
-    if (!w.ambient) for (const [dx, dy] of DIRS) {
+    if (w.service) for (const [dx, dy] of DIRS) {
       const h = houses[key(w.x + dx, w.y + dy)];
       if (!h) continue;
       if (w.type === 'priest') {
         const cap = STANCES[w.stance || 'pity'].blessCap;
         h.svc.priest = Math.min(cap, h.svc.priest + 8);
         h.blessStance = w.stance;
-        if (w.stance === 'pity' && h.level === 0) h.settle = SETTLE_TICKS;
+        if (w.stance === 'pity' && h.level === 0) h.settle = SETTLE_TICKS; // blessed: first in the settler queue
       } else {
         h.svc[w.service] = Math.min(SERVICE_CAP[w.service], h.svc[w.service] + 8);
       }
@@ -620,18 +707,15 @@ function stepWalkers() {
       }
     }
   }
-  walkers = walkers.filter(w => w.life > 0 && grid[w.y] && grid[w.y][w.x] === 'road');
+  walkers = walkers.filter(w => w.life > 0 &&
+    (w.settler || (grid[w.y] && grid[w.y][w.x] === 'road'))); // settlers cross open ground from the gate
 }
 
 // ---------- houses / economy ----------
 function stepHouses() {
   for (const h of Object.values(houses)) {
     for (const s in h.svc) h.svc[s] = Math.max(0, h.svc[s] - 1);
-    if (h.level === 0) {
-      if (roadAdj(h.x, h.y)) h.settle += patron === 'hestia' ? 2 : 1; // Hestia: hearths fill faster
-      if (h.settle >= SETTLE_TICKS) { h.level = 1; floater(h.x, h.y, '🏠 settled'); }
-      continue;
-    }
+    if (h.level === 0) continue; // vacant: a family must walk in from the border
     if (!roadAdj(h.x, h.y)) { h.level = 0; h.settle = 0; continue; }
     const active = ['water', 'priest', 'food'].filter(s => h.svc[s] > 0).length;
     const target = active >= 3 ? 3 : active >= 2 ? 2 : 1;
@@ -653,7 +737,7 @@ function projectedTax() {
   if (ledger.ash > 0) tax = Math.max(0, tax - Math.ceil(ledger.ash / (patron === 'hades' ? 8 : 4)));
   return tax;
 }
-function projectedWages() { return walkers.filter(w => !w.ambient).length * WALKER_WAGE; }
+function projectedWages() { return walkers.filter(w => w.service).length * WALKER_WAGE; }
 function countCells() {
   const c = {};
   for (const cell of Object.values(gridIndex())) c[cell] = (c[cell] || 0) + 1;
@@ -663,17 +747,29 @@ function stepEconomy() {
   if (tickCount % TAX_PERIOD !== 0 || tickCount === 0) return;
   const tax = projectedTax();
   const wages = projectedWages();
-  treasury += tax - wages;
+  treasury += tax - wages; // 🪙 gold
+  /* 🌾 grain: the city eats 0.5/person/day (4 bells/day); markets import
+     a trickle until farms stand (next slice). Empty stores drain food. */
+  const eaten = Math.min(grain, popTotal() / 8);
+  grain -= eaten; books.lastEaten = Math.round(eaten * 10) / 10;
+  const markets = Object.values(gridIndex()).filter(c => c === 'market').length;
+  grain += markets; // countryside import through the market
+  if (grain <= 0 && popTotal() > 0) {
+    grain = 0;
+    for (const h of Object.values(houses)) if (h.level > 0) h.svc.food = Math.max(0, h.svc.food - 60);
+    floater(VILLAGE.x, VILLAGE.y - 4, '🌾 grain stores empty');
+  }
   books.lastTax = tax; books.lastWages = wages; books.lastNet = tax - wages; books.bells++;
   if (patronMood > -5 && tickCount % (TAX_PERIOD * 4) === 0) patronMood--; // neglect drains mood
-  floater(VILLAGE.x - 2, VILLAGE.y - 3, '+' + tax + ' tax');
-  floater(VILLAGE.x + 2, VILLAGE.y - 3, '−' + wages + ' wages');
+  floater(VILLAGE.x - 2, VILLAGE.y - 3, '+' + tax + ' 🪙 tax');
+  floater(VILLAGE.x + 2, VILLAGE.y - 3, '−' + wages + ' 🪙 wages');
 }
 
 // ---------- simulation step ----------
 function step() {
   tickCount++;
   if (tickCount % SPAWN_PERIOD === 0) { spawnWalkers(false); spawnAmbient(); }
+  dispatchSettlers();
   stepWalkers();
   stepHouses();
   stepEconomy();
@@ -701,12 +797,15 @@ function arriveTrader() {
   for (const cell of Object.values(gridIndex())) if (cell === 'market') markets++;
   const dx = Math.round(riverCenter(VILLAGE.y)) - 4;
   if (markets > 0) {
-    const gain = 6 + markets * 5 + beaconCount() * 2;
-    treasury += gain;
-    books.lastTrade = gain; books.tradeTotal += gain; books.trades++; books.lastTradeTick = tickCount;
-    floater(dx, VILLAGE.y + 1, '⛵ trade +' + gain + ' grain');
+    const gain = 6 + markets * 5 + beaconCount() * 2;       // 🪙 gold
+    const cargo = 24 + markets * 6 + beaconCount() * 3;     // 🌾 grain
+    treasury += gain; grain += cargo;
+    books.lastTrade = gain; books.tradeTotal += gain;
+    books.lastTradeGrain = cargo; books.tradeGrainTotal += cargo;
+    books.trades++; books.lastTradeTick = tickCount;
+    floater(dx, VILLAGE.y + 1, '⛵ trade +' + gain + ' 🪙 · +' + cargo + ' 🌾');
     spawnWalkers(true);
-    for (let i = 0; i < 3; i++) spawnAmbient();
+    spawnAmbient();
   } else {
     books.missedShips++;
     floater(dx, VILLAGE.y + 1, '⛵ no market — they sail on');
@@ -760,7 +859,7 @@ function serialize() {
   return {
     v: 1, map: COLS, savedAt: new Date().toISOString(),
     state: {
-      grid, houses, temples, treasury, tickCount, boatY, rngState, ship, cityLit,
+      grid, houses, temples, treasury, grain, tickCount, boatY, rngState, ship, cityLit,
       cam: { ...cam }, roadblocks, patron, patronMood, districtsSeen, taxLevy, books,
       walkers: walkers.map(w => ({ ...w })),
     },
@@ -811,7 +910,7 @@ function migrateOldSave(s) {
     return { ...w, home, x: w.x + MIGRATE_OX, y: w.y + MIGRATE_OY,
              px: (w.px ?? w.x) + MIGRATE_OX, py: (w.py ?? w.y) + MIGRATE_OY };
   }).filter(w => inGrid(w.x, w.y) && grid[w.y][w.x] === 'road');
-  treasury = s.treasury; tickCount = s.tickCount || 0;
+  treasury = s.treasury; grain = s.grain ?? START_GRAIN; tickCount = s.tickCount || 0;
   if (s.taxLevy) taxLevy = s.taxLevy; if (s.books) books = Object.assign(books, s.books);
   rngState = (s.rngState || 20261218) >>> 0;
   ship = null; cityLit = !!s.cityLit; boatY = -4; beaconList = null;
@@ -829,7 +928,7 @@ function loadGame() {
       if (s.grid.length !== ROWS || (s.grid[0] || []).length !== COLS)
         return migrateOldSave(s); // 16×11 era save
       grid = s.grid; houses = s.houses || {}; temples = s.temples || {};
-      walkers = s.walkers || []; treasury = s.treasury; tickCount = s.tickCount || 0;
+      walkers = s.walkers || []; treasury = s.treasury; grain = s.grain ?? START_GRAIN; tickCount = s.tickCount || 0;
       boatY = s.boatY ?? -4; rngState = (s.rngState || 20261218) >>> 0;
       ship = s.ship || null; cityLit = !!s.cityLit; floodWarned = false; roadblocks = s.roadblocks || {}; patron = s.patron || null; patronMood = s.patronMood || 0; districtsSeen = s.districtsSeen || {}; taxLevy = s.taxLevy || 1; if (s.books) books = Object.assign(books, s.books);
       floaters = []; selectedTemple = null; beaconList = null;
@@ -1096,7 +1195,7 @@ function drawWalker(w) {
     ctx.beginPath(); ctx.ellipse(cx, baseY, 11 * z, 3.5 * z, 0, 0, 7); ctx.fill();
     drawCell(cfg.frames.sheet, row, frame, cx, baseY, cfg.frames.size * z,
              !!(cfg.frames.flipRight && facing === 3));
-    if (!w.ambient) {
+    if (!w.ambient) { // service + settler badges
       ctx.fillStyle = cfg.color;
       ctx.beginPath(); ctx.arc(cx + 14 * z, cy - 26 * z, 7.5 * z, 0, 7); ctx.fill();
       ctx.strokeStyle = '#f3e5c3'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.lineWidth = 1;
@@ -1225,7 +1324,7 @@ function draw() {
     if (path.tiles.length) {
       const [cx, cy] = project(roadDrag.cx, roadDrag.cy);
       ctx.font = 'bold 14px Georgia,serif';
-      const label = path.tiles.length + ' tiles · ' + path.cost + ' grain' + (path.affordable ? '' : ' — cannot afford');
+      const label = path.tiles.length + ' tiles · ' + path.cost + ' gold' + (path.affordable ? '' : ' — cannot afford');
       const w = ctx.measureText(label).width + 14;
       ctx.fillStyle = 'rgba(23,18,8,.88)';
       ctx.fillRect(cx - w / 2, cy - 44, w, 22);
@@ -1251,6 +1350,7 @@ function drawStats() {
   document.getElementById('stats').innerHTML =
     '<span>👥 ' + popTotal() + '</span><span>🏠 ' + hs.filter(h => h.level > 0).length + '/' + hs.length + '</span>' +
     '<span class="' + (treasury < 0 ? 'neg' : '') + '">🪙 ' + treasury + '</span>' +
+    '<span class="' + (grain < popTotal() ? 'neg' : '') + '">🌾 ' + Math.floor(grain) + '</span>' +
     '<span>☀ day ' + (Math.floor(tickCount / 3600) + 1) + '</span>' +
     '<span>◆ ' + ledger.gold + '</span><span>ash ' + ledger.ash + '</span>' +
     (floodPhase() === 2 ? '<span>🌊 FLOOD</span>' : floodPhase() === 1 ? '<span>🌊 rising</span>' : '');
@@ -1285,10 +1385,14 @@ function inspect(x, y) {
   const district = '🏘 ' + districtOf(x, y) + ' · ';
   if (cell === 'house') {
     const h = houses[key(x, y)];
-    if (!h || h.level === 0)
-      msg = '🏠 <b class="gold">Empty plot</b> (' + terr + '). ' +
-        (roadAdj(x, y) ? 'A family is coming — settling ' + Math.min(100, Math.round(h.settle / SETTLE_TICKS * 100)) + '%.'
-                        : '✗ No road beside it — no family can arrive. Lay a road touching this tile.');
+    if (!h || h.level === 0) {
+      const fam = walkers.find(w => w.settler && w.home === key(x, y));
+      msg = '🏠 <b class="gold">Vacant plot</b> (' + terr + '). ' +
+        (!roadAdj(x, y) ? '✗ No road beside it — no family can arrive. Lay a road touching this tile, connected to the border gates.'
+         : fam ? '🧳 A family is on the road from the border — ' + (fam.path ? fam.path.length : 0) + ' tiles out.'
+         : grain <= 0 ? '✗ 🌾 Grain stores empty — no family migrates to an empty table.'
+         : 'Awaiting a family from the border gate. Attraction is iterative: grain in stores, services passing, one dispatch at a time.');
+    }
     else {
       const missing = ['water','priest','food'].filter(s => h.svc[s] <= 0);
       msg = '🏠 <b class="gold">House level ' + h.level + '</b> (' + terr + ', ' + POP[h.level] + ' souls). ' + svcLine(h) + '. ' +
@@ -1317,7 +1421,7 @@ function inspect(x, y) {
       (roadblocks[key(x, y)] ? ' — 🚧 roadblocked: walkers turn back here. Long-press again to clear.'
                               : '. Long-press to set a roadblock and keep service walkers in their block.');
   } else {
-    const names = { river: '🌊 River — boats only; roads here become bridges (6 grain).',
+    const names = { river: '🌊 River — boats only; roads here become bridges (6 gold).',
       flood: '🌾 Floodplain — dark fertile soil, crop rows. Floods seasonally; farms belong here (slice 2), houses flood.',
       meadow: '🌿 Meadow — gentler farm ground (slice 2), safe from the flood.',
       grass: '🌱 Green bank — city ground.',
@@ -1411,11 +1515,12 @@ function buildPanelHTML() {
     '<p>Standing: ' + (c.road || 0) + ' road tiles · ' + Object.keys(houses).length +
       ' plots · ' + (c.well || 0) + ' wells · ' + (c.market || 0) + ' markets · ' +
       (c.temple || 0) + ' temples · ' + beaconCount() + ' beacons. Treasury 🪙 ' + treasury +
-      ' grain · ◆ ' + ledger.gold + ' Labyrinth gold.</p>' +
+      ' gold · 🌾 ' + Math.floor(grain) + ' grain in stores · ◆ ' + ledger.gold + ' toll-gold.</p>' +
+    '<p><i>Gold builds. Grain feeds. Toll-gold comes from below. Vacant plots fill by families walking in from the border gates — keep grain stored and roads connected.</i></p>' +
     '<h3>Next slice — food chain &amp; pavilion (not yet buildable)</h3><table>' +
     planned.map(([id, label]) => { const b = BUILDINGS[id]; return '<tr><td>' + label +
       '</td><td>' + b.footprint.join('×') + ' · ' + b.workers + ' workers</td><td>' +
-      (b.cost || '—') + ' grain</td></tr>'; }).join('') + '</table>' +
+      (b.cost || '—') + ' gold</td></tr>'; }).join('') + '</table>' +
     '<p><i>Pick a tool above, then tap the map. Drag roads for an L-preview; long-press a road for a roadblock.</i></p>';
 }
 function religionPanelHTML() {
@@ -1427,7 +1532,7 @@ function religionPanelHTML() {
   const templeRows = Object.values(temples).map(t =>
     '<tr><td>🗿 Temple (' + t.x + ',' + t.y + ') · ' + districtOf(t.x, t.y) + '</td><td>' +
     STANCES[t.stance].icon + ' ' + STANCES[t.stance].label + '</td>' +
-    '<td><button data-stance-cycle="' + t.x + ',' + t.y + '">cycle · ' + STANCE_CHANGE_COST + ' grain</button></td></tr>').join('');
+    '<td><button data-stance-cycle="' + t.x + ',' + t.y + '">cycle · ' + STANCE_CHANGE_COST + ' gold</button></td></tr>').join('');
   return panelHead('🙏 RELIGION') +
     '<p>Patron: ' + (patron ? PATRONS[patron].icon + ' <b class="gold">' + PATRONS[patron].label + '</b> — ' + PATRONS[patron].flavor
                              : '<b class="gold">none chosen</b> — the house gods wait.') + '</p>' +
@@ -1444,13 +1549,14 @@ function religionPanelHTML() {
     '<tr><td>Coverage</td><td>' + (pop === 0 ? '—' : Math.round(cover / pop * 100) + '%') +
       (cover < pop ? ' <span class="neg">under-templed</span>' : ' <span class="pos">adequate</span>') + '</td></tr>' +
     '<tr><td>Houses blessing-fresh</td><td>' + priestServed + '/' + lived + '</td></tr>' +
-    '<tr><td>Shrine (next slice, ' + BUILDINGS.shrine.popCover + ' souls)</td><td>' + BUILDINGS.shrine.cost + ' grain · ' + BUILDINGS.shrine.footprint.join('×') + '</td></tr></table>' +
+    '<tr><td>Shrine (next slice, ' + BUILDINGS.shrine.popCover + ' souls)</td><td>' + BUILDINGS.shrine.cost + ' gold · ' + BUILDINGS.shrine.footprint.join('×') + '</td></tr></table>' +
     (templeRows ? '<h3>Temples &amp; stances</h3><table>' + templeRows + '</table>'
                 : '<p><i>No temple stands. Build one from 🏗 Build — everything routes around it.</i></p>') +
     '<h3>Festival pavilion — held at a temple</h3><div class="row">' +
     FESTIVALS.map(f => '<button data-festival-pick="' + f.id + '" class="' +
       (f.id === festivalSize ? 'on' : '') + '">' + f.label + '<small>' + f.cost +
-      ' grain · mood +' + f.mood + '</small></button>').join('') + '</div>' +
+      ' 🌾 grain · mood +' + f.mood + '</small></button>').join('') + '</div>' +
+    '<p>Festivals feast from grain stores (🌾 ' + Math.floor(grain) + ' stored) — grain is food, not gold.</p>' +
     '<div class="row2"><button data-act="hold-festival">🎉 Hold festival</button>' +
     '<button data-act="overlay-religion">👁 Religion overlay</button></div>';
 }
@@ -1463,24 +1569,25 @@ function treasuryPanelHTML() {
   for (const h of hs) if (h.level > 0) districts[districtOf(h.x, h.y)] =
     (districts[districtOf(h.x, h.y)] || 0) + POP[h.level];
   return panelHead('🏛 TREASURY — GOVERNMENT &amp; TAXES') +
-    '<table><tr><td>Treasury</td><td class="' + (treasury < 0 ? 'neg' : 'pos') + '">🪙 ' + treasury + ' grain</td></tr>' +
+    '<table><tr><td>Treasury (gold)</td><td class="' + (treasury < 0 ? 'neg' : 'pos') + '">🪙 ' + treasury + ' gold</td></tr>' +
+    '<tr><td>Grain stores (food)</td><td class="' + (grain < popTotal() ? 'neg' : 'pos') + '">🌾 ' + Math.floor(grain) + ' grain · eaten ~' + Math.ceil(popTotal() / 8) + '/bell</td></tr>' +
     '<tr><td>Population / lived houses</td><td>' + popTotal() + ' souls · ' + (byLevel[1]+byLevel[2]+byLevel[3]) + '/' + hs.length + '</td></tr>' +
     '<tr><td>Next tax bell</td><td>~' + secsToBell + 's</td></tr>' +
     '<tr><td>Projected tax</td><td>+' + tax + '</td></tr>' +
-    '<tr><td>Projected wages (' + walkers.filter(w => !w.ambient).length + ' service walkers × ' + WALKER_WAGE + ')</td><td>−' + wages + '</td></tr>' +
+    '<tr><td>Projected wages (' + walkers.filter(w => w.service).length + ' service walkers × ' + WALKER_WAGE + ' gold)</td><td>−' + wages + '</td></tr>' +
     '<tr><td>Projected net</td><td class="' + (net < 0 ? 'neg' : 'pos') + '">' + (net >= 0 ? '+' : '') + net + ' / bell</td></tr>' +
     '<tr><td>Last bell</td><td>' + (books.bells ? '+' + books.lastTax + ' tax − ' + books.lastWages + ' wages = ' + (books.lastNet >= 0 ? '+' : '') + books.lastNet : 'none yet') + '</td></tr></table>' +
     '<h3>Tax levy</h3><div class="row">' +
     [[0.5,'Low ×½'],[1,'Standard ×1'],[1.5,'High ×1½']].map(([v, label]) =>
       '<button data-levy="' + v + '" class="' + (taxLevy === v ? 'on' : '') + '">' + label + '</button>').join('') + '</div>' +
     '<h3>Rates per bell</h3><table>' +
-    '<tr><td>Hut (level 1) × ' + byLevel[1] + '</td><td>' + TAX[1] + ' grain</td></tr>' +
-    '<tr><td>House (level 2) × ' + byLevel[2] + '</td><td>' + TAX[2] + ' grain</td></tr>' +
-    '<tr><td>Great house (level 3) × ' + byLevel[3] + '</td><td>' + TAX[3] + ' grain' +
+    '<tr><td>Hut (level 1) × ' + byLevel[1] + '</td><td>' + TAX[1] + ' gold</td></tr>' +
+    '<tr><td>House (level 2) × ' + byLevel[2] + '</td><td>' + TAX[2] + ' gold</td></tr>' +
+    '<tr><td>Great house (level 3) × ' + byLevel[3] + '</td><td>' + TAX[3] + ' gold' +
       ' (+' + ACCUSE_TAX_BONUS + ' accuse-blessed)</td></tr>' +
     '<tr><td>Temple gilding ×' + ledger.temple + ' offerings</td><td>+' + ledger.temple + '</td></tr>' +
     '<tr><td>Ash drag (' + ledger.ash + ' ash)</td><td>−' + (ledger.ash ? Math.ceil(ledger.ash / (patron === 'hades' ? 8 : 4)) : 0) + '</td></tr>' +
-    '<tr><td>Stance change / festival</td><td>' + STANCE_CHANGE_COST + ' / ' + FESTIVALS.map(f => f.cost).join('·') + ' grain</td></tr></table>' +
+    '<tr><td>Stance change / festival feast</td><td>' + STANCE_CHANGE_COST + ' gold / ' + FESTIVALS.map(f => f.cost).join('·') + ' 🌾 grain</td></tr></table>' +
     '<h3>Districts</h3><table>' +
     (Object.entries(districts).map(([d, n]) => '<tr><td>🏘 ' + d + '</td><td>' + n + ' souls</td></tr>').join('') ||
      '<tr><td>No lived houses yet</td><td>—</td></tr>') + '</table>' +
@@ -1499,8 +1606,10 @@ function commercePanelHTML() {
   const gain = markets > 0 ? 6 + markets * 5 + beaconCount() * 2 : 0;
   return panelHead('⚖ COMMERCE — TRADE &amp; STORES') +
     '<h3>Warehouse inventory</h3><table>' +
-    '<tr><td>🪙 Grain (treasury)</td><td>' + treasury + '</td></tr>' +
-    '<tr><td>◆ Labyrinth gold</td><td>' + ledger.gold + '</td></tr>' +
+    '<tr><td>🪙 Gold (treasury — builds, wages, tax)</td><td>' + treasury + '</td></tr>' +
+    '<tr><td>🌾 Grain (stores — food, festivals, settlers)</td><td>' + Math.floor(grain) +
+      ' · eaten ~' + Math.ceil(popTotal() / 8) + '/bell · markets import +' + markets + '/bell</td></tr>' +
+    '<tr><td>◆ Toll-gold (Labyrinth — beacons, gilding)</td><td>' + ledger.gold + '</td></tr>' +
     '<tr><td>Ash on the temple steps</td><td>' + ledger.ash + '</td></tr>' +
     '<tr><td>Temple gilding</td><td>×' + ledger.temple + '</td></tr>' +
     '<tr><td>Houses food-fresh</td><td>' + foodServed + '/' + lived.length + '</td></tr>' +
@@ -1508,10 +1617,11 @@ function commercePanelHTML() {
     '<h3>Trade</h3><table>' +
     '<tr><td>Markets</td><td>' + markets + ' (' + tradersOut + ' traders out)</td></tr>' +
     '<tr><td>Foreign ship</td><td>' + nextShip + '</td></tr>' +
-    '<tr><td>Next docking pays</td><td>' + (markets ? '+' + gain + ' grain (6 + 5/market + 2/beacon)'
+    '<tr><td>Next docking pays</td><td>' + (markets ? '+' + gain + ' 🪙 gold (6 + 5/market + 2/beacon) · +' +
+      (24 + markets * 6 + beaconCount() * 3) + ' 🌾 grain cargo'
                                                   : '<span class="neg">nothing — no market, they sail on</span>') + '</td></tr>' +
-    '<tr><td>Last trade</td><td>' + (books.trades ? '+' + books.lastTrade + ' grain' : 'none yet') + '</td></tr>' +
-    '<tr><td>Trade total</td><td>' + books.tradeTotal + ' grain · ' + books.trades + ' dockings · ' + books.missedShips + ' sailed on</td></tr></table>' +
+    '<tr><td>Last trade</td><td>' + (books.trades ? '+' + books.lastTrade + ' 🪙 · +' + (books.lastTradeGrain || 0) + ' 🌾' : 'none yet') + '</td></tr>' +
+    '<tr><td>Trade total</td><td>' + books.tradeTotal + ' 🪙 · ' + (books.tradeGrainTotal || 0) + ' 🌾 · ' + books.trades + ' dockings · ' + books.missedShips + ' sailed on</td></tr></table>' +
     '<h3>Food chain — next slice</h3><table>' +
     [['farmFlood','🌾 Floodplain farm','yield ' + BUILDINGS.farmFlood.yield + '/harvest · needs work camp'],
      ['farmMeadow','🌿 Meadow farm','yield ' + BUILDINGS.farmMeadow.yield + ' × ' + BUILDINGS.farmMeadow.harvests + ' harvests'],
@@ -1519,10 +1629,10 @@ function commercePanelHTML() {
      ['granary','🏺 Granary','cart range ' + BUILDINGS.granary.cartRange],
      ['bazaar','🧺 Bazaar','buyer range ' + BUILDINGS.bazaar.buyerRange]]
     .map(([id, label, note]) => '<tr><td>' + label + '</td><td>' + note + '</td><td>' +
-      BUILDINGS[id].cost + ' grain</td></tr>').join('') + '</table>' +
+      BUILDINGS[id].cost + ' gold</td></tr>').join('') + '</table>' +
     '<div class="row2"><button data-act="overlay-food">👁 Food overlay</button>' +
-    '<button data-tool-pick="market">🛒 Build market<small>' + COSTS.market + ' grain</small></button></div>' +
-    '<p><i>Until the granary stands, the market trader is the food chain: keep his loop short and passing doors.</i></p>';
+    '<button data-tool-pick="market">🛒 Build market<small>' + COSTS.market + ' gold</small></button></div>' +
+    '<p><i>Until farms and the granary stand, markets import grain and the ship brings cargo. Grain feeds people and festivals; gold builds and pays wages. Never the same pile.</i></p>';
 }
 function renderPanel() {
   [...panelBarEl.children].forEach(b =>
@@ -1552,7 +1662,7 @@ function renderPanel() {
       selectedTemple = key(x, y);
       const r = cycleStance(x, y);
       setHint(r.ok ? 'Temple stance → <b class="gold">' + STANCES[r.stance].icon + ' ' + STANCES[r.stance].label + '</b>. ' + STANCES[r.stance].flavor
-                   : 'Not enough grain to change stance (' + STANCE_CHANGE_COST + ' needed).');
+                   : 'Not enough gold to change stance (' + STANCE_CHANGE_COST + ' 🪙 needed).');
       refreshStancePanel(); renderPanel(); });
   panelSheetEl.querySelectorAll('[data-act]').forEach(b =>
     b.onclick = () => {
@@ -1577,22 +1687,22 @@ function refreshLedger() {
   const el = document.getElementById('ledger');
   const templeTxt = ledger.temple > 0 ? 'temple gilded ×' + ledger.temple : 'temple bare stone';
   el.innerHTML =
-    '🌀 <b>Labyrinth ledger</b> — ◆ <b class="gold">' + ledger.gold + ' gold</b> · <span class="ash">ash ' + ledger.ash + '</span> · ' + templeTxt +
+    '🌀 <b>Labyrinth ledger</b> — ◆ <b class="gold">' + ledger.gold + ' toll-gold</b> · <span class="ash">ash ' + ledger.ash + '</span> · ' + templeTxt +
     (ledger.lastReturn ? '<br><i>Last return: ' + ledger.lastReturn + '.</i>' : '<br><i>No one has come back yet. Gold and ash wait below.</i>') +
     '<div class="row">' +
-    '<button id="gildBtn">✨ Gild temple<small>' + GILD_GOLD + ' ◆ gold</small></button>' +
-    '<button id="sweepBtn">🧹 Sweep ash<small>' + SWEEP_GRAIN + ' grain / ash</small></button>' +
+    '<button id="gildBtn">✨ Gild temple<small>' + GILD_GOLD + ' ◆ toll-gold</small></button>' +
+    '<button id="sweepBtn">🧹 Sweep ash<small>' + SWEEP_COST + ' 🪙 gold / ash</small></button>' +
     '<a href="../labyrinth/" style="text-decoration:none"><button style="width:100%">🌀 Labyrinth<small>the door down</small></button></a>' +
     '</div>';
   document.getElementById('gildBtn').onclick = () => {
-    if (ledger.gold < GILD_GOLD) { setHint('Not enough Labyrinth gold to gild the temple (' + GILD_GOLD + ' ◆ needed, you hold ' + ledger.gold + '). Return from the Labyrinth with the toll paid.'); return; }
+    if (ledger.gold < GILD_GOLD) { setHint('Not enough toll-gold to gild the temple (' + GILD_GOLD + ' ◆ needed, you hold ' + ledger.gold + '). Return from the Labyrinth with the toll paid.'); return; }
     ledger.gold -= GILD_GOLD; ledger.temple += 1; saveLedger(); refreshLedger();
     setHint('✨ The temple roof catches light — <b class="gold">gilded ×' + ledger.temple + '</b>. Offerings rise with each gilding.');
   };
   document.getElementById('sweepBtn').onclick = () => {
     if (ledger.ash <= 0) { setHint('No ash on the steps. The city is clean — for now.'); return; }
-    if (treasury < SWEEP_GRAIN) { setHint('Sweeping one ash costs ' + SWEEP_GRAIN + ' grain. The treasury is short.'); return; }
-    treasury -= SWEEP_GRAIN; ledger.ash -= 1; saveLedger(); refreshLedger();
+    if (treasury < SWEEP_COST) { setHint('Sweeping one ash costs ' + SWEEP_COST + ' 🪙 gold. The treasury is short.'); return; }
+    treasury -= SWEEP_COST; ledger.ash -= 1; saveLedger(); refreshLedger();
     setHint('🧹 One ash swept from the steps. ' + ledger.ash + ' remain' + (ledger.ash === 1 ? 's' : '') + '.');
   };
 }
@@ -1602,14 +1712,14 @@ function refreshStancePanel() {
   if (!t) { el.style.display = 'none'; el.innerHTML = ''; return; }
   el.style.display = 'block';
   el.innerHTML = '<p>🗿 <b>Temple stance: ' + STANCES[t.stance].icon + ' ' + STANCES[t.stance].label + '</b> — ' +
-    STANCES[t.stance].flavor + '<br><i>Each temple keeps its own stance. Changing it costs ' + STANCE_CHANGE_COST + ' grain (tap the temple to cycle, or pick below).</i></p>' +
+    STANCES[t.stance].flavor + '<br><i>Each temple keeps its own stance. Changing it costs ' + STANCE_CHANGE_COST + ' 🪙 gold (tap the temple to cycle, or pick below).</i></p>' +
     '<p style="margin-top:8px">🏛 <b>Patron of the frontier</b>' + (patron ? ': ' + PATRONS[patron].icon + ' ' + PATRONS[patron].label + ' — ' + PATRONS[patron].flavor : ' — choose the house god of this city:') + '</p>' +
     '<div class="row">' + Object.entries(PATRONS).map(([id, p]) =>
       '<button data-patron="' + id + '" class="' + (id === patron ? 'on' : '') + '">' + p.icon + ' ' + p.label + '</button>'
     ).join('') + '<button id="advisorBtn">🧭 Advisor</button></div>' +
-    '<p style="margin-top:8px">🎉 <b>Festival</b> — patron mood ' + patronMood + ' · pick a size, hold it at this temple:</p>' +
+    '<p style="margin-top:8px">🎉 <b>Festival</b> — patron mood ' + patronMood + ' · 🌾 ' + Math.floor(grain) + ' grain stored · pick a size, hold it at this temple:</p>' +
     '<div class="row">' + FESTIVALS.map(f =>
-      '<button data-festival="' + f.id + '" class="' + (f.id === festivalSize ? 'on' : '') + '">' + f.label + '<small>' + f.cost + ' grain</small></button>'
+      '<button data-festival="' + f.id + '" class="' + (f.id === festivalSize ? 'on' : '') + '">' + f.label + '<small>' + f.cost + ' 🌾 grain</small></button>'
     ).join('') + '</div>' +
     '<div class="row"><button id="holdFestival" style="grid-column:1/-1">🎉 Hold festival<small>procession · blessing surge · mood up</small></button></div>' +
     '<div class="row">' + STANCE_ORDER.map(s =>
@@ -1630,7 +1740,7 @@ function refreshStancePanel() {
   [...el.querySelectorAll('button[data-stance]')].forEach(b => {
     b.onclick = () => {
       if (b.dataset.stance === t.stance) return;
-      if (treasury < STANCE_CHANGE_COST) { setHint('Not enough grain to re-stance the temple (' + STANCE_CHANGE_COST + ' needed).'); return; }
+      if (treasury < STANCE_CHANGE_COST) { setHint('Not enough gold to re-stance the temple (' + STANCE_CHANGE_COST + ' 🪙 needed).'); return; }
       treasury -= STANCE_CHANGE_COST;
       setStance(t.x, t.y, b.dataset.stance);
       setHint('The temple now stands in <b class="gold">' + STANCES[b.dataset.stance].label + '</b>. ' + STANCES[b.dataset.stance].flavor);
@@ -1643,17 +1753,17 @@ function applyAt(x, y) {
   if (grid[y][x] === 'temple' && tool !== 'erase' && tool !== 'pan') {
     selectedTemple = key(x, y);
     const r = cycleStance(x, y);
-    if (r.ok) setHint('Temple stance → <b class="gold">' + STANCES[r.stance].icon + ' ' + STANCES[r.stance].label + '</b> (−' + STANCE_CHANGE_COST + ' grain). ' + STANCES[r.stance].flavor);
-    else setHint('Not enough grain to change stance (' + STANCE_CHANGE_COST + ' needed). The temple keeps its stance.');
+    if (r.ok) setHint('Temple stance → <b class="gold">' + STANCES[r.stance].icon + ' ' + STANCES[r.stance].label + '</b> (−' + STANCE_CHANGE_COST + ' 🪙). ' + STANCES[r.stance].flavor);
+    else setHint('Not enough gold to change stance (' + STANCE_CHANGE_COST + ' 🪙 needed). The temple keeps its stance.');
     refreshStancePanel();
     return;
   }
   const r = place(tool, x, y);
   if (!r.ok) {
-    if (r.reason === 'cannot-afford-gold') setHint('A beacon costs <b class="gold">' + r.cost + ' ◆ Labyrinth gold</b> — you hold ' + ledger.gold + '. Descend, pay Charon\'s toll, come back rich.');
-    else if (r.reason === 'cannot-afford') setHint('Not enough grain — that costs <b class="gold">' + r.cost + '</b>. Tax comes in every ~15 seconds; walkers draw wages at the same bell.');
+    if (r.reason === 'cannot-afford-gold') setHint('A beacon costs <b class="gold">' + r.cost + ' ◆ toll-gold</b> — you hold ' + ledger.gold + '. Descend, pay Charon\'s toll, come back rich.');
+    else if (r.reason === 'cannot-afford') setHint('Not enough 🪙 gold — that costs <b class="gold">' + r.cost + '</b>. Tax comes in every ~15 seconds; walkers draw wages at the same bell. (🌾 grain is food — it builds nothing.)');
     else if (r.reason === 'occupied') inspect(x, y);
-    else if (r.reason === 'river') setHint('The river is a road for boats. Only a road can cross it — as a bridge, 6 grain a tile.');
+    else if (r.reason === 'river') setHint('The river is a road for boats. Only a road can cross it — as a bridge, 6 gold a tile.');
   }
   if (r.ok && tool === 'temple') { selectedTemple = key(x, y); refreshStancePanel(); }
   if (r.ok && tool === 'erase' && selectedTemple && !temples[selectedTemple]) refreshStancePanel();
@@ -1734,8 +1844,8 @@ function endPointer(e) {
     roadDrag = null;
     if (path.tiles.length) {
       const r = commitRoad(path);
-      if (r.ok) setHint('🛣 Laid <b class="gold">' + r.tiles + ' road tiles</b> for ' + r.cost + ' grain.');
-      else setHint('That road costs <b class="gold">' + r.cost + ' grain</b> — the treasury holds ' + treasury + '. Nothing laid.');
+      if (r.ok) setHint('🛣 Laid <b class="gold">' + r.tiles + ' road tiles</b> for ' + r.cost + ' 🪙 gold.');
+      else setHint('That road costs <b class="gold">' + r.cost + ' 🪙 gold</b> — the treasury holds ' + treasury + '. Nothing laid.');
     } else if (!wasDrag.moved) inspect(wasDrag.tileX, wasDrag.tileY);
     return;
   }
@@ -1783,15 +1893,16 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveG
 
 // ---------- headless QA API ----------
 window.MONOLITH = {
-  version: 'monolith-4-bigmap',
+  version: 'monolith-5-grain-settlers',
   state() {
     const counts = {};
     for (const cell of Object.values(gridIndex())) counts[cell] = (counts[cell] || 0) + 1;
     return {
-      map: COLS, tick: tickCount, treasury, pop: popTotal(), counts,
+      map: COLS, tick: tickCount, treasury, grain: Math.floor(grain), pop: popTotal(), counts,
+      settlers: walkers.filter(w => w.settler).length,
       houses: Object.values(houses).map(h => ({ x: h.x, y: h.y, level: h.level, svc: { ...h.svc }, blessStance: h.blessStance })),
       temples: Object.values(temples).map(t => ({ x: t.x, y: t.y, stance: t.stance })),
-      walkers: walkers.map(w => ({ type: w.type, x: w.x, y: w.y, home: w.home, stance: w.stance, ambient: !!w.ambient, mode: w.mode || null, steps: w.steps || 0 })),
+      walkers: walkers.map(w => ({ type: w.type, x: w.x, y: w.y, home: w.home, stance: w.stance, ambient: !!w.ambient, settler: !!w.settler, service: w.service || null, mode: w.mode || null, steps: w.steps || 0 })),
       sprites: Object.keys(SPR_IMGS).filter(sprReady),
       boatY, ledger: { ...ledger }, beacons: beaconCount(), flood: floodPhase(),
       ship: ship ? { y: ship.y, state: ship.state } : null, cityLit,
