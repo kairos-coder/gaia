@@ -49,10 +49,12 @@ b.gold{color:#ffd873}
 <div id="stance"></div>
 <div id="hint"></div>
 <div id="foot">
-  <div>Walkers are <b>placeholder figures</b> (colored rings + icons) until sprite-grid art lands — the walker system is already sprite-ready. Houses grow only when feet pass their door. Progress autosaves on this device.</div>
+  <div>Walkers and buildings wear Matthew's 4×4 sprite sheets (2026-12-18) — water, trader, family, sailor, farmer, builder, guard, child. The priest still walks as a ring until his sheet lands. Houses grow only when feet pass their door. Progress autosaves on this device.</div>
   <button id="resetBtn" title="Erase the saved city and start over">↺ Reset</button>
 </div>
 </div>
+<script src="spr-a.js"></script>
+<script src="spr-b.js"></script>
 <script>
 'use strict';
 /* ============================================================
@@ -105,14 +107,28 @@ const STANCE_ORDER = ['pity', 'accuse', 'silence'];
    (4 directions × 4 frames, house standard). `frames.sheet` is
    null for now → placeholder figure (ring + icon) is drawn.
    Drop a sheet URL in and drawWalker() picks it up. */
+/* 4x4 sheets sliced/keyed 2026-12-18 (uploads 1000008265-8275).
+   rows = sheet row per facing [down, up, left, right]; sheets differ.
+   No priest sheet was in the nine — priest keeps the ring placeholder. */
 const WALKER_TYPES = {
   water:  { service: 'water',  source: 'well',   icon: '💧', color: '#3f8fbf', speed: 16, life: 1500,
-            frames: { sheet: null, cols: 4, rows: 4, placeholder: true } },
+            frames: { sheet: 'water', rows: [0,1,2,3], size: 64 } },
   priest: { service: 'priest', source: 'temple', icon: '🙏', color: '#c9972f', speed: 18, life: 1500,
-            frames: { sheet: null, cols: 4, rows: 4, placeholder: true } },
+            frames: { sheet: null, placeholder: true } },
   trader: { service: 'food',   source: 'market', icon: '🛒', color: '#7fae4c', speed: 15, life: 1500,
-            frames: { sheet: null, cols: 4, rows: 4, placeholder: true } },
+            frames: { sheet: 'trader', rows: [0,1,3,2], size: 76 } },
 };
+/* Ambient citizens: no service, no wages — the city breathing.
+   Spawn from lived-in tiles, wander roads, fade after a life. */
+const AMBIENT_TYPES = {
+  family:  { speed: 21, life: 2400, from: ['house'],            frames: { sheet: 'family',  rows: [0,1,2,2], size: 78, flipRight: true } },
+  farmer:  { speed: 17, life: 2200, from: ['house','market'],   frames: { sheet: 'farmer',  rows: [0,1,2,3], size: 64 } },
+  builder: { speed: 16, life: 2200, from: ['house','temple','beacon'], frames: { sheet: 'builder', rows: [0,2,1,3], size: 64 } },
+  guard:   { speed: 15, life: 2600, from: ['temple','beacon'],  frames: { sheet: 'guard',   rows: [0,1,2,3], size: 66 } },
+  child:   { speed: 10, life: 1800, from: ['house'],            frames: { sheet: 'child',   rows: [0,2,3,1], size: 56 } },
+  sailor:  { speed: 16, life: 2000, from: ['market'],           frames: { sheet: 'sailor',  rows: [0,1,2,3], size: 64 } },
+};
+function walkerCfg(w) { return w.ambient ? AMBIENT_TYPES[w.type] : WALKER_TYPES[w.type]; }
 const TOOLS = [
   ['road',   '🛣 Road',    COSTS.road + ' grain · drag to lay'],
   ['house',  '🏠 Plot',    COSTS.house + ' grain · beside a road'],
@@ -288,13 +304,34 @@ function spawnWalkers(immediate) {
 }
 function walkerSpeed(w) {
   if (w.type === 'priest' && w.stance) return STANCES[w.stance].priestSpeed;
-  return WALKER_TYPES[w.type].speed;
+  return walkerCfg(w).speed;
+}
+function spawnAmbient() {
+  const lived = Object.values(houses).filter(h => h.level > 0).length;
+  const cap = Math.min(9, 2 + lived);
+  if (walkers.filter(w => w.ambient).length >= cap) return;
+  const types = Object.keys(AMBIENT_TYPES);
+  const type = types[Math.floor(rng() * types.length)];
+  const cfg = AMBIENT_TYPES[type];
+  if (type === 'sailor' && !(ship && ship.state === 'dock') && rng() < 0.7) return;
+  const spots = [];
+  for (let y = 0; y < RIVER_Y; y++) for (let x = 0; x < COLS; x++) {
+    if (!cfg.from.includes(grid[y][x])) continue;
+    if (grid[y][x] === 'house' && !(houses[key(x,y)] && houses[key(x,y)].level > 0)) continue;
+    const r = DIRS.map(([dx,dy]) => [x+dx, y+dy]).find(([a,b]) => inGrid(a,b) && grid[b][a] === 'road');
+    if (r) spots.push(r);
+  }
+  if (!spots.length) return;
+  const [x, y] = spots[Math.floor(rng() * spots.length)];
+  walkers.push({ type, ambient: true, service: null, home: 'ambient', stance: null,
+    x, y, px: x, py: y, dir: [0,0], life: Math.round(cfg.life * (0.8 + rng() * 0.4)),
+    moveClock: 0, phase: rng() * 6.28 });
 }
 function stepWalkers() {
   for (const w of walkers) {
     w.life--;
-    // service adjacent houses (and plots, for a pity priest)
-    for (const [dx, dy] of DIRS) {
+    // service adjacent houses (and plots, for a pity priest); ambient citizens just pass
+    if (!w.ambient) for (const [dx, dy] of DIRS) {
       const h = houses[key(w.x + dx, w.y + dy)];
       if (!h) continue;
       if (w.type === 'priest') {
@@ -349,7 +386,7 @@ function stepEconomy() {
   }
   tax += ledger.temple; // gilded temple roof draws offerings
   if (ledger.ash > 0) tax = Math.max(0, tax - Math.ceil(ledger.ash / 4)); // ash on the steps drags trade
-  const wages = walkers.length * WALKER_WAGE;
+  const wages = walkers.filter(w => !w.ambient).length * WALKER_WAGE; // citizens draw no wage
   treasury += tax - wages;
   floater(COLS / 2 - 2, 0, '+' + tax + ' tax');
   floater(COLS / 2 + 1, 0, '−' + wages + ' wages');
@@ -358,7 +395,7 @@ function stepEconomy() {
 // ---------- simulation step ----------
 function step() {
   tickCount++;
-  if (tickCount % SPAWN_PERIOD === 0) spawnWalkers(false);
+  if (tickCount % SPAWN_PERIOD === 0) { spawnWalkers(false); spawnAmbient(); }
   stepWalkers();
   stepHouses();
   stepEconomy();
@@ -388,6 +425,7 @@ function arriveTrader() {
     treasury += gain;
     floater(Math.floor(COLS * 0.62), RIVER_Y - 1, '⛵ trade +' + gain + ' grain');
     spawnWalkers(true); // their trader walks the roads too
+    for (let i = 0; i < 3; i++) spawnAmbient(); // sailors ashore
   } else {
     floater(Math.floor(COLS * 0.62), RIVER_Y - 1, '⛵ no market — they sail on');
   }
@@ -467,6 +505,27 @@ function resetGame() {
 
 // ---------- drawing ----------
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+/* Keyed 4x4 sheets (spr-a.js / spr-b.js). Cell = 160px in a 640 sheet. */
+const SPR_IMGS = {};
+for (const [k, uri] of Object.entries(window.MONO_SPR || {})) {
+  const im = new Image(); im.src = uri; SPR_IMGS[k] = im;
+}
+function sprReady(name) { const im = SPR_IMGS[name]; return im && im.complete && im.naturalWidth > 0; }
+function drawCell(sheet, row, col, cx, baseY, size, flip) {
+  const im = SPR_IMGS[sheet]; if (!sprReady(sheet)) return false;
+  ctx.save();
+  if (flip) { ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.translate(-cx, 0); }
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(im, col * 160, row * 160, 160, 160, cx - size / 2, baseY - size, size, size);
+  ctx.restore();
+  return true;
+}
+function drawBuilding(idx, px, py, size) {
+  // buildings sheet cells, anchored base-centre on the tile, slight overflow up
+  ctx.fillStyle = 'rgba(60,40,10,.30)';
+  ctx.beginPath(); ctx.ellipse(px + T/2, py + T - 4, T * .42, 6, 0, 0, 7); ctx.fill();
+  return drawCell('buildings', Math.floor(idx / 4), idx % 4, px + T/2, py + T + 2, size || 64, false);
+}
 /* Stacked-sprite anchor drawing: the same footprint slice is
    redrawn layer over layer, each slice offset upward — the
    Minecraft sprite-stacking feel, until real stacked art lands. */
@@ -476,6 +535,22 @@ function drawStacked(px, py, layers, slice) {
   for (let i = 0; i < layers; i++) slice(px, py - i * 3, layers === 1 ? 1 : i / (layers - 1), i);
 }
 function drawTemple(px, py, t) {
+  if (sprReady('buildings')) {
+    drawBuilding(2, px, py, 76);
+    ctx.fillStyle = ledger.temple > 0 ? '#7a6428' : '#4a4238';
+    ctx.fillRect(px + T/2 - 3, py - 12, 6, 26); // the monolith slab through the roof
+    ctx.fillStyle = ledger.temple > 0 ? '#ffd873' : '#ffb347';
+    ctx.beginPath(); ctx.arc(px + T/2, py - 15 + Math.sin(tickCount/6) * 1.5, 3.4, 0, 7); ctx.fill();
+    const st2 = STANCES[t.stance];
+    ctx.font = '13px serif'; ctx.fillStyle = 'rgba(23,18,8,.78)';
+    ctx.beginPath(); ctx.arc(px + T - 9, py + 9, 9, 0, 7); ctx.fill();
+    ctx.fillText(st2.icon, px + T - 15.5, py + 14);
+    if (selectedTemple === key(t.x, t.y)) {
+      ctx.strokeStyle = '#ffd873'; ctx.lineWidth = 2.5;
+      ctx.strokeRect(px + 2, py - 14, T - 4, T + 12); ctx.lineWidth = 1;
+    }
+    return;
+  }
   drawStacked(px, py, 9, (sx, sy, f, i) => {
     const inset = 4 + f * 9;                       // stepped stone courses narrowing upward
     ctx.fillStyle = f > .75 ? '#efe2c2' : (i % 2 ? '#d9c69a' : '#cdb586');
@@ -507,14 +582,28 @@ function drawTemple(px, py, t) {
   }
 }
 function drawHouse(px, py, h) {
-  if (!h || h.level === 0) { // unsettled plot
+  if (!h || h.level === 0) { // unsettled plot: the family arrives
     ctx.strokeStyle = '#fff2cf'; ctx.setLineDash([5, 4]);
     ctx.strokeRect(px + 7, py + 7, T - 14, T - 14); ctx.setLineDash([]);
-    ctx.font = '15px serif'; ctx.fillText('⛺', px + 16, py + 31);
+    if (!drawCell('family', 0, Math.floor(tickCount/14) % 4, px + T/2, py + T - 2, 70, false)) {
+      ctx.font = '15px serif'; ctx.fillText('⛺', px + 16, py + 31);
+    }
     if (h && roadAdj(h.x, h.y)) { // family arriving
       ctx.fillStyle = 'rgba(23,18,8,.55)'; ctx.fillRect(px + 8, py + T - 9, T - 16, 4);
       ctx.fillStyle = '#ffd873'; ctx.fillRect(px + 8, py + T - 9, (T - 16) * Math.min(1, h.settle / SETTLE_TICKS), 4);
     }
+    return;
+  }
+  if (sprReady('buildings')) {
+    const variant = (h.x * 7 + h.y * 13) % 2;
+    const idx = h.level === 1 ? 0 : h.level === 2 ? (variant ? 3 : 1) : (variant ? 11 : 3);
+    drawBuilding(idx, px, py, h.level === 3 ? 76 : 70);
+    ctx.font = '10px serif'; ctx.fillText('⭐'.repeat(h.level), px + 9, py + T - 2);
+    const pips2 = [['water', '#3f8fbf'], ['priest', '#c9972f'], ['food', '#7fae4c']];
+    pips2.forEach(([s2, c2], i) => {
+      ctx.fillStyle = h.svc[s2] > 0 ? c2 : 'rgba(60,45,20,.35)';
+      ctx.beginPath(); ctx.arc(px + 13 + i * 12, py + 8, 4, 0, 7); ctx.fill();
+    });
     return;
   }
   const roofs = ['#b5672a', '#a33f22', '#7d2a4d'], walls = ['#e8d9ae', '#f2e3ba', '#fff0c4'];
@@ -552,6 +641,7 @@ function drawHouse(px, py, h) {
   });
 }
 function drawWell(px, py) {
+  if (sprReady('buildings')) { drawBuilding(5, px, py, 70); return; }
   drawStacked(px, py, 4, (sx, sy, f) => {
     ctx.fillStyle = f === 1 ? '#9b8f7a' : '#857963';
     ctx.beginPath(); ctx.ellipse(sx + T / 2, sy + 34, 14 - f * 2, 8, 0, 0, 7); ctx.fill();
@@ -560,6 +650,7 @@ function drawWell(px, py) {
   ctx.font = '14px serif'; ctx.fillText('💧', px + 18, py + 20);
 }
 function drawMarket(px, py) {
+  if (sprReady('buildings')) { drawBuilding(4, px, py, 72); return; }
   drawStacked(px, py, 5, (sx, sy, f) => {
     ctx.fillStyle = f > .7 ? '#a33f22' : '#e0cfa0';
     ctx.fillRect(sx + 7, sy + 28, T - 14, 15);
@@ -570,20 +661,46 @@ function drawMarket(px, py) {
   ctx.font = '15px serif'; ctx.fillText('🛒', px + 17, py + 44);
 }
 function drawWalker(w) {
-  const cfg = WALKER_TYPES[w.type];
+  const cfg = walkerCfg(w);
   const f = Math.min(1, w.moveClock / walkerSpeed(w));
   const x = (w.px + (w.x - w.px) * f) * T + T / 2;
-  const y = (w.py + (w.y - w.py) * f) * T + T / 2 + Math.sin(tickCount / 5 + w.phase) * 2;
-  if (cfg.frames.sheet) { /* sprite-grid sheet lands here: 4 dirs × 4 frames */ }
+  const y = (w.py + (w.y - w.py) * f) * T + T / 2;
+  if (cfg.frames.sheet && sprReady(cfg.frames.sheet)) {
+    const d = w.dir || [0,0];
+    const facing = d[1] > 0 ? 0 : d[1] < 0 ? 1 : d[0] < 0 ? 2 : d[0] > 0 ? 3 : 0;
+    const row = cfg.frames.rows[facing];
+    const frame = Math.floor(tickCount / 7 + (w.phase || 0) * 2) % 4;
+    ctx.fillStyle = 'rgba(60,40,10,.3)';
+    ctx.beginPath(); ctx.ellipse(x, y + 16, 11, 3.5, 0, 0, 7); ctx.fill();
+    drawCell(cfg.frames.sheet, row, frame, x, y + 18, cfg.frames.size,
+             !!(cfg.frames.flipRight && facing === 3));
+    if (!w.ambient) { // service badge so water/trader still read at a glance
+      ctx.fillStyle = cfg.color;
+      ctx.beginPath(); ctx.arc(x + 13, y - 14, 7, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#f3e5c3'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.lineWidth = 1;
+      ctx.font = '9px serif'; ctx.fillText(cfg.icon, x + 8.5, y - 10.5);
+    }
+    return;
+  }
+  const yb = y + Math.sin(tickCount / 5 + (w.phase || 0)) * 2;
   // placeholder figure: colored ring + icon (labeled in the page footnote)
   ctx.fillStyle = 'rgba(60,40,10,.3)';
-  ctx.beginPath(); ctx.ellipse(x, y + 11, 9, 3.5, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x, yb + 11, 9, 3.5, 0, 0, 7); ctx.fill();
   ctx.fillStyle = cfg.color;
-  ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x, yb, 11, 0, 7); ctx.fill();
   ctx.strokeStyle = '#f3e5c3'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.lineWidth = 1;
-  ctx.font = '13px serif'; ctx.fillText(cfg.icon, x - 7.5, y + 5);
+  ctx.font = '13px serif'; ctx.fillText(cfg.icon, x - 7.5, yb + 5);
 }
 function drawBeacon(px, py) {
+  if (sprReady('buildings')) {
+    const grad2 = ctx.createRadialGradient(px + T/2, py + 4, 2, px + T/2, py + 4, 48);
+    grad2.addColorStop(0, 'rgba(255,190,80,.40)'); grad2.addColorStop(1, 'rgba(255,190,80,0)');
+    ctx.fillStyle = grad2; ctx.beginPath(); ctx.arc(px + T/2, py + 4, 48, 0, 7); ctx.fill();
+    drawBuilding(8, px, py, 74); // watchtower civic strut
+    ctx.fillStyle = '#ff9a3c'; ctx.beginPath(); ctx.arc(px + T/2, py - 8 + Math.sin(tickCount/5 + px) * .8, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd873'; ctx.beginPath(); ctx.arc(px + T/2, py - 7, 2.8, 0, 7); ctx.fill();
+    return;
+  }
   drawStacked(px, py, 8, (sx, sy, f) => { // civic strut: stacked stone pier
     const inset = 14 - f * 6;
     ctx.fillStyle = f > .8 ? '#e8d9ae' : (f > .4 ? '#b8a67e' : '#8d7a52');
@@ -809,7 +926,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveG
 
 // ---------- headless QA API ----------
 window.MONOLITH = {
-  version: 'monolith-2-ledger',
+  version: 'monolith-3-sprites',
   state() {
     const counts = {};
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
@@ -818,7 +935,8 @@ window.MONOLITH = {
       tick: tickCount, treasury, pop: popTotal(), counts,
       houses: Object.values(houses).map(h => ({ x: h.x, y: h.y, level: h.level, svc: { ...h.svc }, blessStance: h.blessStance })),
       temples: Object.values(temples).map(t => ({ x: t.x, y: t.y, stance: t.stance })),
-      walkers: walkers.map(w => ({ type: w.type, x: w.x, y: w.y, home: w.home, stance: w.stance })),
+      walkers: walkers.map(w => ({ type: w.type, x: w.x, y: w.y, home: w.home, stance: w.stance, ambient: !!w.ambient })),
+      sprites: Object.keys(SPR_IMGS).filter(sprReady),
       boatX, ledger: { ...ledger }, beacons: beaconCount(), flood: floodPhase(), ship: ship ? { x: ship.x, state: ship.state } : null, cityLit,
     };
   },
