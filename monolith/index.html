@@ -2,27 +2,32 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MONOLITH</title>
-<meta name="description" content="MONOLITH — a road-grid city around a stacked-stone temple. Lay roads, settle families, and grow houses only when feet pass their door: water, priest, trader.">
+<meta name="description" content="MONOLITH — a road-grid city on a 96×96 isometric river map. City on the west bank, floodplain farms east, desert monument ground beyond. Lay roads, settle families, grow houses only when feet pass their door.">
 <meta property="og:title" content="MONOLITH">
 <meta property="og:description" content="Lay roads. Settle families. The temple is the anchor; everything routes around it. Houses grow when water, priest, and trader pass their door.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://kairos-coder.github.io/gaia/monolith/og.svg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="MONOLITH">
-<meta name="twitter:description" content="A road-grid city around a stacked-stone temple. Houses grow when feet pass their door.">
+<meta name="twitter:description" content="A road-grid city on a big isometric river map. Houses grow when feet pass their door.">
 <meta name="twitter:image" content="https://kairos-coder.github.io/gaia/monolith/og.svg">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:#171208;color:#f3e5c3;font-family:Georgia,serif}
-#app{max-width:560px;margin:0 auto;padding-bottom:14px}
-header{padding:10px 12px 4px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-h1{font-size:24px;margin:0;letter-spacing:.22em}
+#app{max-width:640px;margin:0 auto;padding-bottom:14px}
+header{padding:6px 12px 2px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h1{font-size:19px;margin:0;letter-spacing:.22em}
 .sub{font-size:12px;opacity:.8;font-style:italic}
 #stats{font-size:13px;white-space:nowrap;text-align:right;line-height:1.5}
 #stats .neg{color:#ff9a7a;font-weight:bold}
-#wrap{padding:6px}
-canvas{display:block;width:100%;border:2px solid #8a6d2f;border-radius:10px;touch-action:none;background:#c9a45c}
-#tools{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px 6px 6px}
+#wrap{padding:6px;position:relative}
+canvas#c{display:block;width:100%;height:min(68vh,620px);border:2px solid #8a6d2f;border-radius:10px;touch-action:none;background:#c9a45c}
+#minimap{position:absolute;top:12px;right:12px;width:112px;height:112px;border:2px solid #8a6d2f;border-radius:8px;background:#171208;opacity:.92;touch-action:none;cursor:pointer}
+#zoomBtns{position:absolute;left:12px;bottom:12px;display:flex;gap:6px}
+#zoomBtns button{width:40px;height:40px;font-size:18px;padding:0;border-radius:50%;opacity:.92}
+#overlays{display:flex;gap:6px;padding:0 6px 6px;align-items:center;font-size:12px}
+#overlays button{flex:1;padding:6px 2px;font-size:12px}
+#tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;position:sticky;bottom:0;background:#171208;z-index:5;border-top:1px solid #8a6d2f}
 button{font:inherit;font-size:13px;padding:9px 2px;border-radius:9px;border:1px solid #8a6d2f;background:#2a1f0d;color:#f3e5c3;cursor:pointer}
 button.on{background:#c9972f;color:#1d1405;font-weight:bold}
 button small{display:block;font-size:11px;opacity:.85}
@@ -43,13 +48,18 @@ b.gold{color:#ffd873}
   <div><h1>MONOLITH</h1><div class="sub">monument first — the city routes around it</div></div>
   <div id="stats"></div>
 </header>
-<div id="wrap"><canvas id="c" width="800" height="550"></canvas></div>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <canvas id="minimap" width="128" height="128" title="Tap to jump the camera"></canvas>
+  <div id="zoomBtns"><button id="zoomOut" title="Zoom out">−</button><button id="zoomIn" title="Zoom in">+</button><button id="mmToggle" title="Toggle minimap">🗺</button></div>
+</div>
+<div id="overlays"><span>👁 Overlay</span></div>
 <div id="tools"></div>
 <div id="ledger"></div>
 <div id="stance"></div>
 <div id="hint"></div>
 <div id="foot">
-  <div>Walkers and buildings wear Matthew's 4×4 sprite sheets (2026-12-18) — water, trader, family, sailor, farmer, builder, guard, child. The priest still walks as a ring until his sheet lands. Houses grow only when feet pass their door. Progress autosaves on this device.</div>
+  <div>96×96 isometric map: city on the west bank, floodplain east of the river, desert monument ground beyond. Drag with ✋ to pan, pinch to zoom, tap the minimap to jump. Walkers and buildings wear Matthew's 4×4 sprite sheets; the priest still walks as a ring until his sheet lands. Progress autosaves on this device.</div>
   <button id="resetBtn" title="Erase the saved city and start over">↺ Reset</button>
 </div>
 </div>
@@ -58,40 +68,40 @@ b.gold{color:#ffd873}
 <script>
 'use strict';
 /* ============================================================
-   MONOLITH — Pharaoh-layer road-grid city (slices 1–3)
-   Stacked-sprite anchors (temple/well/market/houses drawn as
-   layered canvas slices, Minecraft stacking feel) + walker
-   service system (water / priest / trader) + per-temple stance.
-   No external dependencies. Deterministic-ish: one seeded PRNG.
+   MONOLITH — bigger-map slice 1 (2026-12-18)
+   96×96 isometric tile map, Pharaoh scale: diagonal river,
+   floodplain east, city west, desert monument ground.
+   Camera pan / pinch zoom, chunk-cached terrain (16×16),
+   visible-tile culling, road drag L-preview with cost,
+   minimap, water/food/religion overlays.
+   Economy / walkers / sprites / Labyrinth ledger preserved
+   from the 16×11 build; old saves migrate to the west bank.
    ============================================================ */
 
 // ---------- config ----------
-const COLS = 16, ROWS = 11, T = 50;            // logical canvas 800×550, river = last row
-const RIVER_Y = ROWS - 1;
+const COLS = 96, ROWS = 96; // starter map; 128 = large later                    // 96×96 tile world (128 large later)
+const TW = 64, TH = 32;                        // iso tile diamond at zoom 1
+const CHUNK = 16;                              // terrain cache chunk (tiles)
 const SAVE_KEY = 'monolith.save.v1';
 const START_TREASURY = 60;
-const COSTS = { road: 2, house: 5, well: 18, market: 30, temple: 45, erase: 0 };
+const COSTS = { road: 2, bridge: 6, house: 5, well: 18, market: 30, temple: 45, erase: 0 };
 const LAB_KEY = 'ealdforn.labyrinth.monolith.v1'; // shared ledger written by LABYRINTH
-const BEACON_GOLD = 2, GILD_GOLD = 3, SWEEP_GRAIN = 8; // gold = Labyrinth shards; sweep = grain per ash
-const FLOOD_PERIOD = 21600, FLOOD_LEN = 2700, FLOOD_WARN = 1800; // ~6min cycle, 45s flood, 30s warning (60fps ticks)
-const SHIP_PERIOD = 10800; // opposing trader ship ~every 3 min
+const BEACON_GOLD = 2, GILD_GOLD = 3, SWEEP_GRAIN = 8;
+const FLOOD_PERIOD = 21600, FLOOD_LEN = 2700, FLOOD_WARN = 1800;
+const SHIP_PERIOD = 10800;
 const STANCE_CHANGE_COST = 4;
-const TAX_PERIOD = 900;                        // ticks (~15 s at 60 fps)
-const TAX = [0, 1, 2, 4];                      // per house level, per tax period — modest on purpose
-const ACCUSE_TAX_BONUS = 2;                    // extra tax from an accuse-blessed L3 house
-const WALKER_WAGE = 5;                         // per active walker, per tax period — wages bite
-const POP = [0, 3, 7, 12];                     // per house level
-const SETTLE_TICKS = 240;                      // plot beside a road settles after this
-const EVOLVE_TICKS = 240, DEVOLVE_TICKS = 480; // level change hysteresis (decay is slower)
-const SPAWN_PERIOD = 60, WALKERS_PER_SOURCE = 2; // respawn check cadence; cap per source is the real limit
-const SERVICE_CAP = { water: 1200, food: 1200 }; // priest cap depends on stance, below
+const TAX_PERIOD = 900;
+const TAX = [0, 2, 3, 6]; // big-map seed must sustain its 6 service walkers
+const ACCUSE_TAX_BONUS = 2;
+const WALKER_WAGE = 3;
+const POP = [0, 3, 7, 12];
+const SETTLE_TICKS = 240;
+const EVOLVE_TICKS = 240, DEVOLVE_TICKS = 480;
+const SPAWN_PERIOD = 60, WALKERS_PER_SOURCE = 2;
+const SERVICE_CAP = { water: 1200, food: 1200 };
+const MIGRATE_OX = 34, MIGRATE_OY = 42;        // old 16×11 village → west bank
+const VILLAGE = { x: 46, y: 48 };              // seed city heart / camera home
 
-/* Per-temple stance. Each temple carries its own stance; its priest
-   carries that stance to the houses he passes.
-   - pity:    longest blessing; priest settles empty plots he passes (refugees taken in).
-   - accuse:  shortest blessing, priest walks faster; accuse-blessed L3 houses pay bonus tax.
-   - silence: middle-length blessing and nothing else — no trade block, no raid cancel.
-              Deliberately NOT the strongest stance; it is the quiet one. */
 const STANCES = {
   pity:    { label: 'Pity',    icon: '🕊', blessCap: 1500, priestSpeed: 18,
              flavor: 'The priest takes in whoever arrives: blessing lasts longest, and empty plots he passes settle at once.' },
@@ -102,14 +112,6 @@ const STANCES = {
 };
 const STANCE_ORDER = ['pity', 'accuse', 'silence'];
 
-/* Sprite-grid-ready walker architecture.
-   Each walker type declares its future sprite sheet layout
-   (4 directions × 4 frames, house standard). `frames.sheet` is
-   null for now → placeholder figure (ring + icon) is drawn.
-   Drop a sheet URL in and drawWalker() picks it up. */
-/* 4x4 sheets sliced/keyed 2026-12-18 (uploads 1000008265-8275).
-   rows = sheet row per facing [down, up, left, right]; sheets differ.
-   No priest sheet was in the nine — priest keeps the ring placeholder. */
 const WALKER_TYPES = {
   water:  { service: 'water',  source: 'well',   icon: '💧', color: '#3f8fbf', speed: 16, life: 1500,
             frames: { sheet: 'water', rows: [0,1,2,3], size: 64 } },
@@ -118,8 +120,6 @@ const WALKER_TYPES = {
   trader: { service: 'food',   source: 'market', icon: '🛒', color: '#7fae4c', speed: 15, life: 1500,
             frames: { sheet: 'trader', rows: [0,1,3,2], size: 76 } },
 };
-/* Ambient citizens: no service, no wages — the city breathing.
-   Spawn from lived-in tiles, wander roads, fade after a life. */
 const AMBIENT_TYPES = {
   family:  { speed: 21, life: 2400, from: ['house'],            frames: { sheet: 'family',  rows: [0,1,2,2], size: 78, flipRight: true } },
   farmer:  { speed: 17, life: 2200, from: ['house','market'],   frames: { sheet: 'farmer',  rows: [0,1,2,3], size: 64 } },
@@ -130,7 +130,8 @@ const AMBIENT_TYPES = {
 };
 function walkerCfg(w) { return w.ambient ? AMBIENT_TYPES[w.type] : WALKER_TYPES[w.type]; }
 const TOOLS = [
-  ['road',   '🛣 Road',    COSTS.road + ' grain · drag to lay'],
+  ['pan',    '✋ Pan',     'drag map · pinch zoom'],
+  ['road',   '🛣 Road',    COSTS.road + ' grain · drag = L preview'],
   ['house',  '🏠 Plot',    COSTS.house + ' grain · beside a road'],
   ['temple', '🗿 Temple',  COSTS.temple + ' grain · the anchor'],
   ['well',   '💧 Well',    COSTS.well + ' grain · water carrier'],
@@ -139,14 +140,18 @@ const TOOLS = [
   ['erase',  '⛏ Erase',   'free · no refund'],
 ];
 const HINTS = {
-  road:   'Drag to lay <b class="gold">roads</b> (2 grain a tile). Walkers only walk roads — layout is destiny.',
-  house:  'Place <b class="gold">housing plots</b> beside a road. A family settles, then the house grows only when feet pass its door: 💧 water, 🙏 priest, 🛒 trader.',
+  pan:    'Drag to <b class="gold">pan</b> the big map, pinch or scroll to zoom, tap the minimap to jump. City west bank, floodplain east, desert monument ground beyond.',
+  road:   'Drag to preview an <b class="gold">L-shaped road</b> with its cost; release to lay it (2 grain a tile, 6 for a river bridge). Walkers only walk roads — layout is destiny.',
+  house:  'Place <b class="gold">housing plots</b> beside a road. A family settles, then the house grows only when feet pass its door: 💧 water, 🙏 priest, 🛒 trader. Floodplain plots flood.',
   temple: 'The <b class="gold">temple</b> is a stacked-stone anchor; everything routes around it. Its priest blesses houses he passes. Tap a placed temple to change its stance.',
   well:   'A <b class="gold">well</b> sends out a water carrier. Houses need water to grow past a hut.',
   market: 'A <b class="gold">market</b> sends out a trader. Great houses (level 3) need water, blessing, and goods — all three, kept fresh.',
-  beacon: 'A <b class="gold">civic strut / beacon</b> costs Labyrinth gold (◆), not grain. Its light steadies nearby houses (slower decay) and holds back the flood. Earn gold by returning from the <b class="gold">Labyrinth</b>.',
+  beacon: 'A <b class="gold">civic strut / beacon</b> costs Labyrinth gold (◆), not grain. Its light steadies nearby houses and holds back the flood. Earn gold by returning from the <b class="gold">Labyrinth</b>.',
   erase:  'Erase tiles. No refunds — the stone remembers.',
 };
+const OVERLAYS = [
+  ['none', 'None'], ['water', '💧 Water'], ['food', '🧺 Food'], ['religion', '🙏 Religion'],
+];
 
 // ---------- deterministic PRNG (mulberry32) ----------
 let rngState = 20261218 >>> 0;
@@ -157,12 +162,40 @@ function rng() {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
+function hash2(x, y) { // stable per-tile variation, no rng state touched
+  let h = (x * 374761393 + y * 668265263) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// ---------- terrain ----------
+// Diagonal river: centre drifts east as it runs south, with a lazy bend.
+// East of it: floodplain (dark, fertile), then meadow, then desert.
+// West of it: green bank for the city, then desert monument ground.
+function riverCenter(y) { return 58 + (y - 48) * 0.20 + Math.sin(y / 11) * 2.0; }
+function terrainAt(x, y) {
+  const d = x - riverCenter(y);
+  if (Math.abs(d) <= 2.3) return 'river';
+  if (d > 2.3 && d <= 9.5) return 'flood';
+  if (d > 9.5 && d <= 16) return 'meadow';
+  if (d < -2.3 && d >= -11) return 'grass';
+  if (d < -11 && d >= -18) return 'meadow';
+  return 'desert';
+}
+let terrain = [];
+function buildTerrain() {
+  terrain = Array.from({ length: ROWS }, (_, y) =>
+    Array.from({ length: COLS }, (_, x) => terrainAt(x, y)));
+}
+buildTerrain();
 
 // ---------- state ----------
-let grid, houses, temples, walkers, treasury, tickCount, boatX, floaters;
-let ledger = { gold: 0, ash: 0, temple: 0, lastReturn: '' }; // Labyrinth ledger (shared key)
+let grid, houses, temples, walkers, treasury, tickCount, boatY, floaters;
+let ledger = { gold: 0, ash: 0, temple: 0, lastReturn: '' };
 let ship = null, floodWarned = false, cityLit = false;
-let tool = 'road', selectedTemple = null; // "x,y" key
+let roadblocks = {}; // "x,y" -> true; long-press a road tile, walkers turn back
+let tool = 'pan', selectedTemple = null, overlay = 'none';
+let beaconList = null; // cached [{x,y}], invalidated on place/erase/load
 
 const key = (x, y) => x + ',' + y;
 const inGrid = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS;
@@ -180,13 +213,19 @@ function loadLedger() {
   return ledger;
 }
 function saveLedger() { try { localStorage.setItem(LAB_KEY, JSON.stringify(ledger)); } catch (e) {} }
-function beaconCount() { let n = 0; for (let y = 0; y < RIVER_Y; y++) for (let x = 0; x < COLS; x++) if (grid[y][x] === 'beacon') n++; return n; }
-function nearBeacon(x, y, r) {
-  for (let by = 0; by < RIVER_Y; by++) for (let bx = 0; bx < COLS; bx++)
-    if (grid[by][bx] === 'beacon' && Math.abs(bx - x) + Math.abs(by - y) <= (r || 3)) return true;
-  return false;
+function beacons() {
+  if (!beaconList) {
+    beaconList = [];
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
+      if (grid[y][x] === 'beacon') beaconList.push({ x, y });
+  }
+  return beaconList;
 }
-function floodPhase() { // 0 dry, 1 warning, 2 flooding (river row + bank row)
+function beaconCount() { return beacons().length; }
+function nearBeacon(x, y, r) {
+  return beacons().some(b => Math.abs(b.x - x) + Math.abs(b.y - y) <= (r || 3));
+}
+function floodPhase() { // 0 dry, 1 warning, 2 flooding (floodplain under water)
   const ph = tickCount % FLOOD_PERIOD;
   if (ph >= FLOOD_PERIOD - FLOOD_LEN) return 2;
   if (ph >= FLOOD_PERIOD - FLOOD_LEN - FLOOD_WARN) return 1;
@@ -196,7 +235,8 @@ function floodPhase() { // 0 dry, 1 warning, 2 flooding (river row + bank row)
 function blankState() {
   grid = Array.from({ length: ROWS }, () => Array(COLS).fill(''));
   houses = {}; temples = {}; walkers = []; floaters = [];
-  treasury = START_TREASURY; tickCount = 0; boatX = -70; ship = null; floodWarned = false; cityLit = false;
+  treasury = START_TREASURY; tickCount = 0; boatY = -4; ship = null;
+  floodWarned = false; cityLit = false; beaconList = null; roadblocks = {};
   rngState = 20261218 >>> 0; selectedTemple = null;
 }
 function addHouse(x, y, level, svc) {
@@ -212,58 +252,87 @@ function addTemple(x, y, stance) {
   temples[key(x, y)] = { x, y, stance: stance || 'pity' };
 }
 
-/* Seeded starter village: first screen is alive — roads laid,
-   temple anchored, walkers already out, houses at mixed levels. */
+/* Seeded starter city on the west bank: road loop, temple anchor,
+   bridge east over the river to the floodplain. First screen alive. */
 function seedStarter() {
   blankState();
-  for (let x = 1; x < 15; x++) grid[5][x] = 'road';
-  for (let y = 2; y < 9; y++) if (grid[y][8] === '') grid[y][8] = 'road';
-  addTemple(7, 4, 'pity');
-  grid[6][3] = 'well';
-  grid[6][12] = 'market';
-  addHouse(2, 4, 1, { water: 700 });
-  addHouse(4, 4, 2, { water: 900, priest: 600 });
-  addHouse(6, 4, 2, { water: 500, priest: 1100 });
-  addHouse(10, 4, 1, { priest: 500 });
-  addHouse(13, 4, 1, { food: 800 });
-  addHouse(5, 6, 2, { water: 1000, food: 600 });
-  addHouse(10, 6, 1, { food: 700 });
-  addHouse(7, 7, 1, { priest: 400 });
-  addHouse(9, 3, 0, {});           // fresh plot, family on the way
-  houses[key(9, 3)].settle = 120;
+  for (let x = 36; x <= 70; x++) grid[48][x] = 'road';       // main street + bridge + floodplain track
+  for (let y = 42; y <= 54; y++) grid[y][46] = 'road';       // north–south spine
+  for (let x = 41; x <= 52; x++) { grid[44][x] = 'road'; grid[52][x] = 'road'; }
+  for (let y = 44; y <= 52; y++) { grid[y][41] = 'road'; grid[y][52] = 'road'; }
+  addTemple(45, 47, 'pity');
+  grid[49][43] = 'well';
+  grid[49][50] = 'market';
+  addHouse(42, 47, 2, { water: 900, priest: 600 });
+  addHouse(44, 47, 2, { water: 500, priest: 1100 });
+  addHouse(47, 47, 1, { priest: 500 });
+  addHouse(49, 47, 2, { water: 700, food: 600 });
+  addHouse(51, 47, 1, { food: 800 });
+  addHouse(42, 49, 2, { water: 1000, food: 600 });
+  addHouse(47, 49, 1, { food: 700 });
+  addHouse(51, 49, 1, { priest: 400 });
+  addHouse(45, 43, 1, { priest: 400 });
+  addHouse(48, 43, 0, {});
+  houses[key(48, 43)].settle = 120;
+  addHouse(45, 53, 1, { water: 600 });
   spawnWalkers(true);
 }
 
 // ---------- placement ----------
+function roadCostAt(x, y) { return terrain[y][x] === 'river' ? COSTS.bridge : COSTS.road; }
 function place(toolId, x, y, opts) {
   opts = opts || {};
   if (!inGrid(x, y)) return { ok: false, reason: 'off-grid' };
-  if (y === RIVER_Y) return { ok: false, reason: 'river' };
   const cur = grid[y][x];
   if (toolId === 'erase') {
     if (!cur) return { ok: false, reason: 'empty' };
     delete houses[key(x, y)]; delete temples[key(x, y)];
     if (selectedTemple === key(x, y)) selectedTemple = null;
-    grid[y][x] = '';
+    grid[y][x] = ''; beaconList = null; delete roadblocks[key(x, y)];
     return { ok: true };
   }
+  if (terrain[y][x] === 'river' && toolId !== 'road') return { ok: false, reason: 'river' };
   if (toolId === 'beacon') {
     if (cur) return { ok: false, reason: 'occupied' };
     if (!opts.free && ledger.gold < BEACON_GOLD) return { ok: false, reason: 'cannot-afford-gold', cost: BEACON_GOLD };
     if (!opts.free) { ledger.gold -= BEACON_GOLD; saveLedger(); refreshLedger(); }
-    grid[y][x] = 'beacon';
+    grid[y][x] = 'beacon'; beaconList = null;
     floater(x, y, '🔥 beacon lit');
     return { ok: true, cost: BEACON_GOLD, gold: true };
   }
   if (!COSTS.hasOwnProperty(toolId)) return { ok: false, reason: 'unknown-tool' };
   if (cur) return { ok: false, reason: 'occupied' };
-  const cost = opts.free ? 0 : COSTS[toolId];
+  const cost = opts.free ? 0 : (toolId === 'road' ? roadCostAt(x, y) : COSTS[toolId]);
   if (treasury < cost) return { ok: false, reason: 'cannot-afford', cost };
   treasury -= cost;
   if (toolId === 'house') addHouse(x, y, 0);
   else if (toolId === 'temple') { addTemple(x, y, 'pity'); spawnWalkers(true); }
   else { grid[y][x] = toolId; if (toolId === 'well' || toolId === 'market') spawnWalkers(true); }
   return { ok: true, cost };
+}
+/* L-path road preview: horizontal leg first, then vertical.
+   Returns tiles to lay (empty only), total cost, affordability. */
+function roadPath(sx, sy, cx, cy) {
+  const tiles = [], seen = new Set();
+  const push = (x, y) => {
+    if (!inGrid(x, y) || seen.has(key(x, y))) return;
+    seen.add(key(x, y));
+    if (!grid[y][x]) tiles.push({ x, y, bridge: terrain[y][x] === 'river', cost: roadCostAt(x, y) });
+  };
+  const stepX = Math.sign(cx - sx) || 1;
+  for (let x = sx; ; x += stepX) { push(x, sy); if (x === cx) break; }
+  const stepY = Math.sign(cy - sy) || 1;
+  for (let y = sy; ; y += stepY) { push(cx, y); if (y === cy) break; }
+  const cost = tiles.reduce((a, t) => a + t.cost, 0);
+  return { tiles, cost, affordable: treasury >= cost };
+}
+function commitRoad(path) {
+  if (!path.tiles.length) return { ok: false, reason: 'empty' };
+  if (!path.affordable) return { ok: false, reason: 'cannot-afford', cost: path.cost };
+  treasury -= path.cost;
+  for (const t of path.tiles) grid[t.y][t.x] = 'road';
+  spawnWalkers(true);
+  return { ok: true, cost: path.cost, tiles: path.tiles.length };
 }
 
 function setStance(x, y, stance) {
@@ -285,19 +354,19 @@ function cycleStance(x, y) {
 // ---------- walkers ----------
 function spawnWalkers(immediate) {
   for (const [type, cfg] of Object.entries(WALKER_TYPES)) {
-    for (let y = 0; y < RIVER_Y; y++) for (let x = 0; x < COLS; x++) {
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
       if (grid[y][x] !== cfg.source) continue;
       const home = key(x, y);
       if (walkers.filter(w => w.home === home).length >= WALKERS_PER_SOURCE) continue;
       if (!immediate && tickCount % SPAWN_PERIOD !== 0) continue;
       const r = DIRS.map(([dx, dy]) => [x + dx, y + dy])
         .find(([a, b]) => inGrid(a, b) && grid[b][a] === 'road');
-      if (!r) continue; // source not touching a road sends nobody — layout matters
+      if (!r) continue;
       const stance = type === 'priest' && temples[home] ? temples[home].stance : null;
       walkers.push({
         type, service: cfg.service, home, stance,
         x: r[0], y: r[1], px: r[0], py: r[1], dir: [0, 0],
-        life: Math.round(cfg.life * (0.85 + rng() * 0.3)), moveClock: 0, // staggered so a source's walkers don't die in sync phase: rng() * 6.28,
+        life: Math.round(cfg.life * (0.85 + rng() * 0.3)), moveClock: 0, phase: rng() * 6.28,
       });
     }
   }
@@ -308,16 +377,17 @@ function walkerSpeed(w) {
 }
 function spawnAmbient() {
   const lived = Object.values(houses).filter(h => h.level > 0).length;
-  const cap = Math.min(9, 2 + lived);
+  const cap = Math.min(14, 2 + lived);
   if (walkers.filter(w => w.ambient).length >= cap) return;
   const types = Object.keys(AMBIENT_TYPES);
   const type = types[Math.floor(rng() * types.length)];
   const cfg = AMBIENT_TYPES[type];
   if (type === 'sailor' && !(ship && ship.state === 'dock') && rng() < 0.7) return;
   const spots = [];
-  for (let y = 0; y < RIVER_Y; y++) for (let x = 0; x < COLS; x++) {
-    if (!cfg.from.includes(grid[y][x])) continue;
-    if (grid[y][x] === 'house' && !(houses[key(x,y)] && houses[key(x,y)].level > 0)) continue;
+  for (const [k, cell] of Object.entries(gridIndex())) {
+    if (!cfg.from.includes(cell)) continue;
+    const [x, y] = k.split(',').map(Number);
+    if (cell === 'house' && !(houses[k] && houses[k].level > 0)) continue;
     const r = DIRS.map(([dx,dy]) => [x+dx, y+dy]).find(([a,b]) => inGrid(a,b) && grid[b][a] === 'road');
     if (r) spots.push(r);
   }
@@ -327,10 +397,20 @@ function spawnAmbient() {
     x, y, px: x, py: y, dir: [0,0], life: Math.round(cfg.life * (0.8 + rng() * 0.4)),
     moveClock: 0, phase: rng() * 6.28 });
 }
+/* Sparse index of non-empty tiles, rebuilt on demand per spawn check —
+   avoids scanning 4096 cells for ambient spots. */
+let _gridIndex = null, _gridIndexTick = -1;
+function gridIndex() {
+  if (_gridIndex && _gridIndexTick === tickCount) return _gridIndex;
+  _gridIndex = {};
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
+    if (grid[y][x]) _gridIndex[key(x, y)] = grid[y][x];
+  _gridIndexTick = tickCount;
+  return _gridIndex;
+}
 function stepWalkers() {
   for (const w of walkers) {
     w.life--;
-    // service adjacent houses (and plots, for a pity priest); ambient citizens just pass
     if (!w.ambient) for (const [dx, dy] of DIRS) {
       const h = houses[key(w.x + dx, w.y + dy)];
       if (!h) continue;
@@ -338,14 +418,14 @@ function stepWalkers() {
         const cap = STANCES[w.stance || 'pity'].blessCap;
         h.svc.priest = Math.min(cap, h.svc.priest + 8);
         h.blessStance = w.stance;
-        if (w.stance === 'pity' && h.level === 0) h.settle = SETTLE_TICKS; // refugees taken in
+        if (w.stance === 'pity' && h.level === 0) h.settle = SETTLE_TICKS;
       } else {
         h.svc[w.service] = Math.min(SERVICE_CAP[w.service], h.svc[w.service] + 8);
       }
     }
     if (++w.moveClock >= walkerSpeed(w)) {
       w.moveClock = 0;
-      const all = DIRS.filter(([dx, dy]) => inGrid(w.x + dx, w.y + dy) && grid[w.y + dy][w.x + dx] === 'road');
+      const all = DIRS.filter(([dx, dy]) => inGrid(w.x + dx, w.y + dy) && grid[w.y + dy][w.x + dx] === 'road' && !roadblocks[key(w.x + dx, w.y + dy)]);
       const fwd = all.filter(([dx, dy]) => !(dx === -w.dir[0] && dy === -w.dir[1]));
       const opts = fwd.length ? fwd : all;
       if (opts.length) {
@@ -360,18 +440,18 @@ function stepWalkers() {
 // ---------- houses / economy ----------
 function stepHouses() {
   for (const h of Object.values(houses)) {
-    for (const s in h.svc) h.svc[s] = Math.max(0, h.svc[s] - 1); // services decay
+    for (const s in h.svc) h.svc[s] = Math.max(0, h.svc[s] - 1);
     if (h.level === 0) {
       if (roadAdj(h.x, h.y)) h.settle++;
       if (h.settle >= SETTLE_TICKS) { h.level = 1; floater(h.x, h.y, '🏠 settled'); }
       continue;
     }
-    if (!roadAdj(h.x, h.y)) { h.level = 0; h.settle = 0; continue; } // road cut → family leaves
+    if (!roadAdj(h.x, h.y)) { h.level = 0; h.settle = 0; continue; }
     const active = ['water', 'priest', 'food'].filter(s => h.svc[s] > 0).length;
     const target = active >= 3 ? 3 : active >= 2 ? 2 : 1;
     if (target > h.level) { if (++h.evolve >= EVOLVE_TICKS) { h.level++; h.evolve = 0; floater(h.x, h.y, '⭐'.repeat(h.level)); } }
     else h.evolve = 0;
-    const devolveNeed = nearBeacon(h.x, h.y) ? DEVOLVE_TICKS * 2 : DEVOLVE_TICKS; // beacon light steadies
+    const devolveNeed = nearBeacon(h.x, h.y) ? DEVOLVE_TICKS * 2 : DEVOLVE_TICKS;
     if (target < h.level) { if (++h.devolve >= devolveNeed) { h.level--; h.devolve = 0; floater(h.x, h.y, '▽'); } }
     else h.devolve = 0;
   }
@@ -384,12 +464,12 @@ function stepEconomy() {
     tax += TAX[h.level];
     if (h.level === 3 && h.blessStance === 'accuse' && h.svc.priest > 0) tax += ACCUSE_TAX_BONUS;
   }
-  tax += ledger.temple; // gilded temple roof draws offerings
-  if (ledger.ash > 0) tax = Math.max(0, tax - Math.ceil(ledger.ash / 4)); // ash on the steps drags trade
-  const wages = walkers.filter(w => !w.ambient).length * WALKER_WAGE; // citizens draw no wage
+  tax += ledger.temple;
+  if (ledger.ash > 0) tax = Math.max(0, tax - Math.ceil(ledger.ash / 4));
+  const wages = walkers.filter(w => !w.ambient).length * WALKER_WAGE;
   treasury += tax - wages;
-  floater(COLS / 2 - 2, 0, '+' + tax + ' tax');
-  floater(COLS / 2 + 1, 0, '−' + wages + ' wages');
+  floater(VILLAGE.x - 2, VILLAGE.y - 3, '+' + tax + ' tax');
+  floater(VILLAGE.x + 2, VILLAGE.y - 3, '−' + wages + ' wages');
 }
 
 // ---------- simulation step ----------
@@ -399,7 +479,7 @@ function step() {
   stepWalkers();
   stepHouses();
   stepEconomy();
-  boatX += 0.55; if (boatX > COLS * T + 70) boatX = -70; // boat on the river row
+  boatY += 0.022; if (boatY > ROWS + 4) boatY = -4; // river boat runs the diagonal
   stepShip(); stepFlood();
   floaters = floaters.filter(f => --f.life > 0);
   if (tickCount % 600 === 0) saveGame();
@@ -408,54 +488,79 @@ function step() {
 // ---------- opposing ship / trader arrival ----------
 function stepShip() {
   if (!ship && tickCount > 600 && tickCount % SHIP_PERIOD === 0) {
-    ship = { x: COLS * T + 80, state: 'arrive', timer: 0 }; // comes against the current, dark sail
-    floater(COLS - 4, RIVER_Y - 1, '⛵ a foreign sail');
+    ship = { y: ROWS + 3, state: 'arrive', timer: 0 }; // comes upriver, dark sail
+    floater(Math.round(riverCenter(ROWS - 4)), ROWS - 5, '⛵ a foreign sail');
   }
   if (!ship) return;
-  const dockX = COLS * T * 0.62;
-  if (ship.state === 'arrive') { ship.x -= 1.1; if (ship.x <= dockX) { ship.x = dockX; ship.state = 'dock'; ship.timer = 420; arriveTrader(); } }
+  const dockY = VILLAGE.y + 2;
+  if (ship.state === 'arrive') { ship.y -= 0.045; if (ship.y <= dockY) { ship.y = dockY; ship.state = 'dock'; ship.timer = 420; arriveTrader(); } }
   else if (ship.state === 'dock') { if (--ship.timer <= 0) ship.state = 'leave'; }
-  else { ship.x -= 1.4; if (ship.x < -110) ship = null; }
+  else { ship.y -= 0.06; if (ship.y < -5) ship = null; }
 }
 function arriveTrader() {
   let markets = 0;
-  for (let y = 0; y < RIVER_Y; y++) for (let x = 0; x < COLS; x++) if (grid[y][x] === 'market') markets++;
+  for (const cell of Object.values(gridIndex())) if (cell === 'market') markets++;
+  const dx = Math.round(riverCenter(VILLAGE.y)) - 4;
   if (markets > 0) {
-    const gain = 6 + markets * 5 + beaconCount() * 2; // beacons guide them in, markets trade
+    const gain = 6 + markets * 5 + beaconCount() * 2;
     treasury += gain;
-    floater(Math.floor(COLS * 0.62), RIVER_Y - 1, '⛵ trade +' + gain + ' grain');
-    spawnWalkers(true); // their trader walks the roads too
-    for (let i = 0; i < 3; i++) spawnAmbient(); // sailors ashore
+    floater(dx, VILLAGE.y + 1, '⛵ trade +' + gain + ' grain');
+    spawnWalkers(true);
+    for (let i = 0; i < 3; i++) spawnAmbient();
   } else {
-    floater(Math.floor(COLS * 0.62), RIVER_Y - 1, '⛵ no market — they sail on');
+    floater(dx, VILLAGE.y + 1, '⛵ no market — they sail on');
   }
 }
 // ---------- flood / end light ----------
 function stepFlood() {
   const ph = floodPhase();
-  if (ph === 1 && !floodWarned) { floodWarned = true; floater(1, RIVER_Y - 1, '🌊 the river rises…'); setHint('🌊 <b class="gold">Flood warning.</b> The bank row will go under. Houses there devolve in the water — unless a beacon\'s light holds the bank.'); }
+  if (ph === 1 && !floodWarned) {
+    floodWarned = true;
+    floater(Math.round(riverCenter(44)) + 5, 44, '🌊 the river rises…');
+    setHint('🌊 <b class="gold">Flood warning.</b> The floodplain east of the river will go under. Houses there devolve in the water — unless a beacon\'s light holds the bank.');
+  }
   if (ph === 0) floodWarned = false;
   if (ph === 2 && tickCount % 30 === 0) {
     for (const h of Object.values(houses)) {
-      if (h.y === RIVER_Y - 1 && h.level > 0 && !nearBeacon(h.x, h.y)) {
-        h.svc.water = 0; h.devolve += 30; // floodwater in the house
+      if (terrain[h.y][h.x] === 'flood' && h.level > 0 && !nearBeacon(h.x, h.y)) {
+        h.svc.water = 0; h.devolve += 30;
         if (tickCount % 300 === 0) floater(h.x, h.y, '🌊 flooded');
       }
     }
   }
   if (!cityLit && popTotal() >= 60 && beaconCount() >= 2) {
     cityLit = true;
-    floater(COLS / 2 - 2, 1, '✨ THE CITY STANDS LIT');
+    floater(VILLAGE.x, VILLAGE.y - 4, '✨ THE CITY STANDS LIT');
     setHint('✨ <b class="gold">The city stands lit</b> — sixty souls and two beacons. MONOLITH endures. Keep building, or descend again: the Labyrinth still pays gold.');
   }
 }
 
-// ---------- save envelope with backup rotation ----------
+// ---------- camera ----------
+/* World coords: iso projection of tile (x,y) centre is
+   ((x-y)*TW/2, (x+y)*TH/2). Camera = world point at screen centre. */
+let cam = { x: 0, y: 0, zoom: 0.85 };
+function tileToWorld(x, y) { return [(x - y) * TW / 2, (x + y) * TH / 2]; }
+function worldToTile(wx, wy) {
+  const a = wx / (TW / 2), b = wy / (TH / 2);
+  return [(a + b) / 2, (b - a) / 2];
+}
+function centerCameraOn(x, y) { const [wx, wy] = tileToWorld(x, y); cam.x = wx; cam.y = wy; }
+centerCameraOn(VILLAGE.x, VILLAGE.y);
+function clampCamera() {
+  const [minX] = tileToWorld(0, ROWS - 1), [maxX] = tileToWorld(COLS - 1, 0);
+  const [, minY] = tileToWorld(0, 0), [, maxY] = tileToWorld(COLS - 1, ROWS - 1);
+  cam.x = Math.max(minX - 200, Math.min(maxX + 200, cam.x));
+  cam.y = Math.max(minY - 200, Math.min(maxY + 200, cam.y));
+  cam.zoom = Math.max(0.22, Math.min(2.2, cam.zoom));
+}
+
+// ---------- save envelope with backup rotation + migration ----------
 function serialize() {
   return {
-    v: 1, savedAt: new Date().toISOString(),
+    v: 1, map: COLS, savedAt: new Date().toISOString(),
     state: {
-      grid, houses, temples, treasury, tickCount, boatX, rngState, ship, cityLit,
+      grid, houses, temples, treasury, tickCount, boatY, rngState, ship, cityLit,
+      cam: { ...cam }, roadblocks,
       walkers: walkers.map(w => ({ ...w })),
     },
   };
@@ -463,7 +568,7 @@ function serialize() {
 function saveGame() {
   try {
     const prev = localStorage.getItem(SAVE_KEY);
-    if (prev) { // rotate backups: .bak2 → .bak3, .bak1 → .bak2, current → .bak1
+    if (prev) {
       const b1 = localStorage.getItem(SAVE_KEY + '.bak1');
       const b2 = localStorage.getItem(SAVE_KEY + '.bak2');
       if (b2) localStorage.setItem(SAVE_KEY + '.bak3', b2);
@@ -474,6 +579,43 @@ function saveGame() {
     return { ok: true };
   } catch (e) { return { ok: false, reason: String(e) }; }
 }
+/* Old 16×11 save → plant the village on the west bank of the big map.
+   Treasury, tick, houses, temples, walkers, ledger all carry over. */
+function migrateOldSave(s) {
+  const old = s.grid;
+  blankState();
+  for (let y = 0; y < old.length; y++) for (let x = 0; x < (old[y] || []).length; x++) {
+    const cell = old[y][x];
+    if (!cell) continue;
+    const nx = x + MIGRATE_OX, ny = y + MIGRATE_OY;
+    if (!inGrid(nx, ny) || terrain[ny][nx] === 'river') continue;
+    grid[ny][nx] = cell;
+  }
+  houses = {}; temples = {};
+  for (const h of Object.values(s.houses || {})) {
+    const nx = h.x + MIGRATE_OX, ny = h.y + MIGRATE_OY;
+    if (!inGrid(nx, ny)) continue;
+    houses[key(nx, ny)] = { ...h, x: nx, y: ny, svc: Object.assign({ water: 0, priest: 0, food: 0 }, h.svc) };
+    grid[ny][nx] = 'house';
+  }
+  for (const t of Object.values(s.temples || {})) {
+    const nx = t.x + MIGRATE_OX, ny = t.y + MIGRATE_OY;
+    if (!inGrid(nx, ny)) continue;
+    temples[key(nx, ny)] = { x: nx, y: ny, stance: t.stance || 'pity' };
+    grid[ny][nx] = 'temple';
+  }
+  walkers = (s.walkers || []).map(w => {
+    const home = typeof w.home === 'string' && w.home.includes(',')
+      ? key(+w.home.split(',')[0] + MIGRATE_OX, +w.home.split(',')[1] + MIGRATE_OY) : w.home;
+    return { ...w, home, x: w.x + MIGRATE_OX, y: w.y + MIGRATE_OY,
+             px: (w.px ?? w.x) + MIGRATE_OX, py: (w.py ?? w.y) + MIGRATE_OY };
+  }).filter(w => inGrid(w.x, w.y) && grid[w.y][w.x] === 'road');
+  treasury = s.treasury; tickCount = s.tickCount || 0;
+  rngState = (s.rngState || 20261218) >>> 0;
+  ship = null; cityLit = !!s.cityLit; boatY = -4; beaconList = null;
+  centerCameraOn(MIGRATE_OX + 7, MIGRATE_OY + 5);
+  return true;
+}
 function loadGame() {
   for (const k of [SAVE_KEY, SAVE_KEY + '.bak1', SAVE_KEY + '.bak2', SAVE_KEY + '.bak3']) {
     try {
@@ -482,11 +624,15 @@ function loadGame() {
       const env = JSON.parse(raw);
       if (!env || env.v !== 1 || !env.state || !Array.isArray(env.state.grid)) continue;
       const s = env.state;
+      if (s.grid.length !== ROWS || (s.grid[0] || []).length !== COLS)
+        return migrateOldSave(s); // 16×11 era save
       grid = s.grid; houses = s.houses || {}; temples = s.temples || {};
       walkers = s.walkers || []; treasury = s.treasury; tickCount = s.tickCount || 0;
-      boatX = s.boatX || -70; rngState = (s.rngState || 20261218) >>> 0;
-      ship = s.ship || null; cityLit = !!s.cityLit; floodWarned = false;
-      floaters = []; selectedTemple = null;
+      boatY = s.boatY ?? -4; rngState = (s.rngState || 20261218) >>> 0;
+      ship = s.ship || null; cityLit = !!s.cityLit; floodWarned = false; roadblocks = s.roadblocks || {};
+      floaters = []; selectedTemple = null; beaconList = null;
+      if (s.cam) cam = { x: s.cam.x || 0, y: s.cam.y || 0, zoom: s.cam.zoom || 0.85 };
+      clampCamera();
       return true;
     } catch (e) { /* corrupt slot → try the next backup */ }
   }
@@ -498,6 +644,7 @@ function resetGame() {
       .forEach(k => localStorage.removeItem(k));
   } catch (e) {}
   seedStarter();
+  centerCameraOn(VILLAGE.x, VILLAGE.y); cam.zoom = 0.85;
   saveGame();
   refreshStancePanel();
   return { ok: true };
@@ -505,7 +652,34 @@ function resetGame() {
 
 // ---------- drawing ----------
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-/* Keyed 4x4 sheets (spr-a.js / spr-b.js). Cell = 160px in a 640 sheet. */
+const mm = document.getElementById('minimap'), mmCtx = mm.getContext('2d');
+let viewW = 800, viewH = 550, dpr = 1;
+function resize() {
+  const r = cv.getBoundingClientRect();
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  viewW = Math.max(280, r.width); viewH = Math.max(280, r.height);
+  cv.width = Math.round(viewW * dpr); cv.height = Math.round(viewH * dpr);
+}
+addEventListener('resize', resize);
+function project(x, y) { // tile coords (floats ok) → screen css px
+  const [wx, wy] = tileToWorld(x, y);
+  return [(wx - cam.x) * cam.zoom + viewW / 2, (wy - cam.y) * cam.zoom + viewH / 2];
+}
+function unproject(sx, sy) { // screen css px → tile coords (floats)
+  const wx = (sx - viewW / 2) / cam.zoom + cam.x;
+  const wy = (sy - viewH / 2) / cam.zoom + cam.y;
+  return worldToTile(wx, wy);
+}
+function visibleRange() {
+  const corners = [[0,0],[viewW,0],[0,viewH],[viewW,viewH]].map(([a,b]) => unproject(a,b));
+  const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
+  return {
+    x0: Math.max(0, Math.floor(Math.min(...xs)) - 2), x1: Math.min(COLS - 1, Math.ceil(Math.max(...xs)) + 2),
+    y0: Math.max(0, Math.floor(Math.min(...ys)) - 2), y1: Math.min(ROWS - 1, Math.ceil(Math.max(...ys)) + 2),
+  };
+}
+const perf = { drawnTiles: 0, chunksDrawn: 0, frameMs: 0, visibleTiles: 0 };
+
 const SPR_IMGS = {};
 for (const [k, uri] of Object.entries(window.MONO_SPR || {})) {
   const im = new Image(); im.src = uri; SPR_IMGS[k] = im;
@@ -520,299 +694,430 @@ function drawCell(sheet, row, col, cx, baseY, size, flip) {
   ctx.restore();
   return true;
 }
-function drawBuilding(idx, px, py, size) {
-  // buildings sheet cells, anchored base-centre on the tile, slight overflow up
+
+/* --- terrain chunk cache: each 16×16 chunk pre-rendered once at
+   zoom 1 (static terrain, crops, palms, rocks), blitted scaled.
+   Only chunks intersecting the viewport are drawn. --- */
+const TERRAIN_COLORS = {
+  river:  ['#2e6f8e', '#2a6582', '#337a9b'],
+  flood:  ['#5d4630', '#654e34', '#54402c'],
+  meadow: ['#7d9b4a', '#759244', '#86a453'],
+  grass:  ['#6f9448', '#678a40', '#779d50'],
+  desert: ['#d9b878', '#d2ae6e', '#e0c084'],
+};
+const chunkCache = new Map();
+function diamond(c, cx, cy, w, h) {
+  c.beginPath();
+  c.moveTo(cx, cy - h / 2); c.lineTo(cx + w / 2, cy);
+  c.lineTo(cx, cy + h / 2); c.lineTo(cx - w / 2, cy);
+  c.closePath();
+}
+function renderChunk(cx0, cy0) {
+  const x0 = cx0 * CHUNK, y0 = cy0 * CHUNK;
+  const x1 = Math.min(COLS, x0 + CHUNK), y1 = Math.min(ROWS, y0 + CHUNK);
+  // iso bbox of the chunk in world coords
+  const [minWx] = tileToWorld(x0, y1 - 1), [maxWx] = tileToWorld(x1 - 1, y0);
+  const [, minWy] = tileToWorld(x0, y0), [, maxWy] = tileToWorld(x1 - 1, y1 - 1);
+  const ox = minWx - TW / 2, oy = minWy - TH / 2;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(maxWx + TW / 2 - ox); c.height = Math.ceil(maxWy + TH / 2 - oy);
+  const g = c.getContext('2d');
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const [wx, wy] = tileToWorld(x, y);
+    const px = wx - ox, py = wy - oy;
+    const t = terrain[y][x];
+    const cols = TERRAIN_COLORS[t];
+    g.fillStyle = cols[Math.floor(hash2(x, y) * cols.length) % cols.length];
+    diamond(g, px, py, TW + 1, TH + 1); g.fill();
+    if (t === 'flood' && hash2(x * 3, y * 7) > 0.35) { // crop rows on the floodplain
+      g.strokeStyle = 'rgba(196,164,74,.55)'; g.lineWidth = 1.6;
+      for (let i = -1; i <= 1; i++) {
+        g.beginPath();
+        g.moveTo(px - 18, py + i * 6 + 4); g.lineTo(px + 18, py + i * 6 - 5);
+        g.stroke();
+      }
+      g.lineWidth = 1;
+    }
+    if ((t === 'grass' || t === 'meadow') && hash2(x * 11, y * 5) > 0.93) { // palm
+      g.strokeStyle = '#6e5230'; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(px, py + 2); g.lineTo(px + 2, py - 13); g.stroke();
+      g.strokeStyle = '#4a7a34'; g.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i - 2) * 0.55;
+        g.beginPath(); g.moveTo(px + 2, py - 13);
+        g.quadraticCurveTo(px + 2 + Math.cos(a) * 9, py - 13 + Math.sin(a) * 7 - 3,
+                           px + 2 + Math.cos(a) * 14, py - 13 + Math.sin(a) * 7 + 4);
+        g.stroke();
+      }
+      g.lineWidth = 1;
+    }
+    if (t === 'desert' && hash2(x * 7, y * 13) > 0.95) { // desert rock
+      g.fillStyle = 'rgba(140,116,80,.8)';
+      g.beginPath(); g.ellipse(px + 4, py + 2, 6, 3.4, 0, 0, 7); g.fill();
+    }
+    if (t === 'river' && hash2(x * 5, y * 3) > 0.6) { // static sparkle base
+      g.fillStyle = 'rgba(255,255,255,.16)';
+      g.fillRect(px - 8 + hash2(x, y * 9) * 12, py - 2, 11, 1.6);
+    }
+  }
+  return { canvas: c, ox, oy };
+}
+function drawTerrain(vr) {
+  perf.chunksDrawn = 0;
+  const cx0 = Math.floor(vr.x0 / CHUNK), cx1 = Math.floor(vr.x1 / CHUNK);
+  const cy0 = Math.floor(vr.y0 / CHUNK), cy1 = Math.floor(vr.y1 / CHUNK);
+  for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    const k = cx + ',' + cy;
+    if (!chunkCache.has(k)) chunkCache.set(k, renderChunk(cx, cy));
+    const ch = chunkCache.get(k);
+    const sx = (ch.ox - cam.x) * cam.zoom + viewW / 2;
+    const sy = (ch.oy - cam.y) * cam.zoom + viewH / 2;
+    ctx.drawImage(ch.canvas, sx, sy, ch.canvas.width * cam.zoom, ch.canvas.height * cam.zoom);
+    perf.chunksDrawn++;
+  }
+}
+
+/* --- buildings / walkers, depth-sorted by x+y --- */
+function drawBuildingSprite(idx, cx, baseY, size) {
   ctx.fillStyle = 'rgba(60,40,10,.30)';
-  ctx.beginPath(); ctx.ellipse(px + T/2, py + T - 4, T * .42, 6, 0, 0, 7); ctx.fill();
-  return drawCell('buildings', Math.floor(idx / 4), idx % 4, px + T/2, py + T + 2, size || 64, false);
+  ctx.beginPath(); ctx.ellipse(cx, baseY - 2, size * .34, size * .09, 0, 0, 7); ctx.fill();
+  return drawCell('buildings', Math.floor(idx / 4), idx % 4, cx, baseY, size, false);
 }
-/* Stacked-sprite anchor drawing: the same footprint slice is
-   redrawn layer over layer, each slice offset upward — the
-   Minecraft sprite-stacking feel, until real stacked art lands. */
-function drawStacked(px, py, layers, slice) {
-  ctx.fillStyle = 'rgba(60,40,10,.35)';
-  ctx.beginPath(); ctx.ellipse(px + T / 2, py + T - 5, T * .42, 7, 0, 0, 7); ctx.fill();
-  for (let i = 0; i < layers; i++) slice(px, py - i * 3, layers === 1 ? 1 : i / (layers - 1), i);
+function overlayTint(x, y) {
+  if (overlay === 'none') return null;
+  const svcName = overlay === 'water' ? 'water' : overlay === 'food' ? 'food' : 'priest';
+  const h = houses[key(x, y)];
+  if (h) return h.level > 0 && h.svc[svcName] > 0 ? 'rgba(90,200,110,.38)' : 'rgba(220,70,50,.42)';
+  const src = overlay === 'water' ? 'well' : overlay === 'food' ? 'market' : 'temple';
+  if (grid[y][x] === src) return 'rgba(255,216,115,.45)';
+  return null;
 }
-function drawTemple(px, py, t) {
-  if (sprReady('buildings')) {
-    drawBuilding(2, px, py, 76);
-    ctx.fillStyle = ledger.temple > 0 ? '#7a6428' : '#4a4238';
-    ctx.fillRect(px + T/2 - 3, py - 12, 6, 26); // the monolith slab through the roof
-    ctx.fillStyle = ledger.temple > 0 ? '#ffd873' : '#ffb347';
-    ctx.beginPath(); ctx.arc(px + T/2, py - 15 + Math.sin(tickCount/6) * 1.5, 3.4, 0, 7); ctx.fill();
-    const st2 = STANCES[t.stance];
-    ctx.font = '13px serif'; ctx.fillStyle = 'rgba(23,18,8,.78)';
-    ctx.beginPath(); ctx.arc(px + T - 9, py + 9, 9, 0, 7); ctx.fill();
-    ctx.fillText(st2.icon, px + T - 15.5, py + 14);
-    if (selectedTemple === key(t.x, t.y)) {
-      ctx.strokeStyle = '#ffd873'; ctx.lineWidth = 2.5;
-      ctx.strokeRect(px + 2, py - 14, T - 4, T + 12); ctx.lineWidth = 1;
+let inspected = null; // {x,y} tap-inspector selection, halo = service reach
+function drawTileDynamic(x, y) {
+  const cell = grid[y][x];
+  const [cx, cy] = project(x, y);
+  const z = cam.zoom, baseY = cy + TH / 2 * z;
+  const tint = overlayTint(x, y);
+  if (tint) { ctx.fillStyle = tint; diamond(ctx, cx, cy, TW * z, TH * z); ctx.fill(); }
+  if (cell === 'road') {
+    const bridge = terrain[y][x] === 'river';
+    ctx.fillStyle = bridge ? '#7a5a34' : '#9a8d76';
+    diamond(ctx, cx, cy, TW * z * .92, TH * z * .92); ctx.fill();
+    ctx.fillStyle = bridge ? '#8d6a40' : '#b3a68c';
+    diamond(ctx, cx, cy, TW * z * .68, TH * z * .68); ctx.fill();
+    if (roadblocks[key(x, y)]) { // roadblock: striped barrier, walkers turn back
+      ctx.fillStyle = '#c33';
+      ctx.fillRect(cx - 11 * z, cy - 12 * z, 22 * z, 5 * z);
+      ctx.fillStyle = '#f3e5c3';
+      for (let i = 0; i < 3; i++) ctx.fillRect(cx - 11 * z + i * 8 * z, cy - 12 * z, 4 * z, 5 * z);
+      ctx.fillStyle = '#5a4630';
+      ctx.fillRect(cx - 10 * z, cy - 7 * z, 3 * z, 9 * z);
+      ctx.fillRect(cx + 7 * z, cy - 7 * z, 3 * z, 9 * z);
     }
     return;
   }
-  drawStacked(px, py, 9, (sx, sy, f, i) => {
-    const inset = 4 + f * 9;                       // stepped stone courses narrowing upward
-    ctx.fillStyle = f > .75 ? '#efe2c2' : (i % 2 ? '#d9c69a' : '#cdb586');
-    ctx.fillRect(sx + inset, sy + 30, T - inset * 2, 15);
-    if (f > .25 && f < .8) {                       // colonnade shadow line
-      ctx.fillStyle = 'rgba(122,92,40,.55)';
-      for (let c = 0; c < 4; c++) ctx.fillRect(sx + 11 + c * 8, sy + 33, 3, 11);
+  if (!cell) return;
+  if (cell === 'house') {
+    const h = houses[key(x, y)];
+    if (!h || h.level === 0) {
+      ctx.strokeStyle = '#fff2cf'; ctx.setLineDash([5, 4]);
+      diamond(ctx, cx, cy, TW * z * .8, TH * z * .8); ctx.stroke(); ctx.setLineDash([]);
+      if (!drawCell('family', 0, Math.floor(tickCount / 14) % 4, cx, baseY, 70 * z, false)) {
+        ctx.font = Math.round(16 * z) + 'px serif'; ctx.fillText('⛺', cx - 8 * z, cy + 5 * z);
+      }
+      if (h && roadAdj(x, y)) {
+        ctx.fillStyle = 'rgba(23,18,8,.55)'; ctx.fillRect(cx - 16 * z, baseY - 4 * z, 32 * z, 4 * z);
+        ctx.fillStyle = '#ffd873'; ctx.fillRect(cx - 16 * z, baseY - 4 * z, 32 * z * Math.min(1, h.settle / SETTLE_TICKS), 4 * z);
+      }
+      return;
     }
-    if (f === 1) {                                 // pediment + the monolith slab itself
-      ctx.fillStyle = ledger.temple > 0 ? '#d9a92e' : '#8a6d2f'; // gilded roof (Labyrinth gold)
-      ctx.beginPath(); ctx.moveTo(sx + 8, sy + 31); ctx.lineTo(sx + T / 2, sy + 20); ctx.lineTo(sx + T - 8, sy + 31); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = ledger.temple > 0 ? '#7a6428' : '#4a4238';
-      ctx.fillRect(sx + T / 2 - 4, sy - 6, 8, 30);  // standing stone rising through the roof
-      if (ledger.temple > 0) { ctx.fillStyle = 'rgba(255,216,115,.85)'; ctx.fillRect(sx + T / 2 - 4, sy - 6, 8, 3); }
-      ctx.fillStyle = '#6b5f4c';
-      ctx.fillRect(sx + T / 2 - 4, sy - 6, 3, 30);
-      ctx.fillStyle = ledger.temple > 0 ? '#ffd873' : '#ffb347';
-      ctx.beginPath(); ctx.arc(sx + T / 2, sy - 10 + Math.sin(tickCount / 6) * 1.5, 3.2, 0, 7); ctx.fill();
-    }
-  });
-  // stance chip
-  const st = STANCES[t.stance];
-  ctx.font = '13px serif'; ctx.fillStyle = 'rgba(23,18,8,.78)';
-  ctx.beginPath(); ctx.arc(px + T - 9, py + 9, 9, 0, 7); ctx.fill();
-  ctx.fillText(st.icon, px + T - 15.5, py + 14);
-  if (selectedTemple === key(t.x, t.y)) {
-    ctx.strokeStyle = '#ffd873'; ctx.lineWidth = 2.5;
-    ctx.strokeRect(px + 2, py - 14, T - 4, T + 12); ctx.lineWidth = 1;
-  }
-}
-function drawHouse(px, py, h) {
-  if (!h || h.level === 0) { // unsettled plot: the family arrives
-    ctx.strokeStyle = '#fff2cf'; ctx.setLineDash([5, 4]);
-    ctx.strokeRect(px + 7, py + 7, T - 14, T - 14); ctx.setLineDash([]);
-    if (!drawCell('family', 0, Math.floor(tickCount/14) % 4, px + T/2, py + T - 2, 70, false)) {
-      ctx.font = '15px serif'; ctx.fillText('⛺', px + 16, py + 31);
-    }
-    if (h && roadAdj(h.x, h.y)) { // family arriving
-      ctx.fillStyle = 'rgba(23,18,8,.55)'; ctx.fillRect(px + 8, py + T - 9, T - 16, 4);
-      ctx.fillStyle = '#ffd873'; ctx.fillRect(px + 8, py + T - 9, (T - 16) * Math.min(1, h.settle / SETTLE_TICKS), 4);
-    }
-    return;
-  }
-  if (sprReady('buildings')) {
-    const variant = (h.x * 7 + h.y * 13) % 2;
+    const variant = (x * 7 + y * 13) % 2;
     const idx = h.level === 1 ? 0 : h.level === 2 ? (variant ? 3 : 1) : (variant ? 11 : 3);
-    drawBuilding(idx, px, py, h.level === 3 ? 76 : 70);
-    ctx.font = '10px serif'; ctx.fillText('⭐'.repeat(h.level), px + 9, py + T - 2);
-    const pips2 = [['water', '#3f8fbf'], ['priest', '#c9972f'], ['food', '#7fae4c']];
-    pips2.forEach(([s2, c2], i) => {
-      ctx.fillStyle = h.svc[s2] > 0 ? c2 : 'rgba(60,45,20,.35)';
-      ctx.beginPath(); ctx.arc(px + 13 + i * 12, py + 8, 4, 0, 7); ctx.fill();
-    });
-    return;
-  }
-  const roofs = ['#b5672a', '#a33f22', '#7d2a4d'], walls = ['#e8d9ae', '#f2e3ba', '#fff0c4'];
-  drawStacked(px, py, 3 + h.level * 2, (sx, sy, f) => {
-    ctx.fillStyle = walls[h.level - 1];
-    ctx.fillRect(sx + 11, sy + 26, T - 22, 18);
-    ctx.fillStyle = 'rgba(122,92,40,.35)';
-    ctx.fillRect(sx + 11, sy + 40, T - 22, 4);
-  });
-  ctx.fillStyle = roofs[h.level - 1];
-  ctx.beginPath();
-  ctx.moveTo(px + 7, py + 27 - h.level * 5);
-  ctx.lineTo(px + T / 2, py + 9 - h.level * 6);
-  ctx.lineTo(px + T - 7, py + 27 - h.level * 5);
-  ctx.closePath(); ctx.fill();
-  if (h.level >= 2) { // chimney + smoke: a house that cooks
-    ctx.fillStyle = '#8d8577'; ctx.fillRect(px + T - 16, py + 12 - h.level * 4, 6, 10);
-    ctx.fillStyle = 'rgba(240,235,225,.55)';
-    for (let i = 0; i < 3; i++) { const sy2 = py + 8 - h.level * 4 - ((tickCount / 4 + i * 7 + h.x * 13) % 16);
-      ctx.beginPath(); ctx.arc(px + T - 13 + Math.sin(tickCount / 9 + i) * 2, sy2, 2.5 + i, 0, 7); ctx.fill(); }
-  }
-  if (h.level >= 3) { // great house: columns, gold trim, garden
-    ctx.fillStyle = '#fff6d8';
-    for (let c = 0; c < 3; c++) ctx.fillRect(px + 14 + c * 10, py + 30, 3, 13);
-    ctx.fillStyle = '#d9a92e'; ctx.fillRect(px + 9, py + 27 - h.level * 5, T - 18, 3);
-    ctx.font = '11px serif'; ctx.fillText('🌿', px + 2, py + T - 3); ctx.fillText('🌿', px + T - 14, py + T - 3);
-  }
-  if (h.level === 1) { ctx.font = '11px serif'; ctx.fillText('🪵', px + T - 15, py + T - 3); } // hut: woodpile
-  ctx.font = '10px serif'; ctx.fillText('⭐'.repeat(h.level), px + 9, py + T - 2);
-  // service pips: water / priest / food, lit while fresh
-  const pips = [['water', '#3f8fbf'], ['priest', '#c9972f'], ['food', '#7fae4c']];
-  pips.forEach(([s, c], i) => {
-    ctx.fillStyle = h.svc[s] > 0 ? c : 'rgba(60,45,20,.35)';
-    ctx.beginPath(); ctx.arc(px + 13 + i * 12, py + 8, 4, 0, 7); ctx.fill();
-  });
-}
-function drawWell(px, py) {
-  if (sprReady('buildings')) { drawBuilding(5, px, py, 70); return; }
-  drawStacked(px, py, 4, (sx, sy, f) => {
-    ctx.fillStyle = f === 1 ? '#9b8f7a' : '#857963';
-    ctx.beginPath(); ctx.ellipse(sx + T / 2, sy + 34, 14 - f * 2, 8, 0, 0, 7); ctx.fill();
-    if (f === 1) { ctx.fillStyle = '#2e6f8e'; ctx.beginPath(); ctx.ellipse(sx + T / 2, sy + 33, 9, 5, 0, 0, 7); ctx.fill(); }
-  });
-  ctx.font = '14px serif'; ctx.fillText('💧', px + 18, py + 20);
-}
-function drawMarket(px, py) {
-  if (sprReady('buildings')) { drawBuilding(4, px, py, 72); return; }
-  drawStacked(px, py, 5, (sx, sy, f) => {
-    ctx.fillStyle = f > .7 ? '#a33f22' : '#e0cfa0';
-    ctx.fillRect(sx + 7, sy + 28, T - 14, 15);
-    if (f === 1) { // striped awning
-      for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#f2e3ba' : '#a33f22'; ctx.fillRect(sx + 5 + i * 10, sy + 24, 10, 7); }
+    if (!drawBuildingSprite(idx, cx, baseY, (h.level === 3 ? 78 : 72) * z)) {
+      ctx.fillStyle = ['#b5672a', '#a33f22', '#7d2a4d'][h.level - 1];
+      ctx.fillRect(cx - 14 * z, baseY - 26 * z, 28 * z, 24 * z);
     }
-  });
-  ctx.font = '15px serif'; ctx.fillText('🛒', px + 17, py + 44);
+    ctx.font = Math.round(10 * z) + 'px serif';
+    ctx.fillText('⭐'.repeat(h.level), cx - 14 * z, baseY - 1);
+    [['water', '#3f8fbf'], ['priest', '#c9972f'], ['food', '#7fae4c']].forEach(([s, c], i) => {
+      ctx.fillStyle = h.svc[s] > 0 ? c : 'rgba(60,45,20,.4)';
+      ctx.beginPath(); ctx.arc(cx - 12 * z + i * 12 * z, cy - 22 * z, 4 * z, 0, 7); ctx.fill();
+    });
+  } else if (cell === 'temple') {
+    const t = temples[key(x, y)];
+    if (!drawBuildingSprite(2, cx, baseY, 82 * z)) {
+      ctx.fillStyle = '#d9c69a'; ctx.fillRect(cx - 18 * z, baseY - 30 * z, 36 * z, 28 * z);
+    }
+    ctx.fillStyle = ledger.temple > 0 ? '#7a6428' : '#4a4238'; // monolith slab through the roof
+    ctx.fillRect(cx - 3 * z, baseY - 66 * z, 6 * z, 34 * z);
+    ctx.fillStyle = ledger.temple > 0 ? '#ffd873' : '#ffb347';
+    ctx.beginPath(); ctx.arc(cx, baseY - 70 * z + Math.sin(tickCount / 6) * 1.5, 3.6 * z, 0, 7); ctx.fill();
+    if (t) {
+      ctx.font = Math.round(13 * z) + 'px serif';
+      ctx.fillStyle = 'rgba(23,18,8,.78)';
+      ctx.beginPath(); ctx.arc(cx + 20 * z, cy - 18 * z, 9 * z, 0, 7); ctx.fill();
+      ctx.fillText(STANCES[t.stance].icon, cx + 14.5 * z, cy - 13.5 * z);
+      if (selectedTemple === key(x, y)) {
+        ctx.strokeStyle = '#ffd873'; ctx.lineWidth = 2.5;
+        diamond(ctx, cx, cy, TW * z * 1.05, TH * z * 1.05); ctx.stroke(); ctx.lineWidth = 1;
+      }
+    }
+  } else if (cell === 'well') {
+    if (!drawBuildingSprite(5, cx, baseY, 72 * z)) { ctx.font = Math.round(18 * z) + 'px serif'; ctx.fillText('💧', cx - 9 * z, cy); }
+  } else if (cell === 'market') {
+    if (!drawBuildingSprite(4, cx, baseY, 74 * z)) { ctx.font = Math.round(18 * z) + 'px serif'; ctx.fillText('🛒', cx - 9 * z, cy); }
+  } else if (cell === 'beacon') {
+    const grad = ctx.createRadialGradient(cx, cy - 26 * z, 2, cx, cy - 26 * z, 52 * z);
+    grad.addColorStop(0, 'rgba(255,190,80,.40)'); grad.addColorStop(1, 'rgba(255,190,80,0)');
+    ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(cx, cy - 26 * z, 52 * z, 0, 7); ctx.fill();
+    if (!drawBuildingSprite(8, cx, baseY, 76 * z)) { ctx.font = Math.round(18 * z) + 'px serif'; ctx.fillText('🔥', cx - 9 * z, cy); }
+    ctx.fillStyle = '#ff9a3c';
+    ctx.beginPath(); ctx.arc(cx, baseY - 62 * z + Math.sin(tickCount / 5 + x) * .8, 5 * z, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd873';
+    ctx.beginPath(); ctx.arc(cx, baseY - 61 * z, 2.8 * z, 0, 7); ctx.fill();
+  }
 }
 function drawWalker(w) {
   const cfg = walkerCfg(w);
   const f = Math.min(1, w.moveClock / walkerSpeed(w));
-  const x = (w.px + (w.x - w.px) * f) * T + T / 2;
-  const y = (w.py + (w.y - w.py) * f) * T + T / 2;
+  const tx = w.px + (w.x - w.px) * f, ty = w.py + (w.y - w.py) * f;
+  const [cx, cy] = project(tx, ty);
+  if (cx < -60 || cx > viewW + 60 || cy < -80 || cy > viewH + 40) return;
+  const z = cam.zoom, baseY = cy + 14 * z;
   if (cfg.frames.sheet && sprReady(cfg.frames.sheet)) {
-    const d = w.dir || [0,0];
-    const facing = d[1] > 0 ? 0 : d[1] < 0 ? 1 : d[0] < 0 ? 2 : d[0] > 0 ? 3 : 0;
+    const d = w.dir || [0, 0];
+    const facing = d[0] > 0 ? 3 : d[0] < 0 ? 2 : d[1] > 0 ? 0 : d[1] < 0 ? 1 : 0;
     const row = cfg.frames.rows[facing];
     const frame = Math.floor(tickCount / 7 + (w.phase || 0) * 2) % 4;
     ctx.fillStyle = 'rgba(60,40,10,.3)';
-    ctx.beginPath(); ctx.ellipse(x, y + 16, 11, 3.5, 0, 0, 7); ctx.fill();
-    drawCell(cfg.frames.sheet, row, frame, x, y + 18, cfg.frames.size,
+    ctx.beginPath(); ctx.ellipse(cx, baseY, 11 * z, 3.5 * z, 0, 0, 7); ctx.fill();
+    drawCell(cfg.frames.sheet, row, frame, cx, baseY, cfg.frames.size * z,
              !!(cfg.frames.flipRight && facing === 3));
-    if (!w.ambient) { // service badge so water/trader still read at a glance
+    if (!w.ambient) {
       ctx.fillStyle = cfg.color;
-      ctx.beginPath(); ctx.arc(x + 13, y - 14, 7, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 14 * z, cy - 26 * z, 7.5 * z, 0, 7); ctx.fill();
       ctx.strokeStyle = '#f3e5c3'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.lineWidth = 1;
-      ctx.font = '9px serif'; ctx.fillText(cfg.icon, x + 8.5, y - 10.5);
+      ctx.font = Math.round(9 * z) + 'px serif'; ctx.fillText(cfg.icon, cx + 9.5 * z, cy - 22.5 * z);
     }
     return;
   }
-  const yb = y + Math.sin(tickCount / 5 + (w.phase || 0)) * 2;
-  // placeholder figure: colored ring + icon (labeled in the page footnote)
+  const yb = cy - 8 * z + Math.sin(tickCount / 5 + (w.phase || 0)) * 2;
   ctx.fillStyle = 'rgba(60,40,10,.3)';
-  ctx.beginPath(); ctx.ellipse(x, yb + 11, 9, 3.5, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx, baseY, 9 * z, 3.5 * z, 0, 0, 7); ctx.fill();
   ctx.fillStyle = cfg.color;
-  ctx.beginPath(); ctx.arc(x, yb, 11, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, yb, 11 * z, 0, 7); ctx.fill();
   ctx.strokeStyle = '#f3e5c3'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.lineWidth = 1;
-  ctx.font = '13px serif'; ctx.fillText(cfg.icon, x - 7.5, yb + 5);
+  ctx.font = Math.round(13 * z) + 'px serif'; ctx.fillText(cfg.icon, cx - 7.5 * z, yb + 5 * z);
 }
-function drawBeacon(px, py) {
-  if (sprReady('buildings')) {
-    const grad2 = ctx.createRadialGradient(px + T/2, py + 4, 2, px + T/2, py + 4, 48);
-    grad2.addColorStop(0, 'rgba(255,190,80,.40)'); grad2.addColorStop(1, 'rgba(255,190,80,0)');
-    ctx.fillStyle = grad2; ctx.beginPath(); ctx.arc(px + T/2, py + 4, 48, 0, 7); ctx.fill();
-    drawBuilding(8, px, py, 74); // watchtower civic strut
-    ctx.fillStyle = '#ff9a3c'; ctx.beginPath(); ctx.arc(px + T/2, py - 8 + Math.sin(tickCount/5 + px) * .8, 5, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ffd873'; ctx.beginPath(); ctx.arc(px + T/2, py - 7, 2.8, 0, 7); ctx.fill();
-    return;
+function drawBoatAt(tileX, tileY, dark) {
+  const [cx, cy] = project(tileX, tileY);
+  if (cx < -90 || cx > viewW + 90 || cy < -90 || cy > viewH + 60) return;
+  const z = cam.zoom;
+  ctx.fillStyle = dark ? '#402812' : '#6e4520';
+  ctx.beginPath();
+  ctx.moveTo(cx - 30 * z, cy); ctx.lineTo(cx + 30 * z, cy);
+  ctx.lineTo(cx + 20 * z, cy + 11 * z); ctx.lineTo(cx - 20 * z, cy + 11 * z);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#2e1e10'; ctx.lineWidth = 2.5 * z;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - 38 * z); ctx.stroke(); ctx.lineWidth = 1;
+  ctx.fillStyle = dark ? '#3a2a3a' : '#f2e3ba';
+  ctx.beginPath();
+  ctx.moveTo(cx + 2 * z, cy - 36 * z); ctx.lineTo(cx + 2 * z, cy - 4 * z); ctx.lineTo(cx + 20 * z, cy - 4 * z);
+  ctx.closePath(); ctx.fill();
+  if (dark) { ctx.fillStyle = '#c33'; ctx.beginPath(); ctx.arc(cx + 9 * z, cy - 18 * z, 3.5 * z, 0, 7); ctx.fill(); }
+}
+const DECOR = [ // desert monument ground, west — obelisks await the monument slice
+  { x: 18, y: 34, kind: 'obelisk' }, { x: 22, y: 58, kind: 'obelisk' },
+  { x: 14, y: 48, kind: 'stones' }, { x: 84, y: 30, kind: 'stones' },
+];
+function drawDecor(d) {
+  const [cx, cy] = project(d.x, d.y);
+  if (cx < -60 || cx > viewW + 60 || cy < -90 || cy > viewH + 40) return;
+  const z = cam.zoom, baseY = cy + TH / 2 * z;
+  if (d.kind === 'obelisk') {
+    ctx.fillStyle = '#8d7a52'; ctx.fillRect(cx - 9 * z, baseY - 8 * z, 18 * z, 8 * z);
+    ctx.fillStyle = '#4a4238';
+    ctx.beginPath();
+    ctx.moveTo(cx - 5 * z, baseY - 8 * z); ctx.lineTo(cx - 3 * z, baseY - 58 * z);
+    ctx.lineTo(cx, baseY - 66 * z); ctx.lineTo(cx + 3 * z, baseY - 58 * z);
+    ctx.lineTo(cx + 5 * z, baseY - 8 * z); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffd873';
+    ctx.beginPath(); ctx.moveTo(cx - 3 * z, baseY - 58 * z); ctx.lineTo(cx, baseY - 66 * z);
+    ctx.lineTo(cx + 3 * z, baseY - 58 * z); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.fillStyle = '#6b5f4c';
+    ctx.fillRect(cx - 14 * z, baseY - 26 * z, 6 * z, 26 * z);
+    ctx.fillRect(cx + 8 * z, baseY - 20 * z, 6 * z, 20 * z);
+    ctx.fillRect(cx - 16 * z, baseY - 30 * z, 32 * z, 6 * z);
   }
-  drawStacked(px, py, 8, (sx, sy, f) => { // civic strut: stacked stone pier
-    const inset = 14 - f * 6;
-    ctx.fillStyle = f > .8 ? '#e8d9ae' : (f > .4 ? '#b8a67e' : '#8d7a52');
-    ctx.fillRect(sx + inset, sy + 34, T - inset * 2, 12);
-  });
-  const flick = Math.sin(tickCount / 5 + px) * 1.6;
-  const grad = ctx.createRadialGradient(px + T / 2, py + 6, 2, px + T / 2, py + 6, 46);
-  grad.addColorStop(0, 'rgba(255,190,80,.40)'); grad.addColorStop(1, 'rgba(255,190,80,0)');
-  ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(px + T / 2, py + 6, 46, 0, 7); ctx.fill();
-  ctx.fillStyle = '#ff9a3c'; ctx.beginPath(); ctx.arc(px + T / 2, py + 7 + flick * .4, 6.5, 0, 7); ctx.fill();
-  ctx.fillStyle = '#ffd873'; ctx.beginPath(); ctx.arc(px + T / 2, py + 8 + flick * .4, 3.5, 0, 7); ctx.fill();
-  ctx.font = '12px serif'; ctx.fillText('🔥', px + T / 2 - 7, py + 2);
 }
-function drawAshMarks() {
-  // ash from the Labyrinth settles on the city: deterministic drifts, more ash = more marks
+function drawAshMarks(vr) {
   const n = Math.min(ledger.ash * 2, 28);
   ctx.fillStyle = 'rgba(120,112,100,.5)';
   for (let i = 0; i < n; i++) {
-    const ax = ((i * 173 + 41) % (COLS * T - 30)) + 8, ay = ((i * 97 + 23) % ((RIVER_Y - 1) * T)) + 14;
-    ctx.beginPath(); ctx.ellipse(ax, ay, 9 + (i % 4) * 3, 3.5, 0, 0, 7); ctx.fill();
+    const ax = VILLAGE.x - 8 + ((i * 37) % 17), ay = VILLAGE.y - 7 + ((i * 23) % 15);
+    if (ax < vr.x0 || ax > vr.x1 || ay < vr.y0 || ay > vr.y1) continue;
+    const [cx, cy] = project(ax, ay);
+    ctx.beginPath(); ctx.ellipse(cx, cy, 12 * cam.zoom, 4 * cam.zoom, 0, 0, 7); ctx.fill();
   }
-  if (ledger.ash > 0) { // ash on the temple steps
-    for (const t of Object.values(temples)) {
-      ctx.fillStyle = 'rgba(90,84,74,.65)';
-      ctx.beginPath(); ctx.ellipse(t.x * T + T / 2, t.y * T + T - 3, 18, 4.5, 0, 0, 7); ctx.fill();
-    }
+  if (ledger.ash > 0) for (const t of Object.values(temples)) {
+    const [cx, cy] = project(t.x, t.y);
+    ctx.fillStyle = 'rgba(90,84,74,.65)';
+    ctx.beginPath(); ctx.ellipse(cx, cy + TH / 2 * cam.zoom, 18 * cam.zoom, 5 * cam.zoom, 0, 0, 7); ctx.fill();
   }
 }
-function drawShip() {
-  if (!ship) return;
-  const y = RIVER_Y * T, x = ship.x;
-  drawStacked(x, y, 5, (sx, sy, f) => { // foreign hull, taller than the river boat
-    ctx.fillStyle = f === 1 ? '#5a3a22' : '#402812';
-    ctx.beginPath();
-    ctx.moveTo(sx + f * 5, sy + 34); ctx.lineTo(sx + 64 - f * 5, sy + 34);
-    ctx.lineTo(sx + 54, sy + 47); ctx.lineTo(sx + 10, sy + 47);
-    ctx.closePath(); ctx.fill();
-  });
-  ctx.strokeStyle = '#2e1e10'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(x + 32, y + 34); ctx.lineTo(x + 32, y - 8); ctx.stroke(); ctx.lineWidth = 1;
-  ctx.fillStyle = '#3a2a3a'; // dark sail — the opposing people
-  ctx.beginPath(); ctx.moveTo(x + 30, y - 6); ctx.lineTo(x + 30, y + 26); ctx.lineTo(x + 8, y + 26); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#c33'; ctx.beginPath(); ctx.arc(x + 24, y + 12, 3.5, 0, 7); ctx.fill();
-  ctx.font = '13px serif'; ctx.fillText('⛵', x + 40, y + 30);
-}
-function drawBoat() {
-  const y = RIVER_Y * T;
-  drawStacked(boatX, y, 4, (sx, sy, f) => { // stacked hull slices
-    ctx.fillStyle = f === 1 ? '#8a5a2b' : '#6e4520';
-    ctx.beginPath();
-    ctx.moveTo(sx + 2 + f * 4, sy + 36); ctx.lineTo(sx + 52 - f * 4, sy + 36);
-    ctx.lineTo(sx + 44, sy + 46); ctx.lineTo(sx + 10, sy + 46);
-    ctx.closePath(); ctx.fill();
-  });
-  ctx.strokeStyle = '#4a3520'; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.moveTo(boatX + 27, y + 36); ctx.lineTo(boatX + 27, y + 6); ctx.stroke(); ctx.lineWidth = 1;
-  ctx.fillStyle = '#f2e3ba';
-  ctx.beginPath(); ctx.moveTo(boatX + 29, y + 8); ctx.lineTo(boatX + 29, y + 30); ctx.lineTo(boatX + 46, y + 30); ctx.closePath(); ctx.fill();
-}
+let roadDrag = null; // {sx,sy,cx,cy} L-preview while dragging the road tool
 function draw() {
-  ctx.clearRect(0, 0, COLS * T, ROWS * T);
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    const px = x * T, py = y * T;
-    if (y === RIVER_Y) {
-      ctx.fillStyle = '#2e6f8e'; ctx.fillRect(px, py, T, T);
-      ctx.fillStyle = 'rgba(255,255,255,.25)';
-      ctx.fillRect(px + ((tickCount / 2 + x * 17) % 40), py + 14, 16, 2);
-      ctx.fillRect(px + ((tickCount / 3 + x * 29) % 40), py + 34, 12, 2);
-      continue;
-    }
-    ctx.fillStyle = (x + y) % 2 ? '#c9a45c' : '#bf9a52';
-    ctx.fillRect(px, py, T, T);
-    if (y === RIVER_Y - 1 && floodPhase() === 2) { // floodwater over the bank row
-      ctx.fillStyle = 'rgba(46,111,142,.72)'; ctx.fillRect(px, py + 16, T, T - 16);
-      ctx.fillStyle = 'rgba(255,255,255,.3)';
-      ctx.fillRect(px + ((tickCount / 2 + x * 23) % 38), py + 26, 14, 2);
-    } else if (y === RIVER_Y - 1 && floodPhase() === 1) {
-      ctx.fillStyle = 'rgba(46,111,142,.28)'; ctx.fillRect(px, py + T - 9, T, 9); // water creeping up
-    }
-    ctx.strokeStyle = 'rgba(90,64,20,.25)'; ctx.strokeRect(px + .5, py + .5, T - 1, T - 1);
-    if (grid[y][x] === 'road') {
-      ctx.fillStyle = '#8d8577'; ctx.fillRect(px + 4, py + 4, T - 8, T - 8);
-      ctx.fillStyle = '#a79d8a';
-      ctx.fillRect(px + 10, py + 10, T - 20, T - 20);
-      for (const [dx, dy] of DIRS) // connector arms toward road neighbors
-        if (inGrid(x + dx, y + dy) && grid[y + dy][x + dx] === 'road')
-          ctx.fillRect(px + T / 2 + dx * 10 - (dx ? 10 : 7), py + T / 2 + dy * 10 - (dy ? 10 : 7), dx ? 20 : 14, dy ? 20 : 14);
+  const t0 = performance.now();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#171208'; ctx.fillRect(0, 0, viewW, viewH);
+  const vr = visibleRange();
+  perf.visibleTiles = Math.max(0, (vr.x1 - vr.x0 + 1) * (vr.y1 - vr.y0 + 1));
+  drawTerrain(vr);
+  // flood water over the floodplain (dynamic, visible tiles only)
+  const ph = floodPhase();
+  if (ph > 0) {
+    ctx.fillStyle = ph === 2 ? 'rgba(46,111,142,.62)' : 'rgba(46,111,142,.26)';
+    for (let y = vr.y0; y <= vr.y1; y++) for (let x = vr.x0; x <= vr.x1; x++) {
+      if (terrain[y][x] !== 'flood') continue;
+      const [cx, cy] = project(x, y);
+      diamond(ctx, cx, cy, TW * cam.zoom, TH * cam.zoom); ctx.fill();
     }
   }
-  drawAshMarks();
-  drawBoat(); drawShip();
-  // buildings back-to-front so stacks overlap correctly
-  for (let y = 0; y < RIVER_Y; y++) for (let x = 0; x < COLS; x++) {
-    const t = grid[y][x], px = x * T, py = y * T;
-    if (t === 'house') drawHouse(px, py, houses[key(x, y)]);
-    else if (t === 'temple') drawTemple(px, py, temples[key(x, y)]);
-    else if (t === 'well') drawWell(px, py);
-    else if (t === 'market') drawMarket(px, py);
-    else if (t === 'beacon') drawBeacon(px, py);
+  drawAshMarks(vr);
+  // depth-sorted dynamic layer: tiles + decor + boats, back to front
+  perf.drawnTiles = 0;
+  const items = [];
+  for (let y = vr.y0; y <= vr.y1; y++) for (let x = vr.x0; x <= vr.x1; x++) {
+    if (grid[y][x] || overlayTint(x, y)) items.push({ d: x + y, x, y });
+    perf.drawnTiles++;
   }
-  walkers.forEach(drawWalker);
+  for (const d of DECOR) if (d.x >= vr.x0 && d.x <= vr.x1 && d.y >= vr.y0 && d.y <= vr.y1)
+    items.push({ d: d.x + d.y, decor: d });
+  items.push({ d: riverCenter(boatY) + boatY, boat: [riverCenter(boatY), boatY, false] });
+  if (ship) items.push({ d: riverCenter(ship.y) + ship.y, boat: [riverCenter(ship.y), ship.y, true] });
+  items.sort((a, b) => a.d - b.d);
+  for (const it of items) {
+    if (it.decor) drawDecor(it.decor);
+    else if (it.boat) drawBoatAt(it.boat[0], it.boat[1], it.boat[2]);
+    else drawTileDynamic(it.x, it.y);
+  }
+  // inspector reach halo (service travel ~26 tiles is slice 2; halo shows local reach)
+  if (inspected) {
+    const [cx, cy] = project(inspected.x, inspected.y);
+    ctx.strokeStyle = 'rgba(255,216,115,.85)'; ctx.lineWidth = 2;
+    diamond(ctx, cx, cy, TW * cam.zoom * 1.1, TH * cam.zoom * 1.1); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,216,115,.30)';
+    diamond(ctx, cx, cy, TW * cam.zoom * 7, TH * cam.zoom * 7); ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+  // road L-preview ghost + cost
+  if (roadDrag) {
+    const path = roadPath(roadDrag.sx, roadDrag.sy, roadDrag.cx, roadDrag.cy);
+    for (const t of path.tiles) {
+      const [cx, cy] = project(t.x, t.y);
+      ctx.fillStyle = path.affordable ? 'rgba(120,220,120,.55)' : 'rgba(230,80,60,.6)';
+      diamond(ctx, cx, cy, TW * cam.zoom * .92, TH * cam.zoom * .92); ctx.fill();
+    }
+    if (path.tiles.length) {
+      const [cx, cy] = project(roadDrag.cx, roadDrag.cy);
+      ctx.font = 'bold 14px Georgia,serif';
+      const label = path.tiles.length + ' tiles · ' + path.cost + ' grain' + (path.affordable ? '' : ' — cannot afford');
+      const w = ctx.measureText(label).width + 14;
+      ctx.fillStyle = 'rgba(23,18,8,.88)';
+      ctx.fillRect(cx - w / 2, cy - 44, w, 22);
+      ctx.fillStyle = path.affordable ? '#ffd873' : '#ff9a7a';
+      ctx.fillText(label, cx - w / 2 + 7, cy - 29);
+    }
+  }
+  walkers.slice().sort((a, b) => (a.x + a.y) - (b.x + b.y)).forEach(drawWalker);
   ctx.font = 'bold 14px Georgia,serif';
   for (const f of floaters) {
+    const [cx, cy] = project(f.x, f.y);
     ctx.fillStyle = 'rgba(23,18,8,' + Math.min(1, f.life / 60) + ')';
-    ctx.fillText(f.text, f.x * T + 6, f.y * T + 20 - (110 - f.life) * .25);
+    ctx.fillText(f.text, cx - 20, cy - 30 - (110 - f.life) * .25);
   }
+  perf.frameMs = perf.frameMs * 0.9 + (performance.now() - t0) * 0.1;
+}
+let statsClock = 14;
+function drawStats() {
+  if (++statsClock % 15 !== 0) return; // DOM stats ~4/s, not per frame
   const hs = Object.values(houses);
   document.getElementById('stats').innerHTML =
     '👥 ' + popTotal() + ' · 🏠 ' + hs.filter(h => h.level > 0).length + '/' + hs.length +
     '<br>🪙 <span class="' + (treasury < 0 ? 'neg' : '') + '">' + treasury + ' grain</span> · day ' + (Math.floor(tickCount / 3600) + 1) +
     '<br>◆ ' + ledger.gold + ' gold · <span style="color:#b8b0a0">ash ' + ledger.ash + '</span>' +
     (floodPhase() === 2 ? ' · 🌊 FLOOD' : floodPhase() === 1 ? ' · 🌊 rising' : '');
+}
+const MM_COLORS = { river: '#2e6f8e', flood: '#5d4630', meadow: '#7d9b4a', grass: '#6f9448', desert: '#d9b878' };
+let mmClock = 0, mmOn = true;
+function drawMinimap() {
+  if (!mmOn || ++mmClock % 15 !== 0) return;
+  const s = 128 / COLS;
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    mmCtx.fillStyle = MM_COLORS[terrain[y][x]];
+    mmCtx.fillRect(x * s, y * s, s + .5, s + .5);
+  }
+  for (const [k, cell] of Object.entries(gridIndex())) {
+    const [x, y] = k.split(',').map(Number);
+    mmCtx.fillStyle = cell === 'temple' ? '#ffd873' : cell === 'road' ? '#e8dcc0' : '#fff2cf';
+    mmCtx.fillRect(x * s - .5, y * s - .5, s + 1, s + 1);
+  }
+  const vr = visibleRange();
+  mmCtx.strokeStyle = '#ffd873'; mmCtx.lineWidth = 1.5;
+  mmCtx.strokeRect(vr.x0 * s, vr.y0 * s, (vr.x1 - vr.x0) * s, (vr.y1 - vr.y0) * s);
+  mmCtx.lineWidth = 1;
+}
+
+// ---------- inspector: tap a tile, learn why it works or not ----------
+function inspect(x, y) {
+  inspected = { x, y };
+  const cell = grid[y][x], terr = terrain[y][x];
+  const svcLine = h => ['water 💧', 'priest 🙏', 'food 🧺']
+    .map((label, i) => label + ' ' + (h.svc[['water','priest','food'][i]] > 0 ? '✓' : '✗ missing')).join(' · ');
+  let msg;
+  if (cell === 'house') {
+    const h = houses[key(x, y)];
+    if (!h || h.level === 0)
+      msg = '🏠 <b class="gold">Empty plot</b> (' + terr + '). ' +
+        (roadAdj(x, y) ? 'A family is coming — settling ' + Math.min(100, Math.round(h.settle / SETTLE_TICKS * 100)) + '%.'
+                        : '✗ No road beside it — no family can arrive. Lay a road touching this tile.');
+    else {
+      const missing = ['water','priest','food'].filter(s => h.svc[s] <= 0);
+      msg = '🏠 <b class="gold">House level ' + h.level + '</b> (' + terr + ', ' + POP[h.level] + ' souls). ' + svcLine(h) + '. ' +
+        (!roadAdj(x, y) ? '✗ Road cut — the family will leave.'
+          : missing.length ? 'To grow it needs ' + missing.join(' + ') + ' feet passing its door — check the walker\'s road loop reaches here (service travel budget 26 tiles, warn 48).'
+          : h.level >= 3 ? 'Great house, fully served. Keep the feet coming.'
+          : 'Fully served — growing.');
+      if (terr === 'flood') msg += ' ⚠ Floodplain: the flood will soak this house unless a beacon stands near.';
+    }
+  } else if (cell === 'temple') {
+    const t = temples[key(x, y)];
+    msg = '🗿 <b class="gold">Temple</b> — stance ' + STANCES[t.stance].icon + ' ' + STANCES[t.stance].label + '. ' +
+      STANCES[t.stance].flavor + ' Priests out: ' + walkers.filter(w => w.home === key(x, y)).length +
+      (roadAdj(x, y) ? '.' : '. ✗ No road touches the temple — no priest can leave.');
+  } else if (cell === 'well' || cell === 'market') {
+    const type = cell === 'well' ? 'water' : 'trader';
+    msg = (cell === 'well' ? '💧 <b class="gold">Well</b>' : '🛒 <b class="gold">Market</b>') +
+      ' — ' + type + ' walkers out: ' + walkers.filter(w => w.home === key(x, y)).length + '/' + WALKERS_PER_SOURCE +
+      (roadAdj(x, y) ? '. They serve houses their road loop passes; long loops dilute service — roadblocks (long-press a road) keep them local.'
+                     : '. ✗ No road touches it — nobody can leave. Lay a road beside it.');
+  } else if (cell === 'beacon') {
+    msg = '🔥 <b class="gold">Beacon / civic strut</b> — its light steadies houses within 3 tiles (slower decay) and holds back the flood. Beacons lit: ' + beaconCount() + '.';
+  } else if (cell === 'road') {
+    msg = '🛣 <b class="gold">Road</b>' + (terr === 'river' ? ' (bridge)' : '') +
+      (roadblocks[key(x, y)] ? ' — 🚧 roadblocked: walkers turn back here. Long-press again to clear.'
+                              : '. Long-press to set a roadblock and keep service walkers in their block.');
+  } else {
+    const names = { river: '🌊 River — boats only; roads here become bridges (6 grain).',
+      flood: '🌾 Floodplain — dark fertile soil, crop rows. Floods seasonally; farms belong here (slice 2), houses flood.',
+      meadow: '🌿 Meadow — gentler farm ground (slice 2), safe from the flood.',
+      grass: '🌱 Green bank — city ground.',
+      desert: '🏜 Desert — monument ground. The obelisks wait.' };
+    msg = names[terr] || terr;
+  }
+  setHint(msg);
+  return msg;
 }
 
 // ---------- UI ----------
@@ -829,6 +1134,18 @@ TOOLS.forEach(([id, label, sub]) => {
     setHint(HINTS[id]);
   };
   toolsEl.appendChild(b);
+});
+const overlaysEl = document.getElementById('overlays');
+OVERLAYS.forEach(([id, label]) => {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.className = id === overlay ? 'on' : '';
+  b.onclick = () => {
+    overlay = id;
+    [...overlaysEl.querySelectorAll('button')].forEach(x => x.classList.toggle('on', x === b));
+    if (id !== 'none') setHint('👁 <b class="gold">' + label + ' overlay</b> — green houses are served, red houses are missing it, gold is the source.');
+  };
+  overlaysEl.appendChild(b);
 });
 function refreshLedger() {
   const el = document.getElementById('ledger');
@@ -874,17 +1191,9 @@ function refreshStancePanel() {
     };
   });
 }
-let down = false, lastTile = null;
-function tileFromEvent(e) {
-  const r = cv.getBoundingClientRect();
-  return [Math.floor((e.clientX - r.left) / r.width * COLS),
-          Math.floor((e.clientY - r.top) / r.height * ROWS)];
-}
-function applyAt(x, y, isDrag) {
+function applyAt(x, y) {
   if (!inGrid(x, y)) return;
-  if (y === RIVER_Y) { if (!isDrag) setHint('The river is a road for boats, not for building.'); return; }
-  if (grid[y][x] === 'temple' && tool !== 'erase') {
-    if (isDrag) return;
+  if (grid[y][x] === 'temple' && tool !== 'erase' && tool !== 'pan') {
     selectedTemple = key(x, y);
     const r = cycleStance(x, y);
     if (r.ok) setHint('Temple stance → <b class="gold">' + STANCES[r.stance].icon + ' ' + STANCES[r.stance].label + '</b> (−' + STANCE_CHANGE_COST + ' grain). ' + STANCES[r.stance].flavor);
@@ -893,28 +1202,129 @@ function applyAt(x, y, isDrag) {
     return;
   }
   const r = place(tool, x, y);
-  if (!r.ok && !isDrag) {
+  if (!r.ok) {
     if (r.reason === 'cannot-afford-gold') setHint('A beacon costs <b class="gold">' + r.cost + ' ◆ Labyrinth gold</b> — you hold ' + ledger.gold + '. Descend, pay Charon\'s toll, come back rich.');
     else if (r.reason === 'cannot-afford') setHint('Not enough grain — that costs <b class="gold">' + r.cost + '</b>. Tax comes in every ~15 seconds; walkers draw wages at the same bell.');
-    else if (r.reason === 'occupied') setHint('That tile is taken. Erase it first if you mean to rebuild.');
+    else if (r.reason === 'occupied') inspect(x, y);
+    else if (r.reason === 'river') setHint('The river is a road for boats. Only a road can cross it — as a bridge, 6 grain a tile.');
   }
   if (r.ok && tool === 'temple') { selectedTemple = key(x, y); refreshStancePanel(); }
   if (r.ok && tool === 'erase' && selectedTemple && !temples[selectedTemple]) refreshStancePanel();
 }
+/* Pointer input: 1 finger = tool (pan drag / road L-drag / erase paint /
+   tap place / tap inspect), 2 fingers = pinch zoom + pan, long-press =
+   roadblock toggle, wheel = zoom. */
+const pointers = new Map();
+let drag = null, pinch = null, longPressTimer = null;
+function tileFromEvent(e) {
+  const r = cv.getBoundingClientRect();
+  const [fx, fy] = unproject(e.clientX - r.left, e.clientY - r.top);
+  return [Math.round(fx), Math.round(fy)];
+}
+function cancelLongPress() { if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; } }
 cv.addEventListener('pointerdown', e => {
-  down = true;
+  cv.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  cancelLongPress();
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: cam.zoom,
+              mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, camX: cam.x, camY: cam.y };
+    drag = null; roadDrag = null;
+    return;
+  }
   const [x, y] = tileFromEvent(e);
-  lastTile = key(x, y);
-  applyAt(x, y, false);
+  drag = { sx: e.clientX, sy: e.clientY, tileX: x, tileY: y, camX: cam.x, camY: cam.y, moved: false, lastKey: key(x, y) };
+  if (tool === 'road' && inGrid(x, y)) roadDrag = { sx: x, sy: y, cx: x, cy: y };
+  if (tool === 'erase') applyAt(x, y);
+  longPressTimer = setTimeout(() => {
+    if (drag && !drag.moved && inGrid(x, y) && grid[y][x] === 'road') {
+      const k = key(x, y);
+      if (roadblocks[k]) { delete roadblocks[k]; setHint('🚧 Roadblock cleared — walkers pass again.'); }
+      else { roadblocks[k] = true; setHint('🚧 <b class="gold">Roadblock set.</b> Service walkers turn back here, keeping them in their block. Long-press again to clear.'); }
+      drag.longPressed = true;
+    }
+  }, 520);
 });
 cv.addEventListener('pointermove', e => {
-  if (!down || (tool !== 'road' && tool !== 'erase')) return;
-  const [x, y] = tileFromEvent(e);
-  if (key(x, y) === lastTile) return;
-  lastTile = key(x, y);
-  applyAt(x, y, true);
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    cam.zoom = pinch.zoom * (d / Math.max(1, pinch.d));
+    cam.x = pinch.camX - (mx - pinch.mx) / cam.zoom;
+    cam.y = pinch.camY - (my - pinch.my) / cam.zoom;
+    clampCamera();
+    return;
+  }
+  if (!drag) return;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if (Math.hypot(dx, dy) > 7) { drag.moved = true; cancelLongPress(); }
+  if (tool === 'pan' && drag.moved) {
+    cam.x = drag.camX - dx / cam.zoom;
+    cam.y = drag.camY - dy / cam.zoom;
+    clampCamera();
+  } else if (tool === 'road' && roadDrag) {
+    const [x, y] = tileFromEvent(e);
+    roadDrag.cx = Math.max(0, Math.min(COLS - 1, x));
+    roadDrag.cy = Math.max(0, Math.min(ROWS - 1, y));
+  } else if (tool === 'erase' && drag.moved) {
+    const [x, y] = tileFromEvent(e);
+    if (key(x, y) !== drag.lastKey) { drag.lastKey = key(x, y); applyAt(x, y); }
+  }
 });
-addEventListener('pointerup', () => { down = false; lastTile = null; });
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  cancelLongPress();
+  if (pointers.size < 2) pinch = null;
+  if (!drag) return;
+  const wasDrag = drag; drag = null;
+  if (wasDrag.longPressed) { roadDrag = null; return; }
+  if (tool === 'road' && roadDrag) {
+    const path = roadPath(roadDrag.sx, roadDrag.sy, roadDrag.cx, roadDrag.cy);
+    roadDrag = null;
+    if (path.tiles.length) {
+      const r = commitRoad(path);
+      if (r.ok) setHint('🛣 Laid <b class="gold">' + r.tiles + ' road tiles</b> for ' + r.cost + ' grain.');
+      else setHint('That road costs <b class="gold">' + r.cost + ' grain</b> — the treasury holds ' + treasury + '. Nothing laid.');
+    } else if (!wasDrag.moved) inspect(wasDrag.tileX, wasDrag.tileY);
+    return;
+  }
+  if (!wasDrag.moved) { // a tap
+    const [x, y] = [wasDrag.tileX, wasDrag.tileY];
+    if (!inGrid(x, y)) return;
+    if (tool === 'pan' || tool === 'erase') { if (tool === 'pan') inspect(x, y); }
+    else applyAt(x, y);
+  }
+}
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect();
+  const [tx, ty] = unproject(e.clientX - r.left, e.clientY - r.top);
+  cam.zoom *= e.deltaY < 0 ? 1.12 : 0.89;
+  clampCamera();
+  const [sx, sy] = project(tx, ty);
+  cam.x += (sx - (e.clientX - r.left)) / cam.zoom;
+  cam.y += (sy - (e.clientY - r.top)) / cam.zoom;
+  clampCamera();
+}, { passive: false });
+document.getElementById('zoomIn').onclick = () => { cam.zoom *= 1.25; clampCamera(); };
+document.getElementById('zoomOut').onclick = () => { cam.zoom /= 1.25; clampCamera(); };
+document.getElementById('mmToggle').onclick = () => {
+  mmOn = !mmOn;
+  mm.style.display = mmOn ? 'block' : 'none';
+  if (mmOn) { mmClock = 14; drawMinimap(); }
+};
+mm.addEventListener('pointerdown', e => {
+  const r = mm.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * COLS;
+  const y = (e.clientY - r.top) / r.height * ROWS;
+  centerCameraOn(x, y); clampCamera();
+});
 document.getElementById('resetBtn').onclick = () => {
   if (confirm('Erase the saved city and start MONOLITH over?')) {
     resetGame();
@@ -926,21 +1336,28 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveG
 
 // ---------- headless QA API ----------
 window.MONOLITH = {
-  version: 'monolith-3-sprites',
+  version: 'monolith-4-bigmap',
   state() {
     const counts = {};
-    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
-      if (grid[y][x]) counts[grid[y][x]] = (counts[grid[y][x]] || 0) + 1;
+    for (const cell of Object.values(gridIndex())) counts[cell] = (counts[cell] || 0) + 1;
     return {
-      tick: tickCount, treasury, pop: popTotal(), counts,
+      map: COLS, tick: tickCount, treasury, pop: popTotal(), counts,
       houses: Object.values(houses).map(h => ({ x: h.x, y: h.y, level: h.level, svc: { ...h.svc }, blessStance: h.blessStance })),
       temples: Object.values(temples).map(t => ({ x: t.x, y: t.y, stance: t.stance })),
       walkers: walkers.map(w => ({ type: w.type, x: w.x, y: w.y, home: w.home, stance: w.stance, ambient: !!w.ambient })),
       sprites: Object.keys(SPR_IMGS).filter(sprReady),
-      boatX, ledger: { ...ledger }, beacons: beaconCount(), flood: floodPhase(), ship: ship ? { x: ship.x, state: ship.state } : null, cityLit,
+      boatY, ledger: { ...ledger }, beacons: beaconCount(), flood: floodPhase(),
+      ship: ship ? { y: ship.y, state: ship.state } : null, cityLit,
+      cam: { ...cam }, overlay, roadblocks: Object.keys(roadblocks).length,
+      terrainAt: (x, y) => terrain[y][x],
     };
   },
   place(toolId, x, y, opts) { return place(toolId, x, y, opts); },
+  roadPath(sx, sy, cx, cy) { return roadPath(sx, sy, cx, cy); },
+  commitRoad(sx, sy, cx, cy) { return commitRoad(roadPath(sx, sy, cx, cy)); },
+  inspect(x, y) { return inspect(x, y); },
+  setOverlay(id) { overlay = id; return overlay; },
+  perf() { draw(); return { ...perf, chunksCached: chunkCache.size, zoom: cam.zoom }; },
   tick(n) { for (let i = 0; i < (n || 1); i++) step(); draw(); return this.state(); },
   setStance(x, y, stance) { return setStance(x, y, stance); },
   save() { return saveGame(); },
@@ -949,11 +1366,24 @@ window.MONOLITH = {
 
 // ---------- boot ----------
 loadLedger();
-if (!loadGame()) { seedStarter(); saveGame(); }
+const hadSave = loadGame();
+if (!hadSave) { seedStarter(); saveGame(); }
+resize();
+if (!hadSave) cam.zoom = Math.max(0.35, Math.min(0.95, viewW / (15 * TW / 2))); // ~15 tiles across, portrait
+clampCamera();
 refreshLedger();
 setHint(HINTS[tool]);
-draw();
-(function loop() { step(); draw(); requestAnimationFrame(loop); })();
+draw(); drawStats(); mmClock = 14; drawMinimap();
+/* Fixed-timestep sim (60/s, max 3 steps) decoupled from render. */
+let lastT = performance.now(), acc = 0;
+(function loop(now) {
+  requestAnimationFrame(loop);
+  acc += Math.min(250, now - lastT); lastT = now;
+  let steps = 0;
+  while (acc >= 1000 / 60 && steps < 3) { step(); acc -= 1000 / 60; steps++; }
+  if (steps === 3) acc = 0;
+  draw(); drawStats(); drawMinimap();
+})(performance.now());
 </script>
 <script data-goatcounter="https://gaia.goatcounter.com/count"
     async src="//gc.zgo.at/count.js"></script>
