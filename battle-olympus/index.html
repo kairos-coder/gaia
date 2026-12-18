@@ -281,7 +281,7 @@ function mythResetRun(){mythHeardRun=new Set();mythBossDown=new Set();mythsHeard
    right around the ring: fight first or hear the myth first, both
    in-world. Stance modifier applies if myth first; boss-first still
    falls and the gate waits for the stone. Descent mirrors downward. */
-const MYTH_ARC=2.0;
+const MYTH_ARC=2.72; /* widened 2026-12-17 bisect: stone near opposite arc, side still alternates */
 function mythPlacement(lvl,down){lvl=lvl==null?level:lvl;down=down==null?isDown():down;
  const side=((lvl%2===0)?1:-1)*(down?-1:1);
  return{ring:lvl+1,route:down?'descent':'ascent',gatekeeperArc:gateAngle(lvl),
@@ -305,7 +305,7 @@ function mythAnnounce(){const m=myth();if(!m)return;
  if(level===0&&!isDown())return; /* start() carries Myth I title */
  const el=document.getElementById('msg');if(el)el.textContent+=' 📜 Myth '+(level+1)+': '+m.title+' — '+foe().name+' holds the gate arc; the glowing inscription stone stands on the opposite arc, run '+mythPlacement().side+' around the ring for it. Fight first or hear the myth first — both locks must open the gate.'}
 function mythTick(now){if(!hero||over||gateOpen||mythIsHeard()||mythDlgOpen)return;
- const p=mythStonePos();if(Math.hypot(px-p.x,py-p.y)<38){if(MYTH_STORIES[mythKey()])openMythDialogue();else hearMyth('inscription')}}
+ const p=mythStonePos();if(Math.hypot(px-p.x,py-p.y)<46){if(MYTH_STORIES[mythKey()])openMythDialogue();else hearMyth('inscription')}}
 function drawMythStone(now){if(!hero||over||gateOpen||mythIsHeard())return;
  try{const p=mythStonePos(),q=project(p.x,p.y,now);if(!q)return;
    laneCInscriptionGlow(q,now); /* LANE C anchor: inscription emissive */
@@ -315,6 +315,161 @@ function drawMythStone(now){if(!hero||over||gateOpen||mythIsHeard())return;
   x.fillRect(q.x-8,q.y-30,16,30);x.strokeRect(q.x-8,q.y-30,16,30);
   x.font='15px serif';x.textAlign='center';x.fillText('📜',q.x,q.y-34);
   x.font='bold 9px Georgia';x.fillStyle='#ffe9a8';x.fillText('MYTH',q.x,q.y-8);x.restore()}catch(e){}}
+
+/* ===== PUGNA_BISECT_REENACT (Matthew 2026-12-17 22:59) =====
+   "each time u go into a ring you bisect it battle and myth. So you
+   listen to the myth and see the scene as you go around the ring no
+   matter what u decide to do. We use sprite grids to re enact the myth"
+   Battle half = semicircle centred on gate arc; myth half = opposite
+   semicircle, inscription+reader+reenactment scene. Alternating side
+   law preserved (stone offset toward alternating side of myth half).
+   Placeholder actors approved by Matthew 23:00 until prompt pack fills
+   myth roster; placeholders labelled in packet/API, never silent. */
+const BISECT_ON=new URLSearchParams(location.search).get('bisect')!=='0';
+function bisectHalf(ang){let d=ang-gateAngle(level);while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+ return Math.cos(d)>0?'battle':'myth'}
+function drawBisect3D(now){if(!BISECT_ON||!hero||level>=11)return;
+ const ga=gateAngle(level),rnI=bound(level),rnO=outerBound(level),elev=terraceElev((rnI+rnO)/2);
+ // half tints across visible arc
+ for(let k=0;k<44;k++){const a0=camAng-1.46+2.92*k/44,a1=camAng-1.46+2.92*(k+1)/44,am=(a0+a1)/2;
+  const half=bisectHalf(am);
+  const pts=[[rnI,a0],[rnI,a1],[rnO,a1],[rnO,a0]].map(([rn,a])=>{const p=at(rn,a);return project(p.x,p.y,now,elev)});
+  if(pts.some(q=>q.f<.03))continue;
+  poly(pts,half==='battle'?'rgba(255,84,52,.10)':(isDown()?'rgba(170,120,255,.13)':'rgba(96,210,255,.13)'))}
+ // ground speckle texture in current band
+ for(let i=0;i<70;i++){const a=camAng-1.4+hash(i,level*7+3)*2.8,rn=rnI+hash(i,level*13+5)*(rnO-rnI);
+  const p=at(rn,a),q=project(p.x,p.y,now,elev);if(q.f<.06||q.x<-10||q.x>W+10)continue;
+  x.globalAlpha=.16+.2*hash(i,9);x.fillStyle=bisectHalf(a)==='battle'?'#ffb59a':'#bfeaff';
+  const ds=Math.max(1,Math.min(3.4,.004*q.s));x.fillRect(q.x-ds/2,q.y-ds/2,ds,ds);x.globalAlpha=1}
+ // edge trim: inner + outer rim of current terrace
+ [rnI+.002,rnO-.002].forEach((rn,ri)=>{x.beginPath();let started=false;
+  for(let k=0;k<=44;k++){const a=camAng-1.46+2.92*k/44,p=at(rn,a),q=project(p.x,p.y,now,elev);
+   if(q.f<.04){started=false;continue}started?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y);started=true}
+  x.strokeStyle=ri?'rgba(255,233,168,.55)':ringDetail(level).css;x.lineWidth=ri?1.6:2.2;x.stroke()});
+ // boundary torches at bisect points (stacked-slice pillars + flame)
+ [ga+Math.PI/2,ga-Math.PI/2].forEach((ba,bi)=>{
+  const rn=(rnI+rnO)/2,p=at(rn,ba),q=project(p.x,p.y,now,elev);
+  if(q.f<.06||q.x<-40||q.x>W+40)return;
+  const s=.052*q.s;if(s<4||s>110)return;
+  x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(q.x,q.y,s*.5,s*.13,0,0,7);x.fill();
+  for(let i=0;i<7;i++){const w=s*(.62-i*.045);x.fillStyle=i%2?'#4a4033':'#6a5c44';
+   x.fillRect(q.x-w/2,q.y-s*(i+1)*.16,w,s*.17)}
+  x.fillStyle=ringDetail(level).css;x.fillRect(q.x-s*.34,q.y-s*1.2,s*.68,s*.09);
+  const fl=.8+.3*Math.sin(now/95+bi*2.4),glow=x.createRadialGradient(q.x,q.y-s*1.38,1,q.x,q.y-s*1.38,s*1.5);
+  glow.addColorStop(0,'rgba(255,190,90,.55)');glow.addColorStop(1,'rgba(255,190,90,0)');
+  x.fillStyle=glow;x.beginPath();x.arc(q.x,q.y-s*1.38,s*1.5,0,7);x.fill();
+  x.fillStyle='#ffb35c';x.beginPath();x.ellipse(q.x,q.y-s*1.38,s*.17*fl,s*.3*fl,0,0,7);x.fill();
+  x.fillStyle='#fff2c9';x.beginPath();x.ellipse(q.x,q.y-s*1.34,s*.08,s*.16*fl,0,0,7);x.fill()});
+ // half labels at half centres
+ [[ga,'⚔ BATTLE','#ffb59a'],[ga+Math.PI,'📜 MYTH','#bfeaff']].forEach(([a,t,col])=>{
+  const p=at((rnI+rnO)/2,a),q=project(p.x,p.y,now,elev);
+  if(q.f<.1||q.x<30||q.x>W-30)return;
+  x.font='bold '+Math.max(10,Math.min(15,.02*q.s))+'px Georgia';x.textAlign='center';
+  x.fillStyle='rgba(0,0,0,.55)';x.fillText(t,q.x+1,q.y-.16*q.s+1);
+  x.fillStyle=col;x.globalAlpha=.85;x.fillText(t,q.x,q.y-.16*q.s);x.globalAlpha=1});
+}
+/* --- reenactment scene scripts: data-driven, actors in myth-half coords
+   a = angle offset from myth stone arc, f = fraction across band,
+   sprite = grid key, ph = placeholder stand-in (labelled, prompt pack) */
+const SCENE_STUBS={
+ 'ascent-1':{caption:'The woodcutter refuses the golden axe',actors:[{sprite:'hermes-caduceus',a:.22,f:.6,s:1},{sprite:'bellerophon-bridle',a:-.3,f:.45,s:.92,ph:'woodcutter'},{emblem:'🪓',a:-.05,f:.3}]},
+ 'ascent-2':{caption:'Pentheus climbs the pine to spy',actors:[{sprite:'dionysus-thyrsus',a:.22,f:.6,s:1},{sprite:'bellerophon-bridle',a:-.3,f:.5,s:.92,ph:'Pentheus'},{sprite:'dionysus-panther',a:-.02,f:.28,s:.8,beast:'panther'}]},
+ 'ascent-3':{caption:'Adonis and the boar',actors:[{sprite:'aphrodite-roses',a:.22,f:.6,s:1},{sprite:'bellerophon-bridle',a:-.28,f:.45,s:.92,ph:'Adonis'},{sprite:'ares-boar',a:.02,f:.3,s:.85,beast:'boar'}]},
+ 'ascent-5':{caption:'Daphne becomes the laurel',actors:[{sprite:'apollo-shoot',a:-.3,f:.45,s:1},{sprite:'bellerophon-bridle',a:.18,f:.6,s:.92,ph:'Daphne'},{emblem:'🌿',a:.34,f:.62}]},
+ 'ascent-6':{caption:'Demeter searches with torches',actors:[{sprite:'demeter-scatter',a:0,f:.55,s:1},{sprite:'demeter-serpent',a:.3,f:.35,s:.85,beast:'serpent'},{emblem:'🔥',a:-.24,f:.62}]},
+ 'descent-12':{caption:'The pomegranate court',actors:[{sprite:'persephone-pomegranate',a:.15,f:.6,s:1},{sprite:'orpheus-lyre',a:-.3,f:.45,s:.92},{emblem:'🌺',a:-.02,f:.3}]}};
+const ACTAEON_BEATS=[
+ {until:5,name:'grove',caption:'Artemis at the spring — Actaeon approaches'},
+ {until:7,name:'discovery',caption:'Seen. The goddess turns.'},
+ {until:10,name:'transform',caption:'Antlers. Hooves. The hunter is the stag.'},
+ {until:17,name:'chase',caption:'His own hounds run him down'},
+ {until:20,name:'tableau',caption:'Bellerophon reads: he flew too near, too.'}];
+let sceneT=0,sceneLast=0,sceneKey='';
+const sceneLerp=(a,b,t)=>a+(b-a)*Math.max(0,Math.min(1,t));
+function sceneActors(now){
+ const key=mythKey(),pl=mythPlacement(),side=pl.sideSign;
+ const rd=mythReader();
+ const reader=rd?{sprite:rd.sprite,a:-.34*side,f:.52,s:.9,label:rd.name+' reads'}:null;
+ if(key!=='ascent-4'){const stub=SCENE_STUBS[key];if(!stub)return{key,beat:'none',caption:'',actors:reader?[reader]:[]};
+  const sway=Math.sin(sceneT*.7)*.03;
+  return{key,beat:'tableau',caption:stub.caption,actors:[...(reader?[reader]:[]),
+   ...stub.actors.map(ac=>({...ac,a:ac.a+sway}))]}}
+ const t=sceneT%20,beat=ACTAEON_BEATS.find(b=>t<b.until)||ACTAEON_BEATS[4];
+ const A=[];
+ if(reader)A.push(reader);
+ // Artemis at veiled spring (tasteful: mist + veil, no nudity)
+ A.push({sprite:'artemis-loose',a:.12*side,f:.66,s:1.02,veil:true,label:'Artemis'});
+ if(t<7){const k=t<5?t/5:1;
+  A.push({sprite:'bellerophon-bridle',a:sceneLerp(-.30,-.06,k)*side,f:sceneLerp(.34,.5,k),s:.94,ph:'Actaeon hunter',label:t>=5?'Actaeon!':'Actaeon'})}
+ else if(t<10){const k=(t-7)/3;
+  if(k<.6)A.push({sprite:'bellerophon-bridle',a:-.06*side,f:.5,s:.94*(1-k*.4),alpha:1-k,ph:'Actaeon hunter'});
+  A.push({sprite:'ceryneian-hind',a:sceneLerp(-.06,.02,k)*side,f:.5,s:.95,beast:'hind',alpha:Math.min(1,k*1.6),label:'the stag',ph:'Actaeon stag (hind grid)'})}
+ else{const k=t<17?(t-10)/7:1,run=sceneLerp(.02,.34,k);
+  A.push({sprite:'ceryneian-hind',a:run*side,f:.5+Math.sin(t*3)*.04,s:.95,beast:'hind',label:'the stag',ph:'Actaeon stag (hind grid)'});
+  A.push({sprite:'apollo-wolf',a:(run-.18)*side,f:.38,s:.8,beast:'wolf',ph:'hound (wolf grid)'});
+  A.push({sprite:'dionysus-panther',a:(run-.30)*side,f:.62,s:.8,beast:'panther',ph:'hound (panther grid)'})}
+ return{key,beat:beat.name,caption:beat.caption,actors:A,t};
+}
+function drawSceneActor(ac,now){
+ const pl=mythPlacement(),ang=pl.mythArc+ac.a,rn=bound(level)+ringWidth(level)*ac.f;
+ const p=at(rn,ang),q=project(p.x,p.y,now);
+ if(q.f<.05||q.x<-70||q.x>W+70)return null;
+ const hs=.138*q.s*(ac.s||1);if(hs<6||hs>150)return null;
+ return{ac,q,hs,p};
+}
+function drawReenact3D(now){if(!BISECT_ON||!hero||level>=11)return;
+ const dt=sceneLast?Math.min(.05,(now-sceneLast)/1000):0;sceneLast=now;
+ const key=mythKey();if(key!==sceneKey){sceneKey=key;sceneT=0}
+ const bossNear=!gateOpen&&ehp>0&&Math.hypot(px-ex,py-ey)<95;
+ const paused=mythDlgOpen||bossNear;
+ if(!paused)sceneT+=dt;
+ const sc=sceneActors(now);
+ // spring pool + mist for Actaeon grove
+ if(key==='ascent-4'){const pl=mythPlacement(),p=at(bound(level)+ringWidth(level)*.66,pl.mythArc+.12*pl.sideSign);
+  const q=project(p.x,p.y,now);
+  if(q.f>.05&&q.x>-80&&q.x<W+80){const s=.09*q.s;
+   x.fillStyle='rgba(90,180,220,.35)';x.beginPath();x.ellipse(q.x,q.y,s*.9,s*.24,0,0,7);x.fill();
+   x.strokeStyle='rgba(200,240,255,.6)';x.lineWidth=1.6;x.beginPath();x.ellipse(q.x,q.y,s*(.6+.12*Math.sin(now/500)),s*.16,0,0,7);x.stroke();
+   for(let i=0;i<4;i++){const mx=q.x+Math.sin(now/900+i*1.7)*s*.5,my=q.y-s*(.35+i*.22);
+    const mg=x.createRadialGradient(mx,my,1,mx,my,s*.55);
+    mg.addColorStop(0,'rgba(225,245,255,.30)');mg.addColorStop(1,'rgba(225,245,255,0)');
+    x.fillStyle=mg;x.beginPath();x.ellipse(mx,my,s*.55,s*.2,0,0,7);x.fill()}}}
+ const items=sc.actors.map(ac=>drawSceneActor(ac,now)).filter(Boolean).sort((a,b)=>b.q.f-a.q.f);
+ for(const{ac,q,hs}of items){
+  x.save();if(ac.alpha!=null)x.globalAlpha=Math.max(0,Math.min(1,ac.alpha));
+  x.fillStyle='rgba(0,0,0,.35)';x.beginPath();x.ellipse(q.x,q.y,hs*.32,hs*.08,0,0,7);x.fill();
+  if(ac.emblem){x.font=Math.max(14,hs*.55)+'px serif';x.textAlign='center';
+   x.fillText(ac.emblem,q.x,q.y-hs*.35+Math.sin(now/600)*2)}
+  else if(ac.beast&&typeof BEAST_ART!=='undefined'&&BEAST_ART[ac.beast]){
+   const art=BEAST_ART[ac.beast];
+   drawBeastSprite(ac.sprite,q.x,q.y,hs*art.scale*.62,mythPlacement().sideSign,now,ac.a*3,false,0,art.chase||art.graze,140)}
+  else if(imgs[ac.sprite]&&imgs[ac.sprite].complete&&imgs[ac.sprite].width){
+   const im=imgs[ac.sprite],fw=im.width/4,fh=im.height/2,f=Math.floor(now/220)%8;
+   x.imageSmoothingEnabled=false;
+   x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,q.x-hs/2,q.y-hs,hs,hs);
+   if(ac.veil){const vg=x.createLinearGradient(0,q.y-hs,0,q.y);
+    vg.addColorStop(0,'rgba(225,245,255,.34)');vg.addColorStop(1,'rgba(225,245,255,.05)');
+    x.fillStyle=vg;x.beginPath();x.ellipse(q.x,q.y-hs*.5,hs*.34,hs*.52,0,0,7);x.fill()}}
+  if(ac.label){x.font='bold '+Math.max(8,Math.min(11,hs*.14))+'px Georgia';x.textAlign='center';
+   x.fillStyle='rgba(0,0,0,.6)';x.fillText(ac.label,q.x+1,q.y+13);
+   x.fillStyle='#ffe9a8';x.fillText(ac.label,q.x,q.y+12)}
+  x.restore()}
+ // caption plate when hero is on myth half
+ if(sc.caption&&bisectHalf(polar(px,py).ang)==='myth'){
+  x.font='italic 12px Georgia';x.textAlign='center';
+  const tw=x.measureText(sc.caption).width+22;
+  x.fillStyle='rgba(8,10,24,.72)';x.beginPath();x.roundRect(W/2-tw/2,468,tw,22,11);x.fill();
+  x.strokeStyle='rgba(255,215,106,.5)';x.lineWidth=1;x.stroke();
+  x.fillStyle='#ffe9a8';x.fillText('🎭 '+sc.caption,W/2,483)}
+}
+window.PUGNA_SCENE={registry:()=>({full:['ascent-4'],stubs:Object.keys(SCENE_STUBS),
+  placeholders:['Actaeon hunter (bellerophon-bridle stand-in)','Actaeon stag (ceryneian-hind grid)','hounds (apollo-wolf + dionysus-panther grids)','woodcutter/Pentheus/Adonis/Daphne (bellerophon-bridle stand-in)']}),
+ state:()=>{const sc=sceneActors(performance.now());return{key:sc.key,beat:sc.beat,t:sceneT,caption:sc.caption,
+  actors:sc.actors.map(a=>({sprite:a.sprite||a.emblem,label:a.label||null,ph:a.ph||null}))}},
+ seek:t=>{sceneT=t;return window.PUGNA_SCENE.state()}};
+window.PUGNA_RING={expand:1.38,bandFactor:1.33,mythArc:MYTH_ARC,
+ half:()=>bisectHalf(polar(px,py).ang),placement:()=>mythPlacement()};
+
 /* ===== HOUSE MYTH JSON (Lane A, 2026-12-17) — house-myth/1 =====
    Method plundered from Ink (knots / choices / diverts / vars / tags),
    reimplemented as a compact house subset. NO InkJS dependency and no
@@ -2594,10 +2749,10 @@ function update(now,dt){if(!hero||over||altarPending||mythDlgOpen)return;
  if(viewMode==='3d'){const a=polar(px,py).ang;
    // right on the stick = right around the ring; up = inward toward the summit
    const vx=(-mx*-Math.sin(a)+my*Math.cos(a))*RX, vy=(-mx*Math.cos(a)+my*Math.sin(a))*RY;
-   const vm=Math.hypot(vx,vy)||1,sp=(poseidonGift==='tide'?124:105)*Math.min(1,m)*_spd*(now<baRootUntil?.35:1);
+   const vm=Math.hypot(vx,vy)||1,sp=(poseidonGift==='tide'?134:114)*Math.min(1,m)*_spd*(now<baRootUntil?.35:1);
    if(m>.12){feelMoveX=vx/vm;feelMoveY=vy/vm;feelMoveAt=now}
    px+=vx/vm*sp*dt;py+=vy/vm*sp*dt;
- }else{const _sp=(poseidonGift==='tide'?124:105)*_spd*(now<baRootUntil?.35:1);if(m>.12){feelMoveX=mx;feelMoveY=my;feelMoveAt=now}px+=mx*_sp*dt;py+=my*_sp*dt}
+ }else{const _sp=(poseidonGift==='tide'?134:114)*_spd*(now<baRootUntil?.35:1);if(m>.12){feelMoveX=mx;feelMoveY=my;feelMoveAt=now}px+=mx*_sp*dt;py+=my*_sp*dt}
  if(_dodge){px+=dodgeVx*FEEL.dodgeSpeed*dt;py+=dodgeVy*FEEL.dodgeSpeed*dt;
   if(now-feelDustAt>34){feelDustAt=now;feelTrail.push({x:px,y:py,until:now+240});
    particles.push({x:px,y:py,vx:-dodgeVx*14+(Math.random()-.5)*8,vy:-6,col:'rgba(232,213,163,.75)',until:now+430,born:now,sz:2.2})}}
@@ -4665,16 +4820,23 @@ function drawEnemy(now){
 /* ---------- zoomed 3D ring view: camera behind the hero, looking inward ---------- */
 function terraceElev(rn){if(isDown()){if(rn<bound(11))return -.80;return -ringAt(rn)*.062} // DESCENT: each ring drops below the last, centre is the pit floor
  if(rn<bound(11))return .52;return ringAt(rn)*.042}
+/* RING WIDTH EXPANSION (Matthew 2026-12-17): current terrace band is
+   radially expanded x1.33 in projection (gaussian falloff to neighbour
+   rings), camera pulled back, wider visible arc. World coords, combat
+   ranges and map geometry unchanged; hero speed +9% for the wider arc. */
+const RING_EXPAND=1.38;
+function expandRn(rn){if(level>=11)return rn;const w=ringWidth(level),c=bound(level)+w/2,d=rn-c;
+ return c+d*(1+(RING_EXPAND-1)*Math.exp(-Math.pow(d/(w*1.4),2)))}
 function project(wx,wy,now,elev){
  const pp=polar(px,py),wp=polar(wx,wy);
- const camRn=Math.min(isDown()?1.38:1.17,pp.rn+(isDown()?.27:.20)); // descent: camera pulled further back
+ const camRn=Math.min(isDown()?1.52:1.34,expandRn(pp.rn)+(isDown()?.34:.26)); // descent: camera pulled further back
  const ccx=Math.cos(camAng)*camRn,ccy=Math.sin(camAng)*camRn;
  const fx=-Math.cos(camAng),fy=-Math.sin(camAng);       // forward: inward
  const rx=Math.sin(camAng),ry=-Math.cos(camAng);        // right around the ring
- const u=(wx-CX)/RX,v=(wy-CY)/RY,du=u-ccx,dv=v-ccy;
+ const _es=wp.rn>.001?expandRn(wp.rn)/wp.rn:1,u=(wx-CX)/RX*_es,v=(wy-CY)/RY*_es,du=u-ccx,dv=v-ccy;
  const f=du*fx+dv*fy,r=du*rx+dv*ry;
  const intro=.70+.30*Math.max(0,Math.min(1,(now-zoomAt)/650));
- const scale=(isDown()?112:128)*intro/Math.max(f,.035); // descent: wider FOV, more terrace in frame
+ const scale=(isDown()?120:138)*intro/Math.max(f,.035); // descent: wider FOV, more terrace in frame
  const camElev=terraceElev(pp.rn)+(isDown()?.54:.34); // descent: camera higher, looking down into the pit
  const e=elev===undefined?terraceElev(wp.rn):elev;
  return{x:CX+r*scale,y:(isDown()?150:208)+(camElev-e)*scale,s:scale,f:f,r:r,rn:wp.rn,ang:wp.ang};
@@ -4992,7 +5154,13 @@ function drawThroneRoom(now,dt){
    for(let li=0;li<liminals().length;li++){const lp=liminalPos(liminals()[li],li,now);
     x.fillRect(272+lp.x/W*80-1,132+lp.y/H*142-1,2.4,2.4)}}
  x.fillStyle='#ff8a6a';x.beginPath();x.arc(272+ex/W*80,132+ey/H*142,3,0,7);x.fill();
- x.fillStyle='#ffe9a8';x.beginPath();x.arc(272+px/W*80,132+py/H*142,3.6,0,7);x.fill();x.restore();
+ x.fillStyle='#ffe9a8';x.beginPath();x.arc(272+px/W*80,132+py/H*142,3.6,0,7);x.fill();
+ if(BISECT_ON&&level<11){const _ga=gateAngle(level),_rn=(bound(level)+outerBound(level))/2;
+  [['#ff8a6a',0],['#7adfff',Math.PI]].forEach(([col,off])=>{x.strokeStyle=col;x.lineWidth=2.4;x.beginPath();
+   for(let k=0;k<=20;k++){const a=_ga+off-Math.PI/2+Math.PI*k/20;
+    const mx=312+Math.cos(a)*39.6*_rn,my=203+Math.sin(a)*66.6*_rn;k?x.lineTo(mx,my):x.moveTo(mx,my)}x.stroke()});
+  const _mp=mythStonePos();x.fillStyle='#bfeaff';x.beginPath();
+  x.arc(272+_mp.x/W*80,132+_mp.y/H*142,2.6,0,7);x.fill()}x.restore();
  x.font='bold 10px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
  x.fillText(isDown()?'🌺 POMEGRANATE COURT':'⚡ THRONE ROOM',312,288);
  // embers / storm motes
@@ -5617,7 +5785,7 @@ function draw3D(now,dt){
   const mid=(band.rnO+band.rnI)/2,ring=ringAt(mid);
   const pal=ringPal(ring),elev=terraceElev(mid); // Tuatha de Gwalenn altar palette
   const inner=[],outerP=[];
-  for(let k=0;k<=44;k++){const a=camAng-1.28+2.56*k/44;
+  for(let k=0;k<=44;k++){const a=camAng-1.46+2.92*k/44;
    const pi=at(Math.max(band.rnI,.001),a),po=at(band.rnO,a);
    inner.push(project(pi.x,pi.y,now,elev));outerP.push(project(po.x,po.y,now,elev));}
   let light=ring===level?(isDown()?1.38:1.22):ring<level?.9:.68;if(isDown())light*=Math.max(.55,1-Math.max(0,ring-level)*.09-ring*.010); // sink, but stay readable
@@ -5633,7 +5801,7 @@ function draw3D(now,dt){
    poly(seg,`rgba(${pc[0]},${pc[1]},${pc[2]},.55)`);}
   // knotwork thread + silver glints woven across the terrace
   const det=ringDetail(ring);
-  for(let k=0;k<=44;k+=2){const a=camAng-1.28+2.56*k/44;
+  for(let k=0;k<=44;k+=2){const a=camAng-1.46+2.92*k/44;
    const rn=band.rnI+(band.rnO-band.rnI)*(.5+.18*Math.sin(a*(18+ring)+ring));
    const p2=at(Math.max(rn,.001),a),q=project(p2.x,p2.y,now,elev);
    if(q.f<.05||q.x<-20||q.x>W+20)continue;
@@ -5646,7 +5814,7 @@ function draw3D(now,dt){
   const b=bound(ring);if(b>outer)continue;
   const eUp=terraceElev(b-.004),eLo=terraceElev(b+.004);
   const top=[],bot=[];
-  for(let k=0;k<=44;k++){const a=camAng-1.28+2.56*k/44,p2=at(b,a);
+  for(let k=0;k<=44;k++){const a=camAng-1.46+2.92*k/44,p2=at(b,a);
    top.push(project(p2.x,p2.y,now,eUp));bot.push(project(p2.x,p2.y,now,eLo));}
   const pal=ringPal(ring),light=ring===level?.62:.45;
   const col=pal[2].map(v=>Math.round(v*(isDown()?light*.72:light)));
@@ -5661,6 +5829,7 @@ function draw3D(now,dt){
    x.globalAlpha=ring===level?.95:.4;x.fillRect(q.x-1,q.y+2,2,Math.max(3,.012*q.s));x.globalAlpha=1;}
  }
  drawCliffDetail3D(now); // cliff strata + hanging roots
+ drawBisect3D(now); // battle/myth halves, boundary torches, edge trim
  // centre on the axis: summit temple above, pomegranate court at the pit bottom below
  if(isDown()){const cq=project(CX,CY,now,terraceElev(0));
   if(cq.f>.05){const cw=.34*cq.s,ch=.30*cq.s,pl=.65+.35*Math.sin(now/420);
@@ -5724,7 +5893,7 @@ function draw3D(now,dt){
  drawDescentScenery(now); // braziers, chains, asphodel (descent only)
  flushStackProps(.55,1e9); // far stacked props behind shades/NPCs
  drawShades3D(now);       // the common dead, wandering (descent only)
- drawLiminals3D(now);drawMythStone(now);     // first-ring commons: pagans, liminal gods, dumb props
+ drawLiminals3D(now);drawReenact3D(now);drawMythStone(now);     // first-ring commons: pagans, liminal gods, dumb props
  // gates: next ones up the spiral, then this ring's gate
  for(let ring=Math.min(11,level+2);ring>level;ring--)drawGate3D(ring,now);
  drawGate3D(level,now);
@@ -5768,6 +5937,12 @@ function draw3D(now,dt){
     x.fillRect(272+sp.x/W*80-1,132+sp.y/H*142-1,2,2)}}
  x.fillStyle='#ff8a6a';x.beginPath();x.arc(272+ex/W*80,132+ey/H*142,3,0,7);x.fill();
  x.fillStyle='#ffe9a8';x.beginPath();x.arc(272+px/W*80,132+py/H*142,3.6,0,7);x.fill();
+ if(BISECT_ON&&level<11){const _ga=gateAngle(level),_rn=(bound(level)+outerBound(level))/2;
+  [['#ff8a6a',0],['#7adfff',Math.PI]].forEach(([col,off])=>{x.strokeStyle=col;x.lineWidth=2.4;x.beginPath();
+   for(let k=0;k<=20;k++){const a=_ga+off-Math.PI/2+Math.PI*k/20;
+    const mx=312+Math.cos(a)*39.6*_rn,my=203+Math.sin(a)*66.6*_rn;k?x.lineTo(mx,my):x.moveTo(mx,my)}x.stroke()});
+  const _mp=mythStonePos();x.fillStyle='#bfeaff';x.beginPath();
+  x.arc(272+_mp.x/W*80,132+_mp.y/H*142,2.6,0,7);x.fill()}
  if(axeState==='river'||axeState==='flying'){x.fillStyle='#ffd76a';x.beginPath();x.arc(272+axeX/W*80,132+axeY/H*142,3.2+Math.sin(now/200),0,7);x.fill()}
  x.restore();
  x.font='10px Georgia';x.textAlign='center';x.fillStyle='#e8d5a3';
@@ -5819,6 +5994,16 @@ function draw(now){requestAnimationFrame(draw);
  if(hero&&viewMode==='3d'){feel2DrawShake(now,rawDt);draw3D(now,dt);return}
  feel2DrawShake(now,rawDt);
  x.drawImage(mtn,0,0);
+ if(BISECT_ON&&hero&&level<11){const _ga=gateAngle(level);
+  [['rgba(255,84,52,.16)',0],['rgba(96,210,255,.18)',Math.PI]].forEach(([col,off])=>{
+   x.fillStyle=col;x.beginPath();
+   for(let k=0;k<=24;k++){const a=_ga+off-Math.PI/2+Math.PI*k/24,p=at(outerBound(level),a);
+    k?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)}
+   for(let k=24;k>=0;k--){const a=_ga+off-Math.PI/2+Math.PI*k/24,p=at(bound(level),a);x.lineTo(p.x,p.y)}
+   x.closePath();x.fill()});
+  x.font='13px serif';x.textAlign='center';
+  const _bp=at((bound(level)+outerBound(level))/2,_ga),_mp2=at((bound(level)+outerBound(level))/2,_ga+Math.PI);
+  x.fillText('⚔',_bp.x,_bp.y);x.fillText('📜',_mp2.x,_mp2.y)}
  drawLayerDetailMap(now); // map contour inlay per ring
  // ring numbers down the west rim
  x.font='bold 10px monospace';x.textAlign='center';
