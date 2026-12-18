@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>LABYRINTH — Gaia</title>
+<meta name="description" content="Five polar rings. One thread. One relic. The Minotaur remembers your thread. Steal the center and get back out — Charon waits at the door.">
+<meta property="og:title" content="LABYRINTH">
+<meta property="og:description" content="Five polar rings. One thread. One relic. The Minotaur remembers your thread.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://kairos-coder.github.io/gaia/labyrinth/og.svg">
+<meta name="theme-color" content="#0b0906">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0b0906;color:#e8dfcd;
+    font-family:Georgia,'Times New Roman',serif;touch-action:none;overscroll-behavior:none}
+  #game{position:fixed;inset:0;display:block}
+  .hud{position:fixed;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top)) 12px 6px;
+    display:flex;gap:10px;align-items:center;justify-content:space-between;pointer-events:none;
+    background:linear-gradient(180deg,rgba(5,4,2,.82),transparent);z-index:5}
+  .hud .stat{font-size:.82rem;letter-spacing:.08em;color:#e8cc91;white-space:nowrap;text-shadow:0 1px 6px #000}
+  .hud .obj{flex:1;text-align:center;font-style:italic;font-size:.86rem;color:#fff3d6;text-shadow:0 1px 8px #000;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #threadwrap{position:fixed;top:calc(40px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    width:min(62vw,340px);height:7px;border:1px solid rgba(201,169,110,.55);border-radius:4px;
+    background:rgba(0,0,0,.55);z-index:5;pointer-events:none}
+  #threadbar{height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,#b3392f,#e8cc91);transition:width .15s}
+  #threadlabel{position:fixed;top:calc(49px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    font-size:.62rem;letter-spacing:.3em;color:#c9a96e;z-index:5;pointer-events:none;text-shadow:0 1px 6px #000}
+  #minimap{position:fixed;top:calc(64px + env(safe-area-inset-top));right:10px;width:92px;height:92px;z-index:5;pointer-events:none;opacity:.92}
+  .btn{position:fixed;z-index:6;border:1px solid rgba(255,233,173,.7);border-radius:50%;
+    background:radial-gradient(circle at 50% 35%,rgba(243,217,139,.28),rgba(20,16,10,.88) 70%);
+    color:#fff3d6;font-family:Georgia,serif;letter-spacing:.14em;text-align:center;user-select:none;-webkit-user-select:none}
+  #reel{right:18px;bottom:calc(26px + env(safe-area-inset-bottom));width:86px;height:86px;font-size:.8rem;line-height:86px}
+  #reel:active,#reel.on{background:radial-gradient(circle at 50% 35%,rgba(243,217,139,.65),rgba(60,44,16,.92) 72%)}
+  #stickbase{position:fixed;z-index:6;width:118px;height:118px;border-radius:50%;display:none;pointer-events:none;
+    border:1px solid rgba(201,169,110,.5);background:rgba(10,8,5,.35)}
+  #sticknub{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;
+    background:radial-gradient(circle at 50% 35%,rgba(243,217,139,.75),rgba(90,68,28,.9));border:1px solid rgba(255,233,173,.8)}
+  .panel{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:18px;
+    background:radial-gradient(ellipse at 50% 30%,rgba(60,44,16,.55),rgba(4,3,1,.93) 75%)}
+  .card{max-width:520px;width:100%;text-align:center;border:1px solid rgba(201,169,110,.55);border-radius:4px;
+    background:linear-gradient(180deg,#171208,#0d0a06);box-shadow:0 0 42px rgba(201,169,110,.16),inset 0 0 0 1px rgba(0,0,0,.4);
+    padding:26px 22px 22px;max-height:92vh;overflow:auto}
+  .eyebrow{font-size:.66rem;letter-spacing:.34em;text-transform:uppercase;color:#c9a96e}
+  h1{margin:10px 0 4px;font-size:clamp(2rem,9vw,3.2rem);letter-spacing:.16em;text-indent:.16em;color:#fff3d6;
+    text-shadow:0 2px 18px rgba(0,0,0,.85),0 0 34px rgba(201,169,110,.35);font-weight:normal}
+  h2{margin:8px 0 6px;font-size:1.35rem;letter-spacing:.12em;color:#fff3d6;font-weight:normal}
+  .sub{font-style:italic;color:#e8dfcd;line-height:1.55;font-size:.95rem}
+  .small{font-size:.78rem;color:#938d81;line-height:1.6;letter-spacing:.04em}
+  .gold{color:#e8cc91}
+  .play{display:block;width:100%;margin:16px 0 8px;padding:1rem;font-family:Georgia,serif;font-size:1rem;letter-spacing:.22em;
+    color:#1a1002;background:linear-gradient(180deg,#f3d98b,#c9a96e 55%,#9a7a3f);border:1px solid #ffe9ad;border-radius:3px;cursor:pointer}
+  .choice{display:block;width:100%;margin:9px 0;padding:.85rem .9rem;text-align:left;font-family:Georgia,serif;font-size:.95rem;
+    color:#fff3d6;background:rgba(201,169,110,.08);border:1px solid rgba(201,169,110,.5);border-radius:3px;cursor:pointer;line-height:1.45}
+  .choice b{color:#e8cc91;letter-spacing:.06em}
+  .choice:active{background:rgba(201,169,110,.24)}
+  a.door{color:#c9a96e}
+  #toast{position:fixed;left:50%;bottom:calc(128px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;
+    max-width:88vw;text-align:center;font-style:italic;font-size:.95rem;color:#fff3d6;text-shadow:0 1px 10px #000;
+    background:rgba(10,8,4,.72);border:1px solid rgba(201,169,110,.4);border-radius:3px;padding:8px 14px;
+    opacity:0;transition:opacity .3s;pointer-events:none}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud" id="hud">
+  <span class="stat" id="hearts">♥♥♥</span>
+  <span class="obj" id="objective">Find the center. Steal the relic. Come back.</span>
+  <span class="stat" id="shards">◆ 0</span>
+</div>
+<div id="threadwrap"><div id="threadbar"></div></div>
+<div id="threadlabel">ARIADNE'S THREAD</div>
+<canvas id="minimap" width="184" height="184"></canvas>
+<div id="stickbase"><div id="sticknub"></div></div>
+<div class="btn hidden" id="reel">REEL</div>
+<div id="toast"></div>
+
+<div class="panel" id="title">
+  <div class="card">
+    <div class="eyebrow">✧ A Gaia World ✦ Free First Run ✧</div>
+    <h1>LABYRINTH</h1>
+    <p class="sub">Five polar rings. One thread. One relic at the center.<br>
+    The Minotaur patrols — and he <span class="gold">remembers your thread</span>.</p>
+    <p class="small">Drag anywhere to walk (one thumb). Hold <b class="gold">REEL</b> to wind the thread back and run it home.
+    The thread is finite: stretch it too far and it <span class="gold">snaps</span>.
+    Myth chambers in the dead ends offer choices. Gold shards are the heist.
+    Bait his charge into a pillar and he stuns. Charon waits at the door with his toll.</p>
+    <button class="play" id="play">▶ ENTER THE LABYRINTH</button>
+    <p class="small" id="saveinfo"></p>
+    <p class="small">The city outside feeds on what you bring out:
+      <a class="door" href="../monolith/">MONOLITH</a> · <a class="door" href="../battle-olympus/">Pugna Olympi</a> · <a class="door" href="../">Gaia</a></p>
+    <p class="small" id="seedinfo"></p>
+  </div>
+</div>
+
+<div class="panel hidden" id="choicepanel">
+  <div class="card">
+    <div class="eyebrow" id="choiceeyebrow">Myth Chamber</div>
+    <h2 id="choicetitle"></h2>
+    <p class="sub" id="choicetext"></p>
+    <div id="choicebtns"></div>
+  </div>
+</div>
+
+<div class="panel hidden" id="endpanel">
+  <div class="card">
+    <div class="eyebrow" id="endeyebrow">The Door</div>
+    <h2 id="endtitle"></h2>
+    <p class="sub" id="endtext"></p>
+    <div id="endbtns"></div>
+    <p class="small" id="endinfo"></p>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* LABYRINTH — Gaia, 2026-12-18. Council design, Clio build:
+   Livia: polar rings, relic-and-return, finite thread, Minotaur patrol, the return
+          changes MONOLITH. Daedalus: thread tension + snap, Minotaur follows thread
+          memory, Charon's toll at the door. Calliope: heist shards, ash/gold,
+          bait the charge into pillars.
+   Maze: polar recursive-backtracker. Algorithm family plundered with credit from
+   Jamis Buck, "Mazes for Programmers" (polar / theta mazes) — implementation is
+   original to this page. Sprite-stacked stone props in the house style. */
+
+// ---------- save ----------
+var SAVE_KEY='labyrinth.save.v1', MONO_KEY='ealdforn.labyrinth.monolith.v1';
+function loadSave(){try{return JSON.parse(localStorage.getItem(SAVE_KEY))||{}}catch(e){return{}}}
+function storeSave(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));
+  localStorage.setItem(MONO_KEY,JSON.stringify(save.monolith));}catch(e){}}
+var save=loadSave();
+save.runs=save.runs||0; save.escapes=save.escapes||0; save.relics=save.relics||0;
+save.shardsBanked=save.shardsBanked||0; save.bestTime=save.bestTime||0;
+save.monolith=save.monolith||{gold:0,ash:0,temple:0,lastReturn:''};
+
+// ---------- rng ----------
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+var params=new URLSearchParams(location.search);
+var today=new Date(); var dailySeed=today.getFullYear()*10000+(today.getMonth()+1)*100+today.getDate();
+var seed=parseInt(params.get('seed')||'',10); if(!isFinite(seed)) seed=dailySeed;
+
+// ---------- polar maze ----------
+var RINGS=5, SECTORS=[8,12,16,20,24], CENTER_R=0.62;
+function ringInner(r){return CENTER_R+r} function ringOuter(r){return CENTER_R+r+1}
+function cellId(r,s){return r+':'+((s%SECTORS[r])+SECTORS[r])%SECTORS[r]}
+function cellAngle(r,s){return (s+0.5)/SECTORS[r]*Math.PI*2}
+function cellPos(r,s){var a=cellAngle(r,s),rad=CENTER_R+r+0.5;return{x:Math.cos(a)*rad,y:Math.sin(a)*rad,a:a,rad:rad}}
+function neighbors(r,s){
+  var out=[],n=SECTORS[r];
+  out.push([r,(s+1)%n]); out.push([r,(s-1+n)%n]);
+  if(r===0) out.push([-1,0]); // center chamber
+  else out.push([r-1,Math.floor(s*SECTORS[r-1]/n)]);
+  if(r<RINGS-1){for(var k=0;k<SECTORS[r+1];k++){if(Math.floor(k*n/SECTORS[r+1])===s)out.push([r+1,k]);}}
+  return out;
+}
+var edges={}, visited={}, deadEnds=[];
+function buildMaze(rng){
+  edges={};visited={};deadEnds=[];
+  var stack=[[RINGS-1,Math.floor(SECTORS[RINGS-1]*0.25)]]; // entrance cell, bottom
+  visited[cellId(stack[0][0],stack[0][1])]=1;
+  while(stack.length){
+    var cur=stack[stack.length-1], r=cur[0], s=cur[1];
+    var opts=neighbors(r,s).filter(function(nb){
+      if(nb[0]===-1) return !visited['C'];
+      return !visited[cellId(nb[0],nb[1])];
+    });
+    if(!opts.length){stack.pop();continue;}
+    var nb=opts[Math.floor(rng()*opts.length)];
+    var a=(r===-1?'C':cellId(r,s)), b=(nb[0]===-1?'C':cellId(nb[0],nb[1]));
+    edges[a+'|'+b]=1; edges[b+'|'+a]=1;
+    visited[b]=1;
+    if(nb[0]!==-1) stack.push(nb);
+  }
+  // braid a few loops so the return is a heist, not a corridor (Calliope)
+  var loops=7;
+  while(loops-->0){
+    var rr=Math.floor(rng()*RINGS), ss=Math.floor(rng()*SECTORS[rr]);
+    var nbs=neighbors(rr,ss); var nb2=nbs[Math.floor(rng()*nbs.length)];
+    var a2=cellId(rr,ss), b2=(nb2[0]===-1?'C':cellId(nb2[0],nb2[1]));
+    edges[a2+'|'+b2]=1; edges[b2+'|'+a2]=1;
+  }
+  for(var r2=0;r2<RINGS;r2++)for(var s2=0;s2<SECTORS[r2];s2++){
+    var deg=neighbors(r2,s2).filter(function(nb){
+      var b3=(nb[0]===-1?'C':cellId(nb[0],nb[1]));return edges[cellId(r2,s2)+'|'+b3];
+    }).length;
+    if(deg<=1) deadEnds.push([r2,s2]);
+  }
+}
+function hasEdge(r,s,nb){
+  var b=(nb[0]===-1?'C':cellId(nb[0],nb[1]));
+  return !!edges[cellId(r,s)+'|'+b];
+}
+// wall segments (cartesian) for collision + drawing
+var walls=[], pillars=[];
+function arcSegs(rad,a0,a1,list){
+  var steps=Math.max(2,Math.ceil(Math.abs(a1-a0)/0.09));
+  for(var i=0;i<steps;i++){
+    var t0=a0+(a1-a0)*i/steps, t1=a0+(a1-a0)*(i+1)/steps;
+    list.push({x1:Math.cos(t0)*rad,y1:Math.sin(t0)*rad,x2:Math.cos(t1)*rad,y2:Math.sin(t1)*rad});
+  }
+}
+var ENTRANCE_ANGLE=Math.PI/2; // bottom of screen (canvas y down)
+function buildWalls(){
+  walls=[];pillars=[];
+  var r,s;
+  // center chamber wall, gap where ring0 connects
+  for(s=0;s<SECTORS[0];s++){
+    if(hasEdge(0,s,[-1,0])) continue;
+    arcSegs(CENTER_R, s/SECTORS[0]*Math.PI*2,(s+1)/SECTORS[0]*Math.PI*2,walls);
+  }
+  for(r=0;r<RINGS;r++){
+    for(s=0;s<SECTORS[r];s++){
+      var a0=s/SECTORS[r]*Math.PI*2, a1=(s+1)/SECTORS[r]*Math.PI*2;
+      // angular wall at a1 boundary if no cw edge
+      if(!hasEdge(r,s,[r,(s+1)%SECTORS[r]])){
+        walls.push({x1:Math.cos(a1)*ringInner(r),y1:Math.sin(a1)*ringInner(r),
+                    x2:Math.cos(a1)*ringOuter(r),y2:Math.sin(a1)*ringOuter(r)});
+      }
+      // radial wall on outer arc, per outer-cell span
+      if(r<RINGS-1){
+        for(var k=0;k<SECTORS[r+1];k++){
+          if(Math.floor(k*SECTORS[r]/SECTORS[r+1])!==s) continue;
+          if(hasEdge(r,s,[r+1,k])) continue;
+          arcSegs(ringOuter(r),k/SECTORS[r+1]*Math.PI*2,(k+1)/SECTORS[r+1]*Math.PI*2,walls);
+        }
+      } else {
+        // outer boundary, gap at entrance sector
+        var entranceSector=Math.floor(SECTORS[r]*0.25);
+        if(s!==entranceSector) arcSegs(ringOuter(r),a0,a1,walls);
+      }
+    }
+  }
+  // stacked-stone pillars at some wall junctions (charge targets, Calliope)
+  var rng=mulberry32(seed^0x9e37);
+  for(r=0;r<RINGS;r++)for(s=0;s<SECTORS[r];s++){
+    if(rng()<0.30){
+      var a=s/SECTORS[r]*Math.PI*2, rad=ringOuter(r);
+      pillars.push({x:Math.cos(a)*rad,y:Math.sin(a)*rad,r:0.16});
+    }
+  }
+}
+function cellOf(x,y){
+  var rad=Math.hypot(x,y);
+  if(rad<CENTER_R) return[-1,0];
+  var r=Math.min(RINGS-1,Math.floor(rad-CENTER_R));
+  var a=Math.atan2(y,x); if(a<0)a+=Math.PI*2;
+  return[r,Math.floor(a/(Math.PI*2)*SECTORS[r])%SECTORS[r]];
+}
+function bfsPath(from,to){
+  var key=function(c){return c[0]===-1?'C':cellId(c[0],c[1])};
+  var prev={},q=[from];prev[key(from)]=null;
+  while(q.length){
+    var cur=q.shift();
+    if(key(cur)===key(to)){
+      var path=[],k=key(cur);
+      while(k){path.unshift(k);k=prev[k];}
+      return path.map(function(id){
+        if(id==='C')return{x:0,y:0};
+        var p=id.split(':');return cellPos(+p[0],+p[1]);
+      });
+    }
+    var nbs=(cur[0]===-1)?neighbors(0,0).concat([[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[0,7]]).filter(function(c){return c[0]===0&&hasEdge(0,c[1],[-1,0])})
+                         :neighbors(cur[0],cur[1]).filter(function(nb){return hasEdge(cur[0],cur[1],nb)});
+    for(var i=0;i<nbs.length;i++){
+      var kk=key(nbs[i]);
+      if(!(kk in prev)){prev[kk]=key(cur);q.push(nbs[i]);}
+    }
+  }
+  return[];
+}
+
+// ---------- chambers / shards ----------
+var CHAMBERS=[
+ {name:'ARIADNE',eyebrow:'Myth Chamber · The Thread-Giver',
+  text:'Ariadne winds red wool around her wrist. "Take more thread, or take my warning?"',
+  a:['More thread','+45% thread length, re-tied whole.'],b:['Her warning','The Minotaur shows on your map for the rest of the run.'],
+  fa:function(){G.threadMax*=1.45;G.threadBroken=false;toast('The thread is re-tied, longer than before.');},
+  fb:function(){G.minotaurSeen=true;toast('You will always know where he breathes.');}},
+ {name:'DAEDALUS',eyebrow:'Myth Chamber · The Builder',
+  text:'The old builder traces the rings in dust. "I made the walls. I can unmake your fear of them."',
+  a:['Show me the gates','Every gate between rings glows gold for 20 seconds.'],b:['Wings, small ones','Move 18% faster. The wax smells of ash.'],
+  fa:function(){G.gatesGlowUntil=G.time+20;toast('Gold seams bloom in the stone.');},
+  fb:function(){G.speedMul*=1.18;toast('Small wings. Do not fly at the sun.');}},
+ {name:'THESEUS',eyebrow:'Myth Chamber · The One Who Came Before',
+  text:'A bronze shard of a sword, stuck in the floor. It remembers a hand.',
+  a:['Take the shard','Your next collision with the Minotaur stuns him instead of wounding you.'],b:['Leave it, take gold','+3 gold shards. Some stories are not yours.'],
+  fa:function(){G.swordShard=true;toast('The shard hums. One free wound, his.');},
+  fb:function(){G.shards+=3;toast('Gold is also a kind of story.');}},
+ {name:'PASIPHAË',eyebrow:'Myth Chamber · The Mother',
+  text:'A woman sits in the dark, humming a lullaby to something with horns.',
+  a:['Listen','The Minotaur patrols slower, and charges less often. Pity is a door.'],b:['Sing with her','Heal 1 heart. The dark sings back, gently.'],
+  fa:function(){G.minotaurSlow*=0.78;toast('Somewhere, great shoulders lower.');},
+  fb:function(){G.hearts=Math.min(3,G.hearts+1);toast('A heart, returned.');}},
+ {name:'ICARUS',eyebrow:'Myth Chamber · The Fallen',
+  text:'Feathers in the dust, wax in the cracks of the stone. Ash and gold, both.',
+  a:['Gather the ash','Ash blinds the Minotaur: he loses your thread-memory.'],b:['Gather the gold','+4 gold shards, but he smells gold: charges come sooner.'],
+  fa:function(){G.threadMemoryWiped=true;toast('Ash on the thread. He forgets the smell of you.');},
+  fb:function(){G.shards+=4;G.chargeCdMul*=0.7;toast('Gold sings. Hooves answer.');}}
+];
+
+// ---------- game state ----------
+var canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+var mm=document.getElementById('minimap'),mmx=mm.getContext('2d');
+var W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;
+  canvas.width=W*DPR;canvas.height=H*DPR;canvas.style.width=W+'px';canvas.style.height=H+'px';}
+addEventListener('resize',resize);resize();
+
+var G=null;
+function newRun(runSeed){
+  seed=runSeed;
+  var rng=mulberry32(seed);
+  buildMaze(rng);buildWalls();
+  var entrance=cellPos(RINGS-1,Math.floor(SECTORS[RINGS-1]*0.25));
+  // chambers + shards in dead ends (not entrance cell)
+  var spots=deadEnds.filter(function(c){return !(c[0]===RINGS-1&&c[1]===Math.floor(SECTORS[RINGS-1]*0.25))});
+  for(var i=spots.length-1;i>0;i--){var j=Math.floor(rng()*(i+1));var t=spots[i];spots[i]=spots[j];spots[j]=t;}
+  var chambers=[],shardSpots=[];
+  for(i=0;i<spots.length;i++){
+    var p=cellPos(spots[i][0],spots[i][1]);
+    if(chambers.length<CHAMBERS.length)chambers.push({x:p.x,y:p.y,def:CHAMBERS[chambers.length],used:false});
+    else shardSpots.push({x:p.x,y:p.y,taken:false});
+  }
+  while(chambers.length<CHAMBERS.length){ // sparse seed: chamber in a mid-ring cell
+    var cr=1+Math.floor(rng()*3),cs=Math.floor(rng()*SECTORS[cr]),cp=cellPos(cr,cs);
+    chambers.push({x:cp.x,y:cp.y,def:CHAMBERS[chambers.length],used:false});
+  }
+  // a few extra shards mid-ring
+  for(i=0;i<6;i++){var rr=1+Math.floor(rng()*4),ss=Math.floor(rng()*SECTORS[rr]);
+    var pp=cellPos(rr,ss);shardSpots.push({x:pp.x,y:pp.y,taken:false});}
+  G={time:0,over:false,paused:true,hearts:3,shards:0,hasRelic:false,escaped:false,
+     px:entrance.x,py:entrance.y,vx:0,vy:0,face:1,speedMul:1,invuln:0,
+     thread:[{x:entrance.x,y:entrance.y}],threadLen:0,threadMax:95,threadBroken:false,
+     reeling:false,swordShard:false,minotaurSeen:false,gatesGlowUntil:0,
+     minotaurSlow:1,chargeCdMul:1,threadMemoryWiped:false,
+     chambers:chambers,shardSpots:shardSpots,particles:[],
+     mx:0,my:0,mstate:'patrol',mpath:[],mwait:0,mchargeCd:4,mvx:0,mvy:0,mstun:0,mwindup:0,mtarget:null,
+     camx:entrance.x,camy:entrance.y,shake:0,alarm:false,startTime:0};
+  var mstart=cellPos(1,Math.floor(rng()*SECTORS[1]));G.mx=mstart.x;G.my=mstart.y;
+  save.runs++;storeSave();
+  setObjective('Find the center. Steal the relic. Come back.');
+  updateHUD();
+}
+function setObjective(t){document.getElementById('objective').textContent=t;}
+var toastTimer=0;
+function toast(t){var el=document.getElementById('toast');el.textContent=t;el.style.opacity=1;
+  clearTimeout(toastTimer);toastTimer=setTimeout(function(){el.style.opacity=0;},2600);}
+function updateHUD(){
+  document.getElementById('hearts').textContent='♥'.repeat(Math.max(0,G.hearts))+'♡'.repeat(Math.max(0,3-G.hearts));
+  document.getElementById('shards').textContent='◆ '+G.shards+(G.hasRelic?'  ✦ RELIC':'');
+}
+
+// ---------- input: one-thumb drag joystick + keys ----------
+var stick={active:false,id:null,ox:0,oy:0,dx:0,dy:0};
+var keys={};
+addEventListener('keydown',function(e){keys[e.key.toLowerCase()]=1;if(e.key===' ')e.preventDefault();});
+addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=0;});
+canvas.addEventListener('pointerdown',function(e){
+  if(!G||G.paused||G.over)return;
+  stick.active=true;stick.id=e.pointerId;stick.ox=e.clientX;stick.oy=e.clientY;stick.dx=0;stick.dy=0;
+  var b=document.getElementById('stickbase');
+  b.style.display='block';b.style.left=(e.clientX-59)+'px';b.style.top=(e.clientY-59)+'px';
+  document.getElementById('sticknub').style.transform='translate(0,0)';
+});
+addEventListener('pointermove',function(e){
+  if(!stick.active||e.pointerId!==stick.id)return;
+  var dx=e.clientX-stick.ox,dy=e.clientY-stick.oy,d=Math.hypot(dx,dy),max=52;
+  if(d>max){dx*=max/d;dy*=max/d;}
+  stick.dx=dx/max;stick.dy=dy/max;
+  document.getElementById('sticknub').style.transform='translate('+dx+'px,'+dy+'px)';
+});
+function stickEnd(e){if(e.pointerId===stick.id){stick.active=false;stick.dx=0;stick.dy=0;
+  document.getElementById('stickbase').style.display='none';}}
+addEventListener('pointerup',stickEnd);addEventListener('pointercancel',stickEnd);
+var reelBtn=document.getElementById('reel');
+function reelOn(e){e.preventDefault();if(G)G.reeling=true;reelBtn.classList.add('on');}
+function reelOff(){if(G)G.reeling=false;reelBtn.classList.remove('on');}
+reelBtn.addEventListener('pointerdown',reelOn);
+addEventListener('pointerup',reelOff);addEventListener('pointercancel',reelOff);
+
+// ---------- collision ----------
+function collide(x,y,rad){
+  for(var i=0;i<walls.length;i++){
+    var w=walls[i],dx=w.x2-w.x1,dy=w.y2-w.y1;
+    var L2=dx*dx+dy*dy;if(!L2)continue;
+    var t=Math.max(0,Math.min(1,((x-w.x1)*dx+(y-w.y1)*dy)/L2));
+    var cx=w.x1+dx*t,cy=w.y1+dy*t,ddx=x-cx,ddy=y-cy,d=Math.hypot(ddx,ddy);
+    if(d<rad&&d>0.0001){x=cx+ddx/d*rad;y=cy+ddy/d*rad;}
+    else if(d<=0.0001){x+=rad;}
+  }
+  for(i=0;i<pillars.length;i++){
+    var p=pillars[i],px=x-p.x,py=y-p.y,pd=Math.hypot(px,py),min=rad+p.r;
+    if(pd<min&&pd>0.0001){x=p.x+px/pd*min;y=p.y+py/pd*min;}
+  }
+  return{x:x,y:y};
+}
+function burst(x,y,color,n,spd){
+  for(var i=0;i<n;i++){var a=Math.random()*Math.PI*2,s=(0.4+Math.random())*spd;
+    G.particles.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:0.7+Math.random()*0.6,color:color});}
+}
+
+// ---------- choices / endings ----------
+function showChoice(ch){
+  G.paused=true;
+  document.getElementById('choiceeyebrow').textContent=ch.def.eyebrow;
+  document.getElementById('choicetitle').textContent=ch.def.name;
+  document.getElementById('choicetext').textContent=ch.def.text;
+  var box=document.getElementById('choicebtns');box.innerHTML='';
+  [['a',ch.def.fa],['b',ch.def.fb]].forEach(function(pair){
+    var c=ch.def[pair[0]],btn=document.createElement('button');btn.className='choice';
+    btn.innerHTML='<b>'+c[0]+'</b><br>'+c[1];
+    btn.onclick=function(){pair[1]();ch.used=true;
+      document.getElementById('choicepanel').classList.add('hidden');
+      G.paused=false;updateHUD();};
+    box.appendChild(btn);
+  });
+  document.getElementById('choicepanel').classList.remove('hidden');
+}
+function endPanel(eyebrow,title,text,buttons,info){
+  G.over=true;G.paused=true;
+  document.getElementById('endeyebrow').textContent=eyebrow;
+  document.getElementById('endtitle').textContent=title;
+  document.getElementById('endtext').textContent=text;
+  document.getElementById('endinfo').innerHTML=info||'';
+  var box=document.getElementById('endbtns');box.innerHTML='';
+  buttons.forEach(function(b){
+    var btn=document.createElement('button');btn.className=b.primary?'play':'choice';
+    btn.innerHTML=b.label;btn.onclick=b.fn;box.appendChild(btn);
+  });
+  document.getElementById('endpanel').classList.remove('hidden');
+  reelBtn.classList.add('hidden');
+}
+function restart(newSeed){
+  document.getElementById('endpanel').classList.add('hidden');
+  document.getElementById('title').classList.add('hidden');
+  newRun(newSeed);G.paused=false;reelBtn.classList.remove('hidden');
+  toast('The rings have turned. Seed '+seed+'.');
+}
+function monolithLine(){
+  var m=save.monolith;
+  return 'MONOLITH — gold '+m.gold+' · ash '+m.ash+' · temple '+(m.temple>0?'gilded ×'+m.temple:'bare stone')+
+    '<br>Escapes '+save.escapes+' · relics '+save.relics+' · shards banked '+save.shardsBanked+
+    (save.bestTime?' · best return '+save.bestTime.toFixed(0)+'s':'')+
+    '<br><a class="door" href="../monolith/">Visit MONOLITH</a> · <a class="door" href="../">Gaia</a>';
+}
+function charonToll(){
+  var secs=G.time;
+  endPanel('Charon · The Door','THE TOLL',
+    'You stand in daylight with the relic burning cold in your hands. Charon holds out one grey palm. "One shard for the crossing you already made. Or run, and see what the dark keeps."',
+    [{label:'<b>Pay the toll</b> — 1 gold shard. The relic goes to MONOLITH whole.',fn:function(){finishEscape(true,secs);}},
+     {label:'<b>Refuse and run</b> — keep the relic, lose half your shards to the dark.',fn:function(){finishEscape(false,secs);}}],
+    'Shards in hand: ◆ '+G.shards);
+}
+function finishEscape(paid,secs){
+  var kept=G.shards;
+  if(paid){kept=Math.max(0,G.shards-1);save.monolith.gold+=2;save.monolith.temple+=1;
+    save.monolith.lastReturn='relic, toll paid';}
+  else{kept=Math.floor(G.shards/2);save.monolith.ash+=2;save.monolith.lastReturn='relic, toll refused';}
+  save.escapes++;save.relics++;save.shardsBanked+=kept;
+  if(!save.bestTime||secs<save.bestTime)save.bestTime=secs;
+  storeSave();
+  endPanel('Daylight','YOU CAME BACK',
+    paid?'The coin sinks. Behind you the rings go quiet. In MONOLITH the temple roof catches first light — gold, because you paid.'
+        :'You run. The dark keeps its half. In MONOLITH, ash settles on the temple steps — the city remembers a refusal.',
+    [{label:'▶ ENTER AGAIN — new rings',primary:true,fn:function(){restart(Math.floor(Math.random()*1e9));}},
+     {label:'Same seed, faster',fn:function(){restart(seed);}}],
+    monolithLine());
+}
+function die(){
+  save.monolith.ash+=1;save.monolith.lastReturn='did not return';storeSave();
+  endPanel('The Center Keeps','THE THREAD ENDS',
+    'Hooves, then dark. Ariadne gathers what is left of the thread. In MONOLITH they will light a lamp and not say your name.',
+    [{label:'▶ ENTER AGAIN — new rings',primary:true,fn:function(){restart(Math.floor(Math.random()*1e9));}},
+     {label:'Same seed, learn it',fn:function(){restart(seed);}}],
+    monolithLine());
+}
+
+// ---------- update ----------
+function update(dt){
+  if(!G||G.paused||G.over)return;
+  G.time+=dt;
+  if(G.invuln>0)G.invuln-=dt;
+  if(G.shake>0)G.shake=Math.max(0,G.shake-dt*2.2);
+  // movement input
+  var ix=stick.dx,iy=stick.dy;
+  if(keys['a']||keys['arrowleft'])ix-=1; if(keys['d']||keys['arrowright'])ix+=1;
+  if(keys['w']||keys['arrowup'])iy-=1; if(keys['s']||keys['arrowdown'])iy+=1;
+  var im=Math.hypot(ix,iy); if(im>1){ix/=im;iy/=im;}
+  var reeling=(G.reeling||keys['r']||keys[' '])&&G.thread.length>1;
+  if(reeling){
+    // wind the thread: run it backward, consuming it (Daedalus tension, Livia return)
+    var budget=3.4*dt;
+    while(budget>0&&G.thread.length>1){
+      var target=G.thread[G.thread.length-2];
+      var dx=target.x-G.px,dy=target.y-G.py,d=Math.hypot(dx,dy);
+      if(d<0.05){G.thread.pop();continue;}
+      var step=Math.min(d,budget);
+      G.px+=dx/d*step;G.py+=dy/d*step;budget-=step;
+      if(step>=d-0.001)G.thread.pop();
+    }
+    G.face=(G.thread.length>1&&G.thread[G.thread.length-2].x<G.px)?-1:1;
+    recomputeThreadLen();
+  }else{
+    var spd=2.05*G.speedMul;
+    var nx=G.px+ix*spd*dt, ny=G.py+iy*spd*dt;
+    var c=collide(nx,ny,0.17);G.px=c.x;G.py=c.y;
+    if(Math.abs(ix)>0.08)G.face=ix>0?1:-1;
+    // lay thread
+    if(!G.threadBroken){
+      var last=G.thread[G.thread.length-1];
+      var dd=Math.hypot(G.px-last.x,G.py-last.y);
+      if(dd>0.16){
+        G.thread.push({x:G.px,y:G.py});G.threadLen+=dd;
+        if(G.threadLen>G.threadMax){
+          // SNAP: oldest half is lost to the dark
+          var cut=Math.floor(G.thread.length/2);
+          var lost=G.thread.splice(0,cut);
+          burst(lost[lost.length-1].x,lost[lost.length-1].y,'#b3392f',16,1.2);
+          recomputeThreadLen();G.shake=0.7;
+          toast('The thread SNAPS. Half your road home is gone.');
+        }else if(G.threadLen>G.threadMax*0.85&&!G.warned){
+          G.warned=true;toast('The thread sings with tension. It will not stretch forever.');
+        }
+      }
+    }
+  }
+  // shards
+  G.shardSpots.forEach(function(s){
+    if(!s.taken&&Math.hypot(s.x-G.px,s.y-G.py)<0.34){
+      s.taken=true;G.shards++;burst(s.x,s.y,'#f3d98b',10,1);updateHUD();
+      toast('Gold shard ◆ '+G.shards);
+    }
+  });
+  // chambers
+  for(var i=0;i<G.chambers.length;i++){
+    var ch=G.chambers[i];
+    if(!ch.used&&Math.hypot(ch.x-G.px,ch.y-G.py)<0.42){showChoice(ch);return;}
+  }
+  // relic
+  if(!G.hasRelic&&Math.hypot(G.px,G.py)<0.42){
+    G.hasRelic=true;G.alarm=true;updateHUD();G.shake=0.8;
+    burst(0,0,'#f3d98b',36,2);
+    setObjective('THE RELIC IS YOURS — RUN THE THREAD HOME');
+    toast('The relic is cold and heavy. Somewhere, hooves turn toward you.');
+    G.mstate='chase';G.mpath=[];
+  }
+  // escape: outside outer ring at entrance with relic
+  var rad=Math.hypot(G.px,G.py);
+  if(G.hasRelic&&rad>ringOuter(RINGS-1)+0.25){charonToll();return;}
+  if(!G.hasRelic&&rad>ringOuter(RINGS-1)+0.9){ // wandered out empty-handed: nudge back
+    var a=Math.atan2(G.py,G.px);
+    G.px=Math.cos(a)*(ringOuter(RINGS-1)+0.9);G.py=Math.sin(a)*(ringOuter(RINGS-1)+0.9);
+  }
+  updateMinotaur(dt);
+  // particles
+  G.particles=G.particles.filter(function(p){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;return p.life>0;});
+  // camera
+  G.camx+=(G.px-G.camx)*Math.min(1,dt*4.5);
+  G.camy+=(G.py-G.camy)*Math.min(1,dt*4.5);
+  // thread bar
+  var pct=Math.min(100,G.threadLen/G.threadMax*100);
+  document.getElementById('threadbar').style.width=pct+'%';
+}
+function recomputeThreadLen(){
+  var L=0;for(var i=1;i<G.thread.length;i++)L+=Math.hypot(G.thread[i].x-G.thread[i-1].x,G.thread[i].y-G.thread[i-1].y);
+  G.threadLen=L;if(L<G.threadMax*0.7)G.warned=false;
+}
+function updateMinotaur(dt){
+  var distP=Math.hypot(G.px-G.mx,G.py-G.my);
+  if(G.mstun>0){G.mstun-=dt;return;}
+  if(G.mwindup>0){
+    G.mwindup-=dt;
+    if(G.mwindup<=0){G.mstate='charging';}
+    return;
+  }
+  if(G.mstate==='charging'){
+    var step=4.6*dt;
+    var nx=G.mx+G.mvx*step,ny=G.my+G.mvy*step;
+    var c=collide(nx,ny,0.30);
+    var blocked=Math.hypot(c.x-nx,c.y-ny)>0.02;
+    G.mx=c.x;G.my=c.y;
+    burst(G.mx,G.my,'#8a7a5c',1,0.5);
+    if(blocked){
+      // charge into stone/pillar: stun, ash + gold (Calliope)
+      G.mstate='patrol';G.mstun=2.6;G.mchargeCd=5*G.chargeCdMul;G.shake=1;
+      G.shards+=1;updateHUD();
+      burst(G.mx,G.my,'#f3d98b',22,1.8);burst(G.mx,G.my,'#9a938a',16,1.2);
+      toast('He hits the stone. Ash, gold, and time — RUN. (+◆1)');
+      return;
+    }
+    if(distP<0.42)hitPlayer();
+    G.mchargeT=(G.mchargeT||0)+dt;
+    if(G.mchargeT>1.4){G.mchargeT=0;G.mstate='chase';G.mchargeCd=4.5*G.chargeCdMul;}
+    return;
+  }
+  // decide state
+  var senses=G.alarm||distP<2.6;
+  if(senses&&G.mstate==='patrol'){G.mstate='chase';G.mpath=[];}
+  if(!G.alarm&&distP>4.2&&G.mstate==='chase'){G.mstate='patrol';G.mpath=[];}
+  if(G.mchargeCd>0)G.mchargeCd-=dt;
+  // charge trigger: close, roughly aligned, cooldown ready
+  if(G.mstate==='chase'&&distP<2.3&&distP>0.7&&G.mchargeCd<=0){
+    G.mwindup=0.62;G.mchargeT=0;
+    var dx=(G.px-G.mx)/distP,dy=(G.py-G.my)/distP;
+    G.mvx=dx;G.mvy=dy;G.shake=Math.max(G.shake,0.35);
+    toast('He lowers his horns — MOVE, or give him a pillar.');
+    return;
+  }
+  // path following
+  G.mwait-=dt;
+  if(!G.mpath.length||G.mwait<=0){
+    G.mwait=1.1;
+    var from=cellOf(G.mx,G.my),to;
+    if(G.mstate==='chase'){
+      // thread memory (Daedalus): sometimes he hunts the thread, not you
+      if(!G.threadMemoryWiped&&G.thread.length>14&&Math.random()<0.38){
+        var tp=G.thread[Math.floor(G.thread.length*(0.35+Math.random()*0.4))];
+        to=cellOf(tp.x,tp.y);
+      }else to=cellOf(G.px,G.py);
+    }else{
+      var rr=Math.floor(Math.random()*3); // patrol inner rings
+      to=[rr,Math.floor(Math.random()*SECTORS[rr])];
+    }
+    G.mpath=bfsPath(from,to).slice(1);
+  }
+  if(G.mpath.length){
+    var t=G.mpath[0],dx2=t.x-G.mx,dy2=t.y-G.my,d=Math.hypot(dx2,dy2);
+    var spd=(G.mstate==='chase'?(G.alarm?1.72:1.5):1.05)*G.minotaurSlow;
+    if(d<0.08)G.mpath.shift();
+    else{
+      var c2=collide(G.mx+dx2/d*spd*dt,G.my+dy2/d*spd*dt,0.30);
+      G.mx=c2.x;G.my=c2.y;
+    }
+  }
+  if(distP<0.42)hitPlayer();
+}
+function hitPlayer(){
+  if(G.invuln>0||G.over)return;
+  if(G.swordShard){
+    G.swordShard=false;G.mstun=2.2;G.mstate='patrol';G.invuln=1.6;G.shake=0.8;
+    burst(G.mx,G.my,'#cfd6dd',20,1.6);
+    toast('The bronze shard bites. He reels — go!');
+    return;
+  }
+  G.hearts--;G.invuln=1.8;G.shake=1;updateHUD();
+  burst(G.px,G.py,'#b3392f',18,1.6);
+  // knockback away
+  var dx=G.px-G.mx,dy=G.py-G.my,d=Math.hypot(dx,dy)||1;
+  var c=collide(G.px+dx/d*0.7,G.py+dy/d*0.7,0.17);G.px=c.x;G.py=c.y;
+  if(G.hearts<=0){die();return;}
+  toast('Horns. ♥ '+G.hearts+' left. The thread still holds.');
+}
+
+// ---------- draw ----------
+function draw(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle='#0b0906';ctx.fillRect(0,0,W,H);
+  if(!G)return;
+  var scale=Math.min(W,H)/7.4; // ~7.4 world units across the short side
+  var shx=G.shake?(Math.random()-0.5)*10*G.shake:0, shy=G.shake?(Math.random()-0.5)*10*G.shake:0;
+  var ox=W/2-G.camx*scale+shx, oy=H/2-G.camy*scale+shy;
+  function X(x){return ox+x*scale} function Y(y){return oy+y*scale}
+  // floor rings
+  for(var r=RINGS-1;r>=0;r--){
+    ctx.beginPath();ctx.arc(X(0),Y(0),ringOuter(r)*scale,0,Math.PI*2);
+    ctx.fillStyle=r%2?'#171208':'#1d160b';ctx.fill();
+  }
+  ctx.beginPath();ctx.arc(X(0),Y(0),CENTER_R*scale,0,Math.PI*2);
+  ctx.fillStyle=G.hasRelic?'#241a0c':'#2c1f0a';ctx.fill();
+  // entrance light
+  var ea=ENTRANCE_ANGLE, ex=Math.cos(ea)*(ringOuter(RINGS-1)+0.7), ey=Math.sin(ea)*(ringOuter(RINGS-1)+0.7);
+  var grad=ctx.createRadialGradient(X(ex),Y(ey),0,X(ex),Y(ey),scale*1.6);
+  grad.addColorStop(0,'rgba(255,243,214,.5)');grad.addColorStop(1,'rgba(255,243,214,0)');
+  ctx.fillStyle=grad;ctx.beginPath();ctx.arc(X(ex),Y(ey),scale*1.6,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#fff3d6';ctx.font='italic '+Math.max(11,scale*0.22)+'px Georgia';ctx.textAlign='center';
+  ctx.fillText(G.hasRelic?'CHARON WAITS':'the door',X(ex),Y(ey)+scale*0.55);
+  // thread
+  if(G.thread.length>1){
+    ctx.beginPath();ctx.moveTo(X(G.thread[0].x),Y(G.thread[0].y));
+    for(var i=1;i<G.thread.length;i++)ctx.lineTo(X(G.thread[i].x),Y(G.thread[i].y));
+    var tension=G.threadLen/G.threadMax;
+    ctx.strokeStyle=tension>0.85?'rgba(255,90,70,.95)':'rgba(214,69,56,.85)';
+    ctx.lineWidth=tension>0.85?2.6:2;ctx.stroke();
+    ctx.strokeStyle='rgba(243,217,139,.35)';ctx.lineWidth=5;ctx.globalAlpha=0.35;ctx.stroke();ctx.globalAlpha=1;
+  }
+  // shards + chambers
+  G.shardSpots.forEach(function(s){
+    if(s.taken)return;
+    ctx.save();ctx.translate(X(s.x),Y(s.y));ctx.rotate(G.time*1.4);
+    ctx.fillStyle='#f3d98b';var q=scale*0.11;
+    ctx.beginPath();ctx.moveTo(0,-q);ctx.lineTo(q*0.6,0);ctx.lineTo(0,q);ctx.lineTo(-q*0.6,0);ctx.closePath();ctx.fill();
+    ctx.restore();
+  });
+  G.chambers.forEach(function(ch){
+    if(ch.used)return;
+    var pulse=0.75+Math.sin(G.time*2.4)*0.25;
+    ctx.beginPath();ctx.arc(X(ch.x),Y(ch.y),scale*0.3*pulse,0,Math.PI*2);
+    ctx.strokeStyle='rgba(201,169,110,.8)';ctx.lineWidth=1.6;ctx.stroke();
+    ctx.fillStyle='#e8cc91';ctx.font='small-caps '+Math.max(10,scale*0.2)+'px Georgia';ctx.textAlign='center';
+    ctx.fillText(ch.def.name,X(ch.x),Y(ch.y)-scale*0.36);
+    ctx.font=Math.max(12,scale*0.3)+'px Georgia';ctx.fillText('✧',X(ch.x),Y(ch.y)+scale*0.1);
+  });
+  // relic
+  if(!G.hasRelic){
+    var rp=0.8+Math.sin(G.time*3)*0.2;
+    ctx.beginPath();ctx.arc(X(0),Y(0),scale*0.34*rp,0,Math.PI*2);
+    ctx.strokeStyle='rgba(243,217,139,.9)';ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle='#fff3d6';ctx.font=Math.max(16,scale*0.42)+'px Georgia';ctx.textAlign='center';
+    ctx.fillText('✦',X(0),Y(0)+scale*0.15);
+  }
+  // gates glow (Daedalus choice)
+  if(G.time<G.gatesGlowUntil){
+    ctx.strokeStyle='rgba(243,217,139,.75)';ctx.lineWidth=3;
+    for(var gr=0;gr<RINGS-1;gr++)for(var gs=0;gs<SECTORS[gr];gs++){
+      for(var k=0;k<SECTORS[gr+1];k++){
+        if(Math.floor(k*SECTORS[gr]/SECTORS[gr+1])!==gs)continue;
+        if(!hasEdge(gr,gs,[gr+1,k]))continue;
+        var a=(k+0.5)/SECTORS[gr+1]*Math.PI*2,rad=ringOuter(gr);
+        ctx.beginPath();ctx.arc(X(0),Y(0),rad*scale,a-0.09,a+0.09);ctx.stroke();
+      }
+    }
+  }
+  // walls: sprite-stacked stone (offset layers, house style)
+  for(var layer=3;layer>=0;layer--){
+    ctx.beginPath();
+    var off=layer*scale*0.035;
+    for(i=0;i<walls.length;i++){
+      var w=walls[i];
+      ctx.moveTo(X(w.x1),Y(w.y1)-off);ctx.lineTo(X(w.x2),Y(w.y2)-off);
+    }
+    ctx.strokeStyle=['#e8cc91','#a8895a','#5c4a2c','#33270f'][layer];
+    ctx.lineWidth=layer===0?2:Math.max(3,scale*0.09);
+    ctx.lineCap='round';ctx.stroke();
+  }
+  // pillars: stacked discs
+  pillars.forEach(function(p){
+    for(var l=0;l<5;l++){
+      ctx.beginPath();
+      ctx.ellipse(X(p.x),Y(p.y)-l*scale*0.07,scale*p.r*(1-l*0.09),scale*p.r*0.55*(1-l*0.09),0,0,Math.PI*2);
+      ctx.fillStyle=['#4a3a20','#5c4a2c','#6e5836','#a8895a','#e8cc91'][l];ctx.fill();
+    }
+  });
+  // particles
+  G.particles.forEach(function(p){
+    ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;
+    ctx.fillRect(X(p.x)-2,Y(p.y)-2,4,4);ctx.globalAlpha=1;
+  });
+  drawMinotaur(X,Y,scale);
+  drawPlayer(X,Y,scale);
+  // darkness vignette, tighter after the alarm
+  var vr=Math.max(W,H)*(G.alarm?0.62:0.78);
+  var vg=ctx.createRadialGradient(W/2,H/2,vr*0.35,W/2,H/2,vr);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(2,1,0,.88)');
+  ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  drawMinimap();
+}
+function drawPlayer(X,Y,scale){
+  var x=X(G.px),y=Y(G.py),s=scale;
+  if(G.invuln>0&&Math.floor(G.time*14)%2===0)ctx.globalAlpha=0.35;
+  ctx.fillStyle='rgba(0,0,0,.45)';
+  ctx.beginPath();ctx.ellipse(x,y+s*0.16,s*0.2,s*0.08,0,0,Math.PI*2);ctx.fill();
+  // cloak
+  ctx.fillStyle=G.hasRelic?'#7a5a1e':'#5c2e3a';
+  ctx.beginPath();ctx.moveTo(x,y-s*0.34);
+  ctx.lineTo(x+s*0.2*G.face,y+s*0.18);ctx.lineTo(x-s*0.2*G.face,y+s*0.18);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#e8c9a0';ctx.beginPath();ctx.arc(x,y-s*0.38,s*0.13,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#2c1f14';ctx.beginPath();ctx.arc(x,y-s*0.44,s*0.13,Math.PI,Math.PI*2);ctx.fill();
+  // thread spool
+  ctx.fillStyle='#d64538';ctx.beginPath();ctx.arc(x+s*0.17*G.face,y-s*0.05,s*0.07,0,Math.PI*2);ctx.fill();
+  if(G.hasRelic){ctx.fillStyle='#fff3d6';ctx.font=Math.max(13,s*0.3)+'px Georgia';ctx.textAlign='center';
+    ctx.fillText('✦',x,y-s*0.62);}
+  ctx.globalAlpha=1;
+}
+function drawMinotaur(X,Y,scale){
+  var x=X(G.mx),y=Y(G.my),s=scale;
+  var wind=G.mwindup>0?(Math.random()-0.5)*s*0.08:0;
+  x+=wind;
+  ctx.fillStyle='rgba(0,0,0,.5)';
+  ctx.beginPath();ctx.ellipse(x,y+s*0.24,s*0.34,s*0.12,0,0,Math.PI*2);ctx.fill();
+  // body
+  ctx.fillStyle=G.mstun>0?'#6e5a44':'#4a3220';
+  ctx.beginPath();ctx.ellipse(x,y,s*0.3,s*0.36,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#5c4030';
+  ctx.beginPath();ctx.ellipse(x,y-s*0.1,s*0.24,s*0.2,0,0,Math.PI*2);ctx.fill();
+  // horns
+  ctx.strokeStyle='#e8dfcd';ctx.lineWidth=Math.max(2.5,s*0.06);ctx.lineCap='round';
+  [-1,1].forEach(function(side){
+    ctx.beginPath();ctx.moveTo(x+side*s*0.16,y-s*0.42);
+    ctx.quadraticCurveTo(x+side*s*0.44,y-s*0.52,x+side*s*0.48,y-s*0.78);ctx.stroke();
+  });
+  // bull head
+  ctx.fillStyle='#3a2818';
+  ctx.beginPath();ctx.ellipse(x,y-s*0.36,s*0.2,s*0.24,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#241708';
+  ctx.beginPath();ctx.ellipse(x,y-s*0.18,s*0.13,s*0.1,0,0,Math.PI*2);ctx.fill();
+  // eyes
+  ctx.fillStyle=G.mstate==='chase'||G.mwindup>0||G.mstate==='charging'?'#ff5a46':'#e8cc91';
+  [-1,1].forEach(function(side){ctx.beginPath();ctx.arc(x+side*s*0.09,y-s*0.42,s*0.035,0,Math.PI*2);ctx.fill();});
+  if(G.mstun>0){ctx.fillStyle='#f3d98b';ctx.font=Math.max(12,s*0.28)+'px Georgia';ctx.textAlign='center';
+    ctx.fillText('✧ ✧',x,y-s*0.95);}
+  if(G.mwindup>0){ctx.strokeStyle='rgba(255,90,70,.8)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(x,y,s*0.55,0,Math.PI*2);ctx.stroke();}
+}
+function drawMinimap(){
+  var S=184,c=S/2,sc=c/(ringOuter(RINGS-1)+0.9);
+  mmx.clearRect(0,0,S,S);
+  mmx.fillStyle='rgba(8,6,3,.72)';mmx.beginPath();mmx.arc(c,c,c-2,0,Math.PI*2);mmx.fill();
+  mmx.strokeStyle='rgba(201,169,110,.4)';mmx.lineWidth=1.4;
+  for(var r=0;r<RINGS;r++){mmx.beginPath();mmx.arc(c,c,ringOuter(r)*sc,0,Math.PI*2);mmx.stroke();}
+  // thread on map
+  if(G.thread.length>1){mmx.beginPath();
+    mmx.moveTo(c+G.thread[0].x*sc,c+G.thread[0].y*sc);
+    for(var i=1;i<G.thread.length;i++)mmx.lineTo(c+G.thread[i].x*sc,c+G.thread[i].y*sc);
+    mmx.strokeStyle='rgba(214,69,56,.9)';mmx.lineWidth=1.6;mmx.stroke();}
+  if(!G.hasRelic){mmx.fillStyle='#fff3d6';mmx.beginPath();mmx.arc(c,c,3.4,0,Math.PI*2);mmx.fill();}
+  var distP=Math.hypot(G.px-G.mx,G.py-G.my);
+  if(G.minotaurSeen||distP<3||G.mstate==='charging'){
+    mmx.fillStyle='#ff5a46';mmx.beginPath();mmx.arc(c+G.mx*sc,c+G.my*sc,3.6,0,Math.PI*2);mmx.fill();}
+  mmx.fillStyle='#f3d98b';mmx.beginPath();mmx.arc(c+G.px*sc,c+G.py*sc,3.6,0,Math.PI*2);mmx.fill();
+  mmx.strokeStyle='rgba(201,169,110,.65)';mmx.beginPath();mmx.arc(c,c,c-2,0,Math.PI*2);mmx.stroke();
+}
+
+// ---------- loop / boot ----------
+var lastT=performance.now();
+function frame(now){
+  var dt=Math.min(0.05,(now-lastT)/1000);lastT=now;
+  update(dt);draw();
+  requestAnimationFrame(frame);
+}
+newRun(seed);G.paused=true;
+document.getElementById('seedinfo').textContent='Seed '+seed+(seed===dailySeed?' · today\'s rings':'')+' · ?seed= any number turns new rings';
+document.getElementById('saveinfo').innerHTML=save.escapes||save.runs>1?monolithLine():'First run is free. No obol at this door — Charon collects on the way out.';
+document.getElementById('play').onclick=function(){
+  document.getElementById('title').classList.add('hidden');
+  G.paused=false;reelBtn.classList.remove('hidden');
+  toast('Drag to walk. The thread follows you. Hold REEL to run it home.');
+};
+if(params.get('play')==='1'){document.getElementById('play').onclick();}
+requestAnimationFrame(frame);
+// test hooks (headless verification)
+window.__labyrinth={get G(){return G},newRun:newRun,restart:restart,cellOf:cellOf,bfsPath:bfsPath,
+  walls:function(){return walls.length},deadEnds:function(){return deadEnds.length}};
+</script>
+<script data-goatcounter="https://gaia.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>
