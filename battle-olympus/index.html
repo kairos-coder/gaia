@@ -302,6 +302,7 @@ function feelTimeScale(now,rawDt){
  if(scale<1){const shift=rawDt*1000*(1-scale),sv=v=>v>now-250?v+shift:v;
   windupAt=windupAt?sv(windupAt):0;enemyAtkAt=sv(enemyAtkAt);guardUntil=sv(guardUntil);
   boltAt=sv(boltAt);boltWarnUntil=boltWarnUntil?sv(boltWarnUntil):0;banishAt=sv(banishAt);
+  if(typeof zeusCloud!=='undefined'){zeusCloud.until=zeusCloud.until?sv(zeusCloud.until):0;zeusCloud.nextAt=zeusCloud.nextAt?sv(zeusCloud.nextAt):0;zeusCloud.volleyAt=zeusCloud.volleyAt?sv(zeusCloud.volleyAt):0;for(const b of zeusBolts)b.warnUntil=sv(b.warnUntil)}
   /* banishWarnUntil deliberately NOT shifted (see header) */
   heroActUntil=sv(heroActUntil);if(heroActStart>now-2000)heroActStart+=shift;
   comboUntil=sv(comboUntil);lastHit=sv(lastHit);
@@ -368,7 +369,7 @@ window.PUGNA_FEEL={FEEL,dodge,hitstop:feelHitstop,
  snapshot:()=>({now:performance.now(),px,py,ex,ey,php,ehp,energy,level,gateOpen,over,
   phase,truce,difficulty,face,combo,windupAt,enemyAtkAt,guardUntil,banishWarnUntil,boltWarnUntil,
   heroStaggerUntil,enemyStaggerUntil,enemyPoise,dodgeUntil,dodgeIframeUntil,dodgeCdUntil,
-  hitstopUntil,slowmoUntil,victoryUntil,heroTilt,enemyTilt}),
+  hitstopUntil,slowmoUntil,victoryUntil,heroTilt,enemyTilt,zeusCloudState:typeof zeusCloud!=='undefined'?zeusCloud.state:'?',zeusCloudSide:typeof zeusCloud!=='undefined'?zeusCloud.side:0,zeusLift:typeof zeusCloud!=='undefined'?zeusCloud.lift:0,zeusBolts:typeof zeusBolts!=='undefined'?zeusBolts.length:0}),
  stage:o=>{for(const k of['px','py','ex','ey','php','ehp','energy','enemyAtkAt','windupAt',
    'guardUntil','banishWarnUntil','boltWarnUntil','phase','truce','gateOpen','difficulty'])
   if(k in o)eval(k+'=o[k]');return window.PUGNA_FEEL.snapshot()}};
@@ -379,6 +380,133 @@ let particles=[],enemyFlash=0,heroFlash=0,combo=0,comboUntil=0,windupAt=0,shootS
 /* dimensional throne room (Ring 12) */
 let throneAt=0,zeusPhase=1,boltAt=0,boltX=0,boltY=0,boltWarnUntil=0;
 let banishAt=0,banishWarnUntil=0,banishX=0,banishY=0,banishCount=0,zeusHpSaved=null,clearedOnce=Array(12).fill(false);
+/* ZEUS_CLOUD_LANE — Matthew 2026-12-17: expand the throne room, Zeus goes
+   up into the clouds left/right and you dodge thunderbolts.
+   Loop: grounded fight -> Zeus rises to a cloud bank (alternating sides,
+   untouchable) -> telegraphed thunderbolt volley at your feet (dodge for
+   score, guard to cut damage) -> he descends, vulnerable, strike window.
+   Harder by phase: more bolts, faster volleys, shorter warnings, double
+   strikes in Phase III. Banishment and the hunting bolt never overlap a
+   cloud volley — one exam question at a time. Ascent only. */
+let zeusCloud={state:'ground',until:0,nextAt:0,side:1,x:0,y:0,volleyAt:0,shots:0,lift:0};
+let zeusBolts=[]; // {x,y,warnUntil,dmg} telegraphed thunderbolts
+const ZEUS_CLOUD_TUNING={
+ easy:{first:6800,cooldown:[6500,5600,4600],cloudMs:[2600,3200,3800],shots:[2,3,5],interval:[640,560,470],warn:[720,680,600],dmg:[10,13,16]},
+ normal:{first:5200,cooldown:[5600,4700,3800],cloudMs:[3000,3600,4200],shots:[3,4,6],interval:[560,490,420],warn:[620,580,520],dmg:[14,17,21]}};
+const zeusTuning=()=>ZEUS_CLOUD_TUNING[difficulty];
+function zeusCloudReset(now){zeusCloud={state:'ground',until:0,nextAt:now+zeusTuning().first,
+ side:Math.random()<.5?-1:1,x:ex,y:ey,volleyAt:0,shots:0,lift:0};zeusBolts=[]}
+function zeusCloudActive(){return !isDown()&&level===11&&!gateOpen&&ehp>0&&zeusCloud.state!=='ground'}
+function zeusCloudUntouchable(){return zeusCloudActive()&&(zeusCloud.state==='rise'||zeusCloud.state==='cloud')}
+function zeusBoltTarget(i){
+ /* first bolt hunts your feet; later bolts bracket where you are running */
+ const pp=polar(px,py);
+ const off=i===0?0:(i%2?1:-1)*(.16+.10*Math.random());
+ const rn=Math.max(.05,Math.min(.45,pp.rn+(i===0?0:(Math.random()-.5)*.10)));
+ return at(rn,pp.ang+off)}
+function zeusSpawnBolt(now,i){
+ const t=zeusBoltTarget(i),T=zeusTuning();
+ zeusBolts.push({x:t.x,y:t.y,warnUntil:now+T.warn[zeusPhase-1],dmg:T.dmg[zeusPhase-1]});
+ floater('⚡',t.x,t.y-30,'#ffe9a8');tone(900,1500,.22,'triangle',.09)}
+function zeusBoltStrike(now,b){
+ sfx.thunder();shake=Math.max(shake,7);
+ burst(b.x,b.y-8,34,['#ffe9a8','#fff6d8','#c9b8ff'],46,900,52);
+ floaterBig('⚡',b.x,b.y-44,'#ffe9a8');
+ const d=Math.hypot(px-b.x,py-b.y);
+ if(d<36){
+  if(feelDodging(now)){feelDodgeEvade(now);hud();return}
+  let dmg=b.dmg;const guarded=now<guardUntil;if(guarded)dmg=Math.round(dmg/3);
+  php-=dmg;heroFlash=now+180;combo=0;feelHeroHurt(now,guarded,b.x,b.y,true);
+  floater((guarded?'🛡️ ':'')+'⚡ -'+dmg+' HP',px,py-40,'#ff8a6a');
+  if(!guarded){sfx.hurt();$('hurt').style.opacity=.9;setTimeout(()=>hud(),180)}
+  buzz(guarded?25:70);hud();
+  if(php<=0&&!over){over=true;finishRun(false);sfx.lose();$('banner').classList.remove('hidden');
+   $('banner').innerHTML=`The storm takes the house at the throne.<br><small style="font-size:15px">Zeus keeps Olympus — this time.</small>`+runSummary()+`<br><button onclick="location.reload()">Climb again</button>`}
+ }else if(d>=48){ /* clean dodge: the sky pays respect */
+  const pts=Math.round(15*mode().score);score+=pts;updateTimer();
+  floater('⚡ DODGED +'+pts,b.x,b.y-40,'#9fe8a8')}}
+function zeusCloudTick(now,dt){
+ /* bolts always resolve, even as he descends */
+ if(zeusBolts.length){const due=zeusBolts.filter(b=>now>=b.warnUntil);
+  zeusBolts=zeusBolts.filter(b=>now<b.warnUntil);
+  for(const b of due){zeusBoltStrike(now,b);if(over)return}}
+ if(isDown()||level!==11||gateOpen||over||ehp<=0)return;
+ const T=zeusTuning(),zc=zeusCloud;
+ if(zc.state==='ground'){
+  zc.lift=Math.max(0,zc.lift-dt*2.2);
+  if(now>=zc.nextAt&&!banishWarnUntil){
+   zc.side*=-1; /* left, then right, then left — read the sky */
+   const pp=polar(px,py),anchor=at(.24,pp.ang-zc.side*1.0); /* sign flips: +angle projects screen-left */
+   zc.x=anchor.x;zc.y=anchor.y;zc.state='rise';zc.until=now+750;zc.shots=0;
+   windupAt=0;enemyAtkAt=now+2600;boltWarnUntil=0;boltAt=now+3200;
+   sfx.thunder();shake=Math.max(shake,8);buzz([50,40,80]);
+   floaterBig(zc.side<0?'☁️ ZEUS — LEFT CLOUD':'☁️ ZEUS — RIGHT CLOUD',ex,ey-84,'#ffe9a8');
+   burst(ex,ey-24,44,['#e8ecf8','#c9b8ff','#ffe9a8'],44,1100,36);
+   msg('☁️ Zeus rises into the '+(zc.side<0?'left':'right')+' cloud — too high to strike. Watch the gold circles and dodge his thunderbolts!');
+   hud()}
+  return}
+ if(zc.state==='rise'){
+  zc.lift=Math.min(1,zc.lift+dt*1.9);
+  ex+=(zc.x-ex)*Math.min(1,dt*3.4);ey+=(zc.y-ey)*Math.min(1,dt*3.4);
+  if(now>=zc.until){zc.state='cloud';zc.until=now+T.cloudMs[zeusPhase-1];zc.volleyAt=now+420}
+  return}
+ if(zc.state==='cloud'){
+  zc.lift=1;
+  const sway=at(.24,polar(zc.x,zc.y).ang+Math.sin(now/900)*.05);
+  ex+=(sway.x-ex)*Math.min(1,dt*2.4);ey+=(sway.y-ey)*Math.min(1,dt*2.4);
+  const total=T.shots[zeusPhase-1];
+  if(zc.shots<total&&now>=zc.volleyAt){
+   zeusSpawnBolt(now,zc.shots);
+   if(zeusPhase===3&&zc.shots%2===1)zeusSpawnBolt(now,zc.shots+10); /* Phase III doubles */
+   zc.shots++;zc.volleyAt=now+T.interval[zeusPhase-1]}
+  if(now>=zc.until&&zc.shots>=total){
+   zc.state='fall';zc.until=now+680;enemyAtkAt=now+1500;
+   floaterBig('⚡ ZEUS DESCENDS — STRIKE NOW!',ex,ey-84,'#9fe8a8');
+   msg('⚡ The cloud breaks — Zeus descends! He is vulnerable: close in and strike before he gathers the sky again.');
+   hud()}
+  return}
+ if(zc.state==='fall'){
+  zc.lift=Math.max(0,1-(zc.until-now)/680);
+  if(now>=zc.until){zc.state='ground';zc.lift=0;
+   zc.nextAt=now+T.cooldown[zeusPhase-1]+Math.random()*900;boltAt=Math.max(boltAt,now+1600)}
+  return}}
+function drawZeusCloudBank(cx2,cy2,w2,active,now){
+ x.save();
+ const dark=zeusPhase===3;
+ for(let i=0;i<7;i++){
+  const ox=(i-3)*w2*.16+Math.sin(now/1400+i*1.7)*5,oy=Math.sin(i*2.3)*7-(i===3?12:0);
+  const r=w2*(.20+((i*37)%10)/90);
+  const g=x.createRadialGradient(cx2+ox,cy2+oy-r*.4,2,cx2+ox,cy2+oy,r);
+  g.addColorStop(0,active?'rgba(248,244,230,.95)':dark?'rgba(120,112,150,.85)':'rgba(196,200,224,.88)');
+  g.addColorStop(.7,active?'rgba(214,204,232,.75)':'rgba(120,118,160,.55)');
+  g.addColorStop(1,'rgba(90,88,130,0)');
+  x.fillStyle=g;x.beginPath();x.ellipse(cx2+ox,cy2+oy,r,r*.58,0,0,7);x.fill()}
+ if(active){x.strokeStyle='rgba(255,215,106,'+(.45+.35*Math.sin(now/90))+')';x.lineWidth=2;
+  x.beginPath();x.ellipse(cx2,cy2+4,w2*.52,w2*.20,0,0,7);x.stroke();
+  if(Math.random()<.3){let lx=cx2+(Math.random()-.5)*w2*.6,ly=cy2+6;
+   x.strokeStyle='rgba(255,246,216,.9)';x.lineWidth=2;x.shadowColor='#ffe9a8';x.shadowBlur=10;
+   x.beginPath();x.moveTo(lx,ly);ly+=22;lx+=(Math.random()-.5)*16;x.lineTo(lx,ly);
+   ly+=20;lx+=(Math.random()-.5)*16;x.lineTo(lx,ly);x.stroke();x.shadowBlur=0}}
+ x.restore()}
+function drawZeusBolts3D(now){
+ for(const b of zeusBolts){const q=project(b.x,b.y,now);if(q.f<.04)continue;
+  const T=zeusTuning(),k=Math.max(0,Math.min(1,1-(b.warnUntil-now)/T.warn[zeusPhase-1]));
+  x.strokeStyle='rgba(255,215,106,'+(.55+.45*Math.sin(now/45))+')';x.lineWidth=3;
+  x.beginPath();x.ellipse(q.x,q.y,46-k*15,14-k*4,0,0,7);x.stroke();
+  x.strokeStyle='rgba(255,138,106,.75)';x.lineWidth=1.6;
+  x.beginPath();x.ellipse(q.x,q.y,(46-k*15)*k,(14-k*4)*k,0,0,7);x.stroke();
+  /* the bolt gathers above the circle, leaning in as the warning fills */
+  const eq=project(ex,ey,now),topY=q.y-150-k*40;
+  x.strokeStyle='rgba(255,240,200,'+(.18+.5*k)+')';x.lineWidth=1.6+k*1.6;
+  x.shadowColor='#ffe9a8';x.shadowBlur=8*k;x.beginPath();
+  let lx=eq.f>.04?eq.x+(q.x-eq.x)*k*.55:q.x+(Math.random()-.5)*8,ly=topY;
+  x.moveTo(lx,ly);
+  for(let s2=1;s2<=4;s2++){lx+=(q.x-lx)*.42+(Math.random()-.5)*14*(1-k);
+   ly=topY+(q.y-topY)*s2/4;x.lineTo(lx,ly)}
+  x.stroke();x.shadowBlur=0;
+  x.font='bold 20px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
+  x.fillText('⚡',q.x,q.y-30-k*8)}}
+
 /* Easy preserves the original climb. Normal is the harder mountain: tougher gatekeepers, thinner healing, faster lightning, and Zeus banishes earlier/deeper. */
 const MODES={easy:{label:'EASY',hp:1,atk:1,speed:1,windup:420,cooldown:1500,gateHeal:.22,artifactHeal:12,score:1,boltEvery:[2700,1900],boltDmg:[12,16],banishPhase:3,banishEvery:14000,banishWarn:1450,banishRadius:44,banishMin:6,banishMax:9},normal:{label:'NORMAL',hp:1.38,atk:1.32,speed:1.18,windup:330,cooldown:1120,gateHeal:.14,artifactHeal:8,score:1.5,boltEvery:[2050,1450],boltDmg:[17,23],banishPhase:2,banishEvery:10500,banishWarn:1080,banishRadius:52,banishMin:0,banishMax:9}};
 let difficulty='easy';const mode=()=>MODES[difficulty];
@@ -924,6 +1052,9 @@ function objectiveText(){try{
   if(gateOpen)return level===11
     ?(isDown()?'🎯 Walk inward — reunite with Persephone.':'🎯 Walk inward — take the throne.')
     :'🎯 Gate '+(level+1)+' glows — walk inward'+(isDown()?' and down':'')+'.';
+  if(level===11&&!isDown()&&typeof zeusCloud!=='undefined'){
+    if(zeusCloud.state==='rise'||zeusCloud.state==='cloud')return'🎯 Zeus is in the clouds — dodge the gold circles!';
+    if(zeusCloud.state==='fall')return'🎯 Zeus descends — strike now!';}
   return'🎯 Beat '+foe().name+' — then through the glowing gate.';
  }catch(e){return''}}
 var __objText='',__objAt=0;
@@ -946,7 +1077,7 @@ try{setInterval(refreshObjective,400)}catch(e){}
    No names, no recording; counts so strangers' climb is measurable. */
 let ring3Tracked=false;
 function track(n){try{if(window.goatcounter&&goatcounter.count)goatcounter.count({path:'event/'+n,event:true})}catch(e){}}
-function specialBlockReason(){if(!hero||over)return'—';if(gateOpen)return'GATE OPEN';if(level===0&&phase!=='battle'&&!isDown())return'AXE FIRST';if(energy<altarSpecCost())return'NEEDS '+altarSpecCost()+' ⚡';if(dist()>(level===11?92:64))return'TOO FAR';return''}
+function specialBlockReason(){if(!hero||over)return'—';if(gateOpen)return'GATE OPEN';if(level===0&&phase!=='battle'&&!isDown())return'AXE FIRST';if(energy<altarSpecCost())return'NEEDS '+altarSpecCost()+' ⚡';if(typeof zeusCloudUntouchable==='function'&&zeusCloudUntouchable())return'ZEUS IN CLOUDS';if(dist()>(level===11?92:64))return'TOO FAR';return''}
 function hud(){if(!hero)return;const g=foe(),phpN=Math.max(0,Math.ceil(php)),ehpN=Math.max(0,Math.ceil(ehp)),blocked=specialBlockReason();
  $('plabel').textContent=`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${phpN}/${pmax} HP · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name}${difficulty==='normal'?' · NORMAL':''}${poseidonGift==='tide'?' · 🌊 Tide Step':poseidonGift==='storm'?' · 🛡️ Storm Guard':''} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`;
  $('special').classList.toggle('ready',!blocked);
@@ -958,7 +1089,7 @@ function hud(){if(!hero)return;const g=foe(),phpN=Math.max(0,Math.ceil(php)),ehp
  $('fist').classList.toggle('blocked',(level===0&&phase!=='battle'&&!isDown())||_nowH<heroStaggerUntil||_nowH<dodgeUntil);
  const _db=$('dodgeBtn');if(_db){const _cd=_nowH<dodgeCdUntil;_db.classList.toggle('cool',_cd);_db.classList.toggle('ready',!_cd);_db.querySelector('small').textContent=_cd?'···':'DODGE'}
  $('hurt').style.opacity=php/pmax<.3?.55:0;
- const enemyText=(level===0&&truce&&phase==='battle'&&!gateOpen)?`🕊️ Truce — talk, then strike ${g.name} when ready`:(level===0&&phase!=='battle'&&!isDown())?'🪽 Hermes — retrieve the golden axe':gateOpen?level===11?(isDown()?'🌺 Persephone waits — walk inward':'⚡ Throne empty — walk inward'):`⛩️ Gate ${level+1} open — walk inward${isDown()?' and down':''}`:level===11?(banishWarnUntil?`🌀 BANISHMENT — leave the portal or guard!`:`${g.sym} ${g.name} — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} · Gate ${level+1}`;
+ const enemyText=(level===0&&truce&&phase==='battle'&&!gateOpen)?`🕊️ Truce — talk, then strike ${g.name} when ready`:(level===0&&phase!=='battle'&&!isDown())?'🪽 Hermes — retrieve the golden axe':gateOpen?level===11?(isDown()?'🌺 Persephone waits — walk inward':'⚡ Throne empty — walk inward'):`⛩️ Gate ${level+1} open — walk inward${isDown()?' and down':''}`:level===11?(banishWarnUntil?`🌀 BANISHMENT — leave the portal or guard!`:(!isDown()&&typeof zeusCloud!=='undefined'&&zeusCloud.state!=='ground')?(zeusCloud.state==='fall'?'⚡ Zeus descends — strike now!':'☁️ Zeus in the clouds — dodge the bolts!'):`${g.sym} ${g.name} — Phase ${['I','II','III'][zeusPhase-1]} of III`):`${g.sym} ${g.name} · Gate ${level+1}`;
  const tideTxt=(!isDown()&&level===10&&!gateOpen)?(tideWarnUntil?' · 🌊 TIDE COMING':tideUntil?' · 🌊 TIDE IN':' · 🌊 tide gathering'):'';
  $('elabel').textContent=`${enemyText}${tideTxt}${battleAnimHud()} · ${ehpN}/${emax} HP`;
  $('php').style.width=Math.max(0,php/pmax*100)+'%';$('ehp').style.width=Math.max(0,ehp/emax*100)+'%'}
@@ -1361,7 +1492,7 @@ function start(k){if(isDown()&&!katabasisUnlocked()){openCharonGate();return}if(
  if(isDown()){phase='battle';hasAxe=true;axeState='taken';$('fist').innerHTML='🪓<small>AXE</small>';enemyAtkAt=performance.now()+1700;msg('⛵ Charon poles out of the Acheron mist: “No coin, no crossing.” 🕊️ Liminal truce at the ferry — the virtuous pagans are camped here. Talk, toss coins, do dumb shit; strike Charon when ready.')}else msg('🪽 Hermes blocks the river ring, a golden axe in his hand… 🕊️ The liminal commons camps the ford — Bellerophon and the virtuous pagans, not admitted above.');hud()}
 function setupLevel(){if(level>0)truce=false;spawnRealmBeasts();battleAnimReset();enemyStaggerUntil=0;enemyPoise=0;enemyTilt=0;heroStaggerUntil=0;heroKnockVx=heroKnockVy=0;const g=foe(),now=performance.now();emax=Math.round(g.hp*mode().hp);ehp=emax;gateOpen=false;windupAt=0;combo=0;ambientTier();
  let returning=false;
- if(level===11){throneAt=now;boltWarnUntil=0;banishWarnUntil=0;boltAt=now+(difficulty==='normal'?2100:2600);
+ if(level===11){throneAt=now;boltWarnUntil=0;banishWarnUntil=0;boltAt=now+(difficulty==='normal'?2100:2600);zeusCloudReset(now);
   if(zeusHpSaved&&zeusHpSaved>0){returning=true;ehp=Math.min(emax,zeusHpSaved);const frac=ehp/emax;zeusPhase=frac<=.33?3:frac<=.66?2:1}
   else zeusPhase=1;
   banishAt=zeusPhase>=mode().banishPhase?now+(returning?5600:9000):now+1e12;
@@ -1370,7 +1501,7 @@ function setupLevel(){if(level>0)truce=false;spawnRealmBeasts();battleAnimReset(
  const e=at(bound(level)+.04,gateAngle(level));ex=e.x;ey=e.y;
  enemyAtkAt=now+1700;zoomAt=now;hud();renderMountain();
  if(level===2&&!ring3Tracked){ring3Tracked=true;track(isDown()?'depth-3':'ring-3')}
- msg(level===11?(returning?`🌀 You return to the dimensional ${isDown()?'Pomegranate Court':'throne room'}. ${g.name} remembers the wound — ${ehp}/${emax} HP remains. Phase ${['I','II','III'][zeusPhase-1]}.`:isDown()?'🌺 THE POMEGRANATE COURT OPENS — Persephone stands among the dead, spring folded inside winter, and the Moirae attend her: Clotho spins your thread, Lachesis measures it, Atropos waits with the shears. Reunite her with the house.':difficulty==='normal'?'⚡ THE MULTIDIMENSIONAL THRONE ROOM OPENS — Zeus is enormous, and from Phase II he can cast you back to a random ring.':'⚡ THE THRONE ROOM OPENS — the summit unfolds into a hall bigger than the mountain. Zeus awaits, enormous.'):`${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · altar of the ${ringDetail(level).altar} — ${g.sym} ${g.name}: “${g.taunt}”`);setupPoseidonDomain(now)}
+ msg(level===11?(returning?`🌀 You return to the dimensional ${isDown()?'Pomegranate Court':'throne room'}. ${g.name} remembers the wound — ${ehp}/${emax} HP remains. Phase ${['I','II','III'][zeusPhase-1]}.`:isDown()?'🌺 THE POMEGRANATE COURT OPENS — Persephone stands among the dead, spring folded inside winter, and the Moirae attend her: Clotho spins your thread, Lachesis measures it, Atropos waits with the shears. Reunite her with the house.':difficulty==='normal'?'⚡ THE MULTIDIMENSIONAL THRONE ROOM OPENS — the hall is wider than the mountain, cloud banks gather left and right, and Zeus will take them and rain thunderbolts. From Phase II he can also cast you back to a random ring.':'⚡ THE THRONE ROOM OPENS — the summit unfolds into a hall bigger than the mountain, cloud banks left and right. Zeus awaits, enormous — and he will rise into the clouds and throw thunderbolts. Dodge the gold circles.'):`${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · altar of the ${ringDetail(level).altar} — ${g.sym} ${g.name}: “${g.taunt}”`);setupPoseidonDomain(now)}
 function dist(){return Math.hypot(px-ex,py-ey)}
 function floater(t,fx,fy,col){floaters.push({t,x:fx,y:fy,col,until:performance.now()+900})}
 function strike(){if(!hero||over||altarPending)return;const _ns=performance.now();if(_ns<heroStaggerUntil||_ns<dodgeUntil)return;if(level===0&&phase!=='battle'){msg(phase==='retrieve'?'🪓 Retrieve the golden axe from the river first!':'🪽 Hermes: “Wait for it…”');return}const now=performance.now();if(now-lastHit<380)return;lastHit=now;heroActUntil=now+650;heroActSprite=hero.actSprite;heroActStart=now;face=ex>=px?1:-1;
@@ -1378,7 +1509,8 @@ function strike(){if(!hero||over||altarPending)return;const _ns=performance.now(
  if(strikeRealmBeast(now))return;
   if(strikeBeast(now))return;
   if(gateOpen){msg('⛩️ Gate open — walk inward.');return}
- if(dist()>(level===11?72:46)){msg(level===11?`Too far — ${foe().name} fills the hall. Close in under their guard.`:'Too far — close the distance on the ring.');return}
+ if(dist()>(level===11?72:46)){msg(level===11?(zeusCloudUntouchable()?'☁️ Zeus is up in the clouds — too high to strike. Dodge the thunderbolts until he descends!':`Too far — ${foe().name} fills the hall. Close in under their guard.`):'Too far — close the distance on the ring.');return}
+ if(zeusCloudUntouchable()){floaterBig('☁️ TOO HIGH — DODGE!',ex,ey-64,'#c9d4f8');msg('☁️ Your axe cuts cloud. Zeus is untouchable up there — dodge the gold circles, then strike as he descends!');return}
  if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}
   const crit=Math.random()<(.15+cardCritBonus);
  const d=Math.round((hero.atk+(hasAxe?4:0)+runAtkBonus)*(.8+Math.random()*.5)*(crit?1.6:1)); // golden axe +4, throne blessing adds attack
@@ -1390,6 +1522,7 @@ function strike(){if(!hero||over||altarPending)return;const _ns=performance.now(
  buzz(crit?45:18);feelEnemyHit(now,crit,false);
  ex+=(ex-px)*(crit?.11:.06);ey+=(ey-py)*(crit?.11:.06);hud();checkWin();feelHitstop(ehp<=0?FEEL.hitstopKill:(crit?FEEL.hitstopCrit:FEEL.hitstopStrike))}
 function special(){if(!hero||over||gateOpen||altarPending)return;const _nsp=performance.now();if(_nsp<heroStaggerUntil||_nsp<dodgeUntil)return;if(level===0&&phase!=='battle'){msg('🪓 Retrieve the golden axe first!');return}if(energy<altarSpecCost()){msg('Special needs '+altarSpecCost()+' ⚡ — strike and guard to build it.');return}
+ if(zeusCloudUntouchable()){msg('☁️ Zeus is in the clouds — save the special for his descent. Dodge!');return}
  if(dist()>(level===11?92:64)){msg('Special needs you closer.');return}if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}energy-=altarSpecCost();heroActStart=performance.now();heroActUntil=heroActStart+1100;heroActSprite=hero.specSprite||hero.actSprite;face=ex>=px?1:-1;const d=Math.round((hero.spec+runAtkBonus*2)*(.85+Math.random()*.4));ehp-=d;shake=11;
  enemyFlash=performance.now()+220;
  if(hero.heal){sfx.specialHestia();burst(ex,ey-12,34,['#ffb35c','#ff8a3a','#ffe9a8'],44,950,34);
@@ -1406,14 +1539,16 @@ function thronePhaseCheck(){if(level!==11||ehp<=0)return;
  if(zeusPhase===1&&frac<=.66){zeusPhase=2;sfx.thunder();shake=12;buzz([60,50,90]);
   floaterBig(isDown()?'📏 LACHESIS MEASURES — PHASE II':'⚡ ZEUS RISES — PHASE II',ex,ey-70,'#ffe9a8');
   burst(ex,ey-30,50,['#ffe9a8','#c9b8ff','#fff6d8'],52,1300,40);
-  if(difficulty==='normal'){banishAt=performance.now()+4200;msg(isDown()?'📏 Lachesis draws your thread taut — Persephone rises, pomegranate seeds hunt you, and Atropos stirs: a banishment fold is coming. Leave its ring or guard to keep the thread uncut.':'⚡ Zeus rises! Lightning hunts you — and the throne room folds. A banishment portal is coming: leave its ring or guard.')}
-  else msg(isDown()?'📏 Lachesis measures the thread — Persephone rises and pomegranate seeds begin to hunt you. Watch the gold circle, move or guard.':'⚡ Zeus rises from the throne! Lightning begins to hunt you — watch the gold circle, move or guard.')}
+  if(!isDown()&&zeusCloud.state==='ground')zeusCloud.nextAt=Math.min(zeusCloud.nextAt,performance.now()+2800);
+   if(difficulty==='normal'){banishAt=performance.now()+4200;msg(isDown()?'📏 Lachesis draws your thread taut — Persephone rises, pomegranate seeds hunt you, and Atropos stirs: a banishment fold is coming. Leave its ring or guard to keep the thread uncut.':'⚡ Zeus rises! His cloud volleys quicken, lightning hunts you — and the throne room folds. A banishment portal is coming: leave its ring or guard.')}
+  else msg(isDown()?'📏 Lachesis measures the thread — Persephone rises and pomegranate seeds begin to hunt you. Watch the gold circle, move or guard.':'⚡ Zeus rises from the throne! Cloud volleys quicken and lightning hunts you — watch the gold circles, move or guard.')}
  else if(zeusPhase===2&&frac<=.33){zeusPhase=3;sfx.thunder();setTimeout(()=>sfx.thunder(),350);shake=16;buzz([90,60,140]);
   floaterBig(isDown()?'✂️ ATROPOS RAISES THE SHEARS — PHASE III':'🌩️ THE SKY BREAKS — PHASE III',ex,ey-70,'#ff8a6a');
   burst(ex,ey-30,70,['#ffe9a8','#ff8a6a','#c9b8ff'],60,1500,46);
   banishAt=performance.now()+(difficulty==='normal'?3600:5200);
-  msg(isDown()?'✂️ Atropos opens the shears over your thread. She will fold the court under you and cast you back up the depths — move out of the portal, or guard to anchor the thread uncut!':'🌩️ The throne room cracks across dimensions. Zeus will open a banishment portal under you — move out of it or guard to stay on the summit!')}}
-function checkWin(){thronePhaseCheck();if(ehp>0)return;track((isDown()?'depth-':'gate-')+(level+1));const g=foe(),firstClear=!clearedOnce[level];clearedOnce[level]=true;gateOpen=true;banishWarnUntil=0;boltWarnUntil=0;
+   if(!isDown()&&zeusCloud.state==='ground')zeusCloud.nextAt=Math.min(zeusCloud.nextAt,performance.now()+2400);
+  msg(isDown()?'✂️ Atropos opens the shears over your thread. She will fold the court under you and cast you back up the depths — move out of the portal, or guard to anchor the thread uncut!':'🌩️ The sky breaks. Zeus doubles his thunderbolts from the clouds and will open a banishment portal under you — dodge the gold circles, move out of the portal, or guard to stay on the summit!')}}
+function checkWin(){thronePhaseCheck();if(ehp>0)return;track((isDown()?'depth-':'gate-')+(level+1));const g=foe(),firstClear=!clearedOnce[level];clearedOnce[level]=true;gateOpen=true;banishWarnUntil=0;boltWarnUntil=0;zeusBolts=[];if(!isDown()){zeusCloud.state='ground';zeusCloud.lift=0}
  if(firstClear)score+=Math.round(250*mode().score);updateTimer();
  const heal=Math.round(pmax*(firstClear?mode().gateHeal:.05))+(firstClear?cardGateHeal:0);php=Math.min(pmax,php+heal);
  const gc=firstClear?drawGateCard():null;if(gc){floaterBig('🃏 '+(gc.card.roman?gc.card.roman+' ':'')+gc.card.name+' — '+gc.card.title,ex,ey-76,'#c9b8ff');updateTimer()}
@@ -1435,6 +1570,7 @@ function castBack(now){zeusHpSaved=ehp;banishCount++;score=Math.max(0,score-(dif
  msg(`🌀 ${foe().name==='Persephone'||isDown()?'Persephone':'Zeus'} casts you through the folded ${isDown()?'Pomegranate Court':'throne room'} to ${depthWord()} ${level+1}! ${isDown()?'Descend':'Climb'} again — the wound remains (${zeusHpSaved}/${Math.round(ladder()[11].hp*mode().hp)} HP).`);
  hud();renderMountain();return true}
 function banishTick(now){if(level!==11||gateOpen||over||ehp<=0)return false;
+ if(zeusCloudActive()&&!banishWarnUntil){banishAt=Math.max(banishAt,now+2000);return false} // never stack portal on a volley
  if(!banishWarnUntil){if(zeusPhase>=mode().banishPhase&&now>banishAt){banishX=px;banishY=py;banishWarnUntil=now+mode().banishWarn;
    sfx.portal();buzz([45,45,90]);floaterBig('🌀 BANISHMENT',banishX,banishY-62,'#c9b8ff');
    burst(banishX,banishY-10,34,['#c9b8ff','#ffe9a8','#8f7cc9'],38,1000,30);
@@ -1484,7 +1620,7 @@ function introTick(now){if(!axeFrom||!axeTo)return;
 }
 function clampPlayer(){
  let p=polar(px,py);
- const arenaMax=level===11?.36:(isDown()?1.085:.995); // throne room unfolds wider than the summit ring
+ const arenaMax=level===11?(isDown()?.36:.48):(isDown()?1.085:.995); // expanded throne room: hall wider than the mountain, room to dodge bolts
  if(p.rn>arenaMax){const s=arenaMax/p.rn;px=CX+(px-CX)*s;py=CY+(py-CY)*s;p=polar(px,py)}
  const inner=bound(level)+.014;
  const atGate=gateOpen&&angDiff(p.ang,gateAngle(level))<.22;
@@ -1521,7 +1657,7 @@ function update(now,dt){if(!hero||over||altarPending)return;
      $('banner').innerHTML=(isDown()?`🌺 PERSEPHONE REUNITED<br><small style="font-size:16px">${hero.name==='HADES'?'Hades and Persephone, king and queen of the dead, together again — spring folded inside winter, the house whole below. The Moirae lower their hands — Clotho spins on, Lachesis rests the rod, Atropos closes the shears.':'Hestia brings the hearth down to Persephone — the fire kept, the queen found, spring remembered below. The Moirae witness — the thread measured, never cut. 👑 Win the descent as HADES to unlock his throne room.'}</small>`:`🏆 ${hero.name} TAKES MOUNT OLYMPUS<br><small style="font-size:16px">The house that kept the fire and the gate now keeps the mountain.</small>`)+runSummary()+(isDown()&&hero.name==='HADES'?`<br><small style="font-size:16px">👑 ${lastUnlockNew?'THRONE ROOM UNLOCKED':'THE THRONE ROOM IS YOURS'} — build it how you want, place the artifacts you collected, then carry Persephone's blessing back up against Zeus.</small><br><button onclick="openThrone('win')">👑 ENTER THRONE ROOM</button><button onclick="returnToAscent()">⚔️ ASCENT vs ZEUS</button><br><button onclick="location.reload()">Descend again</button>`:`<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`);msg('')}
    else{level++;setupLevel()}return;
  }
- if(level===11&&!gateOpen&&zeusPhase>=2){ // hunting lightning
+ if(level===11&&!gateOpen&&zeusPhase>=2&&!zeusCloudActive()){ // hunting lightning (paused while Zeus volleys from the clouds)
    if(!boltWarnUntil&&now>boltAt){boltX=px;boltY=py;boltWarnUntil=now+680;
      floater(isDown()?'🍎':'⚡',boltX,boltY-30,'#ffe9a8');tone(900,1500,.25,'triangle',.10)}
    else if(boltWarnUntil&&now>=boltWarnUntil){boltWarnUntil=0;
@@ -1539,19 +1675,20 @@ function update(now,dt){if(!hero||over||altarPending)return;
        buzz(guarded?25:70);hud()}
        if(php<=0){over=true;finishRun(false);sfx.lose();$('banner').classList.remove('hidden');
          $('banner').innerHTML=(isDown()?`The seeds take the house in the Pomegranate Court.<br><small style="font-size:15px">Persephone keeps the Underworld — this time.</small>`:`The storm takes the house at the throne.<br><small style="font-size:15px">Zeus keeps Olympus — this time.</small>`)+runSummary()+`<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`}}}}
+ zeusCloudTick(now,dt);if(over)return;
  if(banishTick(now))return;
  beastTick(now,dt);realmBeastTick(now,dt);if(over)return;
   battleAnimTick(now,dt);if(over)return;
  seaTideTick(now,dt);if(over)return; // Lane B delta
  if(level===0&&truce&&!gateOpen){const hp2=at(bound(0)+.04,gateAngle(0));ex+=(hp2.x-ex)*dt*1.4;ey+=(hp2.y-ey)*dt*1.4;windupAt=0;enemyAtkAt=now+900}
-  else if(!gateOpen&&(level>0||phase==='battle')){
+  else if(!gateOpen&&(level>0||phase==='battle')&&!zeusCloudActive()){
    const ep=polar(ex,ey),sameRing=p.rn<outerBound(level)+.02;
    const tx=sameRing?px:at(bound(level)+.04,gateAngle(level)).x;
    const ty=sameRing?py:at(bound(level)+.04,gateAngle(level)).y;
    const d=Math.hypot(tx-ex,ty-ey),sp=(30+level*2.2+(level===11?(zeusPhase-1)*13:0))*mode().speed*dt;
    if(d>30&&now>=enemyStaggerUntil&&!baEnemyHold){ex+=(tx-ex)/d*sp;ey+=(ty-ey)/d*sp}
    // keep gatekeeper on its ring
-   let q=polar(ex,ey);const lo=bound(level)+.016,hi=level===11?.34:outerBound(level)-.012;
+   let q=polar(ex,ey);const lo=bound(level)+.016,hi=level===11?(isDown()?.34:.46):outerBound(level)-.012;
    if(q.rn<lo||q.rn>hi){const s=Math.max(lo,Math.min(hi,q.rn))/Math.max(q.rn,.001);ex=CX+(ex-CX)*s;ey=CY+(ey-CY)*s}
    if(dist()<(level===11?70:44)&&now>enemyAtkAt&&!windupAt&&!realmBeastWindupActive()&&!baSuppressWindup()){windupAt=now+mode().windup; // telegraph: gatekeeper rears back
      floater('❗',ex,ey-48,'#ff8a6a');tone(520,760,.16,'triangle',.10)}
@@ -2292,7 +2429,7 @@ function drawEnemy(now){
  const flip=px<ex?-1:1;
  if(g.sprite&&imgs[g.sprite].complete&&imgs[g.sprite].width){
   const im=imgs[g.sprite],fw=im.width/4,fh=im.height/2,f=frame%8,_ep=feelEnemyPose(now,flip);
-  x.save();x.translate(ex,ey-baEnemyLift(now)*.8);x.rotate(_ep.tilt);x.scale(flip*_ep.scale,_ep.scale);x.imageSmoothingEnabled=false;
+  x.save();x.translate(ex,ey-baEnemyLift(now)*.8-(!isDown()&&level===11?zeusCloud.lift*46:0));x.rotate(_ep.tilt);x.scale(flip*_ep.scale,_ep.scale);x.imageSmoothingEnabled=false;
   x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-s/2,-s,s,s);x.restore();
   if(now<enemyFlash){x.save();x.globalCompositeOperation='lighter';x.fillStyle='rgba(255,240,200,.45)';x.beginPath();x.ellipse(ex,ey-s*.48,s*.3,s*.5,0,0,7);x.fill();x.restore()}
  }else{
@@ -2371,9 +2508,16 @@ function drawFigure3D(now){
   const key=it.enemy?((level===0&&typeof phase!=='undefined'&&phase==='intro')?'hermes-axe':foe().sprite):heroSpriteKey(now);
   const flip=it.enemy?(px<ex?-1:1):face;
   const _pose=it.enemy?feelEnemyPose(now,flip):feelHeroPose(now);
-  const _lift=it.enemy?baEnemyLift(now)*hs/54:(_pose.lift||0)*hs/54;
+  const _lift=(it.enemy?baEnemyLift(now)*hs/54:(_pose.lift||0)*hs/54)+(it.enemy&&!isDown()&&level===11?zeusCloud.lift*hs*.62:0);
   if(!it.enemy){for(const t of feelTrail){const tq=project(t.x,t.y,now);if(tq.f<.07)continue;const ths=Math.min(hs,.13*tq.s);x.save();x.globalAlpha=.30*Math.max(0,(t.until-now)/240)*Math.min(1,tq.f/.2);x.fillStyle='#e8d5a3';x.beginPath();x.ellipse(tq.x,tq.y-ths*.42,ths*.24,ths*.42,0,0,7);x.fill();x.restore()}}
   if(!it.enemy&&_pose.glow){x.save();x.globalCompositeOperation='lighter';x.fillStyle='rgba(255,215,106,'+(.22*_pose.glow)+')';x.beginPath();x.ellipse(q.x,q.y-hs*.5,hs*.42,hs*.55,0,0,7);x.fill();x.restore()}
+  if(it.enemy&&!isDown()&&level===11&&zeusCloud.lift>.04){
+   x.save();x.translate(q.x,q.y-_lift+4);
+   for(let ci=0;ci<7;ci++){const cox=(ci-3)*hs*.15,cr=hs*(.16+((ci*29)%7)/55);
+    const cg2=x.createRadialGradient(cox,-cr*.4,1,cox,0,cr);
+    cg2.addColorStop(0,'rgba(250,246,234,.96)');cg2.addColorStop(.75,'rgba(206,200,230,.78)');cg2.addColorStop(1,'rgba(120,116,160,0)');
+    x.fillStyle=cg2;x.beginPath();x.ellipse(cox,0,cr,cr*.55,0,0,7);x.fill()}
+   x.restore()}
   if(key&&imgs[key]&&imgs[key].complete&&imgs[key].width){
    const im=imgs[key],fw=im.width/4,fh=im.height/2,f=(it.enemy?frame:heroFrame(now))%8;
    x.save();x.translate(q.x,q.y-_lift);x.rotate(_pose.tilt);x.scale(flip*_pose.scale,_pose.scale);x.imageSmoothingEnabled=false;
@@ -2395,10 +2539,10 @@ function drawFigure3D(now){
   if(it.enemy&&!gateOpen){ // nameplate + mini HP bar over the gatekeeper
    const g=foe(),bw=Math.max(46,hs*.9);
    x.font=`bold ${Math.max(10,hs*.13)}px Georgia`;x.textAlign='center';
-   x.fillStyle='#000a';x.fillText(`${g.sym} ${g.name}`,q.x+1,q.y-hs-13);
-   x.fillStyle='#ffe9a8';x.fillText(`${g.sym} ${g.name}`,q.x,q.y-hs-14);
-   x.fillStyle='#000a';x.fillRect(q.x-bw/2,q.y-hs-10,bw,5);
-   x.fillStyle='#e85a3a';x.fillRect(q.x-bw/2+1,q.y-hs-9,(bw-2)*Math.max(0,ehp/emax),3)}
+   x.fillStyle='#000a';x.fillText(`${g.sym} ${g.name}`,q.x+1,q.y-_lift-hs-13);
+   x.fillStyle='#ffe9a8';x.fillText(`${g.sym} ${g.name}`,q.x,q.y-_lift-hs-14);
+   x.fillStyle='#000a';x.fillRect(q.x-bw/2,q.y-_lift-hs-10,bw,5);
+   x.fillStyle='#e85a3a';x.fillRect(q.x-bw/2+1,q.y-_lift-hs-9,(bw-2)*Math.max(0,ehp/emax),3)}
   if(!it.enemy&&now<dodgeIframeUntil){x.strokeStyle='rgba(159,232,168,.85)';x.lineWidth=2;x.beginPath();x.arc(q.x,q.y-hs*.45,hs*.48,0,7);x.stroke()}
   if(!it.enemy&&now<guardUntil){x.strokeStyle='#ffe9a8';x.lineWidth=2;x.beginPath();x.arc(q.x,q.y-hs*.45,hs*.42,0,7);x.stroke()}
  });
@@ -2466,7 +2610,7 @@ function drawThroneRoom(now,dt){
  const pp=polar(px,py);
  let da=pp.ang-camAng;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
  camAng+=da*Math.min(1,dt*4.5);
- const open=Math.min(1,(now-throneAt)/1900),ease=1-Math.pow(1-open,3);
+ const open=Math.max(0,Math.min(1,(now-throneAt)/1900)),ease=1-Math.pow(1-open,3);
  const storm=zeusPhase; // 1 calm gold, 2 lightning, 3 sky broken
  // void sky beyond the hall
  const sky=x.createLinearGradient(0,0,0,H);
@@ -2480,7 +2624,7 @@ function drawThroneRoom(now,dt){
  // colossal concentric portal rings behind the throne, unfolding as it opens
  const pcx=W/2-Math.sin(camAng)*10,pcy=238;
  for(let rI=0;rI<(difficulty==='normal'||storm===3?8:5);rI++){
-   const rr=(46+rI*44)*ease*(1+.012*Math.sin(now/700+rI));
+   const rr=(54+rI*52)*ease*(1+.012*Math.sin(now/700+rI));
    x.save();x.translate(pcx+(rI>4?Math.sin(now/1300+rI)*18:0),pcy+(rI>4?Math.cos(now/1500+rI)*12:0));x.rotate(now/(9000+rI*2600)*(rI%2?-1:1)+rI*.7);
    x.strokeStyle=rI%2?'rgba(201,184,255,.55)':'rgba(255,215,106,.65)';
    x.lineWidth=rI===0?3.4:2.2;
@@ -2508,21 +2652,21 @@ function drawThroneRoom(now,dt){
  const floorY=430;
  const fg=x.createLinearGradient(0,floorY-90,0,H);
  fg.addColorStop(0,storm===3?'#3c2c44':'#4a4260');fg.addColorStop(.4,'#2e2a44');fg.addColorStop(1,'#141222');
- x.fillStyle=fg;x.beginPath();x.ellipse(W/2,floorY+120,340*ease+40,215,0,0,7);x.fill();
+ x.fillStyle=fg;x.beginPath();x.ellipse(W/2,floorY+120,430*ease+40,235,0,0,7);x.fill();
  for(let rI=1;rI<=6;rI++){
    x.strokeStyle=rI%2?'rgba(255,215,106,.5)':'rgba(201,184,255,.38)';
    x.lineWidth=rI===3?2.6:1.5;
-   x.beginPath();x.ellipse(W/2,floorY+120,(52*rI)*ease+8,(33*rI)*ease+5,0,0,7);x.stroke()}
+   x.beginPath();x.ellipse(W/2,floorY+120,(64*rI)*ease+8,(38*rI)*ease+5,0,0,7);x.stroke()}
  // radial inlay spokes, slowly counter-rotating
  x.save();x.translate(W/2,floorY+120);x.scale(1,.63);x.rotate(-now/30000);
  x.strokeStyle='rgba(255,233,168,.28)';x.lineWidth=2;
  for(let k=0;k<12;k++){const a=k/12*Math.PI*2;
    x.beginPath();x.moveTo(Math.cos(a)*40,Math.sin(a)*40);
-   x.lineTo(Math.cos(a)*318*ease,Math.sin(a)*318*ease);x.stroke()}
+   x.lineTo(Math.cos(a)*402*ease,Math.sin(a)*402*ease);x.stroke()}
  x.restore();
  // colossal pillars receding both sides, sliding in as the room opens
  for(let side=-1;side<=1;side+=2)for(let i=0;i<4;i++){
-   const t=i/3,pxx=W/2+side*(86+t*118)*ease,pyy=452-t*118,pw=30-t*15,ph=330-t*150;
+   const t=i/3,pxx=W/2+side*(98+t*152)*ease,pyy=452-t*118,pw=30-t*15,ph=330-t*150;
    const cg=x.createLinearGradient(pxx-pw/2,0,pxx+pw/2,0);
    cg.addColorStop(0,'#241f38');cg.addColorStop(.5,'#6a5f86');cg.addColorStop(1,'#1c1830');
    x.fillStyle=cg;x.fillRect(pxx-pw/2,pyy-ph,pw,ph);
@@ -2533,7 +2677,7 @@ function drawThroneRoom(now,dt){
    x.fillStyle='#ffb35c';x.fillRect(pxx-3,pyy-ph-20-fl,6,9+fl);
    x.fillStyle='#fff2c9';x.fillRect(pxx-1.5,pyy-ph-17-fl,3,6+fl)}
  // the throne itself, center-back, huge
- const tx=W/2,ty=452,tw=118*ease,th=196*ease;
+ const tx=W/2,ty=452,tw=132*ease,th=214*ease;
  const tg=x.createLinearGradient(tx-tw/2,0,tx+tw/2,0);
  tg.addColorStop(0,'#3a2c14');tg.addColorStop(.5,'#8a6c2c');tg.addColorStop(1,'#2c200e');
  x.fillStyle=tg;
@@ -2544,6 +2688,9 @@ function drawThroneRoom(now,dt){
  x.fillStyle='#ffd76a';x.font=`${Math.max(16,th*.17)}px Georgia`;x.textAlign='center';
  x.shadowColor='#ffd76a';x.shadowBlur=16;x.fillText(isDown()?'🌺':'⚡',tx,ty-th*.78);x.shadowBlur=0;
  x.fillStyle='#d8bc78';x.fillRect(tx-tw*.62,ty-10,tw*1.24,10);x.fillRect(tx-tw*.5,ty+2,tw,8);
+ if(!isDown()){const zcOn=zeusCloudActive();
+  drawZeusCloudBank(W*.16,212+Math.sin(now/1600)*6,168*ease,zcOn&&zeusCloud.side<0,now);
+  drawZeusCloudBank(W*.84,212+Math.cos(now/1700)*6,168*ease,zcOn&&zeusCloud.side>0,now)}
  drawMoirae(now,tx,ty,ease); // the Fates attend Persephone below
  // storm lightning arcs in the void (phase 2+)
  if(storm>=2&&Math.random()<.16){
@@ -2555,6 +2702,7 @@ function drawThroneRoom(now,dt){
  if(open<1){x.fillStyle=`rgba(255,240,200,${(1-open)*.35})`;x.fillRect(0,0,W,H)}
  // figures on the marble
  drawFigure3D(now);
+ if(!isDown())drawZeusBolts3D(now);
  // hunting-lightning warning circle
  if(boltWarnUntil){const q=project(boltX,boltY,now);
    if(q.f>.04){const k=1-(boltWarnUntil-now)/680;
