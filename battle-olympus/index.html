@@ -2027,7 +2027,7 @@ function start(k){if(isDown()&&!katabasisUnlocked()){openCharonGate();return}if(
  const ap=at(.962,Math.PI/2-.22);axeTo=ap;axeFrom={x:ex,y:ey-20};
  enemyAtkAt=performance.now()+1e9;placeArtifacts();updateTimer();
  if(isDown()){phase='battle';hasAxe=true;axeState='taken';$('fist').innerHTML='🪓<small>AXE</small>';enemyAtkAt=performance.now()+1700;msg('⛵ Charon poles out of the Acheron mist: “No coin, no crossing.” 🕊️ Liminal truce at the ferry — the virtuous pagans are camped here. Talk, toss coins, do dumb shit; strike Charon when ready.')}else msg('📜 MYTH I — Hermes and the Woodcutter (Aesop). 🪽 Hermes blocks the river ring, a golden axe in his hand… 🕊️ The liminal commons camps the ford — Bellerophon and the virtuous pagans, not admitted above.');hud()}
-function setupLevel(){if(level>0)truce=false;spawnRealmBeasts();spawnAmbientBeasts();battleAnimReset();enemyStaggerUntil=0;enemyPoise=0;enemyTilt=0;heroStaggerUntil=0;heroKnockVx=heroKnockVy=0;const g=foe(),now=performance.now();emax=Math.round(g.hp*mode().hp);ehp=emax;gateOpen=false;windupAt=0;combo=0;ambientTier();
+function setupLevel(){if(level>0)truce=false;spawnRealmBeasts();spawnAmbientBeasts();battleAnimReset();enemyStaggerUntil=0;enemyPoise=0;enemyTilt=0;heroStaggerUntil=0;heroKnockVx=heroKnockVy=0;const g=foe(),now=performance.now();emax=Math.round(g.hp*mode().hp);ehp=emax;gateOpen=false;windupAt=0;combo=0;ambientTier();mythBossDown.delete(mythKey());/* refight after banishment: gatekeeper lives and can fall again; clearedOnce prevents farming */
  let returning=false;
  if(level===11){throneAt=now;boltWarnUntil=0;banishWarnUntil=0;boltAt=now+(difficulty==='normal'?2100:2600);zeusCloudReset(now);
   if(zeusHpSaved&&zeusHpSaved>0){returning=true;ehp=Math.min(emax,zeusHpSaved);const frac=ehp/emax;zeusPhase=frac<=.33?3:frac<=.66?2:1}
@@ -2046,6 +2046,7 @@ function strike(){if(!hero||over||altarPending)return;const _ns=performance.now(
  if(strikeRealmBeast(now))return;
   if(strikeBeast(now))return;
   if(gateOpen){msg('⛩️ Gate open — walk inward.');return}
+  if(ehp<=0){msg('🔒 '+foe().name+' has fallen — hear the myth at the glowing 📜 inscription stone to open the gate.');return}
  if(dist()>(level===11?72:46)){msg(level===11?(zeusCloudUntouchable()?'☁️ Zeus is up in the clouds — too high to strike. Dodge the thunderbolts until he descends!':`Too far — ${foe().name} fills the hall. Close in under their guard.`):'Too far — close the distance on the ring.');return}
  if(zeusCloudUntouchable()){floaterBig('☁️ TOO HIGH — DODGE!',ex,ey-64,'#c9d4f8');msg('☁️ Your axe cuts cloud. Zeus is untouchable up there — dodge the gold circles, then strike as he descends!');return}
  if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}
@@ -2061,7 +2062,7 @@ function strike(){if(!hero||over||altarPending)return;const _ns=performance.now(
  if(combo>=3)floater(combo+'× combo',px,py-44,'#9fe8a8');
  buzz(crit?45:18);feelEnemyHit(now,crit,false);
  ex+=(ex-px)*(crit?.11:.06);ey+=(ey-py)*(crit?.11:.06);hud();checkWin();feelHitstop(ehp<=0?FEEL.hitstopKill:(crit?FEEL.hitstopCrit:FEEL.hitstopStrike))}
-function special(){if(!hero||over||gateOpen||altarPending)return;const _nsp=performance.now();if(_nsp<heroStaggerUntil||_nsp<dodgeUntil)return;if(level===0&&phase!=='battle'){msg('🪓 Retrieve the golden axe first!');return}if(energy<altarSpecCost()){msg('Special needs '+altarSpecCost()+' ⚡ — strike and guard to build it.');return}
+function special(){if(!hero||over||gateOpen||altarPending)return;if(ehp<=0){msg('🔒 '+foe().name+' has fallen — hear the myth at the glowing 📜 inscription stone to open the gate.');return}const _nsp=performance.now();if(_nsp<heroStaggerUntil||_nsp<dodgeUntil)return;if(level===0&&phase!=='battle'){msg('🪓 Retrieve the golden axe first!');return}if(energy<altarSpecCost()){msg('Special needs '+altarSpecCost()+' ⚡ — strike and guard to build it.');return}
  if(zeusCloudUntouchable()){msg('☁️ Zeus is in the clouds — save the special for his descent. Dodge!');return}
  if(dist()>(level===11?92:64)){msg('Special needs you closer.');return}if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}energy-=altarSpecCost();heroActStart=performance.now();heroActUntil=heroActStart+1100;heroActSprite=hero.specSprite||hero.actSprite;face=ex>=px?1:-1;const d=Math.round((hero.spec+runAtkBonus*2)*(.85+Math.random()*.4));ehp-=d;shake=11;
  enemyFlash=performance.now()+220;
@@ -2088,7 +2089,7 @@ function thronePhaseCheck(){if(level!==11||ehp<=0)return;
   banishAt=performance.now()+(difficulty==='normal'?3600:5200);
    if(!isDown()&&zeusCloud.state==='ground')zeusCloud.nextAt=Math.min(zeusCloud.nextAt,performance.now()+2400);
   msg(isDown()?'✂️ Atropos opens the shears over your thread. She will fold the court under you and cast you back up the depths — move out of the portal, or guard to anchor the thread uncut!':'🌩️ The sky breaks. Zeus doubles his thunderbolts from the clouds and will open a banishment portal under you — dodge the gold circles, move out of the portal, or guard to stay on the summit!')}}
-function checkWin(){thronePhaseCheck();if(ehp>0)return;if(mythBossDown.has(mythKey()))return;mythBossDown.add(mythKey());track((isDown()?'depth-':'gate-')+(level+1));const g=foe(),firstClear=!clearedOnce[level];clearedOnce[level]=true;gateOpen=mythIsHeard();if(typeof musicStab==='function')musicStab();banishWarnUntil=0;boltWarnUntil=0;zeusBolts=[];if(!isDown()){zeusCloud.state='ground';zeusCloud.lift=0}
+function checkWin(){thronePhaseCheck();if(ehp>0)return;ehp=0;windupAt=0;enemyAtkAt=performance.now()+1e9;if(typeof baVines!=='undefined')baVines=[];if(typeof baArrows!=='undefined')baArrows=[];if(mythBossDown.has(mythKey()))return;mythBossDown.add(mythKey());track((isDown()?'depth-':'gate-')+(level+1));const g=foe(),firstClear=!clearedOnce[level];clearedOnce[level]=true;gateOpen=mythIsHeard();if(typeof musicStab==='function')musicStab();banishWarnUntil=0;boltWarnUntil=0;zeusBolts=[];if(!isDown()){zeusCloud.state='ground';zeusCloud.lift=0}
  if(firstClear)score+=Math.round(250*mode().score);updateTimer();
  const heal=Math.round(pmax*(firstClear?mode().gateHeal:.05))+(firstClear?cardGateHeal:0);php=Math.min(pmax,php+heal);
  const gc=firstClear?drawGateCard():null;if(gc){floaterBig('🃏 '+(gc.card.roman?gc.card.roman+' ':'')+gc.card.name+' — '+gc.card.title,ex,ey-76,'#c9b8ff');updateTimer()}
@@ -2221,7 +2222,7 @@ function update(now,dt){if(!hero||over||altarPending)return;
   battleAnimTick(now,dt);if(over)return;
  seaTideTick(now,dt);if(over)return; // Lane B delta
  if(level===0&&truce&&!gateOpen){const hp2=at(bound(0)+.04,gateAngle(0));ex+=(hp2.x-ex)*dt*1.4;ey+=(hp2.y-ey)*dt*1.4;windupAt=0;enemyAtkAt=now+900}
-  else if(!gateOpen&&(level>0||phase==='battle')&&!zeusCloudActive()){
+  else if(!gateOpen&&ehp>0&&(level>0||phase==='battle')&&!zeusCloudActive()){
    const ep=polar(ex,ey),sameRing=p.rn<outerBound(level)+.02;
    const tx=sameRing?px:at(bound(level)+.04,gateAngle(level)).x;
    const ty=sameRing?py:at(bound(level)+.04,gateAngle(level)).y;
@@ -2528,7 +2529,7 @@ function battleAnimTick(now,dt){baEnemyHold=false;
  baPrevWindup=windupAt;
  baSlashFx=baSlashFx.filter(s=>now<s.until);
  baGhosts=baGhosts.filter(g=>now<g.until);
- if(gateOpen||isDown()){baArrows=[];baVines=[];baAimT=0;baShotQueue=[];baArt.moonT=0;return}
+ if(gateOpen||ehp<=0||isDown()){baArrows=[];baVines=[];baAimT=0;baShotQueue=[];baArt.moonT=0;return}
  if(level===0&&phase==='battle'&&!truce)baHermesTick(now,dt);
  if(level===1)baDionysusTick(now,dt);
  if(baArcher())baArcherTick(now,dt);
@@ -2625,7 +2626,7 @@ function drawBattleAnims3D(now){if(!hero)return;
    x.ellipse(q.x,q.y-q.hs*.5,q.hs*.22,q.hs*.45,0,0,7);x.fill()}
   x.restore()}
  // Dionysus: tendrils curling at his feet + vine zones
- if(!isDown()&&level===1&&!gateOpen){const q=proj(ex,ey);
+ if(!isDown()&&level===1&&!gateOpen&&ehp>0){const q=proj(ex,ey);
   if(q.f>.04)for(let k=0;k<4;k++){const bx=q.x+(k-1.5)*q.hs*.3,
     sway=Math.sin(now/260+k*1.9)*q.hs*.08,H=q.hs*(.3+.14*Math.sin(now/700+k));
    x.save();x.strokeStyle='#5d9440';x.lineWidth=Math.max(1.6,q.hs*.032);x.beginPath();
@@ -2784,7 +2785,7 @@ function realmBeastTick(now,dt){
     }}
    continue;
   }
-  const aggro=!gateOpen&&d<(level===3?ARTEMIS_TUNE.hindAggro:REALM_BEAST_TUNE.aggro); /* hinds harass while she shoots */
+  const aggro=!gateOpen&&ehp>0&&d<(level===3?ARTEMIS_TUNE.hindAggro:REALM_BEAST_TUNE.aggro); /* hinds harass while she shoots */
   if(aggro){
    b.state='chase';b.face=dx>=0?1:-1;
    if(d>30){const sp=(REALM_BEAST_TUNE.speed+level*1.6+(level===3?ARTEMIS_TUNE.hindSpeedBonus:0))*mode().speed;
@@ -2816,7 +2817,7 @@ function strikeRealmBeast(now){
   const d=Math.hypot(px-b.x,py-b.y);if(d<bd){bd=d;best=b}}
  /* same reach as the gatekeeper strike (46), a touch of grace (52);
     gatekeeper wins ties so boss fights are never stolen */
- if(!best||bd>52||(!gateOpen&&dist()<=46&&dist()<=bd))return false;
+ if(!best||bd>52||(!gateOpen&&ehp>0&&dist()<=46))return false;/* gatekeeper in reach: boss strike is never stolen */
  face=best.x>=px?1:-1;best.face=px>=best.x?1:-1;
  const crit=Math.random()<(.15+cardCritBonus);
  best.hp-=crit?2:1;best.flash=now+150;best.state='chase';
@@ -4109,7 +4110,7 @@ function drawGate3D(ring,now){
 function drawFigure3D(now){
  // hero + gatekeeper as billboards, far one first
  const items=[];
- if(!gateOpen)items.push({wx:ex,wy:ey,enemy:true});
+ if(!gateOpen&&ehp>0)items.push({wx:ex,wy:ey,enemy:true});/* fallen gatekeeper does not stand */
  items.push({wx:px,wy:py,enemy:false});
  items.forEach(it=>it.q=project(it.wx,it.wy,now));
  items.sort((a,b)=>b.q.f-a.q.f).forEach(it=>{
