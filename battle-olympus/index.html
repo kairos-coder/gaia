@@ -1174,10 +1174,17 @@ function riser(t,dur,vol){if(!AC||!musicGain)return;
  src.connect(bp);bp.connect(g);g.connect(musicGain);src.start(t)}
 let musicLastChord=null;
 const musicHero=()=>hero?(hero.name==='HADES'?'hades':'hestia'):'neutral';
-/* Hades leitmotif, scale degrees over 4 bars: rising 4th/5th/octave call,
-   answered, then restated and left hanging on the fifth. Original. */
-const LEITMOTIF=[0,-1,3,-1,4,-1,7,-1, 6,-1,7,-1,4,-1,3,-1,
-                 0,-1,3,-1,4,-1,7,-1, 7,-1,6,-1,4,-1,-1,-1];
+/* Hades dark march (Matthew 2026-12-17: "still too cheerful", "think star
+   wars John williams"): Imperial gravity + Duel-of-the-Fates choir drive,
+   ORIGINAL minor leitmotif only, no film themes. Semitone offsets over
+   D minor, chromatic Eb neighbour-note menace, left hanging in silence. */
+const DARK_MUSIC={
+ olympus:{base:62,chords:[[38,45,50,53],[38,45,50,53],[34,41,46,50],[33,40,45,49],
+                          [38,45,50,53],[31,38,43,46],[39,46,51,55],[33,40,45,49]]},
+ katabasis:{base:58,chords:[[34,41,46,49],[34,41,46,49],[30,37,42,46],[29,36,41,45],
+                            [34,41,46,49],[27,34,39,43],[35,42,47,51],[29,36,41,45]]}};
+const LEITMOTIF=[0,-1,0,1,0,-1,-1,-1, 7,-1,8,7,5,-1,4,-1,
+                 0,-1,0,1,0,-1,3,-1, 2,-1,1,-1,0,-1,-1,-1];
 function brassNote(midi,t,vol,dur){if(!AC||!musicGain)return;const f=mf(midi);
  const fl=AC.createBiquadFilter();fl.type='lowpass';fl.Q.value=.7;
  fl.frequency.setValueAtTime(620,t);
@@ -1196,19 +1203,21 @@ function gliss(t,vol){const cfg=MUSIC[isDown()?'katabasis':'olympus'];
  for(let i=0;i<8;i++)pluck(cfg.base+cfg.scale[i],t+i*.055,vol*(.6+i*.07),isDown())}
 function musicStab(){if(!AC||!musicGain||muted||!musicOn||!musicLastChord)return;
  const t=AC.currentTime+.01,cfg=MUSIC[isDown()?'katabasis':'olympus'];
- if(musicHero()==='hades'){ /* gate opens: timpani roll + leitmotif sting + harp */
-  for(let i=0;i<5;i++)taiko(t+i*.09,.05+i*.022,isDown());
-  [0,3,4,7].forEach((d,i)=>brassNote(cfg.base-12+cfg.scale[d],t+.42+i*.16,.05,.5));
-  gliss(t+.42,.030)}
+ if(musicHero()==='hades'){ /* gate opens: timpani roll + dark motif sting */
+  const dc=DARK_MUSIC[isDown()?'katabasis':'olympus'];
+  for(let i=0;i<6;i++)taiko(t+i*.10,.05+i*.024,isDown());
+  [0,1,0,7].forEach((d,i)=>brassNote(dc.base-12+d,t+.55+i*.22,.055,.7));
+  taiko(t+.55,.12,isDown())}
  else{bell(cfg.base+cfg.scale[4]+12,t,.034);gliss(t,.024)}}
 function musicFanfare(){if(!AC||!musicGain||muted||!musicOn)return;
  const t=AC.currentTime+.02,cfg=MUSIC[isDown()?'katabasis':'olympus'];
- if(musicHero()==='hades'){ /* summit / reunion: full motif, brass choir, timpani */
-  [0,3,4,7,6,7,4,7].forEach((d,i)=>brassNote(cfg.base-12+cfg.scale[d],t+i*.24,.058,i===7?1.6:.55));
-  if(musicLastChord)brassStab(musicLastChord,t+1.68,.06);
-  for(let i=0;i<6;i++)taiko(t+i*.12,.06+i*.018,isDown());
-  taiko(t+1.68,.15,isDown());gliss(t+1.68,.034);
-  bell(cfg.base+cfg.scale[7]+12,t+1.68,.04)}
+ if(musicHero()==='hades'){ /* summit / reunion: dark triumph, earned major chord last */
+  const dc=DARK_MUSIC[isDown()?'katabasis':'olympus'];
+  [0,0,1,0,7,8,7,0].forEach((d,i)=>brassNote(dc.base-12+d,t+i*.30,.060,i===7?1.9:.8));
+  for(let i=0;i<7;i++)taiko(t+i*.15,.06+i*.02,isDown());
+  taiko(t+2.10,.16,isDown());
+  brassStab([dc.base-24,dc.base-17,dc.base-12,dc.base-8],t+2.10,.055); /* D major: one chord, brief */
+  bell(dc.base+12,t+2.10,.028)}
  else{[0,2,4,7].forEach((d,i)=>bell(cfg.base+cfg.scale[d]+12,t+i*.3,.036));
   gliss(t,.026)}}
 function musicTaikoHit(){if(!AC||!musicGain||muted||!musicOn)return;
@@ -1220,70 +1229,67 @@ function musicSchedule(){if(!AC||!musicGain)return;
  while(musicNext<AC.currentTime+.22){
   const step=musicStep,beat=step%8,bar=Math.floor(step/8)%8;
   if(beat===0)musicBarMode=isDown()?'katabasis':'olympus';
-  const cfg=MUSIC[musicBarMode],down=musicBarMode==='katabasis';
+  const down=musicBarMode==='katabasis';
   if(musicAmbientMode!==musicBarMode){musicAmbientMode=musicBarMode;ambientTier()}
   const inten=musicIntensity();
   const phase=(level===11&&hero&&!over&&!gateOpen)?zeusPhase:0;
   const hk=musicHero(),march=hk==='hades';
-  const bpm=cfg.bpm+(march?(down?6:14)+inten*(down?2:3)+phase*4:inten*2);
+  const cfg=march?DARK_MUSIC[musicBarMode]:MUSIC[musicBarMode];
+  const bpm=march?(down?74+inten:91+inten+phase):cfg.bpm+inten*2;
   const eighth=60/bpm/2,t=musicNext,chord=cfg.chords[bar];
   musicLastChord=chord;
   /* phrase dynamics: Hades march swells, drops suddenly in bar 7 (index 6),
      timpani roll through bar 8 back into the statement. Hestia stays even. */
-  const dyn=march?[1,1,.94,.82,1.02,1.06,.58,1.12][bar]:1;
+  const dyn=march?[1,.96,.92,.88,1,1.04,.22,1.10][bar]:1;
   if(beat===0&&musicOn&&!muted)musicGain.gain.linearRampToValueAtTime(
-   (march?Math.min(.95,.58+inten*.08+phase*.03):.48+inten*.045)*dyn,t+eighth*4);
+   (march?Math.min(.95,.55+inten*.08+phase*.04):.48+inten*.045)*dyn,t+eighth*4);
   if(beat===0){const barDur=eighth*8;
    chord.slice(1).forEach(m=>padNote(m,t,barDur,march?.011:(inten===0?.016:.013)));
    bassNote(chord[0],t,eighth*3.4,down?.060:.052);
    if(march&&inten>=2)bassNote(chord[0]-12,t,barDur*.92,down?.040:.032);
-   if(march&&inten>=3)choirSwell(chord,t,barDur,inten>=5?.020:.014);
-   if(march&&inten>=2){ /* sweeping string line over the march */
-    stringNote(chord[1]+12,t,.020,barDur*.95);stringNote(chord[2]+12,t,.016,barDur*.95)}
-   if(march&&inten>=4&&bar%4===0)brassStab(chord,t,.034+phase*.008)}
-  if(march&&inten>=1){ /* oom-pah march bass */
-   if(beat===2||beat===6)bassNote(chord[0]+7,t,eighth*1.6,.040);
-   if(beat===4)bassNote(chord[0],t,eighth*1.8,.046)}
+   if(march&&inten>=2)choirSwell(chord.map(m=>m-12),t,barDur,inten>=5?.024:.016);
+   if(march&&inten>=2){ /* low strings unison under the brass */
+    stringNote(chord[1],t,.022,barDur*.95);stringNote(chord[2],t,.018,barDur*.95)}
+   if(march&&inten>=4&&bar%2===0)brassStab(chord.concat([chord[1]+1]),t,.036+phase*.010)}
+  if(march&&inten>=1){ /* pedal bass: root grind, no bounce */
+   if(beat===4)bassNote(chord[0],t,eighth*3.2,.048);
+   if(inten>=3&&beat===6)bassNote(chord[0]+1,t,eighth*1.4,.026)}
   else{if(beat===4)bassNote(chord[0]+7,t,eighth*2.6,down?.042:.038);
    if(inten>=3&&beat===6)bassNote(chord[0],t,eighth*1.5,.030)}
-  if(march&&inten>=1){ /* march cadence from Ring 1: taiko downbeats, snare answers */
-   if(beat===0||beat===4)taiko(t,(beat===0?.105:.078)+phase*.012,down);
-   if(beat===2||beat===6)snareTick(t,.034+phase*.006);
-   if(inten>=3&&(beat===1||beat===3||beat===5))snareTick(t,.016);
-   if(inten>=3&&beat===7){snareTick(t,.020);snareTick(t+eighth/2,.026)}
-   if(inten>=5&&beat===7)taiko(t,.062,down);
-   if(phase>=2&&(beat===2||beat===5))taiko(t,.058,down);
-   if(phase>=3&&beat%2===1)taiko(t,.046,down);
-   if(bar===7&&beat>=4)taiko(t,.045+(beat-4)*.02,down); /* timpani roll into the loop */
-   if(bar===3&&beat===7)taiko(t,.07,down)}
+  if(march&&inten>=1){ /* dark march: heavy downbeats, sparse threat snare */
+   if(beat===0)taiko(t,.125+phase*.014,down);
+   if(beat===4&&inten>=2)taiko(t,.082+phase*.010,down);
+   if(inten>=3&&beat===4)snareTick(t,.020+phase*.005);
+   if(inten>=4&&beat===7)snareTick(t,.016);
+   if(phase>=2&&beat===6)taiko(t,.070,down);
+   if(phase>=3&&(beat===2||beat===6))taiko(t,.058,down);
+   if(bar===7&&beat>=2)taiko(t,.040+(beat-2)*.018,down); /* timpani roll out of the silence */
+   if(bar===3&&beat===7)taiko(t,.085,down)}
   else if(inten>=1&&(beat===0||beat===4)) /* Hestia: gentle frame drum only */
    drum(t,beat===0?.062:.044,down);
-  if(march&&inten>=2){const ost=[0,0,12,0,0,7,12,7][beat];
-   stringNote(chord[0]+12+ost,t,(inten>=4?.030:.021)+phase*.004,eighth*.92)}
-  if(march&&inten>=5&&beat%2===1)
-   stringNote(chord[0]+24,t,.013,eighth*.8);
+  if(march&&inten>=1){const ost=[0,0,1,0,0,0,1,0][beat];
+   stringNote(chord[0]+12+ost,t,(inten>=4?.034:inten>=2?.026:.018)+phase*.004,eighth*.92);
+   if(inten>=3)stringNote(chord[0]+19+ost,t,.014,eighth*.8)}
   if(march&&phase>=3&&bar===7&&beat===0)riser(t,eighth*8,.030);
   /* the leitmotif: stated bars 1-2, answered bars 5-6, every loop */
   let motifNow=false;
   if(march&&inten>=1&&bar%4<2){
    const deg=LEITMOTIF[(bar>=4?16:0)+(bar%2)*8+beat];
    if(deg>=0){motifNow=true;
-    const lift=(inten>=4&&!down)?12:0;
-    brassNote(cfg.base-12+cfg.scale[deg]+lift,t,(inten>=3?.052:.040)+phase*.006,eighth*1.9);
-    if(inten>=3)stringNote(cfg.base+cfg.scale[deg]+lift,t,.018,eighth*1.8)}}
-  if(march&&inten>=4&&beat%2===1) /* woodwind runs up high */
-   fluteNote(cfg.base+12+cfg.scale[step%8],t,.016);
-  const deg=cfg.motif[step%64];
-  if(deg>=0&&(inten>0||beat%4===0)&&(!march||inten<=2||beat%4===0))
-   pluck(cfg.base+cfg.scale[deg],t,march?.040:(inten===0?.052:.062),down);
+    brassNote(cfg.base-12+deg,t,(inten>=3?.058:.046)+phase*.007,eighth*2.4);
+    stringNote(cfg.base-12+deg,t,.020,eighth*2.2);
+    if(inten>=4)brassNote(cfg.base+deg,t,.030,eighth*2.2)}}
+  const deg=march?-1:cfg.motif[step%64];
+  if(deg>=0&&(inten>0||beat%4===0))
+   pluck(cfg.base+cfg.scale[deg],t,inten===0?.052:.062,down);
   if(!march&&inten>=2&&(beat===2||beat===6))
    pluck(chord[1+((bar+beat/2)%3)]+12,t,.024,down);
-  if(beat===6&&(bar%4===0||(level===11&&zeusPhase>=2&&bar%2===0))&&(!march||inten>=4))
+  if(!march&&beat===6&&bar%4===0)
    bell(cfg.base+cfg.scale[down?0:4]+12,t,.030);
   window.PUGNA_MUSIC={enabled:musicOn,mode:musicBarMode,bar:bar+1,beat:beat+1,intensity:inten,bpm,phase,
-   hero:hk,arrangement:march?'hades-march':(hk==='hestia'?'hestia-chill':'neutral-chill'),
+   hero:hk,arrangement:march?'hades-dark-march':(hk==='hestia'?'hestia-chill':'neutral-chill'),dark:march,
    leitmotif:motifNow,marchPulse:march&&inten>=1,
-   layers:march?3+(inten>=2?3:0)+(inten>=3?1:0)+(inten>=4?1:0)+(inten>=5?1:0)+(phase>=2?1:0)+(phase>=3?1:0)
+   layers:march?4+(inten>=2?2:0)+(inten>=3?1:0)+(inten>=4?1:0)+(phase>=2?1:0)+(phase>=3?1:0)
                :2+(inten>=2?1:0)};
   musicStep++;musicNext+=eighth}}
 refreshMusicBtn();
