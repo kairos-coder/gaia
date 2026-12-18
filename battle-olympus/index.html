@@ -948,7 +948,7 @@ function solidHeroImg(key){
    for(let ly=0;ly<fh;ly++)for(let lx=0;lx<fw;lx++){
     const i=((oy+ly)*W2+ox+lx)*4,a=px[i+3];
     if(a<24){
-     if(seen[ly*fw+lx]){px[i+3]=0;continue}
+     if(seen[ly*fw+lx]&&isBg(i)){px[i+3]=0;continue}
      /* hole: borrow nearest solid neighbour colour, darkened */
      let done=false;
      for(let r=1;r<=6&&!done;r++)
@@ -982,6 +982,63 @@ window.PUGNA_SOLID={on:SOLID_ON,cached:()=>Object.keys(_solidCache),
   let nz=0,sum=0,under=0;
   for(let i=3;i<px.length;i+=4){if(px[i]>10){nz++;sum+=px[i];if(px[i]<128)under++}}
   return{mean:Math.round(sum/Math.max(1,nz)),underPct:+(under/Math.max(1,nz)*100).toFixed(1)}}};
+
+/* ===== SOFT FOES (2026-12-18): Aphrodite/Poseidon flat-paper soften.
+   Poseidon sheet has a baked dark backdrop rectangle (80% fill) — flood
+   key it from each frame border, feather the edge. Aphrodite cutout is
+   clean; soften by timing/motion/shadow/scale only. No new grids. */
+const SOFT_FOES={'aphrodite-roses':{scale:.93,frameMs:240,bob:2.2,sway:.018,shadow:.42,rim:'rgba(255,170,190,.40)'},
+ 'poseidon-strike':{scale:.95,frameMs:230,bob:1.6,sway:.014,shadow:.46,rim:'rgba(140,220,255,.38)',keyBackdrop:true}};
+const _foeCache={};
+function foeImg(key){
+ const im=imgs[key];if(!im||!im.complete||!im.width)return im;
+ const cfg=SOFT_FOES[key];if(!cfg||!cfg.keyBackdrop)return im;
+ if(_foeCache[key])return _foeCache[key];
+ try{
+  const c=document.createElement('canvas');c.width=im.width;c.height=im.height;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+  const d=g.getImageData(0,0,c.width,c.height),px=d.data,W2=c.width,H2=c.height;
+  const fw=W2/4,fh=H2/2;
+  /* backdrop = dark warm brown: low lum, red-dominant, not teal cloak */
+  const isBg=i=>{const r=px[i],gg=px[i+1],b=px[i+2];
+   return px[i+3]>10&&r<96&&r>=gg&&gg>=b&&r-b<72&&(.299*r+.587*gg+.114*b)<62};
+  for(let f=0;f<8;f++){
+   const ox=(f%4)*fw,oy=Math.floor(f/4)*fh;
+   const seen=new Uint8Array(fw*fh),stack=[];
+   const at=(lx,ly)=>((oy+ly)*W2+ox+lx)*4;
+   const pass=i=>px[i+3]<24||isBg(i); /* transparent margin, then backdrop */
+   for(let lx=0;lx<fw;lx++){for(const ly of[0,fh-1])
+    if(pass(at(lx,ly))&&!seen[ly*fw+lx]){seen[ly*fw+lx]=1;stack.push(lx,ly)}}
+   for(let ly=0;ly<fh;ly++){for(const lx of[0,fw-1])
+    if(pass(at(lx,ly))&&!seen[ly*fw+lx]){seen[ly*fw+lx]=1;stack.push(lx,ly)}}
+   while(stack.length){const ly=stack.pop(),lx=stack.pop();
+    for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){
+     const nx=lx+dx,ny=ly+dy;
+     if(nx<0||ny<0||nx>=fw||ny>=fh||seen[ny*fw+nx]||!pass(at(nx,ny)))continue;
+     seen[ny*fw+nx]=1;stack.push(nx,ny)}}
+   for(let ly=0;ly<fh;ly++)for(let lx=0;lx<fw;lx++){
+    const i=at(lx,ly);
+    if(seen[ly*fw+lx]&&isBg(i)){px[i+3]=0;continue}
+    /* feather: body pixels touching keyed backdrop soften one step */
+    let touch=false;
+    for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){
+     const nx=lx+dx,ny=ly+dy;
+     if(nx>=0&&ny>=0&&nx<fw&&ny<fh&&seen[ny*fw+nx]){touch=true;break}}
+    if(touch)px[i+3]=Math.min(px[i+3],170);
+   }
+  }
+  g.putImageData(d,0,0);_foeCache[key]=c;return c;
+ }catch(e){_foeCache[key]=im;return im}
+}
+const foeFrame=(key,now)=>{const cfg=SOFT_FOES[key];
+ return cfg?Math.floor(now/cfg.frameMs)%8:frame};
+window.PUGNA_SOFT={foes:Object.keys(SOFT_FOES),
+ fillPct:key=>{const im=foeImg(key);if(!im||!im.width)return null;
+  const c=document.createElement('canvas');c.width=im.width;c.height=im.height;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+  const px=g.getImageData(0,0,c.width,c.height).data;let nz=0;
+  for(let i=3;i<px.length;i+=4)if(px[i]>10)nz++;
+  return+(nz/(c.width*c.height)*100).toFixed(1)}};
 /* PUGNA_FEEL_LANE_E — procedural combat feel, no new sprite grids.
    Hitstop/slow-mo scale dt AND push absolute deadlines (windup, cooldowns,
    guard, bolt, tide, beast timers) forward by the frozen amount, so a
@@ -4997,8 +5054,9 @@ function drawEnemy(now){
  if(gateOpen&&level<12)return;const g=foe(),s=52*depthScale(ey);shadow(ex,ey,s);
  const flip=px<ex?-1:1;
  if(g.sprite&&imgs[g.sprite].complete&&imgs[g.sprite].width){
-  const im=imgs[g.sprite],fw=im.width/4,fh=im.height/2,f=frame%8,_ep=feelEnemyPose(now,flip);
-  x.save();x.translate(ex,ey-baEnemyLift(now)*.8-(!isDown()&&level===11?zeusCloud.lift*46:0));x.rotate(_ep.tilt);x.scale(flip*_ep.scale,_ep.scale);x.imageSmoothingEnabled=false;
+  const im=foeImg(g.sprite),fw=im.width/4,fh=im.height/2,f=foeFrame(g.sprite,now),_ep=feelEnemyPose(now,flip),_soft=SOFT_FOES[g.sprite];
+  x.save();x.translate(ex,ey-baEnemyLift(now)*.8-(!isDown()&&level===11?zeusCloud.lift*46:0)+(_soft?Math.sin(now/640)*_soft.bob:0));x.rotate(_ep.tilt+(_soft?Math.sin(now/880)*_soft.sway:0));x.scale(flip*_ep.scale*(_soft?_soft.scale:1),_ep.scale*(_soft?_soft.scale:1));x.imageSmoothingEnabled=!!_soft;
+  if(_soft){x.shadowColor=_soft.rim;x.shadowBlur=7}
   x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-s/2,-s,s,s);x.restore();
   if(now<enemyFlash){x.save();x.globalCompositeOperation='lighter';x.fillStyle='rgba(255,240,200,.45)';x.beginPath();x.ellipse(ex,ey-s*.48,s*.3,s*.5,0,0,7);x.fill();x.restore()}
  }else{
@@ -5082,7 +5140,8 @@ function drawFigure3D(now){
   x.strokeStyle=it.enemy?(wind?'rgba(255,90,60,.95)':'rgba(255,120,90,.55)'):'rgba(255,220,140,.6)';
   x.lineWidth=wind?3:2;x.beginPath();
   x.ellipse(q.x,q.y,hs*(wind?.44+.05*Math.sin(now/40):.4),hs*.11,0,0,7);x.stroke();
-  x.fillStyle='rgba(0,0,0,.30)';x.beginPath();x.ellipse(q.x,q.y,hs*.30*(it.enemy?1:1+idleAmt*.07*Math.sin(now/620)),hs*.075,0,0,7);x.fill(); /* lighter: dark legs/feet never eaten */
+  const _soft=it.enemy?SOFT_FOES[(level===0&&typeof phase!=='undefined'&&phase==='intro')?'hermes-axe':foe().sprite]:null;
+  x.fillStyle=`rgba(0,0,0,${_soft?_soft.shadow:.30})`;x.beginPath();x.ellipse(q.x,q.y,hs*(_soft?.36:.30)*(it.enemy?1:1+idleAmt*.07*Math.sin(now/620)),hs*(_soft?.095:.075),0,0,7);x.fill(); /* lighter: dark legs/feet never eaten */
   const key=it.enemy?((level===0&&typeof phase!=='undefined'&&phase==='intro')?'hermes-axe':foe().sprite):heroSpriteKey(now);
   const flip=it.enemy?(px<ex?-1:1):face;
   const _pose=it.enemy?feelEnemyPose(now,flip):feelHeroPose(now);
@@ -5100,9 +5159,11 @@ function drawFigure3D(now){
    hg.addColorStop(0,'rgba(20,16,36,.22)');hg.addColorStop(.75,'rgba(20,16,36,.10)');hg.addColorStop(1,'rgba(20,16,36,0)');
    x.fillStyle=hg;x.beginPath();x.ellipse(q.x,q.y-hs*.48,hs*.5,hs*.62,0,0,7);x.fill()} /* hero halo: readability over props/beasts */
   if(key&&imgs[key]&&imgs[key].complete&&imgs[key].width){
-   const im=it.enemy?imgs[key]:solidHeroImg(key),fw=im.width/4,fh=im.height/2,f=(it.enemy?frame:heroFrame(now))%8;
-   x.save();x.translate(q.x,q.y-_lift);x.rotate(_pose.tilt);x.scale(flip*_pose.scale,_pose.scale*(it.enemy?1:(_pose.sy||1)));if(!it.enemy&&_pose.skew)x.transform(1,0,_pose.skew,1,0,0);x.imageSmoothingEnabled=false;
+   const im=it.enemy?foeImg(key):solidHeroImg(key),fw=im.width/4,fh=im.height/2,f=(it.enemy?foeFrame(key,now):heroFrame(now))%8;
+   const _bob=_soft?Math.sin(now/640)*_soft.bob*hs/54:0,_sway=_soft?Math.sin(now/880)*_soft.sway:0,_sc=_soft?_soft.scale:1;
+   x.save();x.translate(q.x,q.y-_lift+_bob);x.rotate(_pose.tilt+_sway);x.scale(flip*_pose.scale*_sc,_pose.scale*_sc*(it.enemy?1:(_pose.sy||1)));if(!it.enemy&&_pose.skew)x.transform(1,0,_pose.skew,1,0,0);x.imageSmoothingEnabled=!!_soft;
    if(!it.enemy){x.shadowColor='rgba(255,215,140,.45)';x.shadowBlur=5} /* warm rim: silhouette reads over any ground */
+   if(_soft){x.shadowColor=_soft.rim;x.shadowBlur=7}
    x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-hs/2,-hs,hs,hs);
    x.restore();
    if(!it.enemy)drawHeroIdleFx(now,{x:q.x,y:q.y,hs});
