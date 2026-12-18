@@ -78,7 +78,8 @@ Tap a ring. Or query it: <code>?view=ring&amp;route=ascent&amp;n=11</code></p>
   <a href="./">Play</a> · <a href="../">Pixel Workshop</a> · <a href="../../">Gaia</a> · <a href="../../api.html?view=index">Gaia System API</a><br>
   The cards show the weather around a question, not a verdict. The rings show the way in.<br>
   Stacked temple/boat/props: sprite-stacking method from <a href="https://sprite-stacking.dev">sprite-stacking.dev</a> / danielwh2 (ply2d), MIT.<br>
-  Engine ideas plundered from <a href="https://github.com/Baylel-Games/susuki">susuki</a> by Baylel Games, MIT — ideas only, our canvas engine stays ours.
+  Engine ideas plundered from <a href="https://github.com/Baylel-Games/susuki">susuki</a> by Baylel Games, MIT — ideas only, our canvas engine stays ours.<br>
+  Combat feel techniques (trauma shake, pooled particles, emitter recipes) ported from <a href="https://github.com/KilledByAPixel/LittleJS">LittleJS</a> by Frank Force (KilledByAPixel), MIT (c) 2021 Frank Force — techniques only, engine not adopted. Perfect-deflect is a pattern; no third-party code copied.
 </footer>
 <script>
 /* PUGNA OLYMPI API — one page, static, $0.
@@ -194,6 +195,12 @@ const WORLD={
      'save envelope pugna.save.v1 + backup + damaged copies kept, legacy keys dual-written one version, Charon unlock protected',
      'height-buffer lighting trial ?light=1 ONLY (default off until Matthew eye): dithered pools + height shade baked into the 36-angle cache'],
     query:'?view=plunder'},
+  feel:{killSwitch:'?feel=0 restores exact pre-lane behaviour; default on',
+   perfectDeflect:{windowMs:{easy:260,normal:180},rule:'fresh guard activation within the window before a melee/arrow/vine/beast hit lands = zero damage + counter ring + 1600ms counter window; one press deflects once, late guard inside the same activation still halves damage; guard spam inside an up guard does not re-arm; Zeus lightning (guard thirds) and banishment anchor are not perfect-deflectable',counter:{ms:1600,nextStrikeMult:1.8,countsAsCritForPoise:true}},
+   traumaShake:{model:'trauma 0..1, offset = trauma^2 * 14px max, decay 1.4/s, draw-only outermost translate, never writes ring azimuth/camAng or positions; legacy shake assignments feed trauma; prefers-reduced-motion forces trauma 0',triggers:{heroHurt:.42,guarded:.22,perfectDeflect:.16,zeusLightning:.55,banishment:.70,gatekeeperFall:.50}},
+   particles:{poolCap:900,pool:'preallocated ring-cursor, overwrite oldest, zero allocation in spawn/tick/draw',recipes:['axe burst','Hestia flame trail (emitBehind)','Artemis/Apollo arrow trail (emitBehind)','Zeus sparks','gatekeeper fall burst','deflect ring'],draw:'y-sorted, normal then additive batch, depth-scaled in 3D, before floaters'},
+   credit:'LittleJS by Frank Force (KilledByAPixel), MIT (c) 2021 Frank Force — techniques ported, engine not adopted; perfect-deflect pattern only, zero code copy from any no-licence source',
+   query:'?view=feel'},
   controls:'left joystick / WASD / arrows · Strike Space · Special E · Guard Q · MAP/3D toggle'
 };
 const ROUTES={
@@ -203,12 +210,34 @@ const ROUTES={
   heroes:'Hades + Hestia, the house',modes:'Easy / Normal',artifacts:'24 hidden artifacts + vault',
   throne:'Hades throne room + blessing',charon:'Charon lock: free Ascent, $1.61 Descent, API open',
   plunder:'susuki plunder lane (QA contract, dressing JSON, emissive/sway/occlusion, save envelope, ?light=1 trial) + Baylel Games MIT credit',
+  feel:'combat feel lane: perfect-deflect windows, counter, trauma shake, pooled particles, ?feel=0 kill-switch + LittleJS MIT credit',
   stacks:'stacked props (temple/boat/pines/braziers/rocks/altar v3 trial) + sprite-stacking.dev / danielwh2 ply2d MIT credit',
-  myths:'all 24 myths — title, source, FACT vs perspective layers (gatekeeper/Hades/Hestia/NPC), inscription, tarot tie-in',
+  myths:'all 24 myths — title, source, FACT vs perspective layers (gatekeeper/Hades/Hestia/NPC), inscription, tarot tie-in; house-myth/1 registry (Actaeon wired: stances pity/silence/accuse -> boss modifiers enraged/wary/none; Ink MIT credit)',
   'myth&route=ascent&n=4':'one myth (route=ascent|descent, n=1–12)',
   cards:'house tarot in the world: 22 Major + 56 Minor, opening weather, gate cards, suits',deck:'alias of cards',tarot:'alias of cards',
   me:'your on-device scoreboard (localStorage, same origin only — never sent anywhere)'
 };
+/* house-myth/1 (Lane A): Ink-method myth JSON, house subset interpreter in
+   the game, NO InkJS dependency, no upstream code copied. Credit: ink by
+   inkle Ltd (MIT, (c) 2025 inkle Ltd); inkjs by Yannick Lohse and
+   contributors (MIT, (c) 2017 inkle Ltd; (c) 2017 inkjs contributors).
+   Dialogue lines are prototype functional placeholder text, flagged for
+   Matthew's rewrite — not presented as his writing. Source: actaeon.ink. */
+const HOUSE_MYTH_ACTAEON={"derived":{"gate_open":"myth_heard && boss_down"},"knots":{"answer":{"choices":[{"goto":"judgment","set":{"stance":"pity"},"text":"He never meant to see. That was Fortune, not a crime."},{"goto":"judgment","set":{"stance":"accuse"},"text":"He saw. In your wood, that is enough."},{"goto":"judgment","set":{"stance":"silence"},"text":"Say nothing. Lower your eyes, like the hounds should have."}],"lines":[{"speaker":"narrator","text":"The stone waits. What do you say to the goddess of the hunt?"}]},"gatekeeper":{"goto":"hero_lens","lines":[{"speaker":"artemis","text":"He saw, and would have told. The forest keeps my secrets."},{"speaker":"artemis","text":"So will you — one way or another."}]},"hero_lens":{"goto":"answer","lines":[{"speaker":"hades","text":"Actaeon came down still trying to call his hounds off. The dead understand: some sights are a sentence.","when":{"hero":"hades"}},{"speaker":"hestia","text":"A threshold is a threshold — bath, bedroom, hearth. Cross it uninvited and the house itself turns on you.","when":{"hero":"hestia"}}]},"inscription":{"goto":"gatekeeper","lines":[{"speaker":"narrator","text":"Actaeon, grandson of Cadmus, hunted the mountain all morning and called the hunt off at noon."},{"speaker":"narrator","text":"Wandering, he came on a grotto sacred to Artemis, where the goddess bathed with her nymphs."},{"speaker":"narrator","text":"She flung spring-water in his face: tell it, if you can, that you saw me."},{"speaker":"narrator","text":"Antlers answered. His own hounds, not knowing their master, tore the stag apart."},{"set":{"myth_heard":true}}]},"judgment":{"goto":"trial","lines":[{"speaker":"artemis","text":"Fortune. Ovid's word, not mine. Argue it with my arrows, then.","when":{"stance":"pity"}},{"speaker":"artemis","text":"Enough. Yes. You learn the wood faster than he did.","when":{"stance":"accuse"}},{"speaker":"artemis","text":"Silence. The first mortal who ever answered me correctly.","when":{"stance":"silence"}}]},"trial":{"goto":null,"lines":[{"speaker":"narrator","text":"The myth is heard. The gate is not open. Hearing is one lock; the fight is the other."},{"speaker":"narrator","tag":"boss:enraged","text":"Artemis fights angry: her first volley comes faster.","when":{"stance":"pity"}},{"speaker":"narrator","tag":"boss:wary","text":"Artemis fights wary: her first volley is delayed.","when":{"stance":"silence"}},{"speaker":"narrator","tag":"boss:none","text":"Artemis fights as she always fights.","when":{"stance":"accuse"}},{"speaker":"narrator","tag":"gate:locked","text":"The gate holds. Defeat Artemis to pass."}]}},"meta":{"id":"ascent-4-artemis-actaeon","inkSource":"actaeon.ink (hand-ported; no InkJS dependency, no inklecate run)","proseFlag":"Functional game text for wiring, flagged for Matthew's rewrite. Not his writing.","ring":4,"route":"ascent","schema":"house-myth/1 — knots of lines; line={speaker,text,when?,tag?} | {set:{}}; knot={lines[],choices?[{text,set,goto}],goto?}; when={var:value} or {var:{neq:value}}; gateOpen derived = myth_heard && boss_down","source":"Ovid, Metamorphoses 3.138-252; Apollodorus, Library 3.4.4; Hyginus, Fabulae 180-181","sourceNote":"Ovid insists the fault was Fortune/error, not a crime, and that the gods argued over the punishment. That argument is the mechanic: same skeleton, four mouths.","title":"Myth IV — Artemis and Actaeon"},"start":"inscription","vars":{"boss_down":false,"hero":"hades","myth_heard":false,"stance":""}};
+const HOUSE_MYTH={schema:'house-myth/1 — knots of lines; line={speaker,text,when?,tag?} | {set:{}}; knot={lines[],choices?[{text,set,goto}],goto?}; when={var:value} or {var:{neq:value}}; gateOpen derived = myth_heard && boss_down',
+ registry:{'ascent-4':'Artemis and Actaeon (wired: inscription stone opens dialogue)'},
+ registryNote:'keyed by route-N (ascent-1..12 / descent-1..12); the other 23 myths keep the inscription/stub format below until a story is authored and added to the registry',
+ credit:'Ink method plundered, house subset reimplemented, no InkJS dependency, no upstream code copied. ink by inkle Ltd (MIT, © 2025 inkle Ltd); inkjs JavaScript port by Yannick Lohse and contributors (MIT, © 2017 inkle Ltd; © 2017 inkjs contributors)',
+ proseFlag:"Dialogue lines are prototype functional placeholder text, flagged for Matthew's rewrite. Not his writing.",
+ actaeon:{id:'ascent-4-artemis-actaeon',route:'ascent',ring:4,gatekeeper:'Artemis',
+  sequence:'inscription/source -> Artemis opposing account -> hero lens (Hades vs Hestia) -> stance choice -> judgment -> trial/boss modifier tag',
+  stances:{pity:{modifier:'enraged',firstVolleyCdSeconds:0.30,effect:'Artemis fights angry: her first volley comes faster'},
+   silence:{modifier:'wary',firstVolleyCdSeconds:3.0,effect:'Artemis fights wary: her first volley is delayed'},
+   accuse:{modifier:'none',firstVolleyCdSeconds:1.4,effect:'Artemis fights as she always fights (base first-volley cd untouched)'}},
+  gateLaw:'game myth_heard set only at dialogue completion (or repeat-run auto-hear); gate opens only myth heard AND boss down; boss-first leaves gate shut pointing at the inscription stone',
+  story:HOUSE_MYTH_ACTAEON}};
+function mythPlacement(i,down){const side=((i%2===0)?1:-1)*(down?-1:1);const ga=Math.PI/2+i*2.399963;
+ return{ring:i+1,route:down?'descent':'ascent',gatekeeperArc:ga,mythArc:ga+side*2.0,side:side>0?'right':'left',sideSign:side};}
 function handle(view,p){
   p=p||new URLSearchParams('');
   switch(view){
@@ -222,8 +251,8 @@ function handle(view,p){
     case 'descent': return rings('descent');
     case 'ring': {const route=p.get('route')==='descent'?'descent':'ascent';
       const n=Math.min(12,Math.max(1,parseInt(p.get('n')||'1',10)||1));return ring(route,n-1);}
-    case 'myths': return {law:'The mythology IS the progression system: each ring/depth is a mythological encounter; hear the myth and defeat its antagonist to unlock the gate. Perspective layer: same myth through Hades vs Hestia vs gatekeeper vs NPC eyes; FACT = attested myth, lens lines = house interpretation (functional game text, Matthew rewrite pending).',ascent:MYTHS.ascent,descent:MYTHS.descent};
-    case 'myth': {const route=p.get('route')==='descent'?'descent':'ascent';const n=Math.min(12,Math.max(1,parseInt(p.get('n')||'1',10)||1));return MYTHS[route][n-1];}
+    case 'myths': return {placementLaw:'Within the existing ring system, no fork screens: gatekeeper holds the gate arc, inscription/myth stone stands on the opposite arc (2.0 rad from gate), myth side alternates ring by ring ascending (Ring 1 gatekeeper left / myth right from ring entry, Ring 2 flipped); run left or right choosing fight-first or myth-first; descent mirrors alternating downward.',placements:{ascent:Array.from({length:12},(_,i)=>mythPlacement(i,false)),descent:Array.from({length:12},(_,i)=>mythPlacement(i,true))},law:'The mythology IS the progression system: each ring/depth is a mythological encounter; hear the myth and defeat its antagonist to unlock the gate. Perspective layer: same myth through Hades vs Hestia vs gatekeeper vs NPC eyes; FACT = attested myth, lens lines = house interpretation (functional game text, Matthew rewrite pending).',houseMyth:HOUSE_MYTH,ascent:MYTHS.ascent,descent:MYTHS.descent};
+    case 'myth': {const route=p.get('route')==='descent'?'descent':'ascent';const n=Math.min(12,Math.max(1,parseInt(p.get('n')||'1',10)||1));return Object.assign({},MYTHS[route][n-1],{placement:mythPlacement(n-1,route==='descent'),houseMyth:(route==='ascent'&&n===4)?HOUSE_MYTH.actaeon:null,houseMythNote:(route==='ascent'&&n===4)?'house-myth/1 story wired in game (inscription stone dialogue)':'inscription/stub format; house-myth/1 registry slot '+route+'-'+n+' not yet authored'});}
     case 'heroes': return HEROES;
     case 'modes': return MODES;
     case 'artifacts': return {total:24,
@@ -234,6 +263,7 @@ function handle(view,p){
     case 'throne': return WORLD.throneRoom;
     case 'stacks': return WORLD.stackedProps;
     case 'plunder': return WORLD.plunder;
+    case 'feel': return WORLD.feel;
     case 'charon': return WORLD.charonLock;
     case 'me': {let st={};try{const env=JSON.parse(localStorage.getItem('pugna.save.v1')||'null');st=(env&&env.data&&env.data.battleOlympusStats)||JSON.parse(localStorage.getItem('battleOlympusStats')||'{}')}catch(e){try{st=JSON.parse(localStorage.getItem('battleOlympusStats')||'{}')}catch(_){}}
       return {source:'this device only (localStorage pugna.save.v1 envelope, legacy battleOlympusStats fallback)',stats:st,
