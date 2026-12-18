@@ -3517,7 +3517,189 @@ function drawAmbientBeastsMap(now){
 /* ---------- drawing ---------- */
 function depthScale(yy){return .62+.55*((yy-(CY-RY))/(2*RY))}
 function shadow(fx,fy,s){x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(fx,fy,s*.34,s*.1,0,0,7);x.fill()}
-function drawGate(ring,now){
+/* ===== STACKED MYTH GATE (Matthew 2026-12-17: "make the gate cooler
+   with that stacking technique") =====
+   Literal stacked gate arch at the gate arc, every ring/depth: stone
+   pillars + lintel built from layered horizontal slices (ply2d-style
+   slice stacking, sprite-stacking.dev / danielwh2, MIT — method only,
+   house subjects, no upstream code/art). Arch is lazy-baked once per
+   ring/route/stance into an offscreen canvas and cached (dropped when
+   route changes); doors, locks, glow and the parting animation are
+   dynamic per frame. Realm-tinted per ring; descent inverted dark.
+   Two locks read the myth-gate law at a glance: 📜 myth lock (glows
+   when heard) on the left pillar, ⚔ boss lock (flame when fallen) on
+   the right. Boss-first: boss lock lit, myth lock dark and pulsing —
+   the gate itself points you at the inscription stone. Stance tints
+   the lintel after judgment: pity red/enraged, silence pale/wary,
+   accuse neutral. Doors part with particles when both locks open
+   (sfx.gate already cues at both open sites); reduced motion snaps
+   open. Occlusion fade when the hero stands in front, like props.
+   ?gate=0 (or ?stack=0) restores the old flat gate marker exactly.
+   Players/gods still do NOT stack — props and gates only. */
+const GATE_ON=new URLSearchParams(location.search).get('gate')!=='0';
+const GATE_TINTS={ascent:['#6fa8c8','#7a5aa0','#e8a0b4','#c8d8dc','#e8c85a','#d8a848','#e07838','#b05040','#9aa89a','#3aa8a0','#48b8e8','#c8b8e8'],
+ descent:['#3a6a7a','#5a5a7a','#7a4a5a','#5a6a4a','#a88a4a','#3a6a9a','#a85a3a','#8a5aa8','#a86a8a','#4a5a9a','#a84a3a','#c88a7a']};
+const GATE_REALMS={ascent:['river blue','vine','rose','moon silver','sun gold','wheat','forge ember','blood','owl grey','peacock','sea','storm'],
+ descent:['acheron teal','asphodel grey','desire rose-dark','hunger mire','hoard gold-dark','styx blue','torch ember','phlegethon violet','mask pink-dark','night indigo','erinyes red-dark','pomegranate']};
+const gateSt={cache:{},route:null,bakes:0,drawn:0,animKey:'',animT0:0,wasOpen:false,particlesFired:false,lastOpenAmt:0,lastLocks:null};
+function gateLocks(ring){
+ if(ring<level)return{myth:true,boss:true,open:true};
+ if(ring>level)return{myth:false,boss:false,open:false};
+ return{myth:mythIsHeard(),boss:mythBossDown.has(mythKey()),open:!!gateOpen};}
+function gateStanceTint(ring){
+ if(ring!==level||!mythIsHeard())return null; /* stance global leaks across rings: tint only where heard */
+ return mythStance==='pity'?'#e04838':mythStance==='silence'?'#e8e4d8':mythStance==='accuse'?'#8a7a5a':null;}
+function gateOpenAmt(now,ring){
+ const locks=gateLocks(ring);
+ if(ring<level)return 1;
+ if(ring>level)return 0;
+ const key=(isDown()?'d':'a')+level;
+ if(gateSt.animKey!==key){gateSt.animKey=key;gateSt.wasOpen=!!gateOpen;gateSt.animT0=gateOpen?now-2000:0;gateSt.particlesFired=!!gateOpen}
+ if(locks.open&&!gateSt.wasOpen){gateSt.wasOpen=true;gateSt.animT0=now;gateSt.particlesFired=false}
+ if(!locks.open){gateSt.wasOpen=false;gateSt.lastOpenAmt=0;return 0}
+ if(typeof FEEL2_REDUCED!=='undefined'&&FEEL2_REDUCED){gateSt.lastOpenAmt=1;return 1}
+ const t=Math.max(0,Math.min(1,(now-gateSt.animT0)/950));
+ const amt=t*t*(3-2*t);gateSt.lastOpenAmt=amt;return amt;}
+function gateShade(hex,f){const n=parseInt(hex.slice(1),16);
+ const r=Math.min(255,((n>>16)&255)*f),g=Math.min(255,((n>>8)&255)*f),b=Math.min(255,(n&255)*f);
+ return `rgb(${r|0},${g|0},${b|0})`}
+function gateBake(ring){
+ const down=isDown(),route=down?'descent':'ascent';
+ if(gateSt.route!==route){gateSt.cache={};gateSt.route=route}
+ const stance=(ring===level&&mythIsHeard())?mythStance:'';
+ const key=route+ring+stance;
+ if(gateSt.cache[key])return gateSt.cache[key];
+ const c=document.createElement('canvas');c.width=176;c.height=200;
+ const g=c.getContext('2d'),tint=GATE_TINTS[route][ring],det=ringDetail(ring);
+ const stone=down?'#3a3444':'#6a5c48',stoneD=down?'#26202e':'#4a4033',stoneL=down?'#554a66':'#8a7a5e';
+ /* pillars: 15 stacked slices each, alternating depth offset + shade,
+    realm band every third slice, ogham ticks in realm tint */
+ for(const px0 of [16,136]){
+  for(let i=0;i<15;i++){const y=186-i*10,off=(i%2?2:-1);
+   g.fillStyle=i%3===2?gateShade(tint,down?.55:.8):(i%2?stone:stoneD);
+   g.fillRect(px0+off,y-10,24,10);
+   g.fillStyle=stoneL;g.fillRect(px0+off,y-10,24,2);
+   g.fillStyle='rgba(0,0,0,.35)';g.fillRect(px0+off,y-2,24,2);
+   if(i%3===1){g.fillStyle=det.css;g.fillRect(px0+9,y-7,6,2)}}}
+ /* capitals + lintel: 3 stacked slabs, stance tint strip on the face */
+ for(const px0 of [12,132]){g.fillStyle=stoneL;g.fillRect(px0,26,32,8);g.fillStyle=stoneD;g.fillRect(px0,32,32,3)}
+ for(let i=0;i<3;i++){g.fillStyle=i===1?gateShade(tint,down?.7:1):(i?stone:stoneD);
+  g.fillRect(8-i*3,24-i*8,160+i*6,8);
+  g.fillStyle='rgba(255,255,255,.18)';g.fillRect(8-i*3,24-i*8,160+i*6,2)}
+ const st=gateStanceTint(ring);
+ if(st){g.fillStyle=st;g.fillRect(8,22,160,3)}
+ /* keystone */
+ g.fillStyle=gateShade(tint,1.15);g.beginPath();
+ g.moveTo(76,2);g.lineTo(100,2);g.lineTo(94,26);g.lineTo(82,26);g.closePath();g.fill();
+ g.fillStyle='rgba(0,0,0,.3)';g.fillRect(86,4,4,20);
+ gateSt.cache[key]=c;gateSt.bakes++;return c;}
+function gateLockMedallion(cx,cy,r,glyph,lit,now,pulse){
+ x.save();
+ if(lit){const gl=x.createRadialGradient(cx,cy,1,cx,cy,r*2.6);
+  gl.addColorStop(0,'rgba(255,215,106,.55)');gl.addColorStop(1,'rgba(255,215,106,0)');
+  x.fillStyle=gl;x.beginPath();x.arc(cx,cy,r*2.6,0,7);x.fill()}
+ x.fillStyle=lit?'#8a6a2a':'#2c2833';x.beginPath();x.arc(cx,cy,r,0,7);x.fill();
+ x.strokeStyle=pulse?`rgba(255,215,106,${.45+.45*Math.sin(now/240)})`:(lit?'#ffd76a':'#5a5468');
+ x.lineWidth=Math.max(1.4,r*.14);x.stroke();
+ x.font=`${r*1.25}px Georgia`;x.textAlign='center';x.textBaseline='middle';
+ x.globalAlpha=lit?1:.45;x.fillText(glyph,cx,cy+1);x.restore();}
+function drawGateStacked3D(ring,now){
+ const a=gateAngle(ring),gp=at(bound(ring)+.004,a),
+  q=project(gp.x,gp.y,now,terraceElev(isDown()?Math.max(0,bound(ring)-.02):bound(ring)+.02));
+ if(q.f<.05||q.x<-110||q.x>W+110)return;
+ const locks=gateLocks(ring),amt=gateOpenAmt(now,ring);
+ if(ring===level){gateSt.lastLocks=locks;
+  if(locks.open&&!gateSt.particlesFired&&amt>0){gateSt.particlesFired=true;
+   try{feel2Recipe('fall',gp.x,gp.y-14);burst(gp.x,gp.y-16,36,[ringDetail(ring).css,'#ffe9a8','#fff6d8'],44,1100,34)}catch(e){}}}
+ const w=(isDown()?.060:.052)*q.s,h=(isDown()?.160:.145)*q.s;
+ const gw=w*3.1,gh=h*1.42;
+ /* occlusion fade: hero in front of the gate stays readable */
+ let alpha=1;
+ try{const hq=project(px,py,now);
+  if(hq.f<q.f&&Math.abs(hq.x-q.x)<gw*.55&&hq.y>q.y-gh&&hq.y<q.y+14)alpha=.38}catch(e){}
+ x.save();x.globalAlpha=alpha;
+ x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(q.x,q.y,gw*.52,gw*.10,0,0,7);x.fill();
+ /* open beacon behind the arch */
+ if(amt>0){if(isDown()){const bg=x.createLinearGradient(0,q.y,0,q.y+h*2.6);
+   bg.addColorStop(0,`rgba(255,170,150,${.34*amt})`);bg.addColorStop(1,'rgba(255,170,150,0)');
+   x.fillStyle=bg;x.fillRect(q.x-w*.55,q.y,w*1.1,h*2.6);
+   x.fillStyle='rgba(20,12,26,.85)';
+   for(let st=0;st<3;st++)x.fillRect(q.x-w*(.8+st*.22),q.y+h*(.16+st*.3),w*(1.6+st*.44),h*.13);
+   x.fillStyle='rgba(255,190,170,.8)';
+   for(let st=0;st<3;st++)x.fillRect(q.x-w*(.8+st*.22),q.y+h*(.16+st*.3),w*(1.6+st*.44),2);}
+  else{const bg=x.createLinearGradient(0,q.y-h*3.4,0,q.y);
+   bg.addColorStop(0,'rgba(255,220,140,0)');bg.addColorStop(1,`rgba(255,220,140,${.30*amt})`);
+   x.fillStyle=bg;x.fillRect(q.x-w*.55,q.y-h*3.4,w*1.1,h*3.4)}}
+ /* barred doors between the pillars, parting with amt */
+ const doorW=w*.92,doorH=h*.98,slide=amt*doorW*.94;
+ for(const side of [-1,1]){const dx=q.x+(side<0?-doorW-slide:slide);
+  x.fillStyle=isDown()?'rgba(24,18,34,.92)':'rgba(40,32,24,.92)';
+  x.fillRect(dx,q.y-doorH,doorW,doorH);
+  x.fillStyle=gateShade(GATE_TINTS[isDown()?'descent':'ascent'][ring],.75);
+  for(let bI=0;bI<4;bI++)x.fillRect(dx+doorW*(.14+bI*.24),q.y-doorH,Math.max(1.6,doorW*.07),doorH);
+  x.fillRect(dx,q.y-doorH*.72,doorW,Math.max(2,h*.035));
+  x.fillRect(dx,q.y-doorH*.30,doorW,Math.max(2,h*.035));
+  if(amt<1){x.strokeStyle=`rgba(16,14,20,${.85*(1-amt)})`;x.lineWidth=Math.max(2,w*.08);
+   x.beginPath();x.moveTo(dx+2,q.y-doorH+3);x.lineTo(dx+doorW-2,q.y-4);
+   x.moveTo(dx+doorW-2,q.y-doorH+3);x.lineTo(dx+2,q.y-4);x.stroke()}}
+ /* baked stacked arch over the doors */
+ const bake=gateBake(ring);
+ x.imageSmoothingEnabled=false;
+ x.drawImage(bake,q.x-gw/2,q.y-gh,gw,gh);
+ x.imageSmoothingEnabled=true;
+ /* Charon depth gate: gold obol on the keystone, oar below */
+ if(isDown()&&ring===0){x.fillStyle='#ffd76a';x.beginPath();
+  x.arc(q.x,q.y-gh*.965,Math.max(3,w*.13),0,7);x.fill();
+  x.fillStyle='#8a6a2a';x.font=`bold ${Math.max(8,w*.2)}px Georgia`;
+  x.textAlign='center';x.textBaseline='middle';x.fillText('◉',q.x,q.y-gh*.965)}
+ /* two locks: myth left, boss right; boss-first pulses the myth lock */
+ const lr=Math.max(7,w*.30),ly=q.y-h*.60;
+ gateLockMedallion(q.x-gw*.335,ly,lr,'📜',locks.myth,now,ring===level&&locks.boss&&!locks.myth);
+ gateLockMedallion(q.x+gw*.335,ly,lr,locks.boss?'🔥':'⚔',locks.boss,now,ring===level&&locks.myth&&!locks.boss);
+ /* pillar flames when open */
+ if(amt>0){const fl=(2+Math.sin(now/90+ring)*1.2)*q.s/300;
+  x.fillStyle='rgba(255,190,90,.9)';
+  x.fillRect(q.x-gw*.47,q.y-gh-fl,w*.16,w*.16+fl);
+  x.fillRect(q.x+gw*.31,q.y-gh-fl,w*.16,w*.16+fl)}
+ x.font=`${Math.max(12,.042*q.s)}px Georgia`;x.textAlign='center';x.textBaseline='alphabetic';
+ x.fillText(isDown()?'▼':'☘',q.x,q.y-gh-4);
+ if(ring===level){x.font=`${Math.max(13,.045*q.s)}px Georgia`;
+  x.fillText(ladder()[ring].sym,q.x,q.y-gh-Math.max(16,.05*q.s))}
+ x.restore();gateSt.drawn++;}
+function drawGateStackedMap(ring,now){
+ const a=gateAngle(ring),p=at(bound(ring)+.004,a);
+ const cur=ring===level,s=depthScale(p.y)*(cur?1:.72);
+ const locks=gateLocks(ring),amt=gateOpenAmt(now,ring);
+ const gw=44*s,gh=52*s;
+ x.save();
+ x.fillStyle='rgba(0,0,0,.35)';x.beginPath();x.ellipse(p.x,p.y,gw*.5,gw*.1,0,0,7);x.fill();
+ if(amt<1){x.fillStyle=isDown()?'rgba(24,18,34,.9)':'rgba(40,32,24,.9)';
+  const dw=gw*.30,slide=amt*dw*.94;
+  x.fillRect(p.x-dw-slide,p.y-gh*.72,dw,gh*.72);
+  x.fillRect(p.x+slide,p.y-gh*.72,dw,gh*.72);
+  x.strokeStyle='#16141c';x.lineWidth=1.6;x.beginPath();
+  x.moveTo(p.x-dw,p.y-gh*.7);x.lineTo(p.x+dw,p.y-2);
+  x.moveTo(p.x+dw,p.y-gh*.7);x.lineTo(p.x-dw,p.y-2);x.stroke()}
+ x.imageSmoothingEnabled=false;
+ x.drawImage(gateBake(ring),p.x-gw/2,p.y-gh,gw,gh);
+ x.imageSmoothingEnabled=true;
+ const lr=Math.max(4.5,7*s),ly=p.y-gh*.44;
+ gateLockMedallion(p.x-gw*.335,ly,lr,'📜',locks.myth,now,cur&&locks.boss&&!locks.myth);
+ gateLockMedallion(p.x+gw*.335,ly,lr,locks.boss?'🔥':'⚔',locks.boss,now,cur&&locks.myth&&!locks.boss);
+ x.font=`${Math.max(9,11*s)}px Georgia`;x.textAlign='center';x.textBaseline='alphabetic';
+ x.fillText(isDown()?'▼':'☘',p.x,p.y-gh-2);
+ x.restore();
+ if(cur){x.font='13px Georgia';x.textAlign='center';x.fillText(ladder()[ring].sym,p.x,p.y-gh-14*s)}
+ gateSt.drawn++;}
+window.PUGNA_GATE={on:GATE_ON,realms:GATE_REALMS,tints:GATE_TINTS,
+ snapshot:()=>({on:GATE_ON,route:isDown()?'descent':'ascent',ring:level+1,
+  locks:gateLocks(level),stance:mythStance,stanceTint:gateStanceTint(level),
+  openAmt:+gateSt.lastOpenAmt.toFixed(3),bakes:gateSt.bakes,
+  cacheKeys:Object.keys(gateSt.cache),drawn:gateSt.drawn,
+  realm:GATE_REALMS[isDown()?'descent':'ascent'][level],
+  reducedMotion:typeof FEEL2_REDUCED!=='undefined'&&FEEL2_REDUCED})};
+
+function drawGateMapOld(ring,now){
  const a=gateAngle(ring),p=at(bound(ring)+.004,a),open=ring<level||(ring===level&&gateOpen);
  const cur=ring===level,s=depthScale(p.y)*(cur?1:.72);
  x.save();x.translate(p.x,p.y);x.scale(s,s);
@@ -4475,7 +4657,7 @@ function project(wx,wy,now,elev){
  return{x:CX+r*scale,y:(isDown()?150:208)+(camElev-e)*scale,s:scale,f:f,r:r,rn:wp.rn,ang:wp.ang};
 }
 function poly(pts,fill){x.beginPath();pts.forEach((q,i)=>{const px2=Math.max(-260,Math.min(620,q.x)),py2=Math.max(-160,Math.min(980,q.y));i?x.lineTo(px2,py2):x.moveTo(px2,py2)});x.closePath();x.fillStyle=fill;x.fill()}
-function drawGate3D(ring,now){
+function drawGate3DOld(ring,now){
  const a=gateAngle(ring),gp=at(bound(ring)+.004,a),q=project(gp.x,gp.y,now,terraceElev(isDown()?Math.max(0,bound(ring)-.02):bound(ring)+.02)); // descent gate stands on the dropped terrace below
  if(q.f<.05||q.x<-90||q.x>W+90)return;
  const open=ring<level||(ring===level&&gateOpen),w=(isDown()?.060:.052)*q.s,h=(isDown()?.160:.145)*q.s;
@@ -4504,6 +4686,8 @@ function drawGate3D(ring,now){
    x.fillRect(q.x+w*.72,q.y-h*1.2-fl,.028*q.s,.028*q.s+fl);}
  if(ring===level){x.font=`${Math.max(13,.045*q.s)}px Georgia`;x.textAlign='center';x.fillText(ladder()[ring].sym,q.x,q.y-h*1.32)}
 }
+function drawGate(ring,now){if(GATE_ON&&STACK_ON)return drawGateStackedMap(ring,now);return drawGateMapOld(ring,now)}
+function drawGate3D(ring,now){if(GATE_ON&&STACK_ON)return drawGateStacked3D(ring,now);return drawGate3DOld(ring,now)}
 function drawFigure3D(now){
  // hero + gatekeeper as billboards, far one first
  const items=[];
