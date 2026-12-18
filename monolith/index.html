@@ -18,16 +18,19 @@ body{margin:0;background:#171208;color:#f3e5c3;font-family:Georgia,serif}
 header{padding:6px 12px 2px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 h1{font-size:19px;margin:0;letter-spacing:.22em}
 .sub{font-size:12px;opacity:.8;font-style:italic}
-#stats{font-size:13px;white-space:nowrap;text-align:right;line-height:1.5}
+#stats{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+#stats span{background:#2a1f0d;border:1px solid #8a6d2f;border-radius:999px;padding:2px 9px;font-size:12px;white-space:nowrap}
 #stats .neg{color:#ff9a7a;font-weight:bold}
 #wrap{padding:6px;position:relative}
 canvas#c{display:block;width:100%;height:min(68vh,620px);border:2px solid #8a6d2f;border-radius:10px;touch-action:none;background:#c9a45c}
-#minimap{position:absolute;top:12px;right:12px;width:112px;height:112px;border:2px solid #8a6d2f;border-radius:8px;background:#171208;opacity:.92;touch-action:none;cursor:pointer}
+#mmPill{position:absolute;top:12px;right:12px;background:rgba(23,18,8,.88);border:1px solid #8a6d2f;border-radius:14px;padding:4px;text-align:center}
+#mmPill .mmLabel{font-size:10px;letter-spacing:.14em;opacity:.85;padding:1px 0 3px}
+#minimap{display:block;width:104px;height:104px;border-radius:10px;background:#171208;touch-action:none;cursor:pointer}
 #zoomBtns{position:absolute;left:12px;bottom:12px;display:flex;gap:6px}
 #zoomBtns button{width:40px;height:40px;font-size:18px;padding:0;border-radius:50%;opacity:.92}
 #overlays{display:flex;gap:6px;padding:0 6px 6px;align-items:center;font-size:12px}
 #overlays button{flex:1;padding:6px 2px;font-size:12px}
-#tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;position:sticky;bottom:0;background:#171208;z-index:5;border-top:1px solid #8a6d2f}
+#tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;position:sticky;bottom:0;background:rgba(23,18,8,.96);z-index:5;border-top:2px solid #8a6d2f;border-radius:14px 14px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.5)}
 button{font:inherit;font-size:13px;padding:9px 2px;border-radius:9px;border:1px solid #8a6d2f;background:#2a1f0d;color:#f3e5c3;cursor:pointer}
 button.on{background:#c9972f;color:#1d1405;font-weight:bold}
 button small{display:block;font-size:11px;opacity:.85}
@@ -50,7 +53,7 @@ b.gold{color:#ffd873}
 </header>
 <div id="wrap">
   <canvas id="c"></canvas>
-  <canvas id="minimap" width="128" height="128" title="Tap to jump the camera"></canvas>
+  <div id="mmPill"><div class="mmLabel">🗺 MAP</div><canvas id="minimap" width="128" height="128" title="Tap to jump the camera"></canvas></div>
   <div id="zoomBtns"><button id="zoomOut" title="Zoom out">−</button><button id="zoomIn" title="Zoom in">+</button><button id="mmToggle" title="Toggle minimap">🗺</button></div>
 </div>
 <div id="overlays"><span>👁 Overlay</span></div>
@@ -164,7 +167,7 @@ const TOOLS = [
   ['erase',  '⛏ Erase',   'free · no refund'],
 ];
 const HINTS = {
-  pan:    'Drag to <b class="gold">pan</b> the big map, pinch or scroll to zoom, tap the minimap to jump. City west bank, floodplain east, desert monument ground beyond.',
+  pan:    'Gestures stay separate: <b class="gold">one finger</b> pans here or builds with a tool, <b class="gold">two fingers</b> always pinch-zoom/pan, <b class="gold">tap</b> inspects, <b class="gold">long-press</b> a road sets a roadblock. Tap the minimap pill to jump.',
   road:   'Drag to preview an <b class="gold">L-shaped road</b> with its cost; release to lay it (2 grain a tile, 6 for a river bridge). Walkers only walk roads — layout is destiny.',
   house:  'Place <b class="gold">housing plots</b> beside a road. A family settles, then the house grows only when feet pass its door: 💧 water, 🙏 priest, 🛒 trader. Floodplain plots flood.',
   temple: 'The <b class="gold">temple</b> is a stacked-stone anchor; everything routes around it. Its priest blesses houses he passes. Tap a placed temple to change its stance.',
@@ -218,6 +221,28 @@ let grid, houses, temples, walkers, treasury, tickCount, boatY, floaters;
 let ledger = { gold: 0, ash: 0, temple: 0, lastReturn: '' };
 let ship = null, floodWarned = false, cityLit = false;
 let roadblocks = {}; // "x,y" -> true; long-press a road tile, walkers turn back
+const FESTIVALS = [
+  { id: 'common', label: 'Common', cost: 15, mood: 1, bless: 500 },
+  { id: 'lavish', label: 'Lavish', cost: 30, mood: 2, bless: 900 },
+  { id: 'grand',  label: 'Grand',  cost: 60, mood: 4, bless: 1500 },
+];
+let festivalSize = 'common', patronMood = 0; // mood: neglect drains, festivals push up (slice 3 pavilion)
+function holdFestival(x, y) {
+  const f = FESTIVALS.find(v => v.id === festivalSize) || FESTIVALS[0];
+  if (treasury < f.cost) { setHint('A ' + f.label.toLowerCase() + ' festival costs <b class="gold">' + f.cost + ' grain</b> — treasury holds ' + treasury + '.'); return { ok: false, reason: 'cannot-afford', cost: f.cost }; }
+  treasury -= f.cost;
+  patronMood = Math.min(10, patronMood + f.mood);
+  let blessed = 0;
+  for (const h of Object.values(houses)) if (h.level > 0) {
+    h.svc.priest = Math.min(STANCES[(temples[key(x,y)]||{}).stance || 'pity'].blessCap, h.svc.priest + f.bless);
+    blessed++;
+  }
+  floater(x, y - 1, '🎉 ' + f.label + ' festival');
+  spawnWalkers(true);
+  setHint('🎉 <b class="gold">' + f.label + ' festival</b> held — procession through the block, ' + blessed + ' houses blessed, patron mood ' + patronMood + '.');
+  refreshStancePanel();
+  return { ok: true, cost: f.cost, mood: patronMood, blessed };
+}
 let tool = 'pan', selectedTemple = null, overlay = 'none';
 let beaconList = null; // cached [{x,y}], invalidated on place/erase/load
 
@@ -533,6 +558,7 @@ function stepEconomy() {
   if (ledger.ash > 0) tax = Math.max(0, tax - Math.ceil(ledger.ash / 4));
   const wages = walkers.filter(w => !w.ambient).length * WALKER_WAGE;
   treasury += tax - wages;
+  if (patronMood > -5 && tickCount % (TAX_PERIOD * 4) === 0) patronMood--; // neglect drains mood
   floater(VILLAGE.x - 2, VILLAGE.y - 3, '+' + tax + ' tax');
   floater(VILLAGE.x + 2, VILLAGE.y - 3, '−' + wages + ' wages');
 }
@@ -1110,10 +1136,11 @@ function drawStats() {
   if (++statsClock % 15 !== 0) return; // DOM stats ~4/s, not per frame
   const hs = Object.values(houses);
   document.getElementById('stats').innerHTML =
-    '👥 ' + popTotal() + ' · 🏠 ' + hs.filter(h => h.level > 0).length + '/' + hs.length +
-    '<br>🪙 <span class="' + (treasury < 0 ? 'neg' : '') + '">' + treasury + ' grain</span> · day ' + (Math.floor(tickCount / 3600) + 1) +
-    '<br>◆ ' + ledger.gold + ' gold · <span style="color:#b8b0a0">ash ' + ledger.ash + '</span>' +
-    (floodPhase() === 2 ? ' · 🌊 FLOOD' : floodPhase() === 1 ? ' · 🌊 rising' : '');
+    '<span>👥 ' + popTotal() + '</span><span>🏠 ' + hs.filter(h => h.level > 0).length + '/' + hs.length + '</span>' +
+    '<span class="' + (treasury < 0 ? 'neg' : '') + '">🪙 ' + treasury + '</span>' +
+    '<span>☀ day ' + (Math.floor(tickCount / 3600) + 1) + '</span>' +
+    '<span>◆ ' + ledger.gold + '</span><span>ash ' + ledger.ash + '</span>' +
+    (floodPhase() === 2 ? '<span>🌊 FLOOD</span>' : floodPhase() === 1 ? '<span>🌊 rising</span>' : '');
 }
 const MM_COLORS = { river: '#2e6f8e', flood: '#5d4630', meadow: '#7d9b4a', grass: '#6f9448', desert: '#d9b878' };
 let mmClock = 0, mmOn = true;
@@ -1244,10 +1271,20 @@ function refreshStancePanel() {
   el.style.display = 'block';
   el.innerHTML = '<p>🗿 <b>Temple stance: ' + STANCES[t.stance].icon + ' ' + STANCES[t.stance].label + '</b> — ' +
     STANCES[t.stance].flavor + '<br><i>Each temple keeps its own stance. Changing it costs ' + STANCE_CHANGE_COST + ' grain (tap the temple to cycle, or pick below).</i></p>' +
+    '<p style="margin-top:8px">🎉 <b>Festival</b> — patron mood ' + patronMood + ' · pick a size, hold it at this temple:</p>' +
+    '<div class="row">' + FESTIVALS.map(f =>
+      '<button data-festival="' + f.id + '" class="' + (f.id === festivalSize ? 'on' : '') + '">' + f.label + '<small>' + f.cost + ' grain</small></button>'
+    ).join('') + '</div>' +
+    '<div class="row"><button id="holdFestival" style="grid-column:1/-1">🎉 Hold festival<small>procession · blessing surge · mood up</small></button></div>' +
     '<div class="row">' + STANCE_ORDER.map(s =>
       '<button data-stance="' + s + '" class="' + (s === t.stance ? 'on' : '') + '">' + STANCES[s].icon + ' ' + STANCES[s].label + '</button>'
     ).join('') + '</div>';
-  [...el.querySelectorAll('button')].forEach(b => {
+  [...el.querySelectorAll('button[data-festival]')].forEach(b => {
+    b.onclick = () => { festivalSize = b.dataset.festival; refreshStancePanel(); };
+  });
+  const holdBtn = document.getElementById('holdFestival');
+  if (holdBtn) holdBtn.onclick = () => holdFestival(t.x, t.y);
+  [...el.querySelectorAll('button[data-stance]')].forEach(b => {
     b.onclick = () => {
       if (b.dataset.stance === t.stance) return;
       if (treasury < STANCE_CHANGE_COST) { setHint('Not enough grain to re-stance the temple (' + STANCE_CHANGE_COST + ' needed).'); return; }
@@ -1383,7 +1420,7 @@ document.getElementById('zoomIn').onclick = () => { cam.zoom *= 1.25; clampCamer
 document.getElementById('zoomOut').onclick = () => { cam.zoom /= 1.25; clampCamera(); };
 document.getElementById('mmToggle').onclick = () => {
   mmOn = !mmOn;
-  mm.style.display = mmOn ? 'block' : 'none';
+  document.getElementById('mmPill').style.display = mmOn ? 'block' : 'none';
   if (mmOn) { mmClock = 14; drawMinimap(); }
 };
 mm.addEventListener('pointerdown', e => {
@@ -1415,7 +1452,7 @@ window.MONOLITH = {
       sprites: Object.keys(SPR_IMGS).filter(sprReady),
       boatY, ledger: { ...ledger }, beacons: beaconCount(), flood: floodPhase(),
       ship: ship ? { y: ship.y, state: ship.state } : null, cityLit,
-      cam: { ...cam }, overlay, roadblocks: Object.keys(roadblocks).length,
+      cam: { ...cam }, overlay, patronMood, festivalSize, roadblocks: Object.keys(roadblocks).length,
       terrainAt: (x, y) => terrain[y][x],
     };
   },
@@ -1423,6 +1460,8 @@ window.MONOLITH = {
   roadPath(sx, sy, cx, cy) { return roadPath(sx, sy, cx, cy); },
   commitRoad(sx, sy, cx, cy) { return commitRoad(roadPath(sx, sy, cx, cy)); },
   inspect(x, y) { return inspect(x, y); },
+  holdFestival(x, y) { return holdFestival(x, y); },
+  setFestival(id) { festivalSize = id; return festivalSize; },
   setOverlay(id) { overlay = id; return overlay; },
   buildings: BUILDINGS,
   perf() { draw(); return { ...perf, chunksCached: chunkCache.size, zoom: cam.zoom }; },
