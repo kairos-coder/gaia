@@ -231,16 +231,31 @@ body.playing #msg{left:12px;right:64px}
 #fist{width:82px!important;height:82px!important;font-size:34px!important;border-color:#ffd76a;justify-self:end}
 #guard{border-color:#8fc7e8aa}#special{border-color:#c9b8ffaa}
 #cardSlot{bottom:190px;width:152px;border-left:6px solid #c9b8ff}
+
+/* HUD DECLUTTER (Matthew 2026-12-18): text doesn't crowd the HUD.
+   Lanes, top to bottom: labels / timer pill / msg plate (transient,
+   fades) ... toast pill / objective pill / buttons. No lane overlaps
+   another; plates smaller; card slot gone — SPECIAL carries the queue. */
+#cardSlot{display:none!important}
+#hud .label{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#timer{top:58px;padding:4px 8px;font-size:11px;opacity:.92}
+#msg{top:92px;left:10px;right:10px;font-size:12.5px;line-height:1.35;padding:5px 9px;border-radius:11px;background:#0a0e1e73;transition:opacity .9s}
+#toast{position:absolute;left:50%;transform:translateX(-50%) translateY(6px);bottom:240px;z-index:6;max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;font-size:13px;font-weight:600;color:#ffe9a8;background:#141a38e6;border:1.5px solid #ffd76a;border-radius:999px;padding:6px 14px;pointer-events:none;text-shadow:0 2px 6px #000;box-shadow:0 6px 18px #000a,0 0 16px #ffb35c55;opacity:0;transition:opacity .35s,transform .35s}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#special{position:relative}
+#specBadge{position:absolute;top:-7px;right:-7px;min-width:22px;height:22px;padding:0 5px;border-radius:999px;background:#ffd76a;color:#241a05;font-size:12.5px;font-weight:800;line-height:22px;text-align:center;box-shadow:0 3px 8px #000b;border:1.5px solid #fff3c4}
+#specBadge.hidden{display:none}
 </style></head><body><div id="wrap">
 <canvas id="cv" width="360" height="640"></canvas><div id="vig"></div><div id="hurt"></div>
 <div id="hud"><div id="title">PUGNA OLYMPI</div><div id="sub">Battle Olympus · Tuatha de Gwalenn · twelve altars · one hearth</div>
 <div class="label" id="plabel">Choose the house</div><div class="bar"><i id="php" style="width:100%"></i></div>
-<div class="label" id="elabel"></div><div class="bar" id="enemyBar"><i id="ehp" style="width:100%"></i></div><div id="controls">Move: drag stick or WASD / arrow keys · Strike: Space · Special: E · Card: R / tap card · Guard: Q · Dodge: Shift · M: music · C: cards</div></div>
+<div class="label" id="elabel"></div><div class="bar" id="enemyBar"><i id="ehp" style="width:100%"></i></div><div id="controls">Move: drag stick or WASD / arrow keys · Strike: Space · Special: E · Card: R / SPECIAL · Guard: Q · Dodge: Shift · M: music · C: cards</div></div>
 <div id="msg">Tuatha de Gwalenn: twelve altars in the mist, one central hearth. Choose Easy or Normal, then the house. The Ascent up Olympus is free; the Descent is Charon-locked — one obol opens the Katabasis. Move with the stick or WASD / arrow keys; Space strikes, E specials, Q guards. 🃏 An opening Major card is drawn as the weather of every run; gatekeepers yield their cards.</div>
+<div id="toast" aria-live="polite"></div>
 <div id="heroSel" role="radiogroup" aria-label="Choose your hero"><button id="pickHades" class="heroCard selected" onclick="pickHero('hades')" aria-label="Play as Hades">🗝️ HADES<small>keeper of the gate · golden axe</small></button><button id="pickHestia" class="heroCard" onclick="pickHero('hestia')" aria-label="Play as Hestia">🔥 HESTIA<small>keeper of the hearth · lamp in hand</small></button></div>
 <div id="choose"><button id="modeEasy" class="modeBtn selected" onclick="setMode('easy')">🌿 EASY<small>gentler journey · final power banishes only in Phase III</small></button><button id="modeNormal" class="modeBtn" onclick="setMode('normal')">⚡ NORMAL<small>harder powers · final power banishes from Phase II</small></button><button id="routeUp" class="modeBtn selected" onclick="setRoute('olympus')">🏔️ ASCEND · FREE<small>up Olympus · battle the Twelve · Zeus enthroned</small></button><button id="routeDown" class="modeBtn locked" onclick="setRoute('katabasis')">🔒 DESCEND<small>Katabasis · Charon-locked · one $1.61 obol · Persephone below</small></button><button id="playBtn" onclick="start(heroPick)">▶ PLAY AS HADES<small>free Ascent · Easy · Ring 1, the Mist Ford</small></button><button id="throneDoor" class="hidden" onclick="openThrone('choose')">👑 HADES' THRONE ROOM<small>unlocked below · build it your way · place your artifacts</small></button></div>
 <div id="joy" class="hidden"><div id="knob"></div></div>
-<button id="cardSlot" class="hidden empty" aria-label="Play drawn tarot card as special"></button><div id="btns" class="hidden"><button id="guard" aria-label="Guard">🛡️<small>GUARD</small></button><button id="fist" aria-label="Axe strike">🪓<small>AXE</small></button><button id="special" aria-label="Special">✨<small>SPECIAL</small></button><button id="dodgeBtn" aria-label="Dodge">💨<small>DODGE</small></button></div>
+<div id="btns" class="hidden"><button id="guard" aria-label="Guard">🛡️<small>GUARD</small></button><button id="fist" aria-label="Axe strike">🪓<small>AXE</small></button><button id="special" aria-label="Special">✨<small>SPECIAL</small><span id="specBadge" class="hidden"></span></button><button id="dodgeBtn" aria-label="Dodge">💨<small>DODGE</small></button></div>
 <button id="viewBtn" onclick="toggleView()">🗺️ MAP</button>
 <button id="zoomIn" onclick="camZoomStep(1)" aria-label="Zoom in">🔍+</button>
 <button id="zoomOut" onclick="camZoomStep(-1)" aria-label="Zoom out">🔍−</button>
@@ -2101,10 +2116,10 @@ function grantCardCharge(card,reversed,how){
  if(!card||!hero)return null;
  const p=cardPower(card);
  if(cardHand.length>=4){energy=Math.min(4,energy+1);
-  floaterBig('🃏 hand full — '+card.name+' becomes +1 ⚡',px,py-64,'#c9b8ff');
+  toast('🃏 Hand full — '+card.name+' becomes +1 ⚡');
   refreshCardSlot();return null}
  const held={id:card.id,reversed:!!reversed,charges:p.charges,max:p.charges,how:how||''};
- cardHand.unshift(held);refreshCardSlot();if(hero)hud();return held}
+ cardHand.unshift(held);refreshCardSlot();toast('🃏 '+CARD_ELEMENTS[cardElement(card)].sym+' '+card.name+(held.reversed?' ↺':'')+' → SPECIAL queue ×'+cardHand.length);if(hero)hud();return held}
 function resetCardHand(){cardHand=[];cardProjectiles=[];cardBurn=null;cardCdUntil=0;cardPlays=0;earthShieldAmt=0;earthShieldUntil=0;refreshCardSlot()}
 function cardSlotBlockReason(){if(!hero||over)return'—';
  if(!cardHand.length)return'NO CARD';
@@ -2123,17 +2138,18 @@ function cardSlotBlockReason(){if(!hero||over)return'—';
   if(!beastsAlive&&(gateOpen||ehp<=0))return'NO TARGET'}
  if(el==='Air'&&cardAirTarget(card,held.reversed).target===level)return'NO LEVEL THAT WAY';
  return''}
-function refreshCardSlot(){const b=document.getElementById('cardSlot');if(!b)return;
- if(!hero||over||runFinished){b.classList.add('hidden');return}
- b.classList.remove('hidden');
+function refreshCardSlot(){/* card slot UI removed (Matthew 2026-12-18):
+   SPECIAL button carries the queue — element icon + count badge */
+ const b=$('special'),badge=$('specBadge');if(!b)return;
  const held=cardHand[0];
- if(!held){b.className='empty';b.innerHTML='<b>🂠 NO CARD</b><small>SPECIAL = hero special</small>';
-  b.title='No card in hand. Drawn cards play as elemental specials.';return}
- const card=tarotById(held.id),el=cardElement(card),E=CARD_ELEMENTS[el],p=cardPower(card);
+ if(badge){badge.textContent=cardHand.length?'×'+cardHand.length:'';
+  badge.classList.toggle('hidden',!cardHand.length)}
+ if(!held){b.firstChild.textContent='✨';
+  b.title='Hero special (no card queued — found cards queue here)';return}
+ const card=tarotById(held.id),el=cardElement(card),E=CARD_ELEMENTS[el];
  const blocked=cardSlotBlockReason();
- b.className=(held.reversed?'rev ':'')+(blocked?'':'ready');
- b.innerHTML=`<b>${E.sym} ${card.name}${held.reversed?' ↺':''}</b><small>${cardEffectText(card,held.reversed)} · ${'◆'.repeat(held.charges)}${'◇'.repeat(held.max-held.charges)}${cardHand.length>1?' · +'+(cardHand.length-1)+' queued':''}${blocked?' · '+blocked:' · SPECIAL PLAYS IT'}</small>`;
- b.title=`SPECIAL plays ${card.name}${held.reversed?' reversed (shadow: stronger, -6 HP)':''}: ${cardEffectText(card,held.reversed)}. Any range. The cards show the weather around a question, not a verdict.`}
+ b.firstChild.textContent=E.sym;
+ b.title=`SPECIAL plays ${card.name}${held.reversed?' reversed (shadow: stronger, -6 HP)':''}: ${cardEffectText(card,held.reversed)} · ${'◆'.repeat(held.charges)}${'◇'.repeat(held.max-held.charges)} charges${cardHand.length>1?' · '+cardHand.length+' queued':''}${blocked?' · held: '+blocked.toLowerCase():' · any range'}`}
 function cardDrownBeasts(dmg,now){
  let drowned=0;
  if(typeof realmBeasts!=='undefined')for(const b of realmBeasts){if(b.hp<=0)continue;
@@ -2534,7 +2550,7 @@ function toggleBoard(){$('menuPanel').classList.add('hidden');const b=$('board')
   <button onclick="toggleBoard()">Close</button>`;
   b.classList.remove('hidden')}
 function finishRun(won){if(runFinished||!hero)return;runFinished=true;runMs=performance.now()-runStart;
- for(const id of ['cardSlot','btns','joy'])document.getElementById(id)?.classList.add('hidden'); /* death/summit screen owns the glass */
+ for(const id of ['btns','joy'])document.getElementById(id)?.classList.add('hidden'); /* death/summit screen owns the glass */
   if(won)score+=Math.round((1000+Math.max(0,600-Math.round(runMs/1000)))*mode().score);
   const st=stats();if(won){st.wins=(st.wins||0)+1;const wk=difficulty==='normal'?'winsNormal':'winsEasy',bk=difficulty==='normal'?'bestNormalMs':'bestEasyMs';st[wk]=(st[wk]||0)+1;if(!st[bk]||runMs<st[bk])st[bk]=Math.round(runMs);if(!st.bestMs||runMs<st.bestMs)st.bestMs=Math.round(runMs)}
   st.lastMs=Math.round(runMs);st.lastScore=score;st.lastArtifacts=foundCount;
@@ -2889,7 +2905,7 @@ function screenDir(dx,dy){if(typeof viewMode==='undefined'||viewMode!=='3d')retu
  const r=(dx/RX)*Math.sin(camAng)-(dy/RY)*Math.cos(camAng);
  return Math.abs(r)<.04?0:(r>0?1:-1)}
 function angDiff(a,b){let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return Math.abs(d)}
-function msg(t){$('msg').textContent=t}
+let _msgFadeT=0;function msg(t){const m=$('msg');m.textContent=t;m.style.opacity=1;clearTimeout(_msgFadeT);if(hero&&!over)_msgFadeT=setTimeout(()=>{m.style.opacity=0},4500)}/* card-found toast: pops, queues on SPECIAL, fades (Matthew 2026-12-18) */let _toastT=0;function toast(t){const el=$('toast');if(!el)return;el.textContent=t;el.classList.add('show');clearTimeout(_toastT);_toastT=setTimeout(()=>el.classList.remove('show'),2800)}
 /* PUGNA-OBJECTIVE-A v1 */
 /* First-minute objective line (Lane A): one short pill, bottom-centre above
    the controls (never top HUD), pointer-events none, bright on change then
@@ -2920,12 +2936,12 @@ function refreshObjective(){try{
   var t=objectiveText();
   if(t!==__objText){__objText=t;__objAt=Date.now();o.textContent=t}
   o.style.display=t?'block':'none';
-  o.style.opacity=(Date.now()-__objAt<6000)?'1':'.55';
+  o.style.opacity=(Date.now()-__objAt<6000)?'1':'.45';
  }catch(e){}}
 try{if(!document.getElementById('objective')){
   var __o=document.createElement('div');__o.id='objective';
   __o.setAttribute('aria-live','polite');
-  __o.style.cssText='position:absolute;left:50%;transform:translateX(-50%);bottom:162px;z-index:4;max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;font-size:13px;font-style:italic;color:#ffe9a8;background:#0a0e1e99;border:1px solid #e8d5a344;border-radius:999px;padding:5px 12px;pointer-events:none;text-shadow:0 2px 6px #000;transition:opacity .8s;display:none';
+  __o.style.cssText='position:absolute;left:50%;transform:translateX(-50%);bottom:204px;z-index:4;max-width:94%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;font-size:12px;font-style:italic;color:#ffe9a8;background:#0a0e1e99;border:1px solid #e8d5a344;border-radius:999px;padding:4px 11px;pointer-events:none;text-shadow:0 2px 6px #000;transition:opacity .8s;display:none;background:#0a0e1e73';
   (document.getElementById('wrap')||document.body).appendChild(__o)}}catch(e){}
 try{setInterval(refreshObjective,400)}catch(e){}
 
@@ -2946,7 +2962,7 @@ function hud(){if(!hero)return;const g=foe(),phpN=Math.max(0,Math.ceil(php)),ehp
  $('special').firstChild.textContent=_topCard?CARD_ELEMENTS[cardElement(_topCard)].sym:'✨';
  $('special').title=_topCard
   ?(blocked?`SPECIAL plays ${_topCard.name} — held: ${blocked.toLowerCase()}`
-           :`SPECIAL plays ${_topCard.name}: ${cardEffectText(_topCard,_top.reversed)} (any range)`)
+           :`SPECIAL plays ${_topCard.name}: ${cardEffectText(_topCard,_top.reversed)} (any range${cardHand.length>1?', '+cardHand.length+' queued':''})`)
   :(blocked?`Hero special unavailable: ${blocked.toLowerCase()}`
            :'Hero special ready (no card held — drawn cards take over SPECIAL)');
  $('special').querySelector('small').textContent='SPECIAL';
@@ -3466,7 +3482,7 @@ function banishTick(now){if(level!==11||gateOpen||over||ehp<=0)return false;
  const pts=Math.round(100*mode().score);score+=pts;energy=Math.min(4,energy+1);updateTimer();
  floaterBig('🌀 PORTAL COLLAPSES +'+pts,px,py-54,'#9fe8a8');burst(banishX,banishY-12,30,['#c9b8ff','#9fe8a8','#ffe9a8'],36,900,30);
  msg(isDown()?'🧵 You step out of the fold. Atropos lowers the shears — the thread holds, for now.':`🌀 You step out of the fold. The portal collapses — Zeus must gather the dimensions again.`);scheduleBanish(now);hud();return false}
-$('cardSlot').onclick=e=>{e.currentTarget.blur();playCard()};$('fist').onclick=e=>{e.currentTarget.blur();strike()};$('special').onclick=e=>{e.currentTarget.blur();special()};$('guard').onclick=e=>{e.currentTarget.blur();guard()};$('dodgeBtn').onclick=e=>{e.currentTarget.blur();dodge()};
+$('fist').onclick=e=>{e.currentTarget.blur();strike()};$('special').onclick=e=>{e.currentTarget.blur();special()};$('guard').onclick=e=>{e.currentTarget.blur();guard()};$('dodgeBtn').onclick=e=>{e.currentTarget.blur();dodge()};
 const GAME_KEYS=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS','Space','KeyE','KeyQ','KeyJ','KeyK','KeyL','KeyR','ShiftLeft','ShiftRight']);
 addEventListener('keydown',e=>{if(mythDlgOpen){if(e.code==='Space'||e.code==='Enter'){e.preventDefault();if(!e.repeat)mythDlgAdvance()}else if(e.code==='Digit1'||e.code==='Digit2'||e.code==='Digit3'){e.preventDefault();if(!e.repeat)mythDlgChoose(+e.code.slice(-1)-1)}else if(GAME_KEYS.has(e.code))e.preventDefault();return}if(!GAME_KEYS.has(e.code))return;e.preventDefault();keys[e.code]=true;if(e.repeat)return;if(e.code==='Space'||e.code==='KeyJ')strike();else if(e.code==='KeyE'||e.code==='KeyK')special();else if(e.code==='KeyR')playCard();else if(e.code==='KeyQ'||e.code==='KeyL')guard();else if(e.code==='ShiftLeft'||e.code==='ShiftRight')dodge()});
 addEventListener('keyup',e=>{if(GAME_KEYS.has(e.code))e.preventDefault();keys[e.code]=false});
