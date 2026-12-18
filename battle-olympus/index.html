@@ -1297,11 +1297,13 @@ const FEEL={hitstopStrike:45,hitstopCrit:70,hitstopSpecial:65,hitstopKill:90,hit
  heroStagger:220,heroStaggerGuarded:90,heroStaggerNormal:260,heroKnock:150,heroKnockGuarded:70,
  enemyStaggerCrit:340,enemyStaggerHit:70,enemyStaggerSpecial:200,interruptCooldown:950,
  poiseNormal:2,poiseFinal:3,
- dodgeMs:220,dodgeIframeMs:270,dodgeCooldown:680,dodgeSpeed:330};
+ dodgeMs:300,dodgeIframeMs:360,dodgeCooldown:620,dodgeSpeed:400}; /* dodge upgrade 2026-12-18: longer roll, wider i-frames, farther, quicker recovery */
 let hitstopUntil=0,slowmoUntil=0,feelClock=performance.now();
 let heroStaggerUntil=0,heroKnockVx=0,heroKnockVy=0,heroTilt=0;
 let enemyStaggerUntil=0,enemyTilt=0,enemyPoise=0,enemyPoiseUntil=0;
-let dodgeUntil=0,dodgeIframeUntil=0,dodgeCdUntil=0,dodgeVx=0,dodgeVy=0;
+let dodgeUntil=0,dodgeIframeUntil=0,dodgeCdUntil=0,dodgeVx=0,dodgeVy=0,dodgeStartAt=0;
+let earthShieldAmt=0,earthShieldUntil=0; /* Earth card fortify: absorb pool */
+function earthShieldAbsorb(dmg){const now=performance.now();if(earthShieldAmt>0&&now<earthShieldUntil&&dmg>0){const taken=Math.min(earthShieldAmt,dmg);earthShieldAmt-=taken;floater('🪨 shield -'+taken,px,py-48,'#e8d5a3');burst(px,py-14,10,['#c9a86a','#e8d5a3','#8a6a3a'],24,500,16);if(earthShieldAmt<=0)floaterBig('🪨 FORTIFY BROKEN',px,py-58,'#c9a86a');return dmg-taken}return dmg}
 let feelMoveX=0,feelMoveY=0,feelMoveAt=0,feelTrail=[],feelDustAt=0;
 let victoryUntil=0,victoryStart=0;
 /* ===== PUGNA_FEEL2_LANE_B (2026-12-17): perfect-deflect + trauma shake +
@@ -1481,15 +1483,28 @@ function feelEnemyHit(now,crit,special){
    else floater('POISE '+enemyPoise+'/'+need,ex,ey-58,'#c9b8ff')}}
  else{enemyStaggerUntil=Math.max(enemyStaggerUntil,now+(special?FEEL.enemyStaggerSpecial:FEEL.enemyStaggerHit));
   enemyTilt=(ex>=px?1:-1)*(special?.20:.10)}}
-function dodge(){if(!hero||over)return false;const now=performance.now();
+function dodge(){if(!hero||over||altarPending)return false;const now=performance.now();
  if(now<dodgeCdUntil||now<dodgeUntil)return false;
+ /* direction: live stick/keys at the press first (what you point at is
+    where you roll), then recent movement, then away from the gatekeeper */
+ let mx=jx,my=jy;
+ if(keys.ArrowLeft||keys.KeyA)mx=-1;if(keys.ArrowRight||keys.KeyD)mx=1;
+ if(keys.ArrowUp||keys.KeyW)my=-1;if(keys.ArrowDown||keys.KeyS)my=1;
  let dx,dy;
- if(now-feelMoveAt<450&&(feelMoveX||feelMoveY)){dx=feelMoveX;dy=feelMoveY}
+ if(Math.hypot(mx,my)>.30){
+  if(viewMode==='3d'){const a=polar(px,py).ang;
+   dx=(-mx*-Math.sin(a)+my*Math.cos(a))*RX;dy=(-mx*Math.cos(a)+my*Math.sin(a))*RY}
+  else{dx=mx;dy=my}}
+ else if(now-feelMoveAt<450&&(feelMoveX||feelMoveY)){dx=feelMoveX;dy=feelMoveY}
  else{dx=px-ex;dy=py-ey;const m=Math.hypot(dx,dy);if(m<1){dx=face;dy=0}else{dx/=m;dy/=m}}
  const m=Math.hypot(dx,dy)||1;dodgeVx=dx/m;dodgeVy=dy/m;
- dodgeUntil=now+FEEL.dodgeMs;dodgeIframeUntil=now+FEEL.dodgeIframeMs;dodgeCdUntil=now+FEEL.dodgeCooldown;
+ dodgeStartAt=now;dodgeUntil=now+FEEL.dodgeMs;dodgeIframeUntil=now+FEEL.dodgeIframeMs;dodgeCdUntil=now+FEEL.dodgeCooldown;
+ /* dodge cancels strike/special recovery and breaks stagger: the roll is
+    the escape button (placeholder roll pose until dodge grids land) */
+ if(now<heroActUntil)heroActUntil=now;
+ heroStaggerUntil=Math.min(heroStaggerUntil,now+40);
  heroTilt=(screenDir(dodgeVx,dodgeVy)||face)>=0?.18:-.18;{const _df=screenDir(dodgeVx,dodgeVy);if(_df)face=_df}
- feelTrail=[];burst(px,py-4,10,['#e8d5a3','#fff6d8'],20,420,6);
+ feelTrail=[];burst(px,py-4,14,['#e8d5a3','#fff6d8'],24,480,8);
  if(AC)noiseBurst(.16,.14,700);buzz(14);hud();return true}
 function feelDodgeEvade(now){floaterBig('💨 DODGED',px,py-52,'#9fe8a8');
  burst(px,py-8,14,['#9fe8a8','#e8d5a3'],26,500,10);buzz(10);
@@ -1501,7 +1516,7 @@ function feelVictory(now,final){
   heroActStart=now;heroActUntil=now+(final?2600:1400)}
  burst(px,py-24,26,['#ffe9a8','#ffd76a','#fff6d8'],36,1100,44)}
 function feelHeroPose(now){let tilt=heroTilt,lift=0,scale=1,glow=0,sy=1,skew=0,shadow=1;
- if(now<dodgeUntil){tilt+=dodgeVx*.22;scale=1.07}
+ if(now<dodgeUntil){const _dk=Math.min(1,Math.max(0,(now-dodgeStartAt)/FEEL.dodgeMs)),_ds=Math.sin(_dk*Math.PI),_dd=(screenDir(dodgeVx,dodgeVy)||face)>=0?1:-1;tilt+=_dd*_ds*1.05;lift+=_ds*13;scale*=1.05;sy*=1-.30*_ds} /* placeholder roll/flip */
  if(now<victoryUntil){const k=Math.min(1,Math.max(0,(now-victoryStart)/Math.max(1,victoryUntil-victoryStart)));
   const s=Math.sin(k*Math.PI);lift=s*(level===11?16:11);tilt-=.10*s;scale*=1+.07*s;glow=s}
  /* HERO IDLE: breathing anchored at the feet (scaleY grows upward from the
@@ -1650,7 +1665,7 @@ function zeusBoltStrike(now,b){
  if(d<36){
   if(feelDodging(now)){feelDodgeEvade(now);hud();return}
   let dmg=b.dmg;const guarded=now<guardUntil;if(guarded)dmg=Math.round(dmg/3);
-  php-=dmg;heroFlash=now+180;combo=0;feelHeroHurt(now,guarded,b.x,b.y,true);
+  php-=earthShieldAbsorb(dmg);heroFlash=now+180;combo=0;feelHeroHurt(now,guarded,b.x,b.y,true);
   floater((guarded?'🛡️ ':'')+'⚡ -'+dmg+' HP',px,py-40,'#ff8a6a');
   if(!guarded){sfx.hurt();$('hurt').style.opacity=.9;setTimeout(()=>hud(),180)}
   buzz(guarded?25:70);hud();
@@ -2057,6 +2072,31 @@ function cardPower(card){const r=cardRank(card);
  return{dmg:10+parseInt(r,10),charges:1}}
 function cardElement(card){const e=card&&card.element;
  return CARD_ELEMENTS[e]?e:'Earth'}
+function cardStrength(card){const r=cardRank(card);
+ if(r==='major')return 3;
+ if(r==='page'||r==='knight'||r==='queen'||r==='king')return 2;
+ return 1} /* pip/Ace 1 level, court 2, Major 3 */
+function cardAirDirection(reversed){
+ let dir=0;
+ if(keys.ArrowUp||keys.KeyW||jy<-.35)dir=1;       /* up: toward the summit */
+ else if(keys.ArrowDown||keys.KeyS||jy>.35)dir=-1; /* down: away from it */
+ if(!dir)dir=isDown()?-1:1; /* default forward: climb, or descend deeper */
+ if(reversed)dir=-dir;      /* shadow air blows the other way */
+ return dir}
+function cardAirTarget(card,reversed){
+ const str=Math.min(3,cardStrength(card)+(reversed?1:0));
+ const dir=cardAirDirection(reversed);
+ /* level index grows toward the goal on both routes (Ring 12 / Depth 12),
+    so summit-ward is +1 on the Ascent and -1 on the Descent */
+ const step=isDown()?-dir:dir;
+ return{str,dir,target:Math.max(0,Math.min(11,level+step*str))}}
+function cardEffectText(card,reversed){
+ const el=cardElement(card),p=cardPower(card),mult=reversed?1.4:1;
+ if(el==='Fire')return Math.round(p.dmg*mult)+' fire dmg + burn, any range';
+ if(el==='Air'){const t=cardAirTarget(card,reversed);
+  return 'fly '+(t.dir>0?'⬆':'⬇')+t.str+' level'+(t.str>1?'s':'')+' (hold '+(t.dir>0?'⬇':'⬆')+' for the other way)'}
+ if(el==='Water')return 'drown all god-animals + '+Math.round(p.dmg*(reversed?1:0.5)*mult)+' splash';
+ return 'heal '+Math.round(p.dmg*.8*mult)+' + shield '+Math.round(p.dmg*.7*mult)+' fortify'}
 function grantCardCharge(card,reversed,how){
  if(!card||!hero)return null;
  const p=cardPower(card);
@@ -2064,39 +2104,102 @@ function grantCardCharge(card,reversed,how){
   floaterBig('🃏 hand full — '+card.name+' becomes +1 ⚡',px,py-64,'#c9b8ff');
   refreshCardSlot();return null}
  const held={id:card.id,reversed:!!reversed,charges:p.charges,max:p.charges,how:how||''};
- cardHand.unshift(held);refreshCardSlot();return held}
-function resetCardHand(){cardHand=[];cardProjectiles=[];cardBurn=null;cardCdUntil=0;cardPlays=0;refreshCardSlot()}
+ cardHand.unshift(held);refreshCardSlot();if(hero)hud();return held}
+function resetCardHand(){cardHand=[];cardProjectiles=[];cardBurn=null;cardCdUntil=0;cardPlays=0;earthShieldAmt=0;earthShieldUntil=0;refreshCardSlot()}
 function cardSlotBlockReason(){if(!hero||over)return'—';
  if(!cardHand.length)return'NO CARD';
  if(altarPending)return'WAIT';
- if(gateOpen||ehp<=0)return'GATE OPEN';
- if(level===0&&phase!=='battle'&&!isDown())return'AXE FIRST';
- if(typeof zeusCloudUntouchable==='function'&&zeusCloudUntouchable())return'ZEUS IN CLOUDS';
  if(performance.now()<cardCdUntil)return'···';
- if(dist()>170)return'TOO FAR';return''}
+ /* SPECIAL plays the card at ANY range (Matthew 2026-12-18); only the
+    effect's own target can refuse, and a refused card is not consumed */
+ const held=cardHand[0],card=tarotById(held.id),el=cardElement(card);
+ if(level===0&&phase!=='battle'&&!isDown()&&el!=='Earth')return'AXE FIRST';
+ if(el==='Fire'&&(gateOpen||ehp<=0))return'NO TARGET';
+ if(el==='Fire'||el==='Water'){
+  if(typeof zeusCloudUntouchable==='function'&&zeusCloudUntouchable())return'ZEUS IN CLOUDS'}
+ if(el==='Water'){
+  const beastsAlive=(typeof realmBeasts!=='undefined'&&realmBeasts.some(b=>b.hp>0))||
+   (typeof beasts!=='undefined'&&beasts.some(b=>b.hp>0));
+  if(!beastsAlive&&(gateOpen||ehp<=0))return'NO TARGET'}
+ if(el==='Air'&&cardAirTarget(card,held.reversed).target===level)return'NO LEVEL THAT WAY';
+ return''}
 function refreshCardSlot(){const b=document.getElementById('cardSlot');if(!b)return;
  if(!hero||over||runFinished){b.classList.add('hidden');return}
  b.classList.remove('hidden');
  const held=cardHand[0];
- if(!held){b.className='empty';b.innerHTML='<b>🂠 NO CARD</b><small>drawn cards play as specials</small>';
+ if(!held){b.className='empty';b.innerHTML='<b>🂠 NO CARD</b><small>SPECIAL = hero special</small>';
   b.title='No card in hand. Drawn cards play as elemental specials.';return}
  const card=tarotById(held.id),el=cardElement(card),E=CARD_ELEMENTS[el],p=cardPower(card);
  const blocked=cardSlotBlockReason();
  b.className=(held.reversed?'rev ':'')+(blocked?'':'ready');
- b.innerHTML=`<b>${E.sym} ${card.name}${held.reversed?' ↺':''}</b><small>${el} special · ${Math.round(p.dmg*(held.reversed?1.4:1))} dmg · ${'◆'.repeat(held.charges)}${'◇'.repeat(held.max-held.charges)}${cardHand.length>1?' · +'+(cardHand.length-1)+' queued':''}${blocked?' · '+blocked:' · TAP TO PLAY'}</small>`;
- b.title=`Play ${card.name}${held.reversed?' reversed (shadow: +40% damage, -6 HP)':''}: ${el} sprite, ${Math.round(p.dmg*(held.reversed?1.4:1))} damage. The cards show the weather around a question, not a verdict.`}
+ b.innerHTML=`<b>${E.sym} ${card.name}${held.reversed?' ↺':''}</b><small>${cardEffectText(card,held.reversed)} · ${'◆'.repeat(held.charges)}${'◇'.repeat(held.max-held.charges)}${cardHand.length>1?' · +'+(cardHand.length-1)+' queued':''}${blocked?' · '+blocked:' · SPECIAL PLAYS IT'}</small>`;
+ b.title=`SPECIAL plays ${card.name}${held.reversed?' reversed (shadow: stronger, -6 HP)':''}: ${cardEffectText(card,held.reversed)}. Any range. The cards show the weather around a question, not a verdict.`}
+function cardDrownBeasts(dmg,now){
+ let drowned=0;
+ if(typeof realmBeasts!=='undefined')for(const b of realmBeasts){if(b.hp<=0)continue;
+  b.hp=0;b.windupUntil=0;if(realmAttacker===b)realmAttacker=null;realmBeastsSlain++;drowned++;
+  const pts=Math.round(REALM_BEAST_TUNE.score*mode().score);score+=pts;
+  floaterBig('🌊 '+b.name+' DROWNS +'+pts,b.x,b.y-52,'#96e6ff');
+  burst(b.x,b.y-10,34,CARD_ELEMENTS.Water.cols,40,1100,36)}
+ if(typeof beasts!=='undefined')for(const b of beasts){if(b.hp<=0)continue;
+  const d=Math.round(dmg*1.5);b.hp-=d;b.flash=now+200;drowned++;
+  floaterBig('🌊 '+b.name+' -'+d,b.x,b.y-52,'#96e6ff');
+  burst(b.x,b.y-10,34,CARD_ELEMENTS.Water.cols,40,1100,36);
+  if(b.hp<=0){const pts=Math.round(100*mode().score);score+=pts;
+   floaterBig(b.sym+' '+b.name.toUpperCase()+' DROWNED +'+pts,b.x,b.y-72,'#9fe8a8')}}
+ if(drowned)updateTimer();
+ return drowned}
+function cardFlyLevels(card,reversed,now){
+ const t=cardAirTarget(card,reversed),from=level;
+ const ang=polar(px,py).ang;
+ level=t.target;phase='battle';if(level>0){hasAxe=true;axeState='taken'}
+ if(hasAxe)$('fist').innerHTML='🪓<small>AXE</small>';
+ over=false;runFinished=false;$('banner').classList.add('hidden');
+ const q=level===11?at(isDown()?.30:.34,Math.PI/2)
+  :at(bound(level)+ringWidth(level)*.55,ang);
+ px=q.x;py=q.y;camAng=polar(px,py).ang;zoomAt=now;
+ setupLevel();enemyAtkAt=now+2200;
+ burst(px,py-16,44,CARD_ELEMENTS.Air.cols,48,1200,52);
+ floaterBig('🪽 '+(t.dir>0?'⬆':'⬇')+Math.abs(level-from)+' LEVEL'+(Math.abs(level-from)>1?'S':''),px,py-64,'#ffe97a');
+ msg('🪽 '+card.name+' carries you '+(t.dir>0?'up':'down')+' to '+(isDown()?'Depth ':'Ring ')+(level+1)+
+  '. Gate law: skipped gates stay shut behind you — no clear credit, and this '+(isDown()?'depth':'ring')+
+  ' still wants its myth heard and its gatekeeper down.');
+ hud();renderMountain();return level-from}
 function playCard(){const blocked=cardSlotBlockReason();
  if(blocked){if(hero&&cardHand.length)msg('🃏 Card held: '+blocked.toLowerCase()+'.');return false}
  const held=cardHand[0],card=tarotById(held.id),el=cardElement(card),E=CARD_ELEMENTS[el],p=cardPower(card);
  const now=performance.now();cardCdUntil=now+1100;cardPlays++;
  held.charges--;if(held.charges<=0)cardHand.shift();
- if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}
+ const hostile=el==='Fire'||el==='Water';
+ if(hostile&&level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}
  if(held.reversed){php=Math.max(1,php-6);floater('🌑 -6 HP shadow price',px,py-44,'#c9b8ff')}
- face=screenDir(ex-px,ey-py)||face;heroFaceLockUntil=now+760;heroActStart=now;heroActUntil=now+700;heroActSprite=hero.specSprite||hero.actSprite;
- cardProjectiles.push({x:px,y:py-12,element:el,dmg:Math.round(p.dmg*(held.reversed?1.4:1)),
-  name:card.name,id:card.id,reversed:held.reversed,born:now,speed:E.speed,rank:cardRank(card)});
+ heroFaceLockUntil=now+760;heroActStart=now;heroActUntil=now+700;heroActSprite=hero.specSprite||hero.actSprite;
  floater(E.sym+' '+card.name+(held.reversed?' ↺':''),px,py-66,E.col);
- msg(`🃏 ${card.name}${held.reversed?' reversed':''} played — the ${el.toLowerCase()} sprite ${E.verb}. Weather, not a verdict.`);
+ const dmg=Math.round(p.dmg*(held.reversed?1.4:1));
+ if(el==='Fire'){
+  face=screenDir(ex-px,ey-py)||face;
+  cardProjectiles.push({x:px,y:py-12,element:el,dmg,
+   name:card.name,id:card.id,reversed:held.reversed,born:now,
+   speed:Math.min(540,Math.max(E.speed,dist()*1.25)),rank:cardRank(card)});
+  msg(`🔥 ${card.name}${held.reversed?' reversed':''} — fire sprite flies at any range and burns. Weather, not a verdict.`)}
+ else if(el==='Water'){
+  face=screenDir(ex-px,ey-py)||face;
+  const drowned=cardDrownBeasts(dmg,now);
+  burst(px,py-8,40,CARD_ELEMENTS.Water.cols,52,1100,30);
+  if(ehp>0&&!gateOpen)cardProjectiles.push({x:px,y:py-12,element:el,
+   dmg:Math.round(dmg*(held.reversed?1:.5)),name:card.name,id:card.id,
+   reversed:held.reversed,born:now,speed:Math.min(540,Math.max(E.speed,dist()*1.25)),rank:cardRank(card)});
+  msg(`🌊 ${card.name}${held.reversed?' reversed':''} — the wave drowns ${drowned} god-animal${drowned===1?'':'s'} on this ${isDown()?'depth':'ring'}${ehp>0&&!gateOpen?' and splashes '+foe().name:''}.`)}
+ else if(el==='Air'){
+  cardFlyLevels(card,held.reversed,now)}
+ else{ /* Earth: fortify or replenish health */
+  const heal=Math.round(p.dmg*.8*(held.reversed?1.4:1))+(cardRank(card)==='major'?8:0);
+  const shield=Math.round(p.dmg*.7*(held.reversed?1.4:1));
+  php=Math.min(pmax,php+heal);
+  earthShieldAmt=Math.min(44,earthShieldAmt+shield);earthShieldUntil=now+14000;
+  burst(px,py-10,38,CARD_ELEMENTS.Earth.cols,36,1100,26);
+  floaterBig('🪨 +'+heal+' HP · SHIELD '+earthShieldAmt,px,py-58,'#e8d5a3');
+  msg(`🪨 ${card.name}${held.reversed?' reversed':''} — earth fortifies the house: +${heal} HP, shield ${earthShieldAmt} absorbs damage for 14s.`)}
  if(AC)sfx.specialHestia();buzz(35);refreshCardSlot();hud();return true}
 function applyCardHit(pr){if(ehp<=0||over)return;const now=performance.now(),E=CARD_ELEMENTS[pr.element];
  let d=pr.dmg,crit=false;
@@ -2125,7 +2228,7 @@ function cardTick(now,dt){if(!hero||over||altarPending)return;
   pr.x+=dx/m*pr.speed*dt;pr.y+=dy/m*pr.speed*dt;
   particles.push({x:pr.x,y:pr.y,vx:(Math.random()-.5)*10,vy:-8-Math.random()*10,
    col:CARD_ELEMENTS[pr.element].col,until:now+420,born:now,sz:2.4});
-  if(m<20||now-pr.born>1600){pr.hit=true;applyCardHit(pr)}}
+  if(m<20||now-pr.born>4500){pr.hit=true;applyCardHit(pr)}}
  cardProjectiles=cardProjectiles.filter(pr=>!pr.hit)}
 function drawCardSpriteShape(pr,sx,sy,sc,now){const E=CARD_ELEMENTS[pr.element],fl=1+Math.sin(now/55+pr.born)*.16;
  x.save();x.translate(sx,sy);x.shadowColor=pr.reversed?'#c9b8ff':E.col;x.shadowBlur=16;
@@ -2158,13 +2261,13 @@ function drawCardSprites(now,is3d){for(const pr of cardProjectiles){
   if(is3d){const q=project(pr.x,pr.y,now);if(q.f<.04)continue;
    drawCardSpriteShape(pr,q.x,q.y-.08*q.s,Math.min(1.35,Math.max(.7,q.s/420)),now)}
   else drawCardSpriteShape(pr,pr.x,pr.y-10,1,now)}}
-window.PUGNA_CARDS={version:'card-specials/1',
+window.PUGNA_CARDS={version:'card-special-button/2',
  elements:()=>TAROT_MAJOR.map(c=>({id:c[0],name:c[2],kind:'major',element:c[5]}))
   .concat(TAROT_MINOR.map(c=>({id:c[0],name:c[1],kind:'minor',suit:c[4],element:TAROT_SUITS[c[4]].name}))),
  hand:()=>cardHand.map(h=>({...h})),projectiles:()=>cardProjectiles.length,
  plays:()=>cardPlays,play:playCard,
  grant:(id,reversed)=>grantCardCharge(tarotById(id),reversed,'test'),
- power:id=>cardPower(tarotById(id)),element:id=>cardElement(tarotById(id))};
+ power:id=>cardPower(tarotById(id)),element:id=>cardElement(tarotById(id)),strength:id=>cardStrength(tarotById(id)),effect:(id,reversed)=>cardEffectText(tarotById(id),reversed),shield:()=>({amt:earthShieldAmt,left:Math.max(0,earthShieldUntil-performance.now())})};
 
 /* ---- Tarot altar choice (Lane D, Phase 3 run choices) ----
    After the Ring 3 / 6 / 9 gates fall on the Ascent (first clear only),
@@ -2831,15 +2934,21 @@ try{setInterval(refreshObjective,400)}catch(e){}
    No names, no recording; counts so strangers' climb is measurable. */
 let ring3Tracked=false;
 function track(n){try{if(window.goatcounter&&goatcounter.count)goatcounter.count({path:'event/'+n,event:true})}catch(e){}}
-function specialBlockReason(){if(!hero||over)return'—';if(gateOpen)return'GATE OPEN';if(level===0&&phase!=='battle'&&!isDown())return'AXE FIRST';if(energy<altarSpecCost())return'NEEDS '+altarSpecCost()+' ⚡';if(typeof zeusCloudUntouchable==='function'&&zeusCloudUntouchable())return'ZEUS IN CLOUDS';if(dist()>(level===11?92:64))return'TOO FAR';return''}
+function specialBlockReason(){if(!hero||over)return'—';if(cardHand.length)return cardSlotBlockReason(); /* SPECIAL plays the top card, any range */if(gateOpen)return'GATE OPEN';if(level===0&&phase!=='battle'&&!isDown())return'AXE FIRST';if(energy<altarSpecCost())return'NEEDS '+altarSpecCost()+' ⚡';if(typeof zeusCloudUntouchable==='function'&&zeusCloudUntouchable())return'ZEUS IN CLOUDS';if(dist()>(level===11?92:64))return'TOO FAR';return''}
 const _hudCache={};
 function _hudText(id,t){if(_hudCache[id]!==t){_hudCache[id]=t;$(id).textContent=t}}
 function hud(){if(!hero)return;const g=foe(),phpN=Math.max(0,Math.ceil(php)),ehpN=Math.max(0,Math.ceil(ehp)),blocked=specialBlockReason();
- _hudText('plabel',`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${phpN}/${pmax} HP · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name}${difficulty==='normal'?' · NORMAL':''}${poseidonGift==='tide'?' · 🌊 Tide Step':poseidonGift==='storm'?' · 🛡️ Storm Guard':''} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}`);
+ _hudText('plabel',`${hero.sym} ${hero.name}${hasAxe?' 🪓':''} · ${phpN}/${pmax} HP · ${depthWord()} ${level+1}/12 · ${ringDetail(level).name}${difficulty==='normal'?' · NORMAL':''}${poseidonGift==='tide'?' · 🌊 Tide Step':poseidonGift==='storm'?' · 🛡️ Storm Guard':''} · ${'⚡'.repeat(energy)}${'·'.repeat(Math.max(0,4-energy))}${earthShieldAmt>0&&performance.now()<earthShieldUntil?' · 🪨'+earthShieldAmt:''}`);
  $('special').classList.toggle('ready',!blocked);
  $('special').classList.toggle('blocked',!!blocked);
  $('special').setAttribute('aria-disabled',blocked?'true':'false');
- $('special').title=blocked?`Special unavailable: ${blocked.toLowerCase()}`:'Special ready';
+ const _top=cardHand[0],_topCard=_top?tarotById(_top.id):null;
+ $('special').firstChild.textContent=_topCard?CARD_ELEMENTS[cardElement(_topCard)].sym:'✨';
+ $('special').title=_topCard
+  ?(blocked?`SPECIAL plays ${_topCard.name} — held: ${blocked.toLowerCase()}`
+           :`SPECIAL plays ${_topCard.name}: ${cardEffectText(_topCard,_top.reversed)} (any range)`)
+  :(blocked?`Hero special unavailable: ${blocked.toLowerCase()}`
+           :'Hero special ready (no card held — drawn cards take over SPECIAL)');
  $('special').querySelector('small').textContent='SPECIAL';
  const _nowH=performance.now();
  $('fist').classList.toggle('blocked',(level===0&&phase!=='battle'&&!isDown())||_nowH<heroStaggerUntil||_nowH<dodgeUntil);
@@ -3117,7 +3226,7 @@ function hurtHero(dmg,label,now){
  if(feelDodging(now)){feelDodgeEvade(now);hud();return}
  if(feel2TryPerfect(now,ex,ey)){hud();return}
  const guarded=now<guardUntil;if(guarded)dmg=Math.max(1,Math.round(dmg/2));
- php-=dmg;heroFlash=now+170;combo=0;shake=guarded?3:7;feel2Trauma(guarded?FEEL2.traumaGuarded:FEEL2.traumaHurt);feelHeroHurt(now,guarded,ex,ey,false);
+ php-=earthShieldAbsorb(dmg);heroFlash=now+170;combo=0;shake=guarded?3:7;feel2Trauma(guarded?FEEL2.traumaGuarded:FEEL2.traumaHurt);feelHeroHurt(now,guarded,ex,ey,false);
  floater((guarded?'🛡️ ':'')+label+' -'+dmg+' HP',px,py-38,'#ff8a6a');
  if(!guarded){sfx.hurt();$('hurt').style.opacity=.9;setTimeout(()=>hud(),180)}else sfx.guard();
  buzz(guarded?20:55);hud();
@@ -3292,9 +3401,9 @@ function strike(){if(!hero||over||altarPending)return;const _ns=performance.now(
  if(combo>=3)floater(combo+'× combo',px,py-44,'#9fe8a8');
  buzz(crit||counterMult>1?45:18);feelEnemyHit(now,crit||counterMult>1,false);
  ex+=(ex-px)*(crit?.11:.06);ey+=(ey-py)*(crit?.11:.06);confineFighters();hud();checkWin();feelHitstop(ehp<=0?FEEL.hitstopKill:(crit?FEEL.hitstopCrit:FEEL.hitstopStrike))}
-function special(){if(!hero||over||gateOpen||altarPending)return;if(ehp<=0){msg('🔒 '+foe().name+' has fallen — walk the myth stages on the myth half to open the gate.');return}const _nsp=performance.now();if(_nsp<heroStaggerUntil||_nsp<dodgeUntil)return;if(level===0&&phase!=='battle'){msg('🪓 Retrieve the golden axe first!');return}if(energy<altarSpecCost()){msg('Special needs '+altarSpecCost()+' ⚡ — strike and guard to build it.');return}
+function special(){if(!hero||over||altarPending)return;if(cardHand.length){playCard();return} /* card first; hero special is the no-card fallback */if(gateOpen)return;if(ehp<=0){msg('🔒 '+foe().name+' has fallen — walk the myth stages on the myth half to open the gate.');return}const _nsp=performance.now();if(_nsp<heroStaggerUntil||_nsp<dodgeUntil)return;if(level===0&&phase!=='battle'){msg('🪓 Retrieve the golden axe first!');return}if(energy<altarSpecCost()){msg('Special needs '+altarSpecCost()+' ⚡ — strike and guard to build it.');return}
  if(zeusCloudUntouchable()){msg('☁️ Zeus is in the clouds — save the special for his descent. Dodge!');return}
- if(dist()>(level===11?92:64)){msg('Special needs you closer.');return}if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}energy-=altarSpecCost();heroActStart=performance.now();heroActUntil=heroActStart+1100;heroActSprite=hero.specSprite||hero.actSprite;face=screenDir(ex-px,ey-py)||face;heroFaceLockUntil=now+1150;const d=Math.round((hero.spec+runAtkBonus*2)*(.85+Math.random()*.4));ehp-=d;shake=11;
+ if(dist()>(level===11?92:64)){msg('Special needs you closer.');return}if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}energy-=altarSpecCost();heroActStart=performance.now();heroActUntil=heroActStart+1100;heroActSprite=hero.specSprite||hero.actSprite;face=screenDir(ex-px,ey-py)||face;heroFaceLockUntil=_nsp+1150;const d=Math.round((hero.spec+runAtkBonus*2)*(.85+Math.random()*.4));ehp-=d;shake=11;
  enemyFlash=performance.now()+220;
  if(hero.heal){sfx.specialHestia();feel2Recipe('flame',px,py-10);burst(ex,ey-12,34,['#ffb35c','#ff8a3a','#ffe9a8'],44,950,34);
   burst(px,py-10,16,['#9fe8a8','#ffe9a8'],22,900,40)}
@@ -3349,7 +3458,7 @@ function banishTick(now){if(level!==11||gateOpen||over||ehp<=0)return false;
    msg(isDown()?'✂️ Atropos opens the shears — the court folds under you! Leave the violet portal ring, or guard to keep your thread uncut!':`🌀 Zeus folds the throne room under you! Leave the violet portal ring — or guard to anchor yourself!`);hud()}return false}
  if(now<banishWarnUntil)return false;
  banishWarnUntil=0;const inside=Math.hypot(px-banishX,py-banishY)<mode().banishRadius;
- if(inside&&now<guardUntil){const dmg=difficulty==='normal'?18:12;php=Math.max(1,php-dmg);energy=Math.max(0,energy-1);heroFlash=now+200;combo=0;feelHeroHurt(now,true,banishX,banishY,true);
+ if(inside&&now<guardUntil){const dmg=difficulty==='normal'?18:12;php=Math.max(1,php-earthShieldAbsorb(dmg));energy=Math.max(0,energy-1);heroFlash=now+200;combo=0;feelHeroHurt(now,true,banishX,banishY,true);
   sfx.guard();sfx.thunder();shake=10;buzz(70);floaterBig('🛡️ ANCHORED -'+dmg+' HP',px,py-54,'#ffe9a8');
   burst(px,py-16,38,['#ffe9a8','#c9b8ff','#fff6d8'],44,1100,34);
   msg(`🛡️ You anchor against the fold and stay in the ${isDown()?'Pomegranate Court':'throne room'} — but the dimension tears at you.`);scheduleBanish(now,difficulty==='normal'?9000:12000);hud();return false}
@@ -3416,7 +3525,7 @@ function update(now,dt){if(!hero||over||altarPending)return;
    px+=vx/vm*sp*dt;py+=vy/vm*sp*dt;
  }else{const _sp=heroBaseSpeed()*_spd*(now<baRootUntil?.35:1)*mythStageSpeedFactor();if(m>.12&&!_dodge&&now>=heroFaceLockUntil&&Math.abs(mx)>.12)face=mx>=0?1:-1;if(m>.12){feelMoveX=mx;feelMoveY=my;feelMoveAt=now}px+=mx*_sp*dt;py+=my*_sp*dt}
  if(_dodge){px+=dodgeVx*FEEL.dodgeSpeed*dt;py+=dodgeVy*FEEL.dodgeSpeed*dt;
-  if(now-feelDustAt>34){feelDustAt=now;feelTrail.push({x:px,y:py,until:now+240});
+  if(now-feelDustAt>34){feelDustAt=now;feelTrail.push({x:px,y:py,until:now+340});
    particles.push({x:px,y:py,vx:-dodgeVx*14+(Math.random()-.5)*8,vy:-6,col:'rgba(232,213,163,.75)',until:now+430,born:now,sz:2.2})}}
  if(heroKnockVx||heroKnockVy){px+=heroKnockVx*dt;py+=heroKnockVy*dt;
   const _kd=Math.exp(-dt*10);heroKnockVx*=_kd;heroKnockVy*=_kd;
@@ -3443,7 +3552,7 @@ function update(now,dt){if(!hero||over||altarPending)return;
        if(feelDodging(now)){feelDodgeEvade(now);hud()}
        else{let dmg=mode().boltDmg[zeusPhase-2];
        const guarded=now<guardUntil;if(guarded)dmg=Math.round(dmg/3);
-       php-=dmg;heroFlash=now+180;combo=0;feelHeroHurt(now,guarded,boltX,boltY,true);
+       php-=earthShieldAbsorb(dmg);heroFlash=now+180;combo=0;feelHeroHurt(now,guarded,boltX,boltY,true);
        floater((guarded?'🛡️ ':'')+(isDown()?'🍎':'⚡')+' -'+dmg+' HP',px,py-40,'#ff8a6a');
        if(!guarded){sfx.hurt();$('hurt').style.opacity=.9;setTimeout(()=>hud(),180)}
        buzz(guarded?25:70);hud()}
@@ -3473,7 +3582,7 @@ function update(now,dt){if(!hero||over||altarPending)return;
      else if(feel2TryPerfect(now,ex,ey)){hud()}
      else{let dmg=Math.round((g.atk*mode().atk+(level===11?(zeusPhase-1)*3:0))*(.75+Math.random()*.5));
      const guarded=now<guardUntil;if(guarded)dmg=Math.round(dmg/2);
-     php-=dmg;shake=guarded?3:7;feel2Trauma(guarded?FEEL2.traumaGuarded:FEEL2.traumaHurt);heroFlash=now+160;combo=0;feelHeroHurt(now,guarded,ex,ey,false);
+     php-=earthShieldAbsorb(dmg);shake=guarded?3:7;feel2Trauma(guarded?FEEL2.traumaGuarded:FEEL2.traumaHurt);heroFlash=now+160;combo=0;feelHeroHurt(now,guarded,ex,ey,false);
      if(guarded){sfx.guard();floater('🛡️ -'+dmg+' HP',px,py-36,'#ffe9a8');burst(px,py-14,10,['#ffe9a8'],24,500);if(isDown()&&level===10){const jp=Math.round(50*mode().score);score+=jp;energy=Math.min(4,energy+1);floaterBig('🐍 JUDGEMENT ENDURED +'+jp,px,py-58,'#9fe8a8');updateTimer()}}
      else{sfx.hurt();floater('-'+dmg+' HP',px,py-36,'#ff8a6a');burst(px,py-14,12,['#ff8a6a','#b31010'],28,600);
        $('hurt').style.opacity=.9;setTimeout(()=>hud(),180)}
@@ -3608,7 +3717,7 @@ function baHurtHero(dmg,label,srcX,srcY,now,heavy){
  if(feelDodging(now)){feelDodgeEvade(now);hud();return'dodged'}
  if(feel2TryPerfect(now,srcX,srcY)){hud();return'perfect'}
  const guarded=now<guardUntil;if(guarded)dmg=Math.max(1,Math.round(dmg/2));
- php-=dmg;heroFlash=now+170;combo=0;shake=guarded?3:7;feel2Trauma(guarded?FEEL2.traumaGuarded:FEEL2.traumaHurt);feelHeroHurt(now,guarded,srcX,srcY,!!heavy);
+ php-=earthShieldAbsorb(dmg);heroFlash=now+170;combo=0;shake=guarded?3:7;feel2Trauma(guarded?FEEL2.traumaGuarded:FEEL2.traumaHurt);feelHeroHurt(now,guarded,srcX,srcY,!!heavy);
  floater((guarded?'🛡️ ':'')+label+' -'+dmg+' HP',px,py-38,'#ff8a6a');
  if(!guarded){sfx.hurt();$('hurt').style.opacity=.9;setTimeout(()=>hud(),180)}else sfx.guard();
  buzz(guarded?20:55);hud();
@@ -4167,7 +4276,7 @@ function realmBeastTick(now,dt){
     else if(!gateOpen&&d<REALM_BEAST_TUNE.nipHit){
      let dmg=Math.round(b.atk*mode().atk*(level===3&&difficulty!=='normal'?.4:1));const guarded=now<guardUntil;
      if(guarded)dmg=Math.max(1,Math.round(dmg/2));
-     php-=dmg;heroFlash=now+160;combo=0;shake=guarded?2:5;feel2Trauma(guarded?FEEL2.traumaGuarded:FEEL2.traumaHurt);
+     php-=earthShieldAbsorb(dmg);heroFlash=now+160;combo=0;shake=guarded?2:5;feel2Trauma(guarded?FEEL2.traumaGuarded:FEEL2.traumaHurt);
      floater((guarded?'🛡️ ':'')+b.name+' -'+dmg+' HP',px,py-38,'#ff8a6a');
      if(guarded)sfx.guard();else{sfx.hurt();$('hurt').style.opacity=.9;setTimeout(()=>hud(),180)}
      buzz(guarded?18:45);hud();
@@ -5847,6 +5956,7 @@ function drawFigure3D(now){
    x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-hs/2,-hs,hs,hs);
    x.restore();
    if(!it.enemy)drawHeroIdleFx(now,{x:q.x,y:q.y,hs});
+  if(!it.enemy&&earthShieldAmt>0&&now<earthShieldUntil){x.save();x.strokeStyle='rgba(201,168,106,.9)';x.lineWidth=2.4;x.setLineDash([7,5]);x.beginPath();x.arc(q.x,q.y-hs*.45,hs*.52,0,7);x.stroke();x.restore()}
   }else{
    const cloak=it.enemy?'#39415f':hero.cloak,trim=it.enemy?'#232a45':hero.trim,sym=it.enemy?foe().sym:hero.sym;
    x.save();x.translate(q.x,q.y-_lift);x.rotate(_pose.tilt);x.scale(flip*hs/52*_pose.scale,hs/52*_pose.scale);
@@ -7163,7 +7273,7 @@ function checkpoint(){
   cardPlays:cardPlays,openingId:openingCard?openingCard[0]:null,openingReversed:!!openingReversed,
   cardCritBonus:cardCritBonus,cardGateHeal:cardGateHeal,
   altarTotals:JSON.parse(JSON.stringify(altarTotals)),altarOffered:JSON.parse(JSON.stringify(altarOffered)),
-  altarSpecTax:!!altarSpecTax,poseidonGift:poseidonGift};
+  altarSpecTax:!!altarSpecTax,poseidonGift:poseidonGift,earthShieldAmt:earthShieldAmt,earthShieldLeft:Math.max(0,Math.round(earthShieldUntil-performance.now()))};
 }
 function saveCheckpoint(why){
  const c=checkpoint();if(!c)return false;
@@ -7211,7 +7321,7 @@ function continueRun(){
  openingCard=c.openingId?(TAROT_MAJOR.find(m=>m[0]===c.openingId)||openingCard):openingCard;
  openingReversed=!!c.openingReversed;cardCritBonus=c.cardCritBonus||0;cardGateHeal=c.cardGateHeal||0;
  altarTotals=c.altarTotals||altarTotals;altarOffered=c.altarOffered||{};altarSpecTax=!!c.altarSpecTax;
- poseidonGift=c.poseidonGift||null;giftPending=false;
+ poseidonGift=c.poseidonGift||null;giftPending=false;earthShieldAmt=c.earthShieldAmt||0;earthShieldUntil=performance.now()+(c.earthShieldLeft||0);
  gateOpen=!!c.gateOpen;
  if(mythBossDown.has(mythKey()))ehp=0;else if(typeof c.ehp==='number'&&c.ehp>0)ehp=Math.min(emax,c.ehp);
  if(gateOpen)ehp=0;
