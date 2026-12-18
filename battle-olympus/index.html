@@ -328,6 +328,27 @@ function drawMythStone(now){if(!hero||over||gateOpen||mythIsHeard())return;
 const BISECT_ON=new URLSearchParams(location.search).get('bisect')!=='0';
 function bisectHalf(ang){let d=ang-gateAngle(level);while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
  return Math.cos(d)>0?'battle':'myth'}
+/* GATEKEEPER CONFINEMENT (Matthew playtest 2026-12-18: "battle god
+   should spawn and be confined to opposite half of ring"). Gatekeeper
+   spawns on gate arc (battle half centre) and is leashed to the battle
+   semicircle: azimuth clamped to gateAngle ±1.42 rad (~81°, inside the
+   90° bisect), so knockback, kiting, Hermes dives and chase AI all
+   stop at the torch boundary; hero roams both halves freely. Realm
+   beasts and Poseidon beasts likewise. Ambient commons beasts
+   (Chrysomallos/Pegasus) and scene actors are myth-half residents,
+   exempt. EXCEPTION: level 11 throne/court (Zeus/Persephone) is a
+   dimensional hall, no bisect — unconfined, documented. */
+const CONFINE_RAD=1.42;
+function confineBattleHalf(o){if(level>=11||!hero)return o;
+ const q=polar(o.x,o.y);let dd=q.ang-gateAngle(level);
+ while(dd>Math.PI)dd-=2*Math.PI;while(dd<-Math.PI)dd+=2*Math.PI;
+ if(Math.abs(dd)>CONFINE_RAD){const p=at(q.rn,gateAngle(level)+Math.sign(dd)*CONFINE_RAD);
+  o.x=p.x;o.y=p.y}
+ return o}
+function confineFighters(){if(level>=11||!hero)return;
+ const e={x:ex,y:ey};confineBattleHalf(e);ex=e.x;ey=e.y;
+ for(const b of realmBeasts)if(b.hp>0)confineBattleHalf(b);
+ for(const b of beasts)if(b.hp>0)confineBattleHalf(b)}
 function drawBisect3D(now){if(!BISECT_ON||!hero||level>=11)return;
  const ga=gateAngle(level),rnI=bound(level),rnO=outerBound(level),elev=terraceElev((rnI+rnO)/2);
  // half tints across visible arc
@@ -371,13 +392,88 @@ function drawBisect3D(now){if(!BISECT_ON||!hero||level>=11)return;
 /* --- reenactment scene scripts: data-driven, actors in myth-half coords
    a = angle offset from myth stone arc, f = fraction across band,
    sprite = grid key, ph = placeholder stand-in (labelled, prompt pack) */
-const SCENE_STUBS={
- 'ascent-1':{caption:'The woodcutter refuses the golden axe',actors:[{sprite:'hermes-caduceus',a:.22,f:.6,s:1},{sprite:'bellerophon-bridle',a:-.3,f:.45,s:.92,ph:'woodcutter'},{emblem:'🪓',a:-.05,f:.3}]},
- 'ascent-2':{caption:'Pentheus climbs the pine to spy',actors:[{sprite:'dionysus-thyrsus',a:.22,f:.6,s:1},{sprite:'bellerophon-bridle',a:-.3,f:.5,s:.92,ph:'Pentheus'},{sprite:'dionysus-panther',a:-.02,f:.28,s:.8,beast:'panther'}]},
- 'ascent-3':{caption:'Adonis and the boar',actors:[{sprite:'aphrodite-roses',a:.22,f:.6,s:1},{sprite:'bellerophon-bridle',a:-.28,f:.45,s:.92,ph:'Adonis'},{sprite:'ares-boar',a:.02,f:.3,s:.85,beast:'boar'}]},
- 'ascent-5':{caption:'Daphne becomes the laurel',actors:[{sprite:'apollo-shoot',a:-.3,f:.45,s:1},{sprite:'bellerophon-bridle',a:.18,f:.6,s:.92,ph:'Daphne'},{emblem:'🌿',a:.34,f:.62}]},
- 'ascent-6':{caption:'Demeter searches with torches',actors:[{sprite:'demeter-scatter',a:0,f:.55,s:1},{sprite:'demeter-serpent',a:.3,f:.35,s:.85,beast:'serpent'},{emblem:'🔥',a:-.24,f:.62}]},
- 'descent-12':{caption:'The pomegranate court',actors:[{sprite:'persephone-pomegranate',a:.15,f:.6,s:1},{sprite:'orpheus-lyre',a:-.3,f:.45,s:.92},{emblem:'🌺',a:-.02,f:.3}]}};
+/* SEQUENCED SCENES (Matthew playtest 2026-12-18: "Myths don't play as
+   scene sequence"). Every wired myth is a beat timeline: actors move
+   between waypoints (a = angle offset from myth stone, f = band
+   fraction), captions change per beat, loop ~16s. Pose per beat is the
+   END pose; engine eases from previous beat pose (loop wraps). Third
+   value = alpha. Placeholders labelled, prompt pack fills roster. */
+const SCENE_SCRIPTS={
+ 'ascent-1':{actors:{god:{sprite:'hermes-caduceus',s:1,label:'Hermes'},
+   mortal:{sprite:'bellerophon-bridle',s:.92,ph:'woodcutter',label:'woodcutter'},
+   emblem:{emblem:'🪓'}},
+  beats:[
+   {until:4,name:'gold',caption:'Hermes offers the golden axe — “Not mine.”',
+    pose:{god:[.20,.60],mortal:[-.30,.45],emblem:[-.02,.34,1]}},
+   {until:8,name:'silver',caption:'The silver axe — “Not mine either.”',
+    pose:{god:[.10,.58],mortal:[-.34,.45],emblem:[-.14,.34,1]}},
+   {until:12,name:'honest',caption:'His own plain axe — “That one is mine.”',
+    pose:{god:[-.02,.56],mortal:[-.22,.48],emblem:[-.20,.40,1]}},
+   {until:16,name:'reward',caption:'Honesty weighed — all three axes are his',
+    pose:{god:[.24,.62],mortal:[-.10,.50],emblem:[-.10,.34,1]}}]},
+ 'ascent-2':{actors:{god:{sprite:'dionysus-thyrsus',s:1,label:'Dionysus'},
+   mortal:{sprite:'bellerophon-bridle',s:.92,ph:'Pentheus',label:'Pentheus'},
+   beast:{sprite:'dionysus-panther',s:.8,beast:'panther'},
+   emblem:{emblem:'🌲'}},
+  beats:[
+   {until:4,name:'ban',caption:'Pentheus forbids the rites of Dionysus',
+    pose:{god:[.30,.62],mortal:[-.28,.45],beast:[.05,.28],emblem:[-.42,.66,1]}},
+   {until:8,name:'lure',caption:'The stranger beckons — come and see',
+    pose:{god:[.05,.58],mortal:[-.18,.48],beast:[-.05,.30],emblem:[-.42,.66,1]}},
+   {until:12,name:'climb',caption:'Pentheus climbs the pine to spy',
+    pose:{god:[-.05,.60],mortal:[-.40,.62],beast:[-.28,.34],emblem:[-.42,.66,1]}},
+   {until:16,name:'tear',caption:'The maenads pull him down — Agave carries the head',
+    pose:{god:[.18,.62],mortal:[-.36,.40,.25],beast:[-.34,.42],emblem:[-.42,.66,1]}}]},
+ 'ascent-3':{actors:{god:{sprite:'aphrodite-roses',s:1,label:'Aphrodite'},
+   mortal:{sprite:'bellerophon-bridle',s:.92,ph:'Adonis',label:'Adonis'},
+   beast:{sprite:'ares-boar',s:.85,beast:'boar'},
+   emblem:{emblem:'🌺'}},
+  beats:[
+   {until:4,name:'warn',caption:'Aphrodite warns Adonis off the great beasts',
+    pose:{god:[-.05,.60],mortal:[.12,.48],beast:[.42,.34],emblem:[.02,.30,0]}},
+   {until:8,name:'hunt',caption:'He hunts anyway — the spear finds the boar',
+    pose:{god:[-.22,.60],mortal:[.30,.46],beast:[.40,.40],emblem:[.02,.30,0]}},
+   {until:12,name:'gore',caption:'The boar turns and gores him',
+    pose:{god:[-.10,.58],mortal:[.28,.42,.55],beast:[.24,.44],emblem:[.26,.30,.4]}},
+   {until:16,name:'flower',caption:'From his blood, the anemone — brief and red',
+    pose:{god:[.14,.52],mortal:[.28,.40,.18],beast:[.48,.30],emblem:[.26,.34,1]}}]},
+ 'ascent-5':{actors:{god:{sprite:'apollo-shoot',s:1,label:'Apollo'},
+   mortal:{sprite:'bellerophon-bridle',s:.92,ph:'Daphne',label:'Daphne'},
+   emblem:{emblem:'🌿'}},
+  beats:[
+   {until:4,name:'pursuit',caption:'Apollo pursues — Daphne runs',
+    pose:{god:[-.30,.45],mortal:[.05,.55],emblem:[.30,.62,0]}},
+   {until:8,name:'prayer',caption:'She prays to her father the river: change me',
+    pose:{god:[-.05,.48],mortal:[.24,.58],emblem:[.26,.62,.35]}},
+   {until:12,name:'laurel',caption:'Bark closes — roots answer the prayer',
+    pose:{god:[.08,.50],mortal:[.26,.60,.15],emblem:[.26,.62,1]}},
+   {until:16,name:'crown',caption:'He takes the laurel as his crown, evergreen',
+    pose:{god:[.16,.52],mortal:[.26,.60,0],emblem:[.17,.68,1]}}]},
+ 'ascent-6':{actors:{god:{sprite:'demeter-scatter',s:1,label:'Demeter'},
+   beast:{sprite:'demeter-serpent',s:.85,beast:'serpent'},
+   emblem:{emblem:'🔥'}},
+  beats:[
+   {until:4,name:'search',caption:'Nine days with torches, searching',
+    pose:{god:[-.34,.55],beast:[-.10,.34],emblem:[-.30,.66,1]}},
+   {until:8,name:'famine',caption:'Grief withholds the harvest — famine presses',
+    pose:{god:[.02,.58],beast:[.26,.36],emblem:[.06,.66,.45]}},
+   {until:12,name:'seed',caption:'One seed, secretly given, binds the year',
+    pose:{god:[.20,.56],beast:[.34,.40],emblem:[.28,.48,1]}},
+   {until:16,name:'sowing',caption:'She teaches the sowing — grain returns',
+    pose:{god:[-.08,.52],beast:[.10,.32],emblem:[-.02,.66,1]}}]},
+ 'descent-12':{actors:{god:{sprite:'persephone-pomegranate',s:1,label:'Persephone'},
+   mortal:{sprite:'orpheus-lyre',s:.92,label:'Orpheus'},
+   emblem:{emblem:'🌺'}},
+  beats:[
+   {until:4,name:'court',caption:'The pomegranate court — she reigns below',
+    pose:{god:[.15,.60],mortal:[-.30,.45],emblem:[-.02,.30,.6]}},
+   {until:8,name:'offer',caption:'Before release, the seed is secretly given',
+    pose:{god:[.10,.58],mortal:[-.18,.46],emblem:[.02,.44,1]}},
+   {until:12,name:'taste',caption:'Forced to taste — a third of the year is bound',
+    pose:{god:[.08,.58],mortal:[-.24,.45],emblem:[.07,.52,.35]}},
+   {until:16,name:'reign',caption:'Two-thirds above, one-third below — she reigns in both',
+    pose:{god:[.18,.62],mortal:[-.30,.44],emblem:[.18,.34,1]}}]}};
+const SCENE_STUBS=SCENE_SCRIPTS; /* compat: registry/API names */
 const ACTAEON_BEATS=[
  {until:5,name:'grove',caption:'Artemis at the spring — Actaeon approaches'},
  {until:7,name:'discovery',caption:'Seen. The goddess turns.'},
@@ -389,11 +485,22 @@ const sceneLerp=(a,b,t)=>a+(b-a)*Math.max(0,Math.min(1,t));
 function sceneActors(now){
  const key=mythKey(),pl=mythPlacement(),side=pl.sideSign;
  const rd=mythReader();
- const reader=rd?{sprite:rd.sprite,a:-.34*side,f:.52,s:.9,label:rd.name+' reads'}:null;
- if(key!=='ascent-4'){const stub=SCENE_STUBS[key];if(!stub)return{key,beat:'none',caption:'',actors:reader?[reader]:[]};
-  const sway=Math.sin(sceneT*.7)*.03;
-  return{key,beat:'tableau',caption:stub.caption,actors:[...(reader?[reader]:[]),
-   ...stub.actors.map(ac=>({...ac,a:ac.a+sway}))]}}
+ const reader=rd?{sprite:rd.sprite,a:-.52*side,f:.50,s:.9,label:rd.name+' reads',reader:true}:null;
+ if(key!=='ascent-4'){const sc2=SCENE_SCRIPTS[key];if(!sc2)return{key,beat:'none',beatIndex:-1,beats:0,caption:'',actors:reader?[reader]:[]};
+  const dur=sc2.beats[sc2.beats.length-1].until,t=sceneT%dur;
+  const bi=sc2.beats.findIndex(b=>t<b.until),beat=sc2.beats[bi<0?sc2.beats.length-1:bi];
+  const prev=sc2.beats[(bi<=0?sc2.beats.length:bi)-1];
+  const t0=bi<=0?0:sc2.beats[bi-1].until;
+  let k=Math.min(1,(t-t0)/Math.max(.01,(beat.until-t0)*.72));k=k*k*(3-2*k); /* ease, then hold */
+  const acts=Object.keys(sc2.actors).map(id=>{
+   const def=sc2.actors[id],p1=beat.pose[id]||[0,.5],p0=prev.pose[id]||p1;
+   const a=sceneLerp(p0[0],p1[0],k),f=sceneLerp(p0[1],p1[1],k);
+   const alpha=sceneLerp(p0[2]==null?1:p0[2],p1[2]==null?1:p1[2],k);
+   const moving=Math.abs(p1[0]-p0[0])>.03&&k>0&&k<1;
+   return{...def,id,a,f,alpha,moving,flip:(p1[0]-p0[0])*side<0?-1:1,
+    bob:moving?Math.abs(Math.sin(sceneT*7))*.035:0}});
+  return{key,beat:beat.name,beatIndex:bi,beats:sc2.beats.length,caption:beat.caption,t,
+   actors:[...(reader?[reader]:[]),...acts]}}
  const t=sceneT%20,beat=ACTAEON_BEATS.find(b=>t<b.until)||ACTAEON_BEATS[4];
  const A=[];
  if(reader)A.push(reader);
@@ -408,7 +515,7 @@ function sceneActors(now){
   A.push({sprite:'ceryneian-hind',a:run*side,f:.5+Math.sin(t*3)*.04,s:.95,beast:'hind',label:'the stag',ph:'Actaeon stag (hind grid)'});
   A.push({sprite:'apollo-wolf',a:(run-.18)*side,f:.38,s:.8,beast:'wolf',ph:'hound (wolf grid)'});
   A.push({sprite:'dionysus-panther',a:(run-.30)*side,f:.62,s:.8,beast:'panther',ph:'hound (panther grid)'})}
- return{key,beat:beat.name,caption:beat.caption,actors:A,t};
+ return{key,beat:beat.name,beatIndex:ACTAEON_BEATS.indexOf(beat),beats:ACTAEON_BEATS.length,caption:beat.caption,actors:A,t};
 }
 function drawSceneActor(ac,now){
  const pl=mythPlacement(),ang=pl.mythArc+ac.a,rn=bound(level)+ringWidth(level)*ac.f;
@@ -444,28 +551,37 @@ function drawReenact3D(now){if(!BISECT_ON||!hero||level>=11)return;
    const art=BEAST_ART[ac.beast];
    drawBeastSprite(ac.sprite,q.x,q.y,hs*art.scale*.62,mythPlacement().sideSign,now,ac.a*3,false,0,art.chase||art.graze,140)}
   else if(imgs[ac.sprite]&&imgs[ac.sprite].complete&&imgs[ac.sprite].width){
-   const im=imgs[ac.sprite],fw=im.width/4,fh=im.height/2,f=Math.floor(now/220)%8;
+   const im=imgs[ac.sprite],fw=im.width/4,fh=im.height/2,f=Math.floor(now/(ac.moving?130:220))%8;
    x.imageSmoothingEnabled=false;
-   x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,q.x-hs/2,q.y-hs,hs,hs);
+   x.save();x.translate(q.x,q.y-(ac.bob||0)*hs);x.scale(ac.flip||1,1);x.drawImage(im,(f%4)*fw,Math.floor(f/4)*fh,fw,fh,-hs/2,-hs,hs,hs);x.restore();
    if(ac.veil){const vg=x.createLinearGradient(0,q.y-hs,0,q.y);
     vg.addColorStop(0,'rgba(225,245,255,.34)');vg.addColorStop(1,'rgba(225,245,255,.05)');
     x.fillStyle=vg;x.beginPath();x.ellipse(q.x,q.y-hs*.5,hs*.34,hs*.52,0,0,7);x.fill()}}
-  if(ac.label){x.font='bold '+Math.max(8,Math.min(11,hs*.14))+'px Georgia';x.textAlign='center';
-   x.fillStyle='rgba(0,0,0,.6)';x.fillText(ac.label,q.x+1,q.y+13);
-   x.fillStyle='#ffe9a8';x.fillText(ac.label,q.x,q.y+12)}
+  if(ac.label){/* plated label above head, x-clamped: never clipped by
+     trees/props or screen edge (Socrates-reads fix) */
+   x.font='bold '+Math.max(8,Math.min(11,hs*.14))+'px Georgia';x.textAlign='center';
+   const lw=x.measureText(ac.label).width+10,lx=Math.max(lw/2+2,Math.min(W-lw/2-2,q.x)),ly=q.y-hs-16;
+   x.fillStyle='rgba(8,10,24,.72)';x.beginPath();x.roundRect(lx-lw/2,ly,lw,14,7);x.fill();
+   x.strokeStyle=ac.reader?'rgba(159,232,168,.6)':'rgba(255,215,106,.4)';x.lineWidth=1;x.stroke();
+   x.fillStyle=ac.reader?'#c9f2d4':'#ffe9a8';x.fillText(ac.label,lx,ly+10.5)}
   x.restore()}
- // caption plate when hero is on myth half
+ // caption plate: dedicated lane ABOVE the objective pill (objective
+ // sits bottom:162px ~ y478; caption at y424 never collides), shown
+ // while hero walks the myth half, with beat progress dots.
  if(sc.caption&&bisectHalf(polar(px,py).ang)==='myth'){
   x.font='italic 12px Georgia';x.textAlign='center';
-  const tw=x.measureText(sc.caption).width+22;
-  x.fillStyle='rgba(8,10,24,.72)';x.beginPath();x.roundRect(W/2-tw/2,468,tw,22,11);x.fill();
-  x.strokeStyle='rgba(255,215,106,.5)';x.lineWidth=1;x.stroke();
-  x.fillStyle='#ffe9a8';x.fillText('🎭 '+sc.caption,W/2,483)}
+  const tw=Math.min(W-16,x.measureText(sc.caption).width+30);
+  x.fillStyle='rgba(8,10,24,.78)';x.beginPath();x.roundRect(W/2-tw/2,424,tw,24,12);x.fill();
+  x.strokeStyle='rgba(255,215,106,.55)';x.lineWidth=1;x.stroke();
+  x.fillStyle='#ffe9a8';x.fillText('🎭 '+sc.caption,W/2,440);
+  if(sc.beats>1){for(let i=0;i<sc.beats;i++){const dx=W/2+(i-(sc.beats-1)/2)*11;
+   x.fillStyle=i===sc.beatIndex?'#ffd76a':'rgba(255,233,168,.35)';
+   x.beginPath();x.arc(dx,455,i===sc.beatIndex?3:2,0,7);x.fill()}}}
 }
 window.PUGNA_SCENE={registry:()=>({full:['ascent-4'],stubs:Object.keys(SCENE_STUBS),
   placeholders:['Actaeon hunter (bellerophon-bridle stand-in)','Actaeon stag (ceryneian-hind grid)','hounds (apollo-wolf + dionysus-panther grids)','woodcutter/Pentheus/Adonis/Daphne (bellerophon-bridle stand-in)']}),
- state:()=>{const sc=sceneActors(performance.now());return{key:sc.key,beat:sc.beat,t:sceneT,caption:sc.caption,
-  actors:sc.actors.map(a=>({sprite:a.sprite||a.emblem,label:a.label||null,ph:a.ph||null}))}},
+ state:()=>{const sc=sceneActors(performance.now());return{key:sc.key,beat:sc.beat,beatIndex:sc.beatIndex,beats:sc.beats,t:sceneT,caption:sc.caption,
+  actors:sc.actors.map(a=>({sprite:a.sprite||a.emblem,label:a.label||null,ph:a.ph||null,a:a.a,f:a.f,alpha:a.alpha==null?1:a.alpha}))}},
  seek:t=>{sceneT=t;return window.PUGNA_SCENE.state()}};
 window.PUGNA_RING={expand:1.38,bandFactor:1.33,mythArc:MYTH_ARC,
  half:()=>bisectHalf(polar(px,py).ang),placement:()=>mythPlacement()};
@@ -2451,7 +2567,7 @@ function setupPoseidonDomain(now){
  tideAt=now+seaTideCfg().firstDelayMs;track('poseidon-domain');
  const ga=gateAngle(10),mk=(kind,sym,name,hp,atk,off,spd,sprite)=>{const q=at(bound(10)+ringWidth(10)*.5,ga+off);
   return{kind,sym,name,hp,max:hp,atk,x:q.x,y:q.y,spd,sprite,atkAt:now+2200,flash:0}};
- beasts=[mk('hippocamp','🐴','Hippocamp',36,8,-2.25,38,'poseidon-hippocamp'),mk('ketos','🐍','Ketos',48,10,2.25,29,'poseidon-ketos')];
+ beasts=[mk('hippocamp','🐴','Hippocamp',36,8,-1.15,38,'poseidon-hippocamp'),mk('ketos','🐍','Ketos',48,10,1.15,29,'poseidon-ketos')]; /* battle half */
  msg('🔱 THE SEA RING — Poseidon floods his domain. 🌊 Tide surges are telegraphed: stand on a pale safe stone, or guard. 🐴 Hippocamp and 🐍 Ketos guard the approach — strike them, or run past. “The sea claims this mountain too.”');
 }
 function hurtHero(dmg,label,now){
@@ -2631,7 +2747,7 @@ function strike(){if(!hero||over||altarPending)return;const _ns=performance.now(
  else{sfx.hit();floater('-'+d,ex,ey-34,'#ffd76a');burst(ex,ey-14,12,['#ffd76a','#ffb35c','#e8d5a3'],28,600)}
  if(combo>=3)floater(combo+'× combo',px,py-44,'#9fe8a8');
  buzz(crit||counterMult>1?45:18);feelEnemyHit(now,crit||counterMult>1,false);
- ex+=(ex-px)*(crit?.11:.06);ey+=(ey-py)*(crit?.11:.06);hud();checkWin();feelHitstop(ehp<=0?FEEL.hitstopKill:(crit?FEEL.hitstopCrit:FEEL.hitstopStrike))}
+ ex+=(ex-px)*(crit?.11:.06);ey+=(ey-py)*(crit?.11:.06);confineFighters();hud();checkWin();feelHitstop(ehp<=0?FEEL.hitstopKill:(crit?FEEL.hitstopCrit:FEEL.hitstopStrike))}
 function special(){if(!hero||over||gateOpen||altarPending)return;if(ehp<=0){msg('🔒 '+foe().name+' has fallen — hear the myth at the glowing 📜 inscription stone to open the gate.');return}const _nsp=performance.now();if(_nsp<heroStaggerUntil||_nsp<dodgeUntil)return;if(level===0&&phase!=='battle'){msg('🪓 Retrieve the golden axe first!');return}if(energy<altarSpecCost()){msg('Special needs '+altarSpecCost()+' ⚡ — strike and guard to build it.');return}
  if(zeusCloudUntouchable()){msg('☁️ Zeus is in the clouds — save the special for his descent. Dodge!');return}
  if(dist()>(level===11?92:64)){msg('Special needs you closer.');return}if(level===0&&truce){truce=false;floaterBig('🕊️ TRUCE BROKEN',px,py-56,'#ff8a6a')}energy-=altarSpecCost();heroActStart=performance.now();heroActUntil=heroActStart+1100;heroActSprite=hero.specSprite||hero.actSprite;face=ex>=px?1:-1;const d=Math.round((hero.spec+runAtkBonus*2)*(.85+Math.random()*.4));ehp-=d;shake=11;
@@ -2792,6 +2908,7 @@ function update(now,dt){if(!hero||over||altarPending||mythDlgOpen)return;
  beastTick(now,dt);realmBeastTick(now,dt);ambientBeastTick(now,dt);if(over)return;
   battleAnimTick(now,dt);if(over)return;
  seaTideTick(now,dt);if(over)return; // Lane B delta
+ confineFighters(); /* battle-half leash after all movement */
  if(level===0&&truce&&!gateOpen){const hp2=at(bound(0)+.04,gateAngle(0));ex+=(hp2.x-ex)*dt*1.4;ey+=(hp2.y-ey)*dt*1.4;windupAt=0;enemyAtkAt=now+900}
   else if(!gateOpen&&ehp>0&&(level>0||phase==='battle')&&!zeusCloudActive()){
    const ep=polar(ex,ey),sameRing=p.rn<outerBound(level)+.02;
@@ -2902,7 +3019,8 @@ function baSlash(enemy){const now=performance.now();
  if(baSlashFx.length>6)baSlashFx.shift()}
 function baClampEnemy(){let q=polar(ex,ey);const lo=bound(level)+.016,hi=outerBound(level)-.012;
  if(q.rn<lo||q.rn>hi){const s=Math.max(lo,Math.min(hi,q.rn))/Math.max(q.rn,.001);
-  ex=CX+(ex-CX)*s;ey=CY+(ey-CY)*s}}
+  ex=CX+(ex-CX)*s;ey=CY+(ey-CY)*s}
+ confineFighters()}
 /* ---- Hermes: flying, super fast ---- */
 function baHermesTick(now,dt){const H=baHermes;baEnemyHold=true;H.t-=dt;
  const dx=px-ex,dy=py-ey,d=Math.hypot(dx,dy)||1;
@@ -3317,7 +3435,7 @@ function spawnRealmBeasts(){
  REALM_BEASTS[level].forEach((spec,i)=>{
   /* deterministic placement (hash): opposite-ish the gate, clear of both
      this ring's gate and the gate you entered through */
-  let ang=ga+1.62+i*2.35+(hash(level*31,i*7)-.5)*.9;
+  let ang=ga+(i?-1:1)*(.62+.5*hash(level*31,i*7)); /* battle half, clear of gate mouth */
   if(angDiff(ang,prev)<.85)ang=prev+(ang>prev?1:-1)*.95;
   const rn=bound(level)+ringWidth(level)*(.34+.32*hash(i*13,level*17));
   const p=at(rn,ang);
@@ -3328,6 +3446,7 @@ function spawnRealmBeasts(){
 }
 function realmBeastWindupActive(){return !!realmAttacker&&realmAttacker.hp>0&&realmAttacker.windupUntil>performance.now()}
 function realmBeastClamp(b){
+ confineBattleHalf(b);
  let q=polar(b.x,b.y);const lo=bound(level)+.018,hi=outerBound(level)-.014;
  if(q.rn<lo||q.rn>hi){const s=Math.max(lo,Math.min(hi,q.rn))/Math.max(q.rn,.001);
   b.x=CX+(b.x-CX)*s;b.y=CY+(b.y-CY)*s}
