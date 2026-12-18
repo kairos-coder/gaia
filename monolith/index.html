@@ -26,6 +26,10 @@ canvas{display:block;width:100%;border:2px solid #8a6d2f;border-radius:10px;touc
 button{font:inherit;font-size:13px;padding:9px 2px;border-radius:9px;border:1px solid #8a6d2f;background:#2a1f0d;color:#f3e5c3;cursor:pointer}
 button.on{background:#c9972f;color:#1d1405;font-weight:bold}
 button small{display:block;font-size:11px;opacity:.85}
+#ledger{margin:2px 6px 6px;padding:8px 10px;border:1px solid #8a6d2f;border-radius:9px;background:linear-gradient(180deg,#241a08,#171208);font-size:13px;line-height:1.55}
+#ledger .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px}
+#ledger a{color:#ffd873}
+#ledger .ash{color:#b8b0a0}
 #stance{display:none;margin:2px 6px 6px;padding:8px;border:1px solid #8a6d2f;border-radius:9px;background:#221806}
 #stance .row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
 #stance p{margin:0;font-size:12.5px;line-height:1.45}
@@ -41,6 +45,7 @@ b.gold{color:#ffd873}
 </header>
 <div id="wrap"><canvas id="c" width="800" height="550"></canvas></div>
 <div id="tools"></div>
+<div id="ledger"></div>
 <div id="stance"></div>
 <div id="hint"></div>
 <div id="foot">
@@ -64,6 +69,10 @@ const RIVER_Y = ROWS - 1;
 const SAVE_KEY = 'monolith.save.v1';
 const START_TREASURY = 60;
 const COSTS = { road: 2, house: 5, well: 18, market: 30, temple: 45, erase: 0 };
+const LAB_KEY = 'ealdforn.labyrinth.monolith.v1'; // shared ledger written by LABYRINTH
+const BEACON_GOLD = 2, GILD_GOLD = 3, SWEEP_GRAIN = 8; // gold = Labyrinth shards; sweep = grain per ash
+const FLOOD_PERIOD = 21600, FLOOD_LEN = 2700, FLOOD_WARN = 1800; // ~6min cycle, 45s flood, 30s warning (60fps ticks)
+const SHIP_PERIOD = 10800; // opposing trader ship ~every 3 min
 const STANCE_CHANGE_COST = 4;
 const TAX_PERIOD = 900;                        // ticks (~15 s at 60 fps)
 const TAX = [0, 1, 2, 4];                      // per house level, per tax period — modest on purpose
@@ -110,6 +119,7 @@ const TOOLS = [
   ['temple', '🗿 Temple',  COSTS.temple + ' grain · the anchor'],
   ['well',   '💧 Well',    COSTS.well + ' grain · water carrier'],
   ['market', '🛒 Market',  COSTS.market + ' grain · trader'],
+  ['beacon', '🔥 Beacon',  BEACON_GOLD + ' ◆ Labyrinth gold · civic strut'],
   ['erase',  '⛏ Erase',   'free · no refund'],
 ];
 const HINTS = {
@@ -118,6 +128,7 @@ const HINTS = {
   temple: 'The <b class="gold">temple</b> is a stacked-stone anchor; everything routes around it. Its priest blesses houses he passes. Tap a placed temple to change its stance.',
   well:   'A <b class="gold">well</b> sends out a water carrier. Houses need water to grow past a hut.',
   market: 'A <b class="gold">market</b> sends out a trader. Great houses (level 3) need water, blessing, and goods — all three, kept fresh.',
+  beacon: 'A <b class="gold">civic strut / beacon</b> costs Labyrinth gold (◆), not grain. Its light steadies nearby houses (slower decay) and holds back the flood. Earn gold by returning from the <b class="gold">Labyrinth</b>.',
   erase:  'Erase tiles. No refunds — the stone remembers.',
 };
 
@@ -133,6 +144,8 @@ function rng() {
 
 // ---------- state ----------
 let grid, houses, temples, walkers, treasury, tickCount, boatX, floaters;
+let ledger = { gold: 0, ash: 0, temple: 0, lastReturn: '' }; // Labyrinth ledger (shared key)
+let ship = null, floodWarned = false, cityLit = false;
 let tool = 'road', selectedTemple = null; // "x,y" key
 
 const key = (x, y) => x + ',' + y;
@@ -142,11 +155,32 @@ function roadAdj(x, y) {
   return DIRS.some(([dx, dy]) => inGrid(x + dx, y + dy) && grid[y + dy][x + dx] === 'road');
 }
 function popTotal() { return Object.values(houses).reduce((a, h) => a + POP[h.level], 0); }
+function loadLedger() {
+  try {
+    const raw = localStorage.getItem(LAB_KEY);
+    if (raw) { const m = JSON.parse(raw); if (m && typeof m === 'object')
+      ledger = { gold: m.gold|0, ash: m.ash|0, temple: m.temple|0, lastReturn: String(m.lastReturn || '') }; }
+  } catch (e) {}
+  return ledger;
+}
+function saveLedger() { try { localStorage.setItem(LAB_KEY, JSON.stringify(ledger)); } catch (e) {} }
+function beaconCount() { let n = 0; for (let y = 0; y < RIVER_Y; y++) for (let x = 0; x < COLS; x++) if (grid[y][x] === 'beacon') n++; return n; }
+function nearBeacon(x, y, r) {
+  for (let by = 0; by < RIVER_Y; by++) for (let bx = 0; bx < COLS; bx++)
+    if (grid[by][bx] === 'beacon' && Math.abs(bx - x) + Math.abs(by - y) <= (r || 3)) return true;
+  return false;
+}
+function floodPhase() { // 0 dry, 1 warning, 2 flooding (river row + bank row)
+  const ph = tickCount % FLOOD_PERIOD;
+  if (ph >= FLOOD_PERIOD - FLOOD_LEN) return 2;
+  if (ph >= FLOOD_PERIOD - FLOOD_LEN - FLOOD_WARN) return 1;
+  return 0;
+}
 
 function blankState() {
   grid = Array.from({ length: ROWS }, () => Array(COLS).fill(''));
   houses = {}; temples = {}; walkers = []; floaters = [];
-  treasury = START_TREASURY; tickCount = 0; boatX = -70;
+  treasury = START_TREASURY; tickCount = 0; boatX = -70; ship = null; floodWarned = false; cityLit = false;
   rngState = 20261218 >>> 0; selectedTemple = null;
 }
 function addHouse(x, y, level, svc) {
@@ -196,6 +230,14 @@ function place(toolId, x, y, opts) {
     if (selectedTemple === key(x, y)) selectedTemple = null;
     grid[y][x] = '';
     return { ok: true };
+  }
+  if (toolId === 'beacon') {
+    if (cur) return { ok: false, reason: 'occupied' };
+    if (!opts.free && ledger.gold < BEACON_GOLD) return { ok: false, reason: 'cannot-afford-gold', cost: BEACON_GOLD };
+    if (!opts.free) { ledger.gold -= BEACON_GOLD; saveLedger(); refreshLedger(); }
+    grid[y][x] = 'beacon';
+    floater(x, y, '🔥 beacon lit');
+    return { ok: true, cost: BEACON_GOLD, gold: true };
   }
   if (!COSTS.hasOwnProperty(toolId)) return { ok: false, reason: 'unknown-tool' };
   if (cur) return { ok: false, reason: 'occupied' };
@@ -292,7 +334,8 @@ function stepHouses() {
     const target = active >= 3 ? 3 : active >= 2 ? 2 : 1;
     if (target > h.level) { if (++h.evolve >= EVOLVE_TICKS) { h.level++; h.evolve = 0; floater(h.x, h.y, '⭐'.repeat(h.level)); } }
     else h.evolve = 0;
-    if (target < h.level) { if (++h.devolve >= DEVOLVE_TICKS) { h.level--; h.devolve = 0; floater(h.x, h.y, '▽'); } }
+    const devolveNeed = nearBeacon(h.x, h.y) ? DEVOLVE_TICKS * 2 : DEVOLVE_TICKS; // beacon light steadies
+    if (target < h.level) { if (++h.devolve >= devolveNeed) { h.level--; h.devolve = 0; floater(h.x, h.y, '▽'); } }
     else h.devolve = 0;
   }
 }
@@ -304,6 +347,8 @@ function stepEconomy() {
     tax += TAX[h.level];
     if (h.level === 3 && h.blessStance === 'accuse' && h.svc.priest > 0) tax += ACCUSE_TAX_BONUS;
   }
+  tax += ledger.temple; // gilded temple roof draws offerings
+  if (ledger.ash > 0) tax = Math.max(0, tax - Math.ceil(ledger.ash / 4)); // ash on the steps drags trade
   const wages = walkers.length * WALKER_WAGE;
   treasury += tax - wages;
   floater(COLS / 2 - 2, 0, '+' + tax + ' tax');
@@ -318,8 +363,53 @@ function step() {
   stepHouses();
   stepEconomy();
   boatX += 0.55; if (boatX > COLS * T + 70) boatX = -70; // boat on the river row
+  stepShip(); stepFlood();
   floaters = floaters.filter(f => --f.life > 0);
   if (tickCount % 600 === 0) saveGame();
+}
+
+// ---------- opposing ship / trader arrival ----------
+function stepShip() {
+  if (!ship && tickCount > 600 && tickCount % SHIP_PERIOD === 0) {
+    ship = { x: COLS * T + 80, state: 'arrive', timer: 0 }; // comes against the current, dark sail
+    floater(COLS - 4, RIVER_Y - 1, '⛵ a foreign sail');
+  }
+  if (!ship) return;
+  const dockX = COLS * T * 0.62;
+  if (ship.state === 'arrive') { ship.x -= 1.1; if (ship.x <= dockX) { ship.x = dockX; ship.state = 'dock'; ship.timer = 420; arriveTrader(); } }
+  else if (ship.state === 'dock') { if (--ship.timer <= 0) ship.state = 'leave'; }
+  else { ship.x -= 1.4; if (ship.x < -110) ship = null; }
+}
+function arriveTrader() {
+  let markets = 0;
+  for (let y = 0; y < RIVER_Y; y++) for (let x = 0; x < COLS; x++) if (grid[y][x] === 'market') markets++;
+  if (markets > 0) {
+    const gain = 6 + markets * 5 + beaconCount() * 2; // beacons guide them in, markets trade
+    treasury += gain;
+    floater(Math.floor(COLS * 0.62), RIVER_Y - 1, '⛵ trade +' + gain + ' grain');
+    spawnWalkers(true); // their trader walks the roads too
+  } else {
+    floater(Math.floor(COLS * 0.62), RIVER_Y - 1, '⛵ no market — they sail on');
+  }
+}
+// ---------- flood / end light ----------
+function stepFlood() {
+  const ph = floodPhase();
+  if (ph === 1 && !floodWarned) { floodWarned = true; floater(1, RIVER_Y - 1, '🌊 the river rises…'); setHint('🌊 <b class="gold">Flood warning.</b> The bank row will go under. Houses there devolve in the water — unless a beacon\'s light holds the bank.'); }
+  if (ph === 0) floodWarned = false;
+  if (ph === 2 && tickCount % 30 === 0) {
+    for (const h of Object.values(houses)) {
+      if (h.y === RIVER_Y - 1 && h.level > 0 && !nearBeacon(h.x, h.y)) {
+        h.svc.water = 0; h.devolve += 30; // floodwater in the house
+        if (tickCount % 300 === 0) floater(h.x, h.y, '🌊 flooded');
+      }
+    }
+  }
+  if (!cityLit && popTotal() >= 60 && beaconCount() >= 2) {
+    cityLit = true;
+    floater(COLS / 2 - 2, 1, '✨ THE CITY STANDS LIT');
+    setHint('✨ <b class="gold">The city stands lit</b> — sixty souls and two beacons. MONOLITH endures. Keep building, or descend again: the Labyrinth still pays gold.');
+  }
 }
 
 // ---------- save envelope with backup rotation ----------
@@ -327,7 +417,7 @@ function serialize() {
   return {
     v: 1, savedAt: new Date().toISOString(),
     state: {
-      grid, houses, temples, treasury, tickCount, boatX, rngState,
+      grid, houses, temples, treasury, tickCount, boatX, rngState, ship, cityLit,
       walkers: walkers.map(w => ({ ...w })),
     },
   };
@@ -357,6 +447,7 @@ function loadGame() {
       grid = s.grid; houses = s.houses || {}; temples = s.temples || {};
       walkers = s.walkers || []; treasury = s.treasury; tickCount = s.tickCount || 0;
       boatX = s.boatX || -70; rngState = (s.rngState || 20261218) >>> 0;
+      ship = s.ship || null; cityLit = !!s.cityLit; floodWarned = false;
       floaters = []; selectedTemple = null;
       return true;
     } catch (e) { /* corrupt slot → try the next backup */ }
@@ -394,13 +485,14 @@ function drawTemple(px, py, t) {
       for (let c = 0; c < 4; c++) ctx.fillRect(sx + 11 + c * 8, sy + 33, 3, 11);
     }
     if (f === 1) {                                 // pediment + the monolith slab itself
-      ctx.fillStyle = '#8a6d2f';
+      ctx.fillStyle = ledger.temple > 0 ? '#d9a92e' : '#8a6d2f'; // gilded roof (Labyrinth gold)
       ctx.beginPath(); ctx.moveTo(sx + 8, sy + 31); ctx.lineTo(sx + T / 2, sy + 20); ctx.lineTo(sx + T - 8, sy + 31); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#4a4238';
+      ctx.fillStyle = ledger.temple > 0 ? '#7a6428' : '#4a4238';
       ctx.fillRect(sx + T / 2 - 4, sy - 6, 8, 30);  // standing stone rising through the roof
+      if (ledger.temple > 0) { ctx.fillStyle = 'rgba(255,216,115,.85)'; ctx.fillRect(sx + T / 2 - 4, sy - 6, 8, 3); }
       ctx.fillStyle = '#6b5f4c';
       ctx.fillRect(sx + T / 2 - 4, sy - 6, 3, 30);
-      ctx.fillStyle = '#ffb347';
+      ctx.fillStyle = ledger.temple > 0 ? '#ffd873' : '#ffb347';
       ctx.beginPath(); ctx.arc(sx + T / 2, sy - 10 + Math.sin(tickCount / 6) * 1.5, 3.2, 0, 7); ctx.fill();
     }
   });
@@ -438,6 +530,19 @@ function drawHouse(px, py, h) {
   ctx.lineTo(px + T / 2, py + 9 - h.level * 6);
   ctx.lineTo(px + T - 7, py + 27 - h.level * 5);
   ctx.closePath(); ctx.fill();
+  if (h.level >= 2) { // chimney + smoke: a house that cooks
+    ctx.fillStyle = '#8d8577'; ctx.fillRect(px + T - 16, py + 12 - h.level * 4, 6, 10);
+    ctx.fillStyle = 'rgba(240,235,225,.55)';
+    for (let i = 0; i < 3; i++) { const sy2 = py + 8 - h.level * 4 - ((tickCount / 4 + i * 7 + h.x * 13) % 16);
+      ctx.beginPath(); ctx.arc(px + T - 13 + Math.sin(tickCount / 9 + i) * 2, sy2, 2.5 + i, 0, 7); ctx.fill(); }
+  }
+  if (h.level >= 3) { // great house: columns, gold trim, garden
+    ctx.fillStyle = '#fff6d8';
+    for (let c = 0; c < 3; c++) ctx.fillRect(px + 14 + c * 10, py + 30, 3, 13);
+    ctx.fillStyle = '#d9a92e'; ctx.fillRect(px + 9, py + 27 - h.level * 5, T - 18, 3);
+    ctx.font = '11px serif'; ctx.fillText('🌿', px + 2, py + T - 3); ctx.fillText('🌿', px + T - 14, py + T - 3);
+  }
+  if (h.level === 1) { ctx.font = '11px serif'; ctx.fillText('🪵', px + T - 15, py + T - 3); } // hut: woodpile
   ctx.font = '10px serif'; ctx.fillText('⭐'.repeat(h.level), px + 9, py + T - 2);
   // service pips: water / priest / food, lit while fresh
   const pips = [['water', '#3f8fbf'], ['priest', '#c9972f'], ['food', '#7fae4c']];
@@ -478,6 +583,52 @@ function drawWalker(w) {
   ctx.strokeStyle = '#f3e5c3'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.lineWidth = 1;
   ctx.font = '13px serif'; ctx.fillText(cfg.icon, x - 7.5, y + 5);
 }
+function drawBeacon(px, py) {
+  drawStacked(px, py, 8, (sx, sy, f) => { // civic strut: stacked stone pier
+    const inset = 14 - f * 6;
+    ctx.fillStyle = f > .8 ? '#e8d9ae' : (f > .4 ? '#b8a67e' : '#8d7a52');
+    ctx.fillRect(sx + inset, sy + 34, T - inset * 2, 12);
+  });
+  const flick = Math.sin(tickCount / 5 + px) * 1.6;
+  const grad = ctx.createRadialGradient(px + T / 2, py + 6, 2, px + T / 2, py + 6, 46);
+  grad.addColorStop(0, 'rgba(255,190,80,.40)'); grad.addColorStop(1, 'rgba(255,190,80,0)');
+  ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(px + T / 2, py + 6, 46, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ff9a3c'; ctx.beginPath(); ctx.arc(px + T / 2, py + 7 + flick * .4, 6.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffd873'; ctx.beginPath(); ctx.arc(px + T / 2, py + 8 + flick * .4, 3.5, 0, 7); ctx.fill();
+  ctx.font = '12px serif'; ctx.fillText('🔥', px + T / 2 - 7, py + 2);
+}
+function drawAshMarks() {
+  // ash from the Labyrinth settles on the city: deterministic drifts, more ash = more marks
+  const n = Math.min(ledger.ash * 2, 28);
+  ctx.fillStyle = 'rgba(120,112,100,.5)';
+  for (let i = 0; i < n; i++) {
+    const ax = ((i * 173 + 41) % (COLS * T - 30)) + 8, ay = ((i * 97 + 23) % ((RIVER_Y - 1) * T)) + 14;
+    ctx.beginPath(); ctx.ellipse(ax, ay, 9 + (i % 4) * 3, 3.5, 0, 0, 7); ctx.fill();
+  }
+  if (ledger.ash > 0) { // ash on the temple steps
+    for (const t of Object.values(temples)) {
+      ctx.fillStyle = 'rgba(90,84,74,.65)';
+      ctx.beginPath(); ctx.ellipse(t.x * T + T / 2, t.y * T + T - 3, 18, 4.5, 0, 0, 7); ctx.fill();
+    }
+  }
+}
+function drawShip() {
+  if (!ship) return;
+  const y = RIVER_Y * T, x = ship.x;
+  drawStacked(x, y, 5, (sx, sy, f) => { // foreign hull, taller than the river boat
+    ctx.fillStyle = f === 1 ? '#5a3a22' : '#402812';
+    ctx.beginPath();
+    ctx.moveTo(sx + f * 5, sy + 34); ctx.lineTo(sx + 64 - f * 5, sy + 34);
+    ctx.lineTo(sx + 54, sy + 47); ctx.lineTo(sx + 10, sy + 47);
+    ctx.closePath(); ctx.fill();
+  });
+  ctx.strokeStyle = '#2e1e10'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x + 32, y + 34); ctx.lineTo(x + 32, y - 8); ctx.stroke(); ctx.lineWidth = 1;
+  ctx.fillStyle = '#3a2a3a'; // dark sail — the opposing people
+  ctx.beginPath(); ctx.moveTo(x + 30, y - 6); ctx.lineTo(x + 30, y + 26); ctx.lineTo(x + 8, y + 26); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c33'; ctx.beginPath(); ctx.arc(x + 24, y + 12, 3.5, 0, 7); ctx.fill();
+  ctx.font = '13px serif'; ctx.fillText('⛵', x + 40, y + 30);
+}
 function drawBoat() {
   const y = RIVER_Y * T;
   drawStacked(boatX, y, 4, (sx, sy, f) => { // stacked hull slices
@@ -505,6 +656,13 @@ function draw() {
     }
     ctx.fillStyle = (x + y) % 2 ? '#c9a45c' : '#bf9a52';
     ctx.fillRect(px, py, T, T);
+    if (y === RIVER_Y - 1 && floodPhase() === 2) { // floodwater over the bank row
+      ctx.fillStyle = 'rgba(46,111,142,.72)'; ctx.fillRect(px, py + 16, T, T - 16);
+      ctx.fillStyle = 'rgba(255,255,255,.3)';
+      ctx.fillRect(px + ((tickCount / 2 + x * 23) % 38), py + 26, 14, 2);
+    } else if (y === RIVER_Y - 1 && floodPhase() === 1) {
+      ctx.fillStyle = 'rgba(46,111,142,.28)'; ctx.fillRect(px, py + T - 9, T, 9); // water creeping up
+    }
     ctx.strokeStyle = 'rgba(90,64,20,.25)'; ctx.strokeRect(px + .5, py + .5, T - 1, T - 1);
     if (grid[y][x] === 'road') {
       ctx.fillStyle = '#8d8577'; ctx.fillRect(px + 4, py + 4, T - 8, T - 8);
@@ -515,7 +673,8 @@ function draw() {
           ctx.fillRect(px + T / 2 + dx * 10 - (dx ? 10 : 7), py + T / 2 + dy * 10 - (dy ? 10 : 7), dx ? 20 : 14, dy ? 20 : 14);
     }
   }
-  drawBoat();
+  drawAshMarks();
+  drawBoat(); drawShip();
   // buildings back-to-front so stacks overlap correctly
   for (let y = 0; y < RIVER_Y; y++) for (let x = 0; x < COLS; x++) {
     const t = grid[y][x], px = x * T, py = y * T;
@@ -523,6 +682,7 @@ function draw() {
     else if (t === 'temple') drawTemple(px, py, temples[key(x, y)]);
     else if (t === 'well') drawWell(px, py);
     else if (t === 'market') drawMarket(px, py);
+    else if (t === 'beacon') drawBeacon(px, py);
   }
   walkers.forEach(drawWalker);
   ctx.font = 'bold 14px Georgia,serif';
@@ -533,7 +693,9 @@ function draw() {
   const hs = Object.values(houses);
   document.getElementById('stats').innerHTML =
     '👥 ' + popTotal() + ' · 🏠 ' + hs.filter(h => h.level > 0).length + '/' + hs.length +
-    '<br>🪙 <span class="' + (treasury < 0 ? 'neg' : '') + '">' + treasury + ' grain</span> · day ' + (Math.floor(tickCount / 3600) + 1);
+    '<br>🪙 <span class="' + (treasury < 0 ? 'neg' : '') + '">' + treasury + ' grain</span> · day ' + (Math.floor(tickCount / 3600) + 1) +
+    '<br>◆ ' + ledger.gold + ' gold · <span style="color:#b8b0a0">ash ' + ledger.ash + '</span>' +
+    (floodPhase() === 2 ? ' · 🌊 FLOOD' : floodPhase() === 1 ? ' · 🌊 rising' : '');
 }
 
 // ---------- UI ----------
@@ -551,6 +713,29 @@ TOOLS.forEach(([id, label, sub]) => {
   };
   toolsEl.appendChild(b);
 });
+function refreshLedger() {
+  const el = document.getElementById('ledger');
+  const templeTxt = ledger.temple > 0 ? 'temple gilded ×' + ledger.temple : 'temple bare stone';
+  el.innerHTML =
+    '🌀 <b>Labyrinth ledger</b> — ◆ <b class="gold">' + ledger.gold + ' gold</b> · <span class="ash">ash ' + ledger.ash + '</span> · ' + templeTxt +
+    (ledger.lastReturn ? '<br><i>Last return: ' + ledger.lastReturn + '.</i>' : '<br><i>No one has come back yet. Gold and ash wait below.</i>') +
+    '<div class="row">' +
+    '<button id="gildBtn">✨ Gild temple<small>' + GILD_GOLD + ' ◆ gold</small></button>' +
+    '<button id="sweepBtn">🧹 Sweep ash<small>' + SWEEP_GRAIN + ' grain / ash</small></button>' +
+    '<a href="../labyrinth/" style="text-decoration:none"><button style="width:100%">🌀 Labyrinth<small>the door down</small></button></a>' +
+    '</div>';
+  document.getElementById('gildBtn').onclick = () => {
+    if (ledger.gold < GILD_GOLD) { setHint('Not enough Labyrinth gold to gild the temple (' + GILD_GOLD + ' ◆ needed, you hold ' + ledger.gold + '). Return from the Labyrinth with the toll paid.'); return; }
+    ledger.gold -= GILD_GOLD; ledger.temple += 1; saveLedger(); refreshLedger();
+    setHint('✨ The temple roof catches light — <b class="gold">gilded ×' + ledger.temple + '</b>. Offerings rise with each gilding.');
+  };
+  document.getElementById('sweepBtn').onclick = () => {
+    if (ledger.ash <= 0) { setHint('No ash on the steps. The city is clean — for now.'); return; }
+    if (treasury < SWEEP_GRAIN) { setHint('Sweeping one ash costs ' + SWEEP_GRAIN + ' grain. The treasury is short.'); return; }
+    treasury -= SWEEP_GRAIN; ledger.ash -= 1; saveLedger(); refreshLedger();
+    setHint('🧹 One ash swept from the steps. ' + ledger.ash + ' remain' + (ledger.ash === 1 ? 's' : '') + '.');
+  };
+}
 function refreshStancePanel() {
   const el = document.getElementById('stance');
   const t = selectedTemple ? temples[selectedTemple] : null;
@@ -592,7 +777,8 @@ function applyAt(x, y, isDrag) {
   }
   const r = place(tool, x, y);
   if (!r.ok && !isDrag) {
-    if (r.reason === 'cannot-afford') setHint('Not enough grain — that costs <b class="gold">' + r.cost + '</b>. Tax comes in every ~15 seconds; walkers draw wages at the same bell.');
+    if (r.reason === 'cannot-afford-gold') setHint('A beacon costs <b class="gold">' + r.cost + ' ◆ Labyrinth gold</b> — you hold ' + ledger.gold + '. Descend, pay Charon\'s toll, come back rich.');
+    else if (r.reason === 'cannot-afford') setHint('Not enough grain — that costs <b class="gold">' + r.cost + '</b>. Tax comes in every ~15 seconds; walkers draw wages at the same bell.');
     else if (r.reason === 'occupied') setHint('That tile is taken. Erase it first if you mean to rebuild.');
   }
   if (r.ok && tool === 'temple') { selectedTemple = key(x, y); refreshStancePanel(); }
@@ -619,11 +805,11 @@ document.getElementById('resetBtn').onclick = () => {
   }
 };
 addEventListener('beforeunload', saveGame);
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); else { loadLedger(); refreshLedger(); } });
 
 // ---------- headless QA API ----------
 window.MONOLITH = {
-  version: 'monolith-1',
+  version: 'monolith-2-ledger',
   state() {
     const counts = {};
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
@@ -633,7 +819,7 @@ window.MONOLITH = {
       houses: Object.values(houses).map(h => ({ x: h.x, y: h.y, level: h.level, svc: { ...h.svc }, blessStance: h.blessStance })),
       temples: Object.values(temples).map(t => ({ x: t.x, y: t.y, stance: t.stance })),
       walkers: walkers.map(w => ({ type: w.type, x: w.x, y: w.y, home: w.home, stance: w.stance })),
-      boatX,
+      boatX, ledger: { ...ledger }, beacons: beaconCount(), flood: floodPhase(), ship: ship ? { x: ship.x, state: ship.state } : null, cityLit,
     };
   },
   place(toolId, x, y, opts) { return place(toolId, x, y, opts); },
@@ -644,7 +830,9 @@ window.MONOLITH = {
 };
 
 // ---------- boot ----------
+loadLedger();
 if (!loadGame()) { seedStarter(); saveGame(); }
+refreshLedger();
 setHint(HINTS[tool]);
 draw();
 (function loop() { step(); draw(); requestAnimationFrame(loop); })();
