@@ -1095,9 +1095,14 @@ const TIERS=['I · Foothills','II · Slopes','III · Clouds','IV · Summit'];
 const TIERS_DOWN=['I · Rivers','II · Circles','III · Deep Places','IV · Judgement'];
 const tier=()=>(isDown()?TIERS_DOWN:TIERS)[Math.floor(level/3)];
 const gateAngle=i=>Math.PI/2+i*2.399963; // golden-angle spiral of gates
-/* Slightly wider first rings, tapering upward (summit kept generous for the throne):
-   widths sum to 1; Ring 1 is ~18% wider than the old equal 1/12 band. */
-const RING_W=[.098,.094,.090,.086,.083,.081,.079,.077,.075,.073,.071,.093];
+/* LARGER RINGS AT TOP (Matthew 2026-12-19): the old curve tapered upward
+   (Ring 11 only .071 at tiny radius = cramped arena). New curve keeps the
+   lower mountain near its old widths and grows the summit: Ring 9 +12%,
+   Ring 10 +26%, Ring 11 +44%, Ring 12 +30% wider, and because bounds stack
+   outward (world radius 1.09, like Descent's 1.094) top-ring mid-radii sit
+   ~30% farther out, so circumference/arc room grows with the width.
+   Placement is fraction-of-band everywhere, so boss/gate/myth/props scale. */
+const RING_W=[.096,.093,.090,.087,.084,.082,.080,.079,.084,.092,.102,.121];
 /* DESCENT rings are WIDER (Matthew 2026-12-17: "widen the rings for descent,
    its much harder to see"): the pit world is bigger (radius 1.10) and every
    depth band is ~15-25% wider than its ascent twin, so there is room to
@@ -5783,9 +5788,9 @@ const RING_EXPAND=1.38;
    terrace band expands x1.54 in projection below (vs x1.38 above),
    visible arc 3.30 rad (vs 2.92), stage spacing +16%, hero +16% speed.
    World coords/combat unchanged — the pit reads wider, not bigger. */
-function ringExpand(){return isDown()?1.54:RING_EXPAND}
-function camArc(){return isDown()?1.65:1.46}
-function expandRn(rn){if(level>=11)return rn;const w=ringWidth(level),c=bound(level)+w/2,d=rn-c;
+function ringExpand(){return isDown()?1.54:RING_EXPAND+Math.max(0,level-7)*.06} /* top rings expand more in projection: R9 x1.44 .. R12 x1.62 */
+function camArc(){return isDown()?1.65:1.46+Math.max(0,level-7)*.05} /* wider visible arc on the larger top rings */
+function expandRn(rn){if(level>=11&&isDown())return rn; /* summit arena expands too now (Ascent only) */const w=ringWidth(level),c=bound(level)+w/2,d=rn-c;
  return c+d*(1+(ringExpand()-1)*Math.exp(-Math.pow(d/(w*1.4),2)))}
 function heroBaseSpeed(){const tide=typeof poseidonGift!=='undefined'&&poseidonGift==='tide';
  return isDown()?(tide?152:132):(tide?134:114)}
@@ -7343,7 +7348,10 @@ function continueRun(){
  gateOpen=!!c.gateOpen;
  if(mythBossDown.has(mythKey()))ehp=0;else if(typeof c.ehp==='number'&&c.ehp>0)ehp=Math.min(emax,c.ehp);
  if(gateOpen)ehp=0;
- if(typeof c.px==='number'){px=c.px;py=c.py;camAng=c.camAng!=null?c.camAng:camAng}
+ if(typeof c.px==='number'){px=c.px;py=c.py;camAng=c.camAng!=null?c.camAng:camAng;
+  /* larger-top-rings migration: clamp a pre-2026-12-19 save position into its ring band */
+  if(route==='olympus'){const pp=polar(px,py),lo=bound(level)+.012,hi=outerBound(level)-.012;
+   if(pp.rn<lo||pp.rn>hi){const q=at(Math.max(lo,Math.min(hi,pp.rn)),pp.ang);px=q.x;py=q.y}}}
  runStart=performance.now()-(c.elapsed||0);runMs=c.elapsed||0;over=false;runFinished=false;
  truce=c.level===0&&!gateOpen;
  refreshCardSlot();hud();updateTimer();renderMountain();
