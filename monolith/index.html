@@ -74,6 +74,20 @@ button small{display:block;font-size:11px;opacity:.85}
 #stance{display:none;margin:2px 6px 6px;padding:8px;border:1px solid #8a6d2f;border-radius:9px;background:#221806}
 #stance .row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
 #stance p{margin:0;font-size:12.5px;line-height:1.45}
+#inspector{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(640px,100%);z-index:20;display:none;background:rgba(29,20,5,.98);border-top:3px solid #c9972f;border-radius:16px 16px 0 0;box-shadow:0 -8px 28px rgba(0,0,0,.65);padding:10px 14px calc(12px + env(safe-area-inset-bottom));max-height:52vh;overflow-y:auto}
+#inspector.open{display:block}
+#inspector h2{font-size:18px;margin:0 44px 2px 0;letter-spacing:.04em}
+#inspector .sub2{font-size:12px;opacity:.85;margin-bottom:8px}
+#inspector .close{position:absolute;top:8px;right:10px;width:44px;height:44px;font-size:20px;border-radius:50%}
+#inspector .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#inspector .cell{background:#2a1f0d;border:1px solid rgba(138,109,47,.7);border-radius:10px;padding:7px 9px;font-size:13px;line-height:1.4}
+#inspector .cell b{display:block;color:#ffd873;font-size:11px;letter-spacing:.09em;text-transform:uppercase}
+#inspector .wide{grid-column:1/-1}
+#inspector .ok{color:#b7e39a}#inspector .bad{color:#ff9a7a}
+#inspector .meter{height:9px;border:1px solid #8a6d2f;border-radius:999px;overflow:hidden;background:#171208;margin-top:4px}
+#inspector .meter i{display:block;height:100%;background:linear-gradient(90deg,#8a6d2f,#ffd873)}
+#inspector .demo{width:100%;min-height:50px;margin-top:9px;font-weight:bold}
+#inspector .demo.armed{background:#8a2f1d;color:#fff}
 #hint{padding:2px 12px 6px;font-size:13px;line-height:1.5;opacity:.95;min-height:40px}
 b.gold{color:#ffd873}
 #foot{padding:0 12px;font-size:11.5px;line-height:1.5;opacity:.65;display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
@@ -96,6 +110,7 @@ b.gold{color:#ffd873}
 <div id="panelBar"></div>
 <div id="tools"></div>
 </div>
+<div id="inspector" role="dialog" aria-label="Building info"></div>
 <div id="ledger"></div>
 <div id="stance"></div>
 <div id="hint"></div>
@@ -2029,6 +2044,112 @@ function drawMinimap() {
   mmCtx.lineWidth = 1;
 }
 
+// ---------- inspector: tap a building, bottom sheet tells its story ----------
+const inspectorEl = document.getElementById('inspector');
+let inspectorAt = null, inspectorTimer = null;
+function closeInspector() {
+  inspectorAt = null;
+  inspectorEl.className = ''; inspectorEl.innerHTML = '';
+  if (inspectorTimer) { clearInterval(inspectorTimer); inspectorTimer = null; }
+}
+function inspCell(label, value, wide) {
+  return '<div class="cell' + (wide ? ' wide' : '') + '"><b>' + label + '</b>' + value + '</div>';
+}
+function inspMeter(pct) {
+  return '<span class="meter"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></span>';
+}
+function renderInspector() {
+  if (!inspectorAt) return;
+  const { x, y } = inspectorAt;
+  if (!inGrid(x, y)) { closeInspector(); return; }
+  const cell = grid[y][x], terr = terrain[y][x];
+  const road = roadAdj(x, y) ? '<span class="ok">✓ road touches it</span>' : '<span class="bad">✗ no road touches it</span>';
+  let title = '', sub = '🏘 ' + districtOf(x, y) + ' · ' + terr + ' · tile ' + x + ',' + y, cells = '', canDemo = true;
+  const svcNames = [['water','💧 Water'],['priest','🙏 Priest'],['food','🧺 Food'],['fire','🧯 Fire'],['safety','🛡 Safety'],['health','⚕ Health'],['culture','📚 Culture'],['upkeep','📐 Upkeep'],['tax','⚖ Tax']];
+  if (cell === 'house') {
+    const h = houses[key(x, y)];
+    const tiers = ['Vacant plot','Hut','Cottage','Courtyard house','Villa'];
+    title = '🏠 ' + (tiers[h.level] || 'House');
+    cells += inspCell('Tier', 'Level ' + h.level + ' of 4');
+    cells += inspCell('Occupants', h.level ? POP[h.level] + ' souls' : 'awaiting a family');
+    cells += inspCell('Services received', svcNames.map(([id, label]) =>
+      label + ' ' + ((h.svc[id] || 0) > 0 ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>')).join(' · '), true);
+    const missing = ['water','priest','food'].filter(id => h.svc[id] <= 0);
+    cells += inspCell('Next tier', h.level >= 4 ? 'Highest tier — keep services fresh.'
+      : h.level === 0 ? 'Needs a road to the border gates and grain in stores; a family walks in.'
+      : missing.length ? 'Needs ' + missing.join(' + ') + ' walkers passing its door, kept fresh.'
+      : 'Fully served — evolving (' + h.evolve + '/' + EVOLVE_TICKS + ').', true);
+    cells += inspCell('Access', road);
+    cells += inspCell('Ground', terr === 'flood' ? '⚠ floodplain — flood soaks it without a beacon near' : terr);
+  } else if (cell === 'temple') {
+    const t = temples[key(x, y)], b = BUILDINGS.temple;
+    title = '🗿 Temple';
+    cells += inspCell('Stance', STANCES[t.stance].icon + ' ' + STANCES[t.stance].label);
+    cells += inspCell('Workers', Math.round((laborSingles[key(x, y)] ?? 1) * b.workers) + '/' + b.workers + ' staffed');
+    cells += inspCell('Priests out', walkers.filter(w => w.home === key(x, y)).length + ' walking');
+    cells += inspCell('Coverage', b.popCover + ' souls per temple');
+    cells += inspCell('Access', road, true);
+    cells += inspCell('About', STANCES[t.stance].flavor + ' Tap temple with a build tool to cycle stance; patron/festival live in the stance panel.', true);
+  } else if (cell === 'well' || cell === 'market' || cell === 'beacon') {
+    const b = BUILDINGS[cell];
+    title = (b.icon || '🔥') + ' ' + (b.label || 'Beacon');
+    if (cell === 'beacon') {
+      cells += inspCell('Effect', 'Steadies houses within 3 tiles, holds back flood', true);
+      cells += inspCell('Lit', beaconCount() + ' beacons');
+      cells += inspCell('Access', road);
+    } else {
+      cells += inspCell('Workers', Math.round((laborSingles[key(x, y)] ?? 1) * b.workers) + '/' + b.workers + ' staffed');
+      cells += inspCell('Walkers out', walkers.filter(w => w.home === key(x, y)).length + '/' + WALKERS_PER_SOURCE);
+      cells += inspCell('Service', cell === 'well' ? '💧 water to houses its loop passes' : '🧺 food/goods to houses its loop passes', true);
+      cells += inspCell('Access', road, true);
+    }
+  } else if (structAt(x, y)) {
+    const st = structAt(x, y), b = BUILDINGS[st.type];
+    title = b.icon + ' ' + b.label + (st.ruin ? ' — RUIN' : '');
+    sub += ' · ' + st.w + '×' + st.h + ' footprint';
+    cells += inspCell('Workers', (st.staff || 0) + '/' + (b.workers || 0) + ' staffed' +
+      (st.access === false ? ' · <span class="bad">no labor access</span>' : ''));
+    cells += inspCell('Condition', Math.round(st.condition) + '%' + inspMeter(st.condition));
+    cells += inspCell('Fire risk', Math.round(st.risk) + '%' + inspMeter(st.risk));
+    cells += inspCell('Access', doorOfStruct(st) ? '<span class="ok">✓ road at its door</span>' : '<span class="bad">✗ no road touches it</span>');
+    cells += inspCell('Status', structWhy(st), true);
+    if (b.service) cells += inspCell('Service', b.service + ' walker · ' +
+      walkers.filter(w => w.home === key(st.x, st.y)).length + ' out now', true);
+    if (b.produce) cells += inspCell('Production', (b.consume ? 'eats ' + b.consume.amount + ' ' + b.consume.res + ' → ' : '') +
+      'makes ' + b.produce.amount + ' ' + b.produce.res + ' · stock here ' + st.stock + ' (hauler batch ' + b.produce.batch + ')', true);
+    if (st.type === 'granary') cells += inspCell('Storage', '🌾 grain ' + Math.floor(grain) + '/' + grainCap() + ' citywide', true);
+    if (st.type === 'warehouse' || st.type === 'storage') cells += inspCell('Storage',
+      Object.entries(stockpile).map(([r, n]) => r + ' ' + n).join(' · ') + ' (cap ' + stockCap() + '/resource)', true);
+    if (st.type === 'bazaar') cells += inspCell('Stock', Math.floor(st.stock || 0) + ' — buyer fetches, seller walks food to doors', true);
+    if (st.type === 'monument') cells += inspCell('Progress', (st.progress || 0) + '%' + inspMeter(st.progress || 0) +
+      'haulers bring stone+timber; work camp near speeds it', true);
+    cells += inspCell('Upgrade', 'No tiers — grow by building another, keeping it staffed, roaded and repaired (architect walkers).', true);
+  } else { closeInspector(); return; }
+  inspectorEl.innerHTML = '<button class="close" id="inspClose" aria-label="Close">✕</button>' +
+    '<h2>' + title + '</h2><div class="sub2">' + sub + '</div>' +
+    '<div class="grid">' + cells + '</div>' +
+    (canDemo ? '<button class="demo" id="inspDemo">🧨 Demolish</button>' : '');
+  inspectorEl.className = 'open';
+  document.getElementById('inspClose').onclick = closeInspector;
+  const demo = document.getElementById('inspDemo');
+  if (demo) demo.onclick = () => {
+    if (!demo.classList.contains('armed')) {
+      demo.classList.add('armed'); demo.textContent = 'Tap again to demolish — no refund';
+      setTimeout(() => { if (demo.isConnected) { demo.classList.remove('armed'); demo.textContent = '🧨 Demolish'; } }, 3000);
+      return;
+    }
+    const r = place('erase', x, y);
+    if (r.ok) { allocateLabor(true); saveGame(); setHint('🧨 Demolished. The ground is clear.'); }
+    closeInspector();
+  };
+}
+function openInspector(x, y) {
+  inspectorAt = { x, y };
+  renderInspector();
+  if (inspectorTimer) clearInterval(inspectorTimer);
+  inspectorTimer = setInterval(renderInspector, 1500);
+}
+
 // ---------- inspector: tap a tile, learn why it works or not ----------
 function inspect(x, y) {
   inspected = { x, y };
@@ -2106,6 +2227,8 @@ function inspect(x, y) {
     msg = names[terr] || terr;
   }
   setHint(district + msg);
+  if (['house','temple','well','market','beacon'].includes(cell) || structAt(x, y)) openInspector(x, y);
+  else closeInspector();
   return district + msg;
 }
 
@@ -2721,7 +2844,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveG
 
 // ---------- headless QA API ----------
 window.MONOLITH = {
-  version: 'monolith-7-build-dropdown',
+  version: 'monolith-8-inspector',
   state() {
     const counts = {};
     for (const cell of Object.values(gridIndex())) counts[cell] = (counts[cell] || 0) + 1;
@@ -2750,6 +2873,8 @@ window.MONOLITH = {
   roadPath(sx, sy, cx, cy) { return roadPath(sx, sy, cx, cy); },
   commitRoad(sx, sy, cx, cy) { return commitRoad(roadPath(sx, sy, cx, cy)); },
   inspect(x, y) { return inspect(x, y); },
+  inspectorHTML() { return inspectorEl.innerHTML; },
+  closeInspector() { closeInspector(); return inspectorEl.className; },
   holdFestival(x, y) { return holdFestival(x, y); },
   setFestival(id) { festivalSize = id; return festivalSize; },
   advisor() { return advisorReport(); },
