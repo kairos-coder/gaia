@@ -3378,16 +3378,16 @@ function start(k){if(isDown()&&!katabasisUnlocked()){openCharonGate();return}if(
  if(!runCounted){runCounted=true;const st=stats();st.plays=(st.plays||0)+1;saveStats(st)}
  $('timer').classList.remove('hidden');document.body.classList.add('playing');$('menuPanel').classList.add('hidden');$('board').classList.add('hidden');
  $('choose').classList.add('hidden');$('joy').classList.remove('hidden');$('btns').classList.remove('hidden');
- const p=at(isDown()?1.045:.965,Math.PI/2);px=p.x;py=p.y;camAng=Math.PI/2;zoomAt=performance.now();setupLevel();renderMountain();
+ const p=at(bound(0)+ringWidth(0)*.38,Math.PI/2);px=p.x;py=p.y;camAng=Math.PI/2;zoomAt=performance.now();setupLevel();renderMountain(); /* spawn inside Ring 1 band (world radius grew to 1.09 with larger top rings; old .965 spawn was inside Ring 2 and radial-pinned by clamp — S/backwards dead) */
  /* intro: Hermes waits on the river ring, golden axe in hand */
  phase='intro';introAt=performance.now();introStage=0;hasAxe=false;axeState='held';
- const hp=at(.955,Math.PI/2+.30);ex=hp.x;ey=hp.y;axeX=ex;axeY=ey-20;
- const ap=at(.962,Math.PI/2-.22);axeTo=ap;axeFrom={x:ex,y:ey-20};
+ const hp=at(bound(0)+ringWidth(0)*.42,Math.PI/2+.30);ex=hp.x;ey=hp.y;axeX=ex;axeY=ey-20;
+ const ap=at(bound(0)+ringWidth(0)*.55,Math.PI/2-.22);axeTo=ap;axeFrom={x:ex,y:ey-20};
  enemyAtkAt=performance.now()+1e9;placeArtifacts();updateTimer();
  if(isDown()){phase='battle';hasAxe=true;axeState='taken';$('fist').innerHTML='🪓<small>AXE</small>';enemyAtkAt=performance.now()+1700;msg('⛵ Charon poles out of the Acheron mist: “No coin, no crossing.” 🕊️ Liminal truce at the ferry — the virtuous pagans are camped here. Talk, toss coins, do dumb shit; strike Charon when ready.')}else msg('📜 MYTH I — Hermes and the Woodcutter (Aesop). 🪽 Hermes blocks the river ring, a golden axe in his hand… 🕊️ The liminal commons camps the ford — Bellerophon and the virtuous pagans, not admitted above.');hud()}
 function setupLevel(){if(level>0)truce=false;spawnRealmBeasts();spawnAmbientBeasts();battleAnimReset();enemyStaggerUntil=0;enemyPoise=0;enemyTilt=0;heroStaggerUntil=0;heroKnockVx=heroKnockVy=0;const g=foe(),now=performance.now();emax=Math.round(g.hp*mode().hp);ehp=emax;gateOpen=false;windupAt=0;combo=0;ambientTier();mythBossDown.delete(mythKey());/* refight after banishment: gatekeeper lives and can fall again; clearedOnce prevents farming */
  let returning=false;
- if(level===11){throneAt=now;boltWarnUntil=0;banishWarnUntil=0;boltAt=now+(difficulty==='normal'?2100:2600);zeusCloudReset(now);
+ if(level===11){if(!isDown()){const _op=at(.32,gateAngle(11)+2.6);px=_op.x;py=_op.y;camAng=gateAngle(11)+2.6}throneAt=now;boltWarnUntil=0;banishWarnUntil=0;boltAt=now+(difficulty==='normal'?2100:2600);zeusCloudReset(now);octReset(now);
   if(zeusHpSaved&&zeusHpSaved>0){returning=true;ehp=Math.min(emax,zeusHpSaved);const frac=ehp/emax;zeusPhase=frac<=.33?3:frac<=.66?2:1}
   else zeusPhase=1;
   banishAt=zeusPhase>=mode().banishPhase?now+(returning?5600:9000):now+1e12;
@@ -3396,7 +3396,7 @@ function setupLevel(){if(level>0)truce=false;spawnRealmBeasts();spawnAmbientBeas
  const e=at(bound(level)+.04,gateAngle(level));ex=e.x;ey=e.y;
  enemyAtkAt=now+mythFirstCharmMs();zoomAt=now;hud();renderMountain();
  if(level===2&&!ring3Tracked){ring3Tracked=true;track(isDown()?'depth-3':'ring-3')}
- msg(level===11?(returning?`🌀 You return to the dimensional ${isDown()?'Pomegranate Court':'throne room'}. ${g.name} remembers the wound — ${ehp}/${emax} HP remains. Phase ${['I','II','III'][zeusPhase-1]}.`:isDown()?'🌺 THE POMEGRANATE COURT OPENS — Persephone stands among the dead, spring folded inside winter, and the Moirae attend her: Clotho spins your thread, Lachesis measures it, Atropos waits with the shears. Reunite her with the house.':difficulty==='normal'?'⚡ THE MULTIDIMENSIONAL THRONE ROOM OPENS — the hall is wider than the mountain, cloud banks gather left and right, and Zeus will take them and rain thunderbolts. From Phase II he can also cast you back to a random ring.':'⚡ THE THRONE ROOM OPENS — the summit unfolds into a hall bigger than the mountain, cloud banks left and right. Zeus awaits, enormous — and he will rise into the clouds and throw thunderbolts. Dodge the gold circles.'):`${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · altar of the ${ringDetail(level).altar} — ${g.sym} ${g.name}: “${g.taunt}”`);setupPoseidonDomain(now);mythAnnounce()}
+ msg(level===11?(returning?`🌀 You return to the ${isDown()?'dimensional Pomegranate Court':'summit octagon'}. ${g.name} remembers the wound — ${ehp}/${emax} HP remains. Phase ${['I','II','III'][zeusPhase-1]}.`:isDown()?'🌺 THE POMEGRANATE COURT OPENS — Persephone stands among the dead, spring folded inside winter, and the Moirae attend her: Clotho spins your thread, Lachesis measures it, Atropos waits with the shears. Reunite her with the house.':difficulty==='normal'?'⚡ THE MULTIDIMENSIONAL THRONE ROOM OPENS — the hall is wider than the mountain, cloud banks gather left and right, and Zeus will take them and rain thunderbolts. From Phase II he can also cast you back to a random ring.':'⚡ THE THRONE ROOM OPENS — the summit unfolds into a hall bigger than the mountain, cloud banks left and right. Zeus awaits, enormous — and he will rise into the clouds and throw thunderbolts. Dodge the gold circles.'):`${depthWord()} ${level+1}/12 · ${ringDetail(level).name} · altar of the ${ringDetail(level).altar} — ${g.sym} ${g.name}: “${g.taunt}”`);setupPoseidonDomain(now);mythAnnounce()}
 function dist(){return Math.hypot(px-ex,py-ey)}
 function floater(t,fx,fy,col){floaters.push({t,x:fx,y:fy,col,until:performance.now()+900})}
 function strike(){if(!hero||over||altarPending)return;const _ns=performance.now();if(_ns<heroStaggerUntil||_ns<dodgeUntil)return;if(level===0&&phase!=='battle'){msg(phase==='retrieve'?'🪓 Retrieve the golden axe from the river first!':'🪽 Hermes: “Wait for it…”');return}const now=performance.now();if(now-lastHit<380)return;lastHit=now;heroActUntil=now+650;heroActSprite=hero.actSprite;heroActStart=now;
@@ -3443,14 +3443,14 @@ function thronePhaseCheck(){if(level!==11||ehp<=0)return;
   floaterBig(isDown()?'📏 LACHESIS MEASURES — PHASE II':'⚡ ZEUS RISES — PHASE II',ex,ey-70,'#ffe9a8');
   burst(ex,ey-30,50,['#ffe9a8','#c9b8ff','#fff6d8'],52,1300,40);
   if(!isDown()&&zeusCloud.state==='ground')zeusCloud.nextAt=Math.min(zeusCloud.nextAt,performance.now()+2800);
-   if(difficulty==='normal'){banishAt=performance.now()+4200;msg(isDown()?'📏 Lachesis draws your thread taut — Persephone rises, pomegranate seeds hunt you, and Atropos stirs: a banishment fold is coming. Leave its ring or guard to keep the thread uncut.':'⚡ Zeus rises! His cloud volleys quicken, lightning hunts you — and the throne room folds. A banishment portal is coming: leave its ring or guard.')}
+   if(difficulty==='normal'){banishAt=performance.now()+4200;msg(isDown()?'📏 Lachesis draws your thread taut — Persephone rises, pomegranate seeds hunt you, and Atropos stirs: a banishment fold is coming. Leave its ring or guard to keep the thread uncut.':'⚡ Zeus rises! His cloud volleys quicken, lightning hunts you — and the octagon turns. A banishment portal is coming: leave its ring or guard.')}
   else msg(isDown()?'📏 Lachesis measures the thread — Persephone rises and pomegranate seeds begin to hunt you. Watch the gold circle, move or guard.':'⚡ Zeus rises from the throne! Cloud volleys quicken and lightning hunts you — watch the gold circles, move or guard.')}
  else if(zeusPhase===2&&frac<=.33){zeusPhase=3;if(typeof musicStab==='function')musicStab();sfx.thunder();setTimeout(()=>sfx.thunder(),350);shake=16;buzz([90,60,140]);
   floaterBig(isDown()?'✂️ ATROPOS RAISES THE SHEARS — PHASE III':'🌩️ THE SKY BREAKS — PHASE III',ex,ey-70,'#ff8a6a');
   burst(ex,ey-30,70,['#ffe9a8','#ff8a6a','#c9b8ff'],60,1500,46);
   banishAt=performance.now()+(difficulty==='normal'?3600:5200);
    if(!isDown()&&zeusCloud.state==='ground')zeusCloud.nextAt=Math.min(zeusCloud.nextAt,performance.now()+2400);
-  msg(isDown()?'✂️ Atropos opens the shears over your thread. She will fold the court under you and cast you back up the depths — move out of the portal, or guard to anchor the thread uncut!':'🌩️ The sky breaks. Zeus doubles his thunderbolts from the clouds and will open a banishment portal under you — dodge the gold circles, move out of the portal, or guard to stay on the summit!')}}
+  msg(isDown()?'✂️ Atropos opens the shears over your thread. She will fold the court under you and cast you back up the depths — move out of the portal, or guard to anchor the thread uncut!':'🌩️ The sky breaks. Zeus doubles his thunderbolts from the clouds and will open a banishment portal under you — dodge the gold circles, move out of the portal, or guard to stay in the cage!')}}
 function checkWin(){thronePhaseCheck();if(ehp>0)return;ehp=0;windupAt=0;enemyAtkAt=performance.now()+1e9;if(typeof baVines!=='undefined')baVines=[];if(typeof baArrows!=='undefined')baArrows=[];if(mythBossDown.has(mythKey()))return;mythBossDown.add(mythKey());track((isDown()?'depth-':'gate-')+(level+1));const g=foe(),firstClear=!clearedOnce[level];clearedOnce[level]=true;gateOpen=mythIsHeard();if(typeof musicStab==='function')musicStab();banishWarnUntil=0;boltWarnUntil=0;zeusBolts=[];if(!isDown()){zeusCloud.state='ground';zeusCloud.lift=0}
  if(firstClear)score+=Math.round(250*mode().score);updateTimer();
  const heal=Math.round(pmax*(firstClear?mode().gateHeal:.05))+(firstClear?cardGateHeal:0);php=Math.min(pmax,php+heal);
@@ -3524,7 +3524,7 @@ function introTick(now){if(!axeFrom||!axeTo)return;
 }
 function clampPlayer(){
  let p=polar(px,py);
- const arenaMax=level===11?(isDown()?.36:.48):(isDown()?1.085:.995); // expanded throne room: hall wider than the mountain, room to dodge bolts
+ const arenaMax=level===11?(isDown()?.36:octRadiusAt(p.ang)):(outerBound(0)-.008); // summit octagon cage wall; outer clamp = world edge (was .995, inside Ring 1 inner bound after radius grew — pinned radial movement)
  if(p.rn>arenaMax){const s=arenaMax/p.rn;px=CX+(px-CX)*s;py=CY+(py-CY)*s;p=polar(px,py)}
  const inner=bound(level)+.014;
  const atGate=gateOpen&&angDiff(p.ang,gateAngle(level))<.22;
@@ -3581,7 +3581,7 @@ function update(now,dt){if(!hero||over||altarPending)return;
        buzz(guarded?25:70);hud()}
        if(php<=0){over=true;finishRun(false);sfx.lose();$('banner').classList.remove('hidden');
          $('banner').innerHTML=(isDown()?`The seeds take the house in the Pomegranate Court.<br><small style="font-size:15px">Persephone keeps the Underworld — this time.</small>`:`The storm takes the house at the throne.<br><small style="font-size:15px">Zeus keeps Olympus — this time.</small>`)+runSummary()+`<br><button onclick="location.reload()">${isDown()?'Descend again':'Climb again'}</button>`}}}}
- zeusCloudTick(now,dt);if(over)return;
+ zeusCloudTick(now,dt);octTick(now,dt);if(over)return;
  if(banishTick(now))return;
  beastTick(now,dt);realmBeastTick(now,dt);ambientBeastTick(now,dt);if(over)return;
   battleAnimTick(now,dt);if(over)return;
@@ -3595,7 +3595,7 @@ function update(now,dt){if(!hero||over||altarPending)return;
    const d=Math.hypot(tx-ex,ty-ey),sp=(30+level*2.2+(level===11?(zeusPhase-1)*13:0))*mode().speed*dt;
    if(d>30&&now>=enemyStaggerUntil&&!baEnemyHold){ex+=(tx-ex)/d*sp;ey+=(ty-ey)/d*sp}
    // keep gatekeeper on its ring
-   let q=polar(ex,ey);const lo=bound(level)+.016,hi=level===11?(isDown()?.34:.46):outerBound(level)-.012;
+   let q=polar(ex,ey);const lo=bound(level)+.016,hi=level===11?(isDown()?.34:octRadiusAt(q.ang)*.96):outerBound(level)-.012;
    if(q.rn<lo||q.rn>hi){const s=Math.max(lo,Math.min(hi,q.rn))/Math.max(q.rn,.001);ex=CX+(ex-CX)*s;ey=CY+(ey-CY)*s}
    if(dist()<(level===11?70:44)&&now>enemyAtkAt&&!windupAt&&!realmBeastWindupActive()&&!baSuppressWindup()){windupAt=now+mode().windup; // telegraph: gatekeeper rears back
      floater('❗',ex,ey-48,'#ff8a6a');tone(520,760,.16,'triangle',.10)}
@@ -4255,7 +4255,7 @@ const REALM_BEASTS={ /* keyed by level (0-based); Ring = level+1; hp/atk slots
  6:[['bull','Bronze Bull of Hephaestus',3,6],['bull','Bronze Bull of Hephaestus',3,7]], // Hephaestus, Khalkotauroi
  7:[['boar','Boar of Ares',3,7],['boar','Boar of Ares',2,6]],                    // Ares
  8:[['owl','Owl of Athena',2,6],['owl','Owl of Athena',3,7]],                    // Athena
- 9:[['peacock','Peacock of Hera',2,6],['peacock','Peacock of Hera',3,7]]};       // Hera
+ 9:[['peacock','Peacock of Hera',4,7]]};       // Hera — one proud bird, top rings decluttered
 let realmBeasts=[],realmBeastsSlain=0,realmAttacker=null;
 function spawnRealmBeasts(){
  realmBeasts=[];realmAttacker=null;
@@ -5531,8 +5531,9 @@ function stackPlacements(){ /* current-ring dressing rows, file order = old queu
  // PERF: rows are static per ring/route — build once, not every frame
  if(_stackPlaceCache&&_stackPlaceCache.ring===ring&&_stackPlaceCache.level===level)
   return _stackPlaceCache.out;
- const out=[];
+ const out=[];let _di=0;
  for(const r of DRESSING){if(r.ring!==ring||(r.flags&DRESSING_FLAGS.DESCENT))continue;
+   if(!isDown()&&level>=8&&(_di++%2===1))continue; /* summit declutter: half the stacked dressing up top */
   if(r.type==='altar'||r.type==='boat')continue;
   out.push({type:r.type,ang:r.bearing,rn:dressingRn(r,level),
    scaleK:r.scale,cap:r.cap,map:r.map,turn:r.turn,row:r})}
@@ -6082,12 +6083,117 @@ function drawMoiraeMap(now){
  spots.forEach((sp,i)=>drawMoiraFigure(sp.x,sp.y,62,MOIRAE[i],zeusPhase===i+1&&!gateOpen,now));
 }
 /* ---------- dimensional throne room: Ring 12 opens bigger than the mountain ---------- */
+
+/* SUMMIT OCTAGON (Matthew 2026-12-19): Zeus's arena is a stone octagon in
+   the little valley under the Mytikas ridge — UFC cage translated to myth.
+   Zeus manipulates it: telegraphed rotations and contractions, lightning
+   pylons at the vertices. Fair: 950ms warning, walls glow gold first. */
+let oct={rot:Math.PI/8,tRot:Math.PI/8,scale:1,tScale:1,nextAt:0,warnUntil:0,mode:''};
+function octReset(now){oct={rot:Math.PI/8,tRot:Math.PI/8,scale:1,tScale:1,nextAt:now+6500,warnUntil:0,mode:''}}
+function octRadiusAt(ang){ /* apothem .40*scale, vertices farther */
+ const seg=Math.PI/4;let a=(ang-oct.rot)%seg;if(a<0)a+=seg;a-=seg/2;
+ return .40*oct.scale/Math.cos(a)}
+function octTick(now,dt){
+ if(isDown()||level!==11||gateOpen||ehp<=0)return;
+ oct.rot+=(oct.tRot-oct.rot)*Math.min(1,dt*2.2);
+ oct.scale+=(oct.tScale-oct.scale)*Math.min(1,dt*2.2);
+ if(oct.warnUntil&&now>=oct.warnUntil){oct.warnUntil=0;
+  if(oct.mode==='turn'){oct.tRot+=Math.PI/8;floaterBig('⚡ THE OCTAGON TURNS',CX,CY-90,'#ffe9a8')}
+  else if(oct.mode==='close'){oct.tScale=.80;floaterBig('⚡ ZEUS CLOSES THE CAGE',CX,CY-90,'#ff8a6a')}
+  else{oct.tScale=1;floaterBig('⚡ THE CAGE OPENS',CX,CY-90,'#9fe8a8')}
+  shake=Math.max(shake,7);sfx.thunder();buzz(40);
+  oct.nextAt=now+(zeusPhase===3?5200:zeusPhase===2?6400:7800);return}
+ if(!oct.warnUntil&&now>oct.nextAt&&!zeusCloudActive()){
+  oct.mode=oct.tScale<1?'open':(Math.random()<.55?'turn':'close');
+  oct.warnUntil=now+950;tone(520,980,.3,'triangle',.09);
+  msg(oct.mode==='turn'?'⚡ The pylons flare — Zeus is turning the octagon!':oct.mode==='close'?'⚡ The pylons flare — Zeus closes the cage. Mind the walls!':'⚡ The pylons flare — the cage is opening.');hud()}
+}
+function drawRidgeBackdrop(now,storm,alpha){
+ /* real Olympus: Mytikas ridge silhouette, limestone scree, snow patches */
+ x.save();x.globalAlpha=alpha==null?1:alpha;
+ const par=-Math.sin(camAng)*14;
+ const ridge=[[0,300],[38,238],[74,262],[112,196],[146,224],[178,150],[204,118],[226,142],[252,104],[278,138],[306,176],[334,214],[360,246],[360,360],[0,360]];
+ x.fillStyle=storm===3?'#241a30':'#2c3048';x.beginPath();
+ ridge.forEach((q,i)=>i?x.lineTo(q[0]+par,q[1]):x.moveTo(q[0]+par,q[1]));x.closePath();x.fill();
+ x.fillStyle=storm===3?'#3a2a44':'#454a66';x.beginPath();
+ [[0,340],[60,282],[128,306],[190,246],[252,282],[318,252],[360,292],[360,400],[0,400]].forEach((q,i)=>i?x.lineTo(q[0]+par*.6,q[1]):x.moveTo(q[0]+par*.6,q[1]));x.closePath();x.fill();
+ x.fillStyle='rgba(240,244,255,.92)';
+ [[252,104],[226,142],[204,118],[178,150]].forEach(q=>{x.beginPath();x.moveTo(q[0]+par-16,q[1]+16);x.lineTo(q[0]+par,q[1]);x.lineTo(q[0]+par+15,q[1]+15);x.lineTo(q[0]+par+4,q[1]+10);x.lineTo(q[0]+par-5,q[1]+13);x.closePath();x.fill()});
+ x.strokeStyle='rgba(200,205,225,.35)';x.lineWidth=1.4;
+ for(let i=0;i<26;i++){const sx=hash(i,61)*360+par,sy=170+hash(i,67)*170;
+  x.beginPath();x.moveTo(sx,sy);x.lineTo(sx+10+hash(i,71)*22,sy+14+hash(i,73)*18);x.stroke()}
+ x.restore();
+}
+function drawSummitOctagon(now,ease,storm){
+ /* sky over the real mountain, dawn gold breaking to storm */
+ const sky=x.createLinearGradient(0,0,0,H);
+ sky.addColorStop(0,storm===3?'#1a1026':'#101a3e');sky.addColorStop(.42,storm===3?'#4a2440':'#3a4a7a');
+ sky.addColorStop(.62,storm===3?'#7a3c34':'#c98a4a');sky.addColorStop(.72,'#5a4a3a');sky.addColorStop(1,'#241c16');
+ x.fillStyle=sky;x.fillRect(0,0,W,H);
+ for(let i=0;i<70;i++){const sx=((hash(i,3)*W-camAng*50)%W+W)%W,sy=hash(i,9)*190;
+  x.fillStyle='#fff2c9';x.globalAlpha=.35+.5*Math.abs(Math.sin(now/900+i));x.fillRect(sx,sy,2,2);x.globalAlpha=1}
+ drawRidgeBackdrop(now,storm,1);
+ /* scree valley floor */
+ const vg=x.createLinearGradient(0,330,0,H);
+ vg.addColorStop(0,'#6a5c48');vg.addColorStop(.5,'#4a3e30');vg.addColorStop(1,'#241c14');
+ x.fillStyle=vg;x.fillRect(0,348,W,H-348);
+ for(let i=0;i<90;i++){const sx=hash(i,83)*W,sy=356+hash(i,89)*270;
+  x.fillStyle=i%3?'rgba(200,190,170,.5)':'rgba(90,80,66,.8)';
+  x.fillRect(sx,sy,2+hash(i,97)*5,2)}
+ /* octagon floor + walls, projected from world so clamp = visible cage */
+ const verts=[];for(let k=0;k<8;k++){const a=oct.rot+k*Math.PI/4;
+  const wp=at(.40*oct.scale/Math.cos(Math.PI/8),a);verts.push({a,q:project(wp.x,wp.y,now),wp})}
+ const warn=oct.warnUntil&&now<oct.warnUntil;
+ const pulse=warn?.65+.35*Math.sin(now/55):0;
+ x.beginPath();verts.forEach((v,i)=>i?x.lineTo(v.q.x,v.q.y):x.moveTo(v.q.x,v.q.y));x.closePath();
+ const fg=x.createLinearGradient(0,360,0,H);fg.addColorStop(0,'#8a7a5e');fg.addColorStop(1,'#4e4232');
+ x.fillStyle=fg;x.fill();
+ x.strokeStyle=warn?`rgba(255,215,106,${pulse})`:'rgba(255,233,168,.75)';x.lineWidth=warn?4:2.6;x.stroke();
+ /* inner octagon inlay + centre mark */
+ x.beginPath();for(let k=0;k<8;k++){const a=oct.rot+k*Math.PI/4;
+  const wp=at(.24*oct.scale/Math.cos(Math.PI/8),a),q=project(wp.x,wp.y,now);
+  k?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y)}x.closePath();
+ x.strokeStyle='rgba(60,44,26,.55)';x.lineWidth=2;x.stroke();
+ const cq=project(CX,CY,now);
+ x.font='bold 26px Georgia';x.textAlign='center';x.fillStyle='rgba(255,215,106,.8)';
+ x.fillText('⚡',cq.x,cq.y+8);
+ for(let i=0;i<70;i++){const a=hash(i,101)*Math.PI*2,rn2=hash(i,103)*.36;
+  const wp=at(rn2,a),q=project(wp.x,wp.y,now);if(q.f<.05)continue;
+  x.fillStyle=i%3?'rgba(70,56,38,.55)':'rgba(220,205,175,.5)';
+  x.fillRect(q.x,q.y,2+hash(i,107)*4,2)}
+ /* walls: back edges tall, front edges low so the fight stays readable */
+ const order=verts.map((v,k)=>({v,k,next:verts[(k+1)%8]})).sort((A,B)=>A.v.q.y-B.v.q.y);
+ for(const e of order){const back=e.v.q.y<430;
+  const hgt=(back?44:16)*ease*(warn?1+.12*Math.sin(now/55):1);
+  x.fillStyle=back?'rgba(52,46,58,.92)':'rgba(52,46,58,.55)';
+  x.beginPath();x.moveTo(e.v.q.x,e.v.q.y);x.lineTo(e.next.q.x,e.next.q.y);
+  x.lineTo(e.next.q.x,e.next.q.y-hgt);x.lineTo(e.v.q.x,e.v.q.y-hgt);x.closePath();x.fill();
+  x.strokeStyle=warn?`rgba(255,215,106,${pulse})`:'rgba(216,188,120,.8)';x.lineWidth=warn?3.4:2;
+  x.beginPath();x.moveTo(e.v.q.x,e.v.q.y-hgt);x.lineTo(e.next.q.x,e.next.q.y-hgt);x.stroke();
+  /* cage bars on back walls */
+  if(back){x.strokeStyle='rgba(180,190,210,.4)';x.lineWidth=1.4;
+   for(let b=1;b<5;b++){const t=b/5,bx=e.v.q.x+(e.next.q.x-e.v.q.x)*t,by=e.v.q.y+(e.next.q.y-e.v.q.y)*t;
+    x.beginPath();x.moveTo(bx,by);x.lineTo(bx,by-hgt);x.stroke()}}}
+ /* lightning pylons at vertices */
+ for(const v of verts){const ph=(v.q.y<430?62:34)*ease;
+  x.fillStyle='#2c2836';x.fillRect(v.q.x-4,v.q.y-ph,8,ph);
+  x.fillStyle=warn?'#ffe9a8':'#c9a84c';x.beginPath();x.arc(v.q.x,v.q.y-ph-6,warn?7:5,0,7);x.fill();
+  if(warn){x.strokeStyle=`rgba(255,246,216,${pulse})`;x.lineWidth=2;
+   x.beginPath();x.moveTo(v.q.x,v.q.y-ph-6);
+   x.lineTo(v.q.x+(Math.random()-.5)*26,v.q.y-ph-34);x.lineTo(v.q.x+(Math.random()-.5)*40,v.q.y-ph-58);x.stroke()}}
+ if(warn){x.font='bold 15px Georgia';x.textAlign='center';
+  x.fillStyle='#000a';x.fillText('⚡ ZEUS MOVES THE CAGE ⚡',W/2+1,196);
+  x.fillStyle='#ffe9a8';x.fillText('⚡ ZEUS MOVES THE CAGE ⚡',W/2,195)}
+}
+
 function drawThroneRoom(now,dt){
  const pp=polar(px,py);
  let da=pp.ang-camAng;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
  camAng+=da*Math.min(1,dt*4.5);
  const open=Math.max(0,Math.min(1,(now-throneAt)/1900)),ease=1-Math.pow(1-open,3);
  const storm=zeusPhase; // 1 calm gold, 2 lightning, 3 sky broken
+ if(!isDown())drawSummitOctagon(now,ease,storm); /* valley octagon under the ridge */
+ else{
  // void sky beyond the hall
  const sky=x.createLinearGradient(0,0,0,H);
  sky.addColorStop(0,storm===3?'#160818':'#070818');
@@ -6170,7 +6276,7 @@ function drawThroneRoom(now,dt){
  if(!isDown()){const zcOn=zeusCloudActive();
   drawZeusCloudBank(W*.16,212+Math.sin(now/1600)*6,168*ease,zcOn&&zeusCloud.side<0,now);
   drawZeusCloudBank(W*.84,212+Math.cos(now/1700)*6,168*ease,zcOn&&zeusCloud.side>0,now)}
- drawMoirae(now,tx,ty,ease); // the Fates attend Persephone below
+ drawMoirae(now,tx,ty,ease);} // the Fates attend Persephone below (descent dimensional court)
  // storm lightning arcs in the void (phase 2+)
  if(storm>=2&&Math.random()<.16){
    let lx=Math.random()*W,ly=0;x.strokeStyle='rgba(255,246,216,.9)';x.lineWidth=2.4;
@@ -6231,7 +6337,7 @@ function drawThroneRoom(now,dt){
   const _mp=mythStonePos();x.fillStyle='#bfeaff';x.beginPath();
   x.arc(272+_mp.x/W*80,132+_mp.y/H*142,2.6,0,7);x.fill()}x.restore();
  x.font='bold 10px Georgia';x.textAlign='center';x.fillStyle='#ffe9a8';
- x.fillText(isDown()?'🌺 POMEGRANATE COURT':'⚡ THRONE ROOM',312,288);
+ x.fillText(isDown()?'🌺 POMEGRANATE COURT':'⚡ OCTAGON',312,288);
  // embers / storm motes
  if(Math.random()<.5){const a=camAng+(Math.random()-.5)*1.8,rn=Math.max(.03,pp.rn-Math.random()*.2);
    const ep=at(rn,a);particles.push({x:ep.x,y:ep.y,vx:(Math.random()-.5)*6,vy:-8-Math.random()*9,
@@ -6997,6 +7103,7 @@ function draw3D(now,dt){
   x.fillStyle='#e8e4cf';x.beginPath();x.arc(moonX,64,17,0,7);x.fill();
   x.fillStyle=sk[1];x.beginPath();x.arc(moonX+8,58,15,0,7);x.fill()}
  drawOlympusBackdrop(now); // real Olympus contour rings behind terraces
+ if(!isDown()&&level>=8)drawRidgeBackdrop(now,1,.55); /* ridge closes in over the top rings */
  // terraced ring bands, far (summit) to near (foreground)
  const outer=Math.min(outerBound(0),pp.rn+(isDown() ? .16 : .11));
  const cuts=[outer];for(let i=0;i<12;i++){const b=bound(i);if(b<outer-.001)cuts.push(b)}cuts.push(0);
@@ -7077,7 +7184,7 @@ function draw3D(now,dt){
  drawSeaTideFoam3D(now,false); // Lane B delta: foam line + water band
  // pines / rocks on this ring and the ones above
  for(let ring=level;ring<Math.min(12,level+4);ring++){
-  const count=[34,38,34,38,32,72,30,28,32,34,30,16][ring]; // Gwalenn motif props on every ring
+  const count=[34,38,34,38,32,72,30,28,18,15,11,8][ring]; // top rings decluttered (Matthew 2026-12-19): summit breathing room, boss quality not mob density
   for(let i=0;i<count;i++){
    const a=hash(ring*91,i*17)*Math.PI*2;
    if(angDiff(a,camAng)>1.62)continue; // PERF: off-arc cull before project
@@ -7108,7 +7215,7 @@ function draw3D(now,dt){
       x.beginPath();x.ellipse(q.x,q.y,s*.55,s*.14,0,0,7);x.stroke();x.globalAlpha=1;}
     else{x.fillStyle='#3c4356';x.fillRect(q.x-s*.4,q.y-s*.32,s*.8,s*.32);x.fillStyle='#565f78';x.fillRect(q.x-s*.26,q.y-s*.52,s*.52,s*.22);}
     // standing altar stone beside some props
-    if(i%5===0){x.fillStyle='rgba(0,0,0,.35)';x.beginPath();x.ellipse(q.x+s*.55,q.y,s*.3,s*.08,0,0,7);x.fill();
+    if(i%(ring>=8?9:5)===0){x.fillStyle='rgba(0,0,0,.35)';x.beginPath();x.ellipse(q.x+s*.55,q.y,s*.3,s*.08,0,0,7);x.fill();
       x.fillStyle='#8d929e';x.fillRect(q.x+s*.42,q.y-s*.92,s*.26,s*.92);
       x.fillStyle='#c8ccd4';x.fillRect(q.x+s*.42,q.y-s*.92,Math.max(1,s*.05),s*.92);
       x.fillStyle=det.css;x.fillRect(q.x+s*.5,q.y-s*.68,s*.1,s*.08);x.fillRect(q.x+s*.5,q.y-s*.44,s*.1,s*.06);}}
@@ -7406,7 +7513,7 @@ function testJump(n){
  $('fist').innerHTML='🪓<small>AXE</small>';$('banner').classList.add('hidden');
  $('choose').classList.add('hidden');$('joy').classList.remove('hidden');$('btns').classList.remove('hidden');
  document.body.classList.add('playing');
- const p=at(isDown()?1.045:.965,Math.PI/2);px=p.x;py=p.y;camAng=Math.PI/2;
+ const p=at(bound(level)+ringWidth(level)*.72,Math.PI/2);px=p.x;py=p.y;camAng=Math.PI/2;
  setupLevel();enemyAtkAt=performance.now()+2500;hud();renderMountain();
  msg('🔥 Prometheus: '+(isDown()?'Depth ':'Ring ')+(n+1)+'/12 — '+foe().name+' waits.');
  saveCheckpoint('test-jump');renderTestMenu();
