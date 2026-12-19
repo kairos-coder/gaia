@@ -58,12 +58,13 @@ canvas#c{display:block;width:100%;height:min(68vh,620px);border:2px solid #8a6d2
 .buildCard b{display:block;font-size:14px}
 .buildCard small{font-size:11.5px}
 .buildCard .lock{color:#ff9a7a;font-weight:bold}
-.buildPreview{position:sticky;bottom:0;background:#241a08;border:2px solid #c9972f;border-radius:12px;padding:10px;margin-top:8px;box-shadow:0 -6px 18px rgba(0,0,0,.45)}
-.buildPreview h3{margin-top:0!important;font-size:15px!important}
-.fpGrid{display:inline-grid;gap:2px;vertical-align:middle;margin:2px 8px 2px 0}
-.fpGrid i{width:13px;height:13px;background:#c9972f;border-radius:2px;display:block}
-.placeBtn{width:100%;min-height:56px;font-size:16px;font-weight:bold;margin-top:8px;background:#c9972f;color:#1d1405}
-.placeBtn:disabled{background:#2a1f0d;color:#f3e5c3}
+#confirmBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(118px + env(safe-area-inset-bottom));z-index:30;display:none;align-items:center;gap:12px;background:rgba(23,18,8,.94);border:2px solid #c9972f;border-radius:999px;padding:8px 10px 8px 16px;box-shadow:0 8px 28px rgba(0,0,0,.65);max-width:94vw}
+#confirmBar.open{display:flex}
+#confirmLabel{font-size:13px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#confirmBar button{width:64px;height:64px;flex:none;border-radius:50%;font-size:32px;font-weight:bold;line-height:1;padding:0;color:#fff}
+#confirmYes{background:#2e8b3a;border:3px solid #7fe08a}
+#confirmYes:disabled{background:#4a4a3a;border-color:#777;opacity:.55}
+#confirmNo{background:#b03024;border:3px solid #ff9a7a}
 button{font:inherit;font-size:13px;padding:9px 2px;border-radius:9px;border:1px solid #8a6d2f;background:#2a1f0d;color:#f3e5c3;cursor:pointer}
 button.on{background:#c9972f;color:#1d1405;font-weight:bold}
 button small{display:block;font-size:11px;opacity:.85}
@@ -110,6 +111,7 @@ b.gold{color:#ffd873}
 <div id="panelBar"></div>
 <div id="tools"></div>
 </div>
+<div id="confirmBar" role="dialog" aria-label="Confirm build"><span id="confirmLabel"></span><button id="confirmYes" aria-label="Confirm build">✓</button><button id="confirmNo" aria-label="Cancel build">✗</button></div>
 <div id="inspector" role="dialog" aria-label="Building info"></div>
 <div id="ledger"></div>
 <div id="stance"></div>
@@ -317,7 +319,7 @@ function walkerCfg(w) {
 }
 const TOOLS = [
   ['pan',    '✋ Pan',     'drag map · pinch zoom'],
-  ['road',   '🛣 Road',    COSTS.road + ' gold · drag = L preview'],
+  ['road',   '🛣 Road',    COSTS.road + ' gold · drag, then ✓'],
   ['house',  '🏠 Plot',    COSTS.house + ' gold · beside a road'],
   ['temple', '🗿 Temple',  COSTS.temple + ' gold · the anchor'],
   ['well',   '💧 Well',    COSTS.well + ' gold · water carrier'],
@@ -335,7 +337,7 @@ for (const id of STRUCT_TYPES) {
 TOOLS.push(['roadblock', '🚧 Roadblock', '2 gold · on a road']);
 const HINTS = {
   pan:    'Gestures stay separate: <b class="gold">one finger</b> pans here or builds with a tool, <b class="gold">two fingers</b> always pinch-zoom/pan, <b class="gold">tap</b> inspects, <b class="gold">long-press</b> a road sets a roadblock. Tap the minimap pill to jump.',
-  road:   'Drag to preview an <b class="gold">L-shaped road</b> with its cost; release to lay it (2 gold a tile, 6 for a river bridge). Walkers only walk roads — layout is destiny.',
+  road:   'Drag an <b class="gold">L-shaped road</b>, release, then tap <b class="gold">✓</b> to lay it or <b class="gold">✗</b> to cancel (2 gold a tile, 6 for a river bridge). Walkers only walk roads — layout is destiny.',
   house:  'Place <b class="gold">housing plots</b> beside a road. A family walks in from the map border to claim it — keep 🌾 grain in stores or nobody comes. Then the house grows only when feet pass its door: 💧 water, 🙏 priest, 🛒 trader. Floodplain plots flood.',
   temple: 'The <b class="gold">temple</b> is a stacked-stone anchor; everything routes around it. Its priest blesses houses he passes. Tap a placed temple to change its stance.',
   well:   'A <b class="gold">well</b> sends out a water carrier. Houses need water to grow past a hut.',
@@ -354,7 +356,7 @@ for (const id of STRUCT_TYPES) {
     (b.river ? 'Must touch the river. ' : '') +
     (b.unlockPop ? 'Unlocks at ' + b.unlockPop + ' souls. ' : '') +
     (b.needs ? 'Needs a ' + b.needs + ' standing first. ' : '') +
-    'Tap a tile for the footprint corner; roads must touch it for walkers to leave.';
+    'Tap a tile to set the ghost, then ✓ to build or ✗ to cancel; roads must touch it for walkers to leave.';
 }
 const OVERLAYS = [
   ['none', 'None'], ['water', '💧 Water'], ['food', '🧺 Food'], ['religion', '🙏 Religion'],
@@ -830,6 +832,12 @@ function placeStruct(toolId, x, y, opts) {
     return { ok: false, reason: 'needs-deposit', need: b.deposit };
   const cost = opts.free ? 0 : b.cost;
   if (treasury < cost) return { ok: false, reason: 'cannot-afford', cost };
+  if (opts.dry) {
+    if (!opts.free && b.materials)
+      for (const [r, n] of Object.entries(b.materials))
+        if ((stockpile[r] || 0) < n) return { ok: false, reason: 'needs-materials', need: r, amount: n };
+    return { ok: true, dry: true, cost };
+  }
   if (!opts.free && b.materials)
     for (const [r, n] of Object.entries(b.materials))
       if ((stockpile[r] || 0) < n) return { ok: false, reason: 'needs-materials', need: r, amount: n };
@@ -865,8 +873,9 @@ function place(toolId, x, y, opts) {
   }
   if (toolId === 'roadblock') {
     if (cur !== 'road') return { ok: false, reason: 'needs-road' };
-    if (roadblocks[key(x, y)]) { delete roadblocks[key(x, y)]; return { ok: true, cleared: true }; }
+    if (roadblocks[key(x, y)]) { if (!opts.dry) delete roadblocks[key(x, y)]; return { ok: true, cleared: true, dry: !!opts.dry }; }
     if (!opts.free && treasury < COSTS.roadblock) return { ok: false, reason: 'cannot-afford', cost: COSTS.roadblock };
+    if (opts.dry) return { ok: true, dry: true, cost: COSTS.roadblock };
     treasury -= opts.free ? 0 : COSTS.roadblock;
     roadblocks[key(x, y)] = true;
     return { ok: true, cost: COSTS.roadblock };
@@ -876,6 +885,7 @@ function place(toolId, x, y, opts) {
   if (toolId === 'beacon') {
     if (cur) return { ok: false, reason: 'occupied' };
     if (!opts.free && ledger.gold < BEACON_GOLD) return { ok: false, reason: 'cannot-afford-gold', cost: BEACON_GOLD };
+    if (opts.dry) return { ok: true, dry: true, cost: BEACON_GOLD, gold: true };
     if (!opts.free) { ledger.gold -= BEACON_GOLD; saveLedger(); refreshLedger(); }
     grid[y][x] = 'beacon'; beaconList = null;
     floater(x, y, '🔥 beacon lit');
@@ -885,6 +895,7 @@ function place(toolId, x, y, opts) {
   if (cur) return { ok: false, reason: 'occupied' };
   const cost = opts.free ? 0 : (toolId === 'road' ? roadCostAt(x, y) : COSTS[toolId]);
   if (treasury < cost) return { ok: false, reason: 'cannot-afford', cost };
+  if (opts.dry) return { ok: true, dry: true, cost };
   treasury -= cost;
   if (toolId === 'house') addHouse(x, y, 0);
   else if (toolId === 'temple') { addTemple(x, y, 'pity'); spawnWalkers(true); }
@@ -907,9 +918,10 @@ function roadPath(sx, sy, cx, cy) {
   const cost = tiles.reduce((a, t) => a + t.cost, 0);
   return { tiles, cost, affordable: treasury >= cost };
 }
-function commitRoad(path) {
+function commitRoad(path, dry) {
   if (!path.tiles.length) return { ok: false, reason: 'empty' };
   if (!path.affordable) return { ok: false, reason: 'cannot-afford', cost: path.cost };
+  if (dry) return { ok: true, dry: true, cost: path.cost, tiles: path.tiles.length };
   treasury -= path.cost;
   for (const t of path.tiles) grid[t.y][t.x] = 'road';
   spawnWalkers(true);
@@ -1909,8 +1921,44 @@ function drawAshMarks(vr) {
     ctx.beginPath(); ctx.ellipse(cx, cy + TH / 2 * cam.zoom, 18 * cam.zoom, 5 * cam.zoom, 0, 0, 7); ctx.fill();
   }
 }
-let roadDrag = null; // {sx,sy,cx,cy} L-preview while dragging the road tool
+let roadDrag = null; // {sx,sy,cx,cy} L ghost while dragging the road tool
 let hoverTile = null; // footprint ghost anchor
+let pendingBuild = null; // {kind:'build',tool,x,y,ok,cost} | {kind:'road',sx,sy,cx,cy,ok,cost,tiles} — placed ghost awaiting ✓/✗
+function pendingCostLabel(pb) {
+  if (pb.kind === 'road') return '🛣 ' + pb.tiles + ' tiles · ' + pb.cost + ' 🪙';
+  const b = BUILDINGS[pb.tool];
+  return b.icon + ' ' + b.label + ' · ' + (pb.tool === 'beacon' ? BEACON_GOLD + ' ◆' : pb.cost + ' 🪙');
+}
+function refreshConfirmBar() {
+  const bar = document.getElementById('confirmBar');
+  if (!bar) return;
+  if (!pendingBuild) { bar.classList.remove('open'); return; }
+  bar.classList.add('open');
+  document.getElementById('confirmLabel').textContent = pendingCostLabel(pendingBuild);
+  document.getElementById('confirmYes').disabled = !pendingBuild.ok;
+}
+function clearPending() { pendingBuild = null; refreshConfirmBar(); }
+function setPending(pb) { pendingBuild = pb; closeInspector(); refreshConfirmBar(); }
+function confirmPending() {
+  if (!pendingBuild || !pendingBuild.ok) return { ok: false };
+  const pb = pendingBuild; clearPending();
+  if (pb.kind === 'road') {
+    const r = commitRoad(roadPath(pb.sx, pb.sy, pb.cx, pb.cy));
+    if (r.ok) setHint('🛣 Laid <b class="gold">' + r.tiles + ' road tiles</b> for ' + r.cost + ' 🪙 gold.');
+    else setHint('That road costs <b class="gold">' + r.cost + ' 🪙 gold</b> — the treasury holds ' + treasury + '. Nothing laid.');
+    return r;
+  }
+  const r = place(pb.tool, pb.x, pb.y);
+  if (r.ok) {
+    const b = BUILDINGS[pb.tool];
+    setHint(b.icon + ' <b class="gold">' + b.label + ' built</b> for ' +
+      (pb.tool === 'beacon' ? BEACON_GOLD + ' ◆ toll-gold' : r.cost + ' 🪙 gold') +
+      '. Tap another tile to place the next ghost.');
+    if (pb.tool === 'temple') { selectedTemple = key(pb.x, pb.y); refreshStancePanel(); }
+  } else placeFailHint(r);
+  return r;
+}
+function cancelPending() { clearPending(); setHint(HINTS[tool]); }
 function draw() {
   const t0 = performance.now();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1963,16 +2011,17 @@ function draw() {
     diamond(ctx, cx, cy, TW * cam.zoom * 7, TH * cam.zoom * 7); ctx.stroke();
     ctx.lineWidth = 1;
   }
-  // road L-preview ghost + cost
-  if (roadDrag) {
-    const path = roadPath(roadDrag.sx, roadDrag.sy, roadDrag.cx, roadDrag.cy);
+  // road L ghost + cost (dragging, or placed awaiting ✓/✗)
+  const roadGhost = roadDrag || (pendingBuild && pendingBuild.kind === 'road' ? pendingBuild : null);
+  if (roadGhost) {
+    const path = roadPath(roadGhost.sx, roadGhost.sy, roadGhost.cx, roadGhost.cy);
     for (const t of path.tiles) {
       const [cx, cy] = project(t.x, t.y);
       ctx.fillStyle = path.affordable ? 'rgba(120,220,120,.55)' : 'rgba(230,80,60,.6)';
       diamond(ctx, cx, cy, TW * cam.zoom * .92, TH * cam.zoom * .92); ctx.fill();
     }
     if (path.tiles.length) {
-      const [cx, cy] = project(roadDrag.cx, roadDrag.cy);
+      const [cx, cy] = project(roadGhost.cx, roadGhost.cy);
       ctx.font = 'bold 14px Georgia,serif';
       const label = path.tiles.length + ' tiles · ' + path.cost + ' gold' + (path.affordable ? '' : ' — cannot afford');
       const w = ctx.measureText(label).width + 14;
@@ -1982,13 +2031,16 @@ function draw() {
       ctx.fillText(label, cx - w / 2 + 7, cy - 29);
     }
   }
-  if (hoverTile && STRUCT_TYPES.includes(tool)) { // footprint ghost
-    const b = BUILDINGS[tool], [w, h] = b.footprint;
-    for (let j = hoverTile[1]; j < hoverTile[1] + h; j++)
-      for (let i = hoverTile[0]; i < hoverTile[0] + w; i++) {
+  const ghostAnchor = pendingBuild && pendingBuild.kind === 'build'
+    ? [pendingBuild.x, pendingBuild.y] : hoverTile;
+  const ghostTool = pendingBuild && pendingBuild.kind === 'build' ? pendingBuild.tool : tool;
+  if (ghostAnchor && BUILDINGS[ghostTool] && ghostTool !== 'road') { // footprint ghost
+    const b = BUILDINGS[ghostTool], [w, h] = b.footprint;
+    for (let j = ghostAnchor[1]; j < ghostAnchor[1] + h; j++)
+      for (let i = ghostAnchor[0]; i < ghostAnchor[0] + w; i++) {
         if (!inGrid(i, j)) continue;
         const [cx, cy] = project(i, j);
-        ctx.fillStyle = grid[j][i] || depositAt(i, j) ? 'rgba(230,80,60,.5)' : 'rgba(120,220,120,.45)';
+        ctx.fillStyle = (pendingBuild && !pendingBuild.ok) || (grid[j][i] && ghostTool !== 'gatehouse' && ghostTool !== 'roadblock') || depositAt(i, j) ? 'rgba(230,80,60,.55)' : 'rgba(120,220,120,.5)';
         diamond(ctx, cx, cy, TW * cam.zoom * .92, TH * cam.zoom * .92); ctx.fill();
       }
   }
@@ -2238,6 +2290,7 @@ const hintEl = document.getElementById('hint');
 function setHint(html) { hintEl.innerHTML = html; }
 function selectTool(id) {
   tool = id;
+  clearPending();
   renderQuickTools();
   setHint(HINTS[id]);
 }
@@ -2350,25 +2403,6 @@ function buildBlocker(id) {
       return 'Needs ' + n + ' ' + RES[r][0] + ' ' + r + ' — stores hold ' + (stockpile[r] || 0) + '.';
   return '';
 }
-function buildEffect(id) {
-  const b = BUILDINGS[id];
-  const bits = [];
-  if (id === 'road') bits.push('Drag an L-preview; river tiles become bridges.');
-  if (id === 'house') bits.push('Vacant plot — a family walks in from the border, then services evolve it.');
-  if (id === 'beacon') bits.push('Civic light: steadies houses, holds back flood.');
-  if (b.service) bits.push('Sends a ' + b.service + ' walker past doors.');
-  if (b.produce) bits.push('Produces ' + b.produce.amount + ' ' + (RES[b.produce.res] ? RES[b.produce.res][0] + ' ' : '') + b.produce.res + ' per cycle; haulers carry it by road.');
-  if (b.consume) bits.push('Consumes ' + b.consume.amount + ' ' + b.consume.res + ' per cycle.');
-  if (b.deposit) bits.push('Place within 7 tiles of a ' + b.deposit + ' deposit (minimap dot).');
-  if (b.river) bits.push('Must touch the river.');
-  if (b.terrain) bits.push('Ground: ' + b.terrain.join(' / ') + '.');
-  if (b.grainCap) bits.push('Raises 🌾 grain storage by ' + b.grainCap + '.');
-  if (b.stockCap) bits.push('Raises material storage by ' + b.stockCap + '.');
-  if (b.popCover) bits.push('Covers ' + b.popCover + ' souls for religion.');
-  if (b.desire) bits.push('Desirability +' + b.desire + ' within ' + b.radius + ' tiles.');
-  if (id === 'monument') bits.push('Haulers deliver stone + timber; the Labyrinth waits below — later.');
-  return bits.join(' ') || 'Tap the map to place; roads must touch it for walkers to leave.';
-}
 function resourceStripHTML() {
   const goods = ['stone', 'clay', 'timber', 'copper', 'pottery', 'bread', 'beer', 'cloth']
     .map(r => '<span>' + RES[r][0] + ' ' + (stockpile[r] || 0) + ' ' + r + '</span>').join('');
@@ -2393,25 +2427,6 @@ function buildCardHTML(id) {
     cost + mats + '<br>' + b.workers + ' workers · ' + standing + ' standing' +
     (blocker ? '<br><span class="lock">🔒 ' + blocker + '</span>' : '') + '</small></button>';
 }
-function buildPreviewHTML() {
-  const id = buildPick, b = BUILDINGS[id], blocker = buildBlocker(id);
-  const [w, h] = b.footprint;
-  const fp = '<span class="fpGrid" style="grid-template-columns:repeat(' + w + ',13px)">' +
-    '<i></i>'.repeat(w * h) + '</span>';
-  const mats = Object.entries(b.materials || {}).map(([r, n]) =>
-    '<tr><td>' + RES[r][0] + ' ' + r + '</td><td>' + (stockpile[r] || 0) + ' / ' + n + ' needed</td></tr>').join('');
-  return '<div class="buildPreview"><h3>' + b.icon + ' ' + b.label + ' — preview</h3>' +
-    '<p>' + fp + '<b>' + w + '×' + h + ' footprint</b> · tap map = footprint corner, ghost shows tiles.</p>' +
-    '<table><tr><td>Cost</td><td>' + (id === 'beacon' ? BEACON_GOLD + ' ◆ toll-gold (hold ' + ledger.gold + ')'
-      : b.cost + ' 🪙 gold (treasury ' + treasury + ')') + '</td></tr>' +
-    '<tr><td>Workers</td><td>' + b.workers + ' jobs · labor ' + laborCache.employed + '/' + laborCache.jobs +
-      ' employed, ' + Math.round(laborCache.rate * 100) + '% idle</td></tr>' + mats +
-    '<tr><td>Grain</td><td>🌾 ' + Math.floor(grain) + '/' + grainCap() + ' stored — food, never building money</td></tr></table>' +
-    '<p>' + buildEffect(id) + '</p>' +
-    (blocker ? '<p class="neg">🔒 ' + blocker + '</p>' : '') +
-    '<button class="placeBtn" data-build-place="' + id + '"' + (blocker ? ' disabled' : '') + '>' +
-    (blocker ? '🔒 Cannot place yet' : '👉 Place ' + b.label + ' on map') + '</button></div>';
-}
 function buildPanelHTML() {
   const cat = BUILD_CATS.find(([id]) => id === buildCat) || BUILD_CATS[1];
   if (!cat[2].includes(buildPick)) buildPick = cat[2][0];
@@ -2423,8 +2438,8 @@ function buildPanelHTML() {
     '</select><div class="buildCats">' +
     BUILD_CATS.map(([id, label]) => '<button data-build-cat-chip="' + id + '" class="' +
       (id === buildCat ? 'on' : '') + '">' + label + '</button>').join('') + '</div>' +
-    '<h3>' + cat[1] + ' — tap a building</h3><div class="buildGrid">' +
-    cat[2].map(buildCardHTML).join('') + '</div>' + buildPreviewHTML() +
+    '<h3>' + cat[1] + ' — tap a building, tap the map, then ✓</h3><div class="buildGrid">' +
+    cat[2].map(buildCardHTML).join('') + '</div>' +
     '<p><i>🪙 Gold builds. 🌾 Grain feeds. Stone, clay, timber and goods come from deposits and workshops by hauler.</i></p>';
 }
 function religionPanelHTML() {
@@ -2573,11 +2588,8 @@ function renderPanel() {
   panelSheetEl.querySelectorAll('[data-build-cat-chip]').forEach(b =>
     b.onclick = () => { setBuildCategory(b.dataset.buildCatChip); renderPanel(); });
   panelSheetEl.querySelectorAll('[data-build-pick]').forEach(b =>
-    b.onclick = () => { buildPick = b.dataset.buildPick; renderPanel();
-      const prev = panelSheetEl.querySelector('.buildPreview');
-      if (prev) prev.scrollIntoView({ block: 'nearest' }); });
-  panelSheetEl.querySelectorAll('[data-build-place]').forEach(b =>
-    b.onclick = () => { selectTool(b.dataset.buildPlace); closePanel(); });
+    b.onclick = () => { buildPick = b.dataset.buildPick;
+      selectTool(b.dataset.buildPick); closePanel(); });
   panelSheetEl.querySelectorAll('[data-tool-pick]').forEach(b =>
     b.onclick = () => { selectTool(b.dataset.toolPick); closePanel(); });
   panelSheetEl.querySelectorAll('[data-patron-pick]').forEach(b =>
@@ -2688,34 +2700,39 @@ function refreshStancePanel() {
     };
   });
 }
+function placeFailHint(r) {
+  if (r.reason === 'cannot-afford-gold') setHint('A beacon costs <b class="gold">' + r.cost + ' ◆ toll-gold</b> — you hold ' + ledger.gold + '. Descend, pay Charon\'s toll, come back rich.');
+  else if (r.reason === 'cannot-afford') setHint('Not enough 🪙 gold — that costs <b class="gold">' + r.cost + '</b>. Tax comes in every ~15 seconds; walkers draw wages at the same bell. (🌾 grain is food — it builds nothing.)');
+  else if (r.reason === 'river') setHint('The river is a road for boats. Only a road, dock, ferry or shipyard belongs on it.');
+  else if (r.reason === 'needs-deposit') setHint('✗ That needs a <b class="gold">' + r.need + ' deposit</b> within 7 tiles — deposits are the colored dots on the minimap. Tap one to learn.');
+  else if (r.reason === 'deposit-tile') setHint('✗ The deposit itself stays clear — build beside it, within 7 tiles.');
+  else if (r.reason === 'needs-river') setHint('✗ That must touch the river bank.');
+  else if (r.reason === 'needs-road') setHint('✗ That goes on a road tile.');
+  else if (r.reason === 'terrain') setHint('✗ Wrong ground — that belongs on ' + r.need + '.');
+  else if (r.reason === 'locked-pop') setHint('✗ Locked — the city needs ' + r.need + ' souls first (now ' + popTotal() + '). Attract settlers: plots, grain, services.');
+  else if (r.reason === 'needs-building') setHint('✗ Build a <b class="gold">' + r.need + '</b> first.');
+  else if (r.reason === 'needs-materials') setHint('✗ Needs ' + r.amount + ' ' + r.need + ' in storage — work the deposit, haulers deliver to a warehouse.');
+  else if (r.reason === 'off-grid') setHint('✗ Footprint runs off the map edge.');
+}
 function applyAt(x, y) {
   if (!inGrid(x, y)) return;
-  if (grid[y][x] === 'temple' && tool !== 'erase' && tool !== 'pan') {
-    selectedTemple = key(x, y);
-    const r = cycleStance(x, y);
-    if (r.ok) setHint('Temple stance → <b class="gold">' + STANCES[r.stance].icon + ' ' + STANCES[r.stance].label + '</b> (−' + STANCE_CHANGE_COST + ' 🪙). ' + STANCES[r.stance].flavor);
-    else setHint('Not enough gold to change stance (' + STANCE_CHANGE_COST + ' 🪙 needed). The temple keeps its stance.');
-    refreshStancePanel();
+  if (tool === 'erase') {
+    const r = place(tool, x, y);
+    if (r.ok && selectedTemple && !temples[selectedTemple]) refreshStancePanel();
     return;
   }
-  const r = place(tool, x, y);
-  if (!r.ok) {
-    if (r.reason === 'cannot-afford-gold') setHint('A beacon costs <b class="gold">' + r.cost + ' ◆ toll-gold</b> — you hold ' + ledger.gold + '. Descend, pay Charon\'s toll, come back rich.');
-    else if (r.reason === 'cannot-afford') setHint('Not enough 🪙 gold — that costs <b class="gold">' + r.cost + '</b>. Tax comes in every ~15 seconds; walkers draw wages at the same bell. (🌾 grain is food — it builds nothing.)');
-    else if (r.reason === 'occupied') inspect(x, y);
-    else if (r.reason === 'river') setHint('The river is a road for boats. Only a road, dock, ferry or shipyard belongs on it.');
-    else if (r.reason === 'needs-deposit') setHint('✗ That needs a <b class="gold">' + r.need + ' deposit</b> within 7 tiles — deposits are the colored dots on the minimap. Tap one to learn.');
-    else if (r.reason === 'deposit-tile') setHint('✗ The deposit itself stays clear — build beside it, within 7 tiles.');
-    else if (r.reason === 'needs-river') setHint('✗ That must touch the river bank.');
-    else if (r.reason === 'needs-road') setHint('✗ That goes on a road tile.');
-    else if (r.reason === 'terrain') setHint('✗ Wrong ground — that belongs on ' + r.need + '.');
-    else if (r.reason === 'locked-pop') setHint('✗ Locked — the city needs ' + r.need + ' souls first (now ' + popTotal() + '). Attract settlers: plots, grain, services.');
-    else if (r.reason === 'needs-building') setHint('✗ Build a <b class="gold">' + r.need + '</b> first.');
-    else if (r.reason === 'needs-materials') setHint('✗ Needs ' + r.amount + ' ' + r.need + ' in storage — work the deposit, haulers deliver to a warehouse.');
-    else if (r.reason === 'off-grid') setHint('✗ Footprint runs off the map edge.');
-  }
-  if (r.ok && tool === 'temple') { selectedTemple = key(x, y); refreshStancePanel(); }
-  if (r.ok && tool === 'erase' && selectedTemple && !temples[selectedTemple]) refreshStancePanel();
+  // occupied tile (gatehouse/roadblock on road excepted) inspects, never builds over
+  const cur = grid[y][x];
+  const onRoadOk = (tool === 'gatehouse' || tool === 'roadblock') && cur === 'road';
+  if (cur && !onRoadOk) { clearPending(); inspect(x, y); return; }
+  const dry = place(tool, x, y, { dry: true });
+  setPending({ kind: 'build', tool, x, y, ok: !!dry.ok, cost: dry.cost || 0 });
+  if (dry.ok) {
+    const b = BUILDINGS[tool];
+    setHint(b.icon + ' <b class="gold">' + b.label + ' ghost placed</b> — tap <b class="gold">✓</b> to build for ' +
+      (tool === 'beacon' ? BEACON_GOLD + ' ◆ toll-gold' : dry.cost + ' 🪙 gold') +
+      ', <b class="gold">✗</b> to cancel, or tap another tile to move it.');
+  } else placeFailHint(dry);
 }
 /* Pointer input: 1 finger = tool (pan drag / road L-drag / erase paint /
    tap place / tap inspect), 2 fingers = pinch zoom + pan, long-press =
@@ -2791,12 +2808,14 @@ function endPointer(e) {
   const wasDrag = drag; drag = null;
   if (wasDrag.longPressed) { roadDrag = null; return; }
   if (tool === 'road' && roadDrag) {
-    const path = roadPath(roadDrag.sx, roadDrag.sy, roadDrag.cx, roadDrag.cy);
+    const seg = { ...roadDrag };
+    const path = roadPath(seg.sx, seg.sy, seg.cx, seg.cy);
     roadDrag = null;
     if (path.tiles.length) {
-      const r = commitRoad(path);
-      if (r.ok) setHint('🛣 Laid <b class="gold">' + r.tiles + ' road tiles</b> for ' + r.cost + ' 🪙 gold.');
-      else setHint('That road costs <b class="gold">' + r.cost + ' 🪙 gold</b> — the treasury holds ' + treasury + '. Nothing laid.');
+      setPending({ kind: 'road', ...seg, ok: path.affordable, cost: path.cost, tiles: path.tiles.length });
+      setHint(path.affordable
+        ? '🛣 <b class="gold">Road ghost placed</b> — tap <b class="gold">✓</b> to lay ' + path.tiles.length + ' tiles for ' + path.cost + ' 🪙 gold, <b class="gold">✗</b> to cancel.'
+        : 'That road costs <b class="gold">' + path.cost + ' 🪙 gold</b> — the treasury holds ' + treasury + '. ✗ to clear the ghost.');
     } else if (!wasDrag.moved) inspect(wasDrag.tileX, wasDrag.tileY);
     return;
   }
@@ -2842,9 +2861,12 @@ document.getElementById('resetBtn').onclick = () => {
 addEventListener('beforeunload', saveGame);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); else { loadLedger(); refreshLedger(); } });
 
+document.getElementById('confirmYes').onclick = () => confirmPending();
+document.getElementById('confirmNo').onclick = () => cancelPending();
+
 // ---------- headless QA API ----------
 window.MONOLITH = {
-  version: 'monolith-8-inspector',
+  version: 'monolith-9-place-confirm',
   state() {
     const counts = {};
     for (const cell of Object.values(gridIndex())) counts[cell] = (counts[cell] || 0) + 1;
@@ -2870,6 +2892,14 @@ window.MONOLITH = {
     };
   },
   place(toolId, x, y, opts) { return place(toolId, x, y, opts); },
+  pending() { return pendingBuild ? { ...pendingBuild } : null; },
+  confirmPending() { return confirmPending(); },
+  cancelPending() { cancelPending(); return pendingBuild; },
+  applyAt(x, y) { applyAt(x, y); return pendingBuild ? { ...pendingBuild } : null; },
+  selectTool(id) { selectTool(id); return tool; },
+  pendingRoad(sx, sy, cx, cy) { const path = roadPath(sx, sy, cx, cy);
+    if (path.tiles.length) setPending({ kind: 'road', sx, sy, cx, cy, ok: path.affordable, cost: path.cost, tiles: path.tiles.length });
+    return pendingBuild ? { ...pendingBuild } : null; },
   roadPath(sx, sy, cx, cy) { return roadPath(sx, sy, cx, cy); },
   commitRoad(sx, sy, cx, cy) { return commitRoad(roadPath(sx, sy, cx, cy)); },
   inspect(x, y) { return inspect(x, y); },
