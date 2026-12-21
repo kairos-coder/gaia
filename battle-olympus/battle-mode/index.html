@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Battle Olympus — Battle Mode</title>
+<style>body{margin:0;background:#140a08;color:#f4e8d8;font-family:system-ui;text-align:center}canvas{display:block;margin:auto;background:linear-gradient(#2a0f0a,#571d12 55%,#1c0d08);touch-action:none}button{font-size:18px;padding:10px 18px;margin:6px;border-radius:10px;border:0;background:#b33;color:#fff}</style>
+<h2>ARES — BATTLE MODE</h2><p id=msg>Cut through the mortal stampede. Tap soldiers to strike.</p>
+<canvas id=c width=360 height=520></canvas><button onclick=start()>Start wave</button>
+<script>
+let cv=document.getElementById('c'),x=cv.getContext('2d'),imgs={},names=['standing','charging','spear-thrust','shield-block','running','kneeling','falling','victory'];
+names.forEach((n,i)=>{let im=new Image();im.src='sprites/ares-0'+(i+1)+'-'+n+'.png';imgs[n]=im});
+let foes=[],hp=20,score=0,running=false;
+function start(){foes=[];hp=20;score=0;running=true;for(let i=0;i<12;i++)spawn(i);msg.textContent='Ares sends his Thracians!'}
+function spawn(i){foes.push({x:30+Math.random()*300,y:-60-i*70,s:1+Math.random()*1.2,h:2,pose:'charging'})}
+cv.onclick=e=>{let r=cv.getBoundingClientRect(),mx=(e.clientX-r.left)*360/r.width,my=(e.clientY-r.top)*520/r.height;
+ foes.forEach(f=>{if(Math.abs(mx-f.x)<45&&Math.abs(my-f.y)<55&&f.h>0){f.h--;f.pose=f.h?'shield-block':'falling';score++;if(!f.h)setTimeout(()=>{foes=foes.filter(o=>o!==f);if(running&&foes.length<6)spawn(0)},400)}})};
+function loop(){x.clearRect(0,0,360,520);
+ x.fillStyle='#ffd27a';x.font='bold 20px system-ui';x.fillText('ARES',150,35);x.font='16px system-ui';x.fillText('HP '+hp+'  Cut '+score,130,60);
+ foes.forEach(f=>{if(running&&f.h>0){f.y+=f.s;f.pose=(Math.floor(Date.now()/300)%2)?'charging':'running';if(f.y>500){f.y=-60;hp--;if(hp<=0){running=false;msg.textContent='The stampede overruns you. Score '+score}}}
+  let im=imgs[f.pose];if(im.complete)x.drawImage(im,f.x-40,f.y-50,80,100)});
+ requestAnimationFrame(loop)}loop();
+</script>
