@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Galaxy Thumb — A Hitchhiker Field Guide Simulation</title>
+<title>Galaxy Thumb — The Roam Index</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:#05070f;color:#e8f2ff;font-family:ui-monospace,Menlo,Consolas,monospace}
@@ -27,7 +27,7 @@ h3{color:#8fb8d8;font-size:13px;letter-spacing:2px;margin:14px 0 6px}
 footer{color:#557;font-size:11px;text-align:center;padding:14px}
 </style></head><body><div id="app">
 <h1>👍 GALAXY THUMB</h1>
-<div class="sub">A hitchhiker field-guide simulation · Port Sable → the Quiet Harbor · original guide, original galaxy</div>
+<div class="sub">THE ROAM INDEX · an unreliable guide to hitchhiking · Port Sable → the Quiet Harbor</div>
 <div id="panic">DON'T PANIC</div>
 <div id="hud"></div>
 <canvas id="map" width="240" height="170"></canvas>
@@ -42,7 +42,7 @@ footer{color:#557;font-size:11px;text-align:center;padding:14px}
 <button id="bEat">🍜 Eat (−8cr)</button>
 <button id="bTowel">🧣 Buy a towel (−25cr)</button>
 <button id="bRest">🛏️ Sleep rough</button>
-<button id="bGuide" class="big">📖 Read the Guide</button>
+<button id="bGuide" class="big">📖 Consult the Roam Index (reliability roll)</button>
 </div>
 <div id="log"></div>
 <footer>Keep your towel close. Rides are free; waiting isn't. · Ealdforn</footer>
@@ -63,6 +63,9 @@ const NODES=[
 {id:10,name:"The Quiet Harbor",x:218,y:40,c:"#ffd75e",guide:"The Quiet Harbor: no engines after dusk, no shouting ever, and the best beds in the sector. People arrive here by thumb and stay by choice. The Guide rates it: mostly restful."}];
 const EDGES=[[0,1],[0,2],[1,3],[1,5],[2,3],[2,4],[3,4],[3,6],[5,6],[5,8],[4,7],[6,7],[6,9],[8,9],[7,10],[9,10],[6,8]];
 const adj={};EDGES.forEach(function(e){var a=e[0],b=e[1];(adj[a]=adj[a]||[]).push(b);(adj[b]=adj[b]||[]).push(a)});
+const REL={0:88,1:54,2:71,3:43,4:66,5:59,6:92,7:47,8:78,9:51,10:95};
+const CORR={0:"Odd jobs pay promptly only on weekdays. Weekends pay in soup.",1:"The third bowl is not a contract. The fourth is. Nobody warns you about the fourth.",2:"The kettles are not load-bearing. The tea, however, is structural.",3:"The vending machines do not accept apologies. They accept buttons, and judge them.",4:"Hitchhikers do not glow. The moths follow you. There is a difference, legally.",5:"The stones hum in three-part harmony. The fourth part is you, whether you sing or not.",6:"The prophecies are more reliable than the recipes. Adjust soup expectations accordingly.",7:"Singing is not safest. A true story is. The gardeners keep a choir of the overconfident.",8:"The mayor is not the ship. The ship is the mayor's mother-in-law. Long story.",9:"The juice does not stain memory. It stains shirts, which locals remember for you.",10:"Mostly restful: confirmed. The one unquiet thing is the dawn bell, and it is beautiful."};
+const TIP={0:"Work before you thumb; credits buy towels and meals.",1:"Eat here; soup is cheap and filling.",2:"A towel earns its keep on foundry worlds.",3:"Rest stops: sleep rough, save credits.",4:"Bright ports lift morale; linger a day.",5:"Quiet ports restore health if you rest.",6:"Trust Sister Static. Their entries check out.",7:"Bring a true story or 12 credits.",8:"Ship-towns have odd jobs aplenty.",9:"Fruit ports: eat, then thumb onward.",10:"You made it. Beds. Quiet. Done."};
 const RIDES=["a freighter hauling bottled weather","a retired racing pod with one seat and strong opinions","a wedding procession moving at ceremonial speed","a mail skiff that only stops for thumbs and emergencies","a touring choir bus, mid-rehearsal","an ice hauler with a warm cab and cold jokes","a survey drone that was not supposed to pick anyone up","a grandmother's runabout, doilies on the dash"];
 const EVENTS=[
 {t:"A fork in the vacuum",b:"Your pilot offers a shortcut through a debris field, or the long way round past a very good bakery.",c:[["Shortcut",function(s){s.days+=1;if(Math.random()<.4){s.health-=12;return "A hull-kiss. You arrive rattled (-12 health)."}s.morale+=6;return "Clean run! The pilot whoops. (+6 morale)"}],["Bakery route",function(s){s.days+=2;s.food=Math.min(100,s.food+20);return "Worth every minute. (+20 food, +2 days)"}]]},
@@ -71,16 +74,18 @@ const EVENTS=[
 {t:"A fellow thumb",b:"Another hitchhiker is stranded on a beacon rock, waving a sock. Your pilot looks at you. Your call.",c:[["Pick them up",function(s){s.morale+=10;s.food=Math.max(0,s.food-8);return "They share route tips and half a sandwich. (+10 morale, -8 food)"}],["Keep going",function(s){s.morale-=10;return "The sock gets smaller. So does something in you. (-10 morale)"}]]},
 {t:"Weather, bottled",b:"A cargo of bottled storms springs a leak. The cab fills with warm rain and distant thunder.",c:[["Use the towel",function(s){if(s.towel){s.morale+=6;return "Dry, smug, magnificent. This is what towels are for. (+6 morale)"}s.health-=10;return "You have no towel. The rain has opinions. (-10 health)"}],["Enjoy it",function(s){s.health-=5;s.morale+=8;return "A shower, technically. (+8 morale, -5 health)"}]]},
 {t:"Customs of the void",b:"An inspector demands to see your papers. You have a Guide, a thumb, and confidence.",c:[["Show the Guide",function(s){s.morale+=5;return "He reads the entry on his own planet and waves you through, moved. (+5 morale)"}],["Bluff",function(s){if(Math.random()<.5)return "Confidence: accepted as documentation.";s.credits=Math.max(0,s.credits-15);return "Fine paid. (-15cr)"}]]}];
-let S=JSON.parse(localStorage.getItem("galaxy-thumb")||"null")||{at:0,credits:60,food:70,health:85,morale:70,days:0,towel:false,seen:[0],over:false};
+let S=JSON.parse(localStorage.getItem("galaxy-thumb")||"null")||{at:0,credits:60,food:70,health:85,morale:70,days:0,towel:false,seen:[0],corr:[],over:false};
+S.corr=S.corr||[];
 const $=function(id){return document.getElementById(id)};
 function save(){localStorage.setItem("galaxy-thumb",JSON.stringify(S))}
 function log(m){const d=document.createElement("div");d.textContent=m;$("log").prepend(d)}
 function clamp(){["food","health","morale"].forEach(function(k){S[k]=Math.max(0,Math.min(100,S[k]))});S.credits=Math.max(0,S.credits)}
 function render(){
  clamp();const n=NODES[S.at];
- $("hud").innerHTML=[["💳",S.credits+"cr"],["🍜",S.food],["❤️",S.health],["🙂",S.morale],["📅","Day "+S.days],["🧣",S.towel?"Towel ✓":"No towel"]].map(function(p){return '<span class="chip">'+p[0]+" "+p[1]+"</span>"}).join("");
+ $("hud").innerHTML=[["💳",S.credits+"cr"],["🍜",S.food],["❤️",S.health],["🙂",S.morale],["📅","Day "+S.days],["🧣",S.towel?"Towel ✓":"No towel"],["✏️",S.corr.length+" corrections"]].map(function(p){return '<span class="chip">'+p[0]+" "+p[1]+"</span>"}).join("");
  $("loc").textContent="📍 "+n.name;
- $("guide").innerHTML="<b>THE GUIDE — "+n.name.toUpperCase()+"</b><br>"+n.guide;
+ const rel=Math.min(99,REL[n.id]+(S.corr.includes(n.id)?25:0));
+ $("guide").innerHTML="<b>THE ROAM INDEX — "+n.name.toUpperCase()+"</b> <span style='color:"+(rel>=75?"#7ef0c1":rel>=55?"#ffd75e":"#ff8a8a")+"'>reliability "+rel+"%</span><br>"+n.guide+(S.corr.includes(n.id)?"<br><b>✏️ CORRECTION FILED:</b> "+CORR[n.id]:"");
  $("dests").innerHTML=adj[S.at].map(function(id){const d=NODES[id];const seen=S.seen.includes(id);return '<button class="dest" onclick="thumb('+id+')">👍 '+d.name+(seen?"":" · new")+'<br><small style="color:#8fb8d8">'+(d.id===10?"the end of the road":"thumb it")+"</small></button>"}).join("");
  $("bTowel").disabled=S.towel||S.credits<25;$("bEat").disabled=S.credits<8;
  draw();save();
@@ -105,6 +110,7 @@ window.thumb=function(dest){
  log("👍 Thumb out toward "+NODES[dest].name+". "+wait+" day"+(wait>1?"s":"")+" of waiting, then: "+RIDES[Math.random()*RIDES.length|0]+".");
  const travel=1+(Math.random()*2|0);S.days+=travel;S.food-=travel*5;
  S.at=dest;if(!S.seen.includes(dest))S.seen.push(dest);
+ if(!S.corr.includes(dest)&&REL[dest]<80&&Math.random()<.65){S.corr.push(dest);S.morale=Math.min(100,S.morale+5);log("✏️ CORRECTION FILED — "+NODES[dest].name+": "+CORR[dest]+" (+5 morale, entry reliability up)")}
  if(S.food<=0){S.health-=15;S.food=10;log("🍜 Starving. A stranger feeds you and lectures you. (-15 health)")}
  render();
  if(dest!==10&&Math.random()<.55)showEvent();
@@ -121,7 +127,12 @@ $("bWork").onclick=function(){const pay=10+(Math.random()*18|0);S.credits+=pay;S
 $("bEat").onclick=function(){S.credits-=8;S.food=Math.min(100,S.food+35);S.morale+=4;log("🍜 A hot meal with a name you can't pronounce. (+35 food)");render()};
 $("bTowel").onclick=function(){S.credits-=25;S.towel=true;log("🧣 You now own a towel. The galaxy regards you with new respect.");render()};
 $("bRest").onclick=function(){S.days++;S.health=Math.min(100,S.health+18);S.food-=5;log("🛏️ Slept under a dock awning. (+18 health)");render()};
-$("bGuide").onclick=function(){const unseen=NODES.filter(function(n){return !S.seen.includes(n.id)});log(unseen.length?"📖 Guide consulted. "+unseen.length+" ports still unvisited. Nearest wisdom: keep the towel, mind the soup contracts.":"📖 Every entry read. You are, technically, an expert now.");S.morale=Math.min(100,S.morale+3);render()};
+$("bGuide").onclick=function(){
+ const n=NODES[S.at],rel=Math.min(99,REL[n.id]+(S.corr.includes(n.id)?25:0)),roll=1+(Math.random()*100|0);
+ if(roll<=5&&!S.corr.includes(n.id)){S.corr.push(n.id);log("🎲 Reliability roll "+roll+" vs "+rel+"% — CRITICAL. You catch the Index in an error and file it yourself: "+CORR[n.id]);S.morale=Math.min(100,S.morale+8)}
+ else if(roll<=rel){log("🎲 Reliability roll "+roll+" vs "+rel+"% — entry holds. Index tip: "+TIP[n.id]);S.morale=Math.min(100,S.morale+3)}
+ else{log("🎲 Reliability roll "+roll+" vs "+rel+"% — entry misleads you. The Index swears the soup here is free. It is not. (-6cr, -3 morale)");S.credits=Math.max(0,S.credits-6);S.morale=Math.max(0,S.morale-3)}
+ render()};
 log("👍 Port Sable. Thumb out. The Quiet Harbor is ten ports of weather away.");
 render();
 </script></body></html>
