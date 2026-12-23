@@ -1,0 +1,76 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gaia — The Summoning Altar</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0e1a;color:#e8e0c8;font-family:Georgia,serif}
+header{padding:18px;text-align:center}h1{margin:0;font-size:30px;letter-spacing:2px;color:#f0d48a}
+.sub{opacity:.75;font-style:italic;margin-top:6px}
+#sky{text-align:center;padding:8px;background:#141a30;border-block:1px solid #334;font-size:14px}
+main{max-width:760px;margin:auto;padding:14px}
+h2{color:#f0d48a;font-size:18px;letter-spacing:1px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+button{background:#1b2340;color:#e8e0c8;border:1px solid #445;border-radius:10px;padding:10px 6px;font-family:inherit;cursor:pointer;font-size:15px}
+button.sel{border-color:#f0d48a;background:#2a2a18;box-shadow:0 0 12px #f0d48a55}
+button .e{font-size:26px;display:block}
+.chth button{border-color:#533}.chth button.sel{border-color:#b48ae0;box-shadow:0 0 12px #b48ae055}
+#altarWrap{text-align:center;margin:16px 0}
+canvas{image-rendering:pixelated;width:min(100%,520px);border:1px solid #445;border-radius:12px;background:#070a16}
+#summon{width:100%;padding:16px;font-size:19px;background:#3a2a10;border-color:#f0d48a;color:#ffe9a8}
+#out{background:#121830;border:1px solid #445;border-radius:12px;padding:16px;margin:14px 0;display:none;line-height:1.55}
+.cards{display:flex;gap:10px;justify-content:center;margin:12px 0}
+.card{width:96px;height:150px;border:2px solid #f0d48a;border-radius:10px;background:linear-gradient(#232c52,#10162e);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:6px;animation:flip .8s}
+.card .e{font-size:36px}.card small{opacity:.7}
+@keyframes flip{from{transform:rotateY(90deg)}to{transform:none}}
+.inv{font-style:italic;font-size:18px;text-align:center;color:#ffe9a8}
+.note{font-size:13px;opacity:.65;text-align:center;padding:18px}
+</style></head><body>
+<header><h1>🏺 THE SUMMONING ALTAR</h1><div class="sub">Gaia · choose whom you call, bring an offering, read the sky</div></header>
+<div id="sky">reading the actual sky…</div>
+<main>
+<h2>Ⅰ · THE TWELVE OLYMPIANS</h2><div class="grid" id="oly"></div>
+<h2>Ⅱ · THE CHTHONIC POWERS <small style="opacity:.6">(powers at the gate, never enthroned)</small></h2><div class="grid chth" id="chth"></div>
+<h2>Ⅲ · THE OFFERING</h2><div class="grid" id="off"></div>
+<div id="altarWrap"><canvas id="cv" width="260" height="180"></canvas></div>
+<button id="summon">🔥 PERFORM THE INVOCATION</button>
+<div id="out"></div>
+<div class="note">A respectful simulation and work of imagination inside Gaia. It claims no real summoning — the cards show the weather around a question, not a verdict. <a href="../" style="color:#f0d48a">← Gaia</a> · <a href="../olympians/" style="color:#f0d48a">Olympian sources</a> · <a href="../trail/" style="color:#f0d48a">Trail</a></div>
+</main>
+<script>
+const OLY=[["Zeus","⚡","sky & oath","Lord of the bright air, keeper of oaths"],["Hera","👑","household & covenant","Queen who binds the house together"],["Poseidon","🔱","sea & earthquake","Shaker of earth, lord of the salt road"],["Demeter","🌾","grain & seasons","Mother of the furrow, giver of bread"],["Athena","🦉","craft & strategy","Grey-eyed maker, clear in counsel"],["Apollo","☀️","prophecy & measure","Far-shooter, lord of the lyre and the limit"],["Artemis","🏹","wild & moonlit hunt","Lady of the wild places, swift and apart"],["Ares","🗡️","war & fury","Breaker of shields, dread of cities"],["Aphrodite","🌹","love & desire","Golden one who loosens every knot"],["Hephaestus","🔨","forge & fire","Lame smith whose hands make wonders"],["Hermes","🪽","roads & messages","Guide of travelers, thief of the threshold"],["Dionysus","🍇","wine & ecstasy","Loosener, twice-born, lord of the vine"]];
+const CHTH=[["Hades","🗝️","power at the gate of the dead","Keeper of the gate that opens one way"],["Persephone","🌑","power of return","She who descends and she who comes back"],["Hecate","🕯️","power of crossroads","Torch-bearer where three roads meet"],["Thanatos","🦋","power of gentle death","Quiet one who carries without cruelty"],["Hypnos","💤","power of sleep","Brother of death, softer-handed"],["Melinoë","🌘","power of night terrors & ghosts","Saffron-cloaked wanderer of the dark"],["Charon","⛵","power of the crossing","Ferryman who takes the coin and no excuses"],["The Erinyes","🐍","powers of pursuit & conscience","They who remember what was done"]];
+const OFF=[["Honey & milk","🍯"],["Wine, poured out","🍷"],["Barley & salt","🧂"],["Incense smoke","💨"],["A coin for the road","🪙"],["First fruits","🍎"],["A lock of hair","✂️"],["Only a true word","🗣️"]];
+const CARDS=[["The Fool","🃏"],["The Magician","🎩"],["The High Priestess","🌙"],["The Empress","🌿"],["The Emperor","🏛️"],["The Hierophant","📜"],["The Lovers","💞"],["The Chariot","🐎"],["Strength","🦁"],["The Hermit","🏮"],["Wheel of Fortune","🎡"],["Justice","⚖️"],["The Hanged One","🙃"],["Death","💀"],["Temperance","🏺"],["The Devil","😈"],["The Tower","🗼"],["The Star","⭐"],["The Moon","🌕"],["The Sun","🌞"],["Judgement","🎺"],["The World","🌍"]];
+let sel={name:"Hermes",e:"🪽",dom:"roads & messages",epi:OLY[10][3],chth:false},off=OFF[0],summonT=0;
+function grid(id,arr,chth){const g=document.getElementById(id);arr.forEach(a=>{const b=document.createElement('button');b.innerHTML='<span class="e">'+a[1]+'</span>'+a[0]+'<br><small style="opacity:.65">'+a[2]+'</small>';b.onclick=()=>{document.querySelectorAll('#oly button,#chth button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');sel={name:a[0],e:a[1],dom:a[2],epi:a[3],chth:!!chth};summonT=0};g.appendChild(b);if(a[0]==='Hermes')b.classList.add('sel')})}
+grid('oly',OLY,false);grid('chth',CHTH,true);
+const og=document.getElementById('off');OFF.forEach((a,i)=>{const b=document.createElement('button');b.innerHTML='<span class="e">'+a[1]+'</span>'+a[0];if(!i)b.classList.add('sel');b.onclick=()=>{og.querySelectorAll('button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');off=a};og.appendChild(b)});
+function sky(){const now=new Date(),d=(now-Date.UTC(2000,0,1,12))/864e5;
+const sunLon=((280.460+0.9856474*d)%360+360)%360,signs=["Aries","Taurus","Gemini","Cancer","Leo","Virgo","Libra","Scorpio","Sagittarius","Capricorn","Aquarius","Pisces"];
+const age=((d-5.0)%29.53059+29.53059)%29.53059,ill=Math.round(50-50*Math.cos(2*Math.PI*age/29.53059));
+const ph=age<1.8?"new":age<7.4?"waxing crescent":age<9.2?"first quarter":age<14.8?"waxing gibbous":age<16.6?"full":age<22.1?"waning gibbous":age<23.9?"last quarter":"waning crescent";
+document.getElementById('sky').textContent='☀️ Sun '+(sunLon%30).toFixed(1)+'° '+signs[Math.floor(sunLon/30)]+' · 🌙 Moon '+ph+', '+ill+'% lit, '+age.toFixed(1)+' days old · '+now.toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'2-digit'})+' Bucksport';
+return{sign:signs[Math.floor(sunLon/30)],ph,ill}}
+const SKY=sky();
+const cv=document.getElementById('cv'),x=cv.getContext('2d');x.imageSmoothingEnabled=false;
+const stars=Array.from({length:70},()=>[Math.floor(Math.random()*260),Math.floor(Math.random()*90)]);
+function draw(t){x.fillStyle=sel.chth?'#0d0818':'#0a1024';x.fillRect(0,0,260,180);
+stars.forEach((s,i)=>{x.fillStyle=(i+t/300)%3<1?'#fff':'#8899cc';x.fillRect(s[0],s[1],2,2)});
+x.fillStyle='#e8e4d0';x.beginPath();x.arc(228,26,11,0,7);x.fill();x.fillStyle=sel.chth?'#0d0818':'#0a1024';x.beginPath();x.arc(228-(SKY.ill/100)*14,26,10,0,7);x.fill();
+x.fillStyle='#1c2a1c';x.fillRect(0,140,260,40);x.fillStyle='#8a7a5c';x.fillRect(95,118,70,10);x.fillRect(105,128,50,14);x.fillStyle='#6a5a40';x.fillRect(100,142,60,6);
+[40,208].forEach(cx=>{x.fillStyle='#cbbfa0';x.fillRect(cx,50,12,92);x.fillRect(cx-3,44,18,6);x.fillRect(cx-3,142,18,6);x.fillStyle='#a99a7c';for(let i=0;i<6;i++)x.fillRect(cx+2+i*2,50,1,92)});
+if(summonT>0){const p=Math.min(1,summonT),fy=118-p*52;
+x.globalAlpha=.35*p;x.fillStyle=sel.chth?'#b48ae0':'#f0d48a';x.beginPath();x.arc(130,fy-16,30+Math.sin(t/200)*4,0,7);x.fill();
+x.globalAlpha=.25+.75*p;x.font='44px serif';x.textAlign='center';x.fillText(sel.e,130,fy);x.globalAlpha=1}
+[-26,26].forEach(dx=>{for(let i=0;i<14;i++){const fx=130+dx+Math.floor(Math.random()*10-5),fh=8+Math.random()*16*(1+summonT);x.fillStyle=['#ff7722','#ffaa33','#ffdd66'][i%3];x.fillRect(fx,118-fh,3,fh)}});
+x.font='18px serif';x.textAlign='center';x.fillText(off[1],130,116);
+requestAnimationFrame(draw)}
+requestAnimationFrame(draw);
+document.getElementById('summon').onclick=()=>{summonT=0;const iv=setInterval(()=>{summonT+=.04;if(summonT>=1)clearInterval(iv)},50);
+const deck=[...CARDS].sort(()=>Math.random()-.5).slice(0,3),pos=["What approaches","What is asked","What remains"];
+const omens=sel.chth?["The gate is not opened for you. It is opened beside you, and that is enough.","Something below has heard its name spoken correctly.","Carry the coin. Do not spend it on fear."]:["A sign will come by an ordinary road. Watch the thresholds.","What you offered is accepted. What you withheld is noticed.","The bright ones answer sideways. Listen for the second meaning."];
+const out=document.getElementById('out');out.style.display='block';
+out.innerHTML='<div class="inv">“'+sel.epi+' — '+sel.name+', '+sel.dom+'.<br>Under a '+SKY.ph+' moon, with '+off[0].toLowerCase()+' laid down,<br>we call, and we wait, and we do not command.”</div>'
++'<div class="cards">'+deck.map((c,i)=>'<div class="card"><span class="e">'+c[1]+'</span><b>'+c[0]+'</b><small>'+pos[i]+'</small></div>').join('')+'</div>'
++'<p style="text-align:center">'+sel.e+' <b>'+sel.name+'</b> '+(sel.chth?'(a power at the gate)':'')+' — '+omens[Math.floor(Math.random()*omens.length)]+'</p>'
++'<p style="text-align:center;opacity:.75">Offering: '+off[1]+' '+off[0]+' · Sky: Sun in '+SKY.sign+', moon '+SKY.ill+'% lit. Record it in the journal; the answer, if any, comes later and sideways.</p>';
+out.scrollIntoView({behavior:'smooth'})};
+</script></body></html>
