@@ -1,0 +1,99 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ealdforn — Monolith Map</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#1a1208;color:#f3e2b3;font-family:Georgia,serif;overflow:hidden}
+#top{display:flex;gap:8px;align-items:center;padding:8px 10px;background:linear-gradient(#8a5a2b,#6b421c);border-bottom:3px solid #3d270e;font-size:14px;flex-wrap:wrap}
+#top b{font-size:17px;letter-spacing:1px}.res{background:#0006;padding:3px 8px;border-radius:4px}
+#goal{width:100%;text-align:center;background:#c9973f;color:#2a1a05;padding:4px;font-size:14px}
+canvas{display:block;width:100vw;height:calc(100dvh - 168px);touch-action:none;image-rendering:pixelated;background:#276b73}
+#pal{display:flex;gap:6px;padding:8px;overflow-x:auto;background:#6b421c;border-top:3px solid #3d270e}
+button{flex:0 0 auto;background:#a87435;color:#fff8e0;border:2px solid #3d270e;border-radius:6px;padding:9px 10px;font:14px Georgia}
+button.sel{background:#e8b84b;color:#2a1a05;border-color:#fff}
+#msg{padding:5px 10px;font-size:13px;background:#2a1a05;min-height:26px}
+</style></head><body>
+<div id="top"><b>🏺 EALDFORN</b><span class="res">🌾 <span id=grain>400</span></span><span class="res">🪙 <span id=gold>1504</span></span><span class="res">👥 <span id=pop>0</span></span><span class="res">⚔️ <span id=army>0</span></span><span class="res" id=date>Aug 3500 BC</span></div>
+<div id="goal">Provide houses with food from a Bazaar — tap a building, tap the land. Drag to pan.</div>
+<canvas id=cv></canvas><div id=msg>Original Ealdforn tiles. Layout studied, no Pharaoh assets.</div>
+<div id=pal></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');let W,H,DPR=Math.min(devicePixelRatio||1,2);
+function rs(){W=cv.clientWidth;H=cv.clientHeight;cv.width=W*DPR;cv.height=H*DPR;x.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',rs);
+const GW=20,GH=16,TW=52,TH=26;let cam={x:0,y:30},sel='house',tick=0,month=7,year=3500;
+let R={grain:400,gold:1504};
+const B={house:{n:'🏠 House',c:20},bazaar:{n:'🧺 Bazaar',c:60},farm:{n:'🌾 Farm',c:40},granary:{n:'🏺 Granary',c:80},temple:{n:'🛕 Temple',c:120},barracks:{n:'⚔️ Barracks',c:100},monument:{n:'🗿 Monument',c:300},road:{n:'🛤️ Road',c:2},erase:{n:'🧹 Clear',c:0}};
+const pal=document.getElementById('pal');
+for(let k in B){let b=document.createElement('button');b.textContent=B[k].n+' '+B[k].c;b.onclick=()=>{sel=k;[...pal.children].forEach(e=>e.classList.remove('sel'));b.classList.add('sel')};if(k=='house')b.classList.add('sel');pal.append(b)}
+let seed=7,rnd=()=> (seed=(seed*1103515245+12345)%2147483648)/2147483648;
+let grid=[];
+for(let j=0;j<GH;j++){grid[j]=[];for(let i=0;i<GW;i++){let river=13+Math.round(Math.sin(j*.55)*1.4);
+ let t=i>=river?'water':i==river-1?'bank':i>=river-4?'flood':i>=7?'grass':'desert';
+ grid[j][i]={t,v:rnd(),b:null}}}
+let units=[],walkers=[];
+function iso(i,j){return{x:cam.x+(i-j)*TW/2,y:cam.y+(i+j)*TH/2}}
+function tileAt(px,py){let a=(px-cam.x)/(TW/2),b=(py-cam.y)/(TH/2);let i=Math.round((a+b)/2),j=Math.round((b-a)/2);
+ return i>=0&&j>=0&&i<GW&&j<GH?{i,j}:null}
+function diamond(cx,cy,col){x.fillStyle=col;x.beginPath();x.moveTo(cx,cy-TH/2);x.lineTo(cx+TW/2,cy);x.lineTo(cx,cy+TH/2);x.lineTo(cx-TW/2,cy);x.fill();x.strokeStyle='#00000022';x.stroke()}
+function box(cx,cy,w,h,c1,c2){x.fillStyle=c2;x.beginPath();x.moveTo(cx-w,cy);x.lineTo(cx,cy+w/2);x.lineTo(cx,cy+w/2-h);x.lineTo(cx-w,cy-h);x.fill();
+ x.fillStyle=c1;x.beginPath();x.moveTo(cx+w,cy);x.lineTo(cx,cy+w/2);x.lineTo(cx,cy+w/2-h);x.lineTo(cx+w,cy-h);x.fill();
+ x.fillStyle='#e8d8a8';x.beginPath();x.moveTo(cx,cy-h-w/2);x.lineTo(cx+w,cy-h);x.lineTo(cx,cy-h+w/2);x.lineTo(cx-w,cy-h);x.fill()}
+function drawB(i,j){let p=iso(i,j),b=grid[j][i].b;if(!b)return;let cx=p.x,cy=p.y;
+ if(b=='road'){diamond(cx,cy,'#c9a86a');return}
+ if(b=='farm'){diamond(cx,cy,'#7fae3f');x.strokeStyle='#d8c84a';for(let k=-2;k<3;k++){x.beginPath();x.moveTo(cx-14,cy+k*4);x.lineTo(cx+14,cy+k*4-7);x.stroke()}return}
+ if(b=='house'){box(cx,cy,15,16,'#c8a06a','#a87f4e');x.fillStyle='#5a3a18';x.fillRect(cx-3,cy-8,6,10);return}
+ if(b=='bazaar'){box(cx,cy,18,12,'#d8b878','#b89458');x.fillStyle='#b33a2a';x.beginPath();x.moveTo(cx-20,cy-12);x.lineTo(cx,cy-24);x.lineTo(cx+20,cy-12);x.lineTo(cx,cy-4);x.fill();x.fillStyle='#f3e2b3';for(let k=-1;k<2;k++)x.fillRect(cx+k*10-3,cy-16,6,4);return}
+ if(b=='granary'){box(cx,cy,16,24,'#e0c890','#c0a468');x.fillStyle='#8a5a2b';x.fillRect(cx-4,cy-14,8,14);return}
+ if(b=='temple'){box(cx,cy,19,20,'#e8dcb8','#cbb98a');for(let k=-2;k<3;k++){x.fillStyle='#fff6d8';x.fillRect(cx+k*8-2,cy-30,4,22)}box(cx,cy-24,20,5,'#c9973f','#a87f2e');return}
+ if(b=='barracks'){box(cx,cy,18,15,'#9a6a4a','#7a5038');x.fillStyle='#7a1f1f';x.fillRect(cx-1,cy-38,2,24);x.beginPath();x.moveTo(cx+1,cy-38);x.lineTo(cx+13,cy-33);x.lineTo(cx+1,cy-28);x.fill();return}
+ if(b=='monument'){box(cx,cy,20,8,'#d8c8a0','#b8a478');box(cx,cy-8,14,8,'#e0d0a8','#c0ac80');box(cx,cy-16,8,34,'#e8dcb8','#cbb98a');
+  x.fillStyle='#c9973f';x.beginPath();x.moveTo(cx,cy-66);x.lineTo(cx+7,cy-50);x.lineTo(cx-7,cy-50);x.fill();return}}
+function person(px,py,c,spear){x.fillStyle='#0005';x.fillRect(px-4,py+6,9,3);
+ x.fillStyle=c;x.fillRect(px-3,py-4,6,10);x.fillStyle='#c98a5a';x.fillRect(px-3,py-10,6,6);
+ x.fillStyle='#2a1a05';x.fillRect(px-3,py+6,2,5);x.fillRect(px+1,py+6,2,5);
+ if(spear){x.strokeStyle='#ddd';x.beginPath();x.moveTo(px+5,py+8);x.lineTo(px+5,py-16);x.stroke()}}
+function draw(){x.clearRect(0,0,W,H);x.fillStyle='#276b73';x.fillRect(0,0,W,H);
+ for(let s=0;s<GW+GH;s++)for(let j=0;j<GH;j++){let i=s-j;if(i<0||i>=GW)continue;let c=grid[j][i],p=iso(i,j);
+  let col=c.t=='water'?(Math.sin(tick*.05+i+j)>0?'#2e7d8a':'#276b73'):c.t=='bank'?'#a88a5e':c.t=='flood'?'#8fae4a':c.t=='grass'?'#b8a860':'#d8bc7a';
+  diamond(p.x,p.y,col);
+  if(c.t=='desert'&&c.v>.82){x.fillStyle='#c9a86a';x.fillRect(p.x-6,p.y-2,12,3)}
+  if((c.t=='grass'||c.t=='flood')&&c.v>.86){x.fillStyle='#4a7a2e';x.fillRect(p.x-1,p.y-9,3,9);x.fillRect(p.x-6,p.y-13,13,5)}
+  drawB(i,j)}
+ let all=[...walkers.map(w=>({...w,k:'w'})),...units.map(u=>({...u,k:'u'}))].sort((a,b)=>(a.i+a.j)-(b.i+b.j));
+ for(let u of all){let p=iso(u.i,u.j);person(p.x,p.y,u.k=='u'?'#7a1f1f':'#e8e0c8',u.k=='u')}
+ requestAnimationFrame(draw)}
+function count(b){let n=0;grid.flat().forEach(c=>{if(c.b==b)n++});return n}
+function hud(){grain.textContent=Math.floor(R.grain);gold.textContent=Math.floor(R.gold);
+ pop.textContent=count('house')*24;army.textContent=units.length;
+ date.textContent=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][month]+' '+year+' BC'}
+function msg(t){document.getElementById('msg').textContent=t}
+[[2,1],[3,1],[2,2],[3,2],[4,2],[2,3],[4,3],[3,4]].forEach(([i,j])=>grid[j][i].b='house');
+[[5,1],[5,2],[5,3],[5,4],[5,5]].forEach(([i,j])=>grid[j][i].b='road');
+grid[2][6].b='bazaar';grid[4][9].b='farm';grid[5][9].b='farm';grid[6][10].b='farm';grid[3][7].b='granary';
+for(let k=0;k<6;k++)walkers.push({i:2+Math.random()*5,j:1+Math.random()*5,ti:5,tj:3});
+let drag=null,moved=false;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y};moved=false});
+cv.addEventListener('pointermove',e=>{if(!drag)return;let dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(Math.abs(dx)+Math.abs(dy)>8)moved=true;if(moved){cam.x=drag.cx+dx;cam.y=drag.cy+dy}});
+cv.addEventListener('pointerup',e=>{let was=moved;drag=null;if(was)return;
+ let r=cv.getBoundingClientRect(),t=tileAt(e.clientX-r.left,e.clientY-r.top);if(!t)return;
+ let c=grid[t.j][t.i];
+ if(sel=='erase'){c.b=null;msg('Cleared.');hud();return}
+ if(c.t=='water'){msg('Too wet, Tribune.');return}
+ if(c.b){msg('Occupied — clear it first.');return}
+ if(R.gold<B[sel].c){msg('Not enough gold. Grain is not gold.');return}
+ R.gold-=B[sel].c;c.b=sel;msg(B[sel].n+' placed at '+t.i+','+t.j);
+ if(sel=='barracks')for(let k=0;k<4;k++)units.push({i:t.i+(k%2),j:t.j+1+Math.floor(k/2),ti:t.i+3,tj:t.j+3});
+ hud()});
+setInterval(()=>{tick++;
+ for(let w of walkers){w.i+=(w.ti-w.i)*.02;w.j+=(w.tj-w.j)*.02;
+  if(Math.abs(w.ti-w.i)<.2){w.ti=2+Math.random()*6;w.tj=1+Math.random()*6}}
+ for(let u of units){u.i+=(u.ti-u.i)*.015;u.j+=(u.tj-u.j)*.015;
+  if(Math.abs(u.ti-u.i)<.3){u.ti=3+Math.random()*8;u.tj=2+Math.random()*10}}
+ if(tick%20==0){month++;if(month>11){month=0;year--}
+  R.grain+=count('farm')*18-count('house')*9;R.gold+=count('bazaar')*7+count('house')*2;
+  if(R.grain<0){R.grain=0;msg('🌾 Famine! Build farms by the floodplain.')}
+  hud()}
+},100);
+rs();cam.x=innerWidth/2;hud();draw();
+</script></body></html>
