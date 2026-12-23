@@ -15,11 +15,11 @@ select,input{font:inherit;width:100%;padding:11px;border-radius:9px;border:2px s
 .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}label{font-size:12px;text-transform:uppercase;letter-spacing:1px}
 #progress{height:16px;background:#100a05;border:1px solid #8a5a2b;border-radius:9px;position:relative;margin-top:8px;overflow:hidden}#progress i{display:block;height:100%;background:#d9a441}#progress span{position:absolute;inset:0;text-align:center;font-size:11px;color:#fff;text-shadow:1px 1px #000;line-height:16px}
 .hidden{display:none!important}.party{display:flex;flex-wrap:wrap;gap:6px}.party span{background:#1c130a;border:1px solid #6b4520;padding:5px 8px;border-radius:20px;font-size:13px}.dead{opacity:.45;text-decoration:line-through}
-footer{text-align:center;opacity:.6;font-size:12px;margin-top:14px}
+#map{height:260px;image-rendering:pixelated;background:#203018}#town{display:none;border-color:#9ed36a;background:#1e2a12}#town h2{margin:0;color:#ffd977}.townBtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}footer{text-align:center;opacity:.6;font-size:12px;margin-top:14px}
 </style></head><body><main>
 <h1>🐇 EALDFORN TRAIL</h1><p class="sub">Same road. Different ages. Don't die stupid.</p>
 <canvas id="scene" width="480" height="230"></canvas>
-<div id="progress"><i style="width:0%"></i><span>Choose your era</span></div>
+<canvas id="map" width="240" height="150"></canvas><div id="progress"><i style="width:0%"></i><span>Choose your era</span></div>
 <section id="setup" class="card"><h2 style="margin-top:0">Choose your era</h2><div class="eras" id="eras"></div>
 <p><label>Party leader</label><input id="leader" value="Matthew" maxlength="18"></p>
 <div class="row"><p><label>Pace</label><select id="pace"><option value="0">Steady</option><option value="1">Grueling</option><option value="-1">Easy</option></select></p>
@@ -29,7 +29,7 @@ footer{text-align:center;opacity:.6;font-size:12px;margin-top:14px}
 <div class="card"><div class="grid" id="stats"></div>
 <div style="margin-top:8px">Health<div class="bar"><i id="healthBar"></i></div>Morale<div class="bar"><i id="moraleBar"></i></div></div>
 <div class="party" id="party"></div></div>
-<div class="card" id="event"><h2 id="evTitle"></h2><div id="evText"></div><div class="choices" id="evChoices"></div></div>
+<div class="card" id="town"><h2 id="townName"></h2><div id="townText"></div><div class="townBtns" id="townBtns"></div></div><div class="card" id="event"><h2 id="evTitle"></h2><div id="evText"></div><div class="choices" id="evChoices"></div></div>
 <div class="actions">
 <button class="big" id="travel">🥾 TRAVEL A DAY</button>
 <button id="hunt">🏹 Hunt / Forage</button><button id="rest">🔥 Rest &amp; Recover</button>
@@ -39,7 +39,7 @@ footer{text-align:center;opacity:.6;font-size:12px;margin-top:14px}
 <div class="card"><b>📜 Journal</b><div id="log"></div></div>
 <button id="restart" style="width:100%;margin-top:10px">↩ Abandon &amp; choose another era</button>
 </section>
-<footer>Ealdforn Studios · v1 prototype · council refines next</footer></main>
+<footer>Ealdforn Studios · v2 pixel map + towns · council refines next</footer></main>
 <script>
 const $=id=>document.getElementById(id),R=(a,b)=>Math.floor(a+Math.random()*(b-a+1)),pick=a=>a[R(0,a.length-1)],clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ERAS={
@@ -82,7 +82,7 @@ $("healthBar").style.width=S.health+"%";$("moraleBar").style.width=S.morale+"%";
 $("party").innerHTML=S.party.map(p=>`<span class="${p.alive?'':'dead'}">${p.alive?'🧑':'💀'} ${p.name}</span>`).join("");
 const pct=Math.round(S.miles/e.dist*100);$("progress").firstElementChild.style.width=pct+"%";$("progress").lastElementChild.textContent=`${e.icon} ${e.from} → ${e.to} · ${pct}%`;
 $("paceBtn").textContent="🐢 Pace: "+["Easy","Steady","Grueling"][S.pace+1];$("rationBtn").textContent="🍞 Rations: "+["Meager","Filling","Feast"][S.rations];
-try{localStorage.setItem("ealdforn-trail",JSON.stringify({eraKey,S}))}catch(err){}draw()}
+drawMap();try{localStorage.setItem("ealdforn-trail",JSON.stringify({eraKey,S}))}catch(err){}draw()}
 function endCheck(){const e=ERAS[eraKey];
 if(S.miles>=e.dist){showEvent("🏆 YOU ARRIVED",`Day ${S.day}. ${S.party.filter(p=>p.alive).length} of ${S.party.length} made it to ${e.to}. Health ${S.health}, morale ${S.morale}, ${S.food} lb left. The road remembers you.`,[["Play another era",()=>{localStorage.removeItem("ealdforn-trail");location.reload()}]]);return true}
 if(S.health<=0){showEvent("💀 THE TRAIL WINS",`Day ${S.day}, ${S.miles} ${e.unit} from ${e.from}. Here lies the party. Somewhere, a rabbit watches.`,[["Try again",()=>{localStorage.removeItem("ealdforn-trail");location.reload()}]]);return true}
@@ -95,14 +95,14 @@ const eat=Math.round([7,13,22][S.rations]*S.party.filter(p=>p.alive).length/3);S
 S.health=clamp(S.health+[-2,-5,-11][S.pace+1]+[-3,1,5][S.rations]+R(-3,3),0,100);
 S.morale=clamp(S.morale+R(-4,3)+[-3,0,4][S.rations],0,100);S.cond=clamp(S.cond-R(0,4),0,100);
 if(S.cond<25&&Math.random()<.4){S.health=clamp(S.health-6,0,100);log("🛠️ The "+ERAS[eraKey].vehicle+" is failing. Repair soon.","bad")}
-gain(miles,0,0,0);log(`Day ${S.day}: <b>+${miles} ${ERAS[eraKey].unit}</b> — ${mark()}. Ate ${eat} lb.`);
+const prevTown=nearestTown().i;gain(miles,0,0,0);log(`Day ${S.day}: <b>+${miles} ${ERAS[eraKey].unit}</b> — ${mark()}. Ate ${eat} lb.`);
 if(S.health<35&&Math.random()<.3){const alive=S.party.filter(p=>p.alive);if(alive.length>1){const v=pick(alive.slice(1));v.alive=false;S.morale=clamp(S.morale-18,0,100);log(`💀 <b>${v.name} has died</b> on the road.`,"bad")}}
-render();if(!endCheck()&&Math.random()<.42){const ev=pick(ERAS[eraKey].events);showEvent(ev[0],ev[1],ev[2])}}
+render();const nt=nearestTown();if(nt.i>prevTown&&S.miles<ERAS[eraKey].dist){openTown(nt)}else if(!endCheck()&&Math.random()<.42){const ev=pick(ERAS[eraKey].events);showEvent(ev[0],ev[1],ev[2])}}
 $("start").onclick=()=>{const e=ERAS[eraKey],leader=$("leader").value.trim()||"You";
-S={day:1,miles:0,food:650,money:160,health:92,morale:80,cond:100,pace:+$("pace").value,rations:+$("rations").value,party:e.crew.map((n,i)=>({name:i===0?leader:n,alive:true}))};
+S={day:1,miles:0,food:650,money:160,health:92,morale:80,cond:100,pace:+$("pace").value,rations:+$("rations").value,atTown:0,party:e.crew.map((n,i)=>({name:i===0?leader:n,alive:true}))};
 $("setup").classList.add("hidden");$("game").classList.remove("hidden");$("log").innerHTML="";
 log(`${e.icon} <b>${e.name}, ${e.year}.</b> ${e.from} → ${e.to}. ${e.dist} ${e.unit} by ${e.vehicle}.`,"omen");
-log("Travel, hunt, rest, trade. Watch food and health. Arrive with somebody alive.");render()};
+openTown(towns()[0]);log("Travel, hunt, rest, trade. Watch food and health. Arrive with somebody alive.");render()};
 $("travel").onclick=travel;
 $("hunt").onclick=()=>{S.day++;const got=R(0,130);S.food+=got;S.health=clamp(S.health-R(0,7),0,100);log(got>25?`🏹 Good hunt: <b>+${got} lb</b>.`:`🏹 Poor hunt: +${got} lb.`,got>25?"good":"");render();endCheck()};
 $("rest").onclick=()=>{S.day++;S.food=Math.max(0,S.food-15);gain(0,R(8,16),R(5,12),0);log("🔥 Rested. Songs and hot food.","good");render()};
@@ -111,6 +111,34 @@ $("repair").onclick=()=>{S.day++;S.cond=clamp(S.cond+R(18,35),0,100);gain(0,2,2,
 $("paceBtn").onclick=()=>{S.pace=S.pace>=1?-1:S.pace+1;render()};
 $("rationBtn").onclick=()=>{S.rations=(S.rations+1)%3;render()};
 $("restart").onclick=()=>{localStorage.removeItem("ealdforn-trail");location.reload()};
+
+const TOWNXY={bronze:[[22,105],[58,82],[96,96],[132,70],[172,84],[216,48]],roman:[[20,42],[62,62],[104,50],[142,78],[182,58],[218,104]],viking:[[20,110],[66,82],[112,96],[168,62],[218,44]],oregon:[[18,62],[58,48],[96,72],[132,92],[168,66],[198,84],[222,52]],silk:[[18,88],[62,64],[104,84],[144,54],[184,76],[220,48]]};
+const RUMORS={bronze:["Sea Peoples burned the next harbor, they say.","A smith in Tyre pays double for ingots.","Rain inland. Rivers will rise."],roman:["Bandits watch the Gaul road at dusk.","Alpine guides raise prices when snow smells near.","Rome pays grain bonuses this year."],viking:["Ravens flew west and did not return.","A whale stranded beyond Faroe.","Ice in the fjords, early this year."],oregon:["Ferry prices double after rain.","A hare was seen watching wagons at dusk.","Good grass past Fort Laramie, if you arrive before frost."],silk:["Wells east of Turpan are sweet this season.","Bandits take tolls, but honor monks.","Samarkand pays triple for glass."]};
+function towns(){return ERAS[eraKey].marks.map((m,i)=>({mile:m[0],name:m[1],x:TOWNXY[eraKey][i][0],y:TOWNXY[eraKey][i][1],i}))}
+function nearestTown(){if(!S)return towns()[0];let t=towns()[0];towns().forEach(x=>{if(S.miles>=x.mile)t=x});return t}
+function openTown(t){S.atTown=t.i;const price=24+t.i*7;
+$("town").style.display="block";$("townName").textContent="🏘️ "+t.name;
+$("townText").innerHTML=`Day ${S.day} · ${t.mile} ${ERAS[eraKey].unit} mark. Smoke, voices, hot food smells. Prices ${t.i>2?"climb out here":"are fair"}.`;
+const acts=[["🪙 Buy 90 lb ("+price+")",()=>buy(90,price)],["🍖 Sell 60 lb (+22)",()=>{if(S.food<60)return "No food to spare.";S.food-=60;S.money+=22;return "Sold to the town store."}],
+["🛏️ Inn rest ("+(14+t.i*4)+")",()=>{const c=14+t.i*4;if(S.money<c)return "Can't afford beds.";S.money-=c;S.day++;gain(0,16,12,-20);return "Beds, baths, gossip. Human again."}],
+["🔨 Smith / shipwright ("+(18+t.i*5)+")",()=>{const c=18+t.i*5;if(S.money<c)return "Smith shakes his head.";S.money-=c;S.cond=100;return ERAS[eraKey].vehicle+" made sound."}],
+["👂 Hear rumors",()=> "“"+pick(RUMORS[eraKey])+"”"],["🥾 Leave town",()=>{S.atTown=-1;$("town").style.display="none";return "Back to the road."}]];
+$("townBtns").innerHTML="";acts.forEach(([label,fn])=>{const b=document.createElement("button");b.textContent=label;b.onclick=()=>{const r=fn();if(r)log(r,"good");render()};$("townBtns").appendChild(b)});
+$("town").scrollIntoView({behavior:"smooth",block:"center"});log("🏘️ Arrived: <b>"+t.name+"</b>","omen")}
+function drawMap(){const c=$("map");if(!c)return;const x=c.getContext("2d"),e=ERAS[eraKey];x.imageSmoothingEnabled=false;
+const pal={bronze:["#c9a15a","#8a6a35","#3e6e8e"],roman:["#6a8f4c","#4c6e38","#3e6e8e"],viking:["#2e5e7a","#24485e","#7fa8c9"],oregon:["#7aa64c","#5d8438","#3e6e8e"],silk:["#d9b878","#b8934f","#8a6a35"]}[eraKey];
+for(let gy=0;gy<15;gy++)for(let gx=0;gx<24;gx++){const n=(gx*7+gy*13+gx*gy)%9;x.fillStyle=n<2?pal[1]:pal[0];x.fillRect(gx*10,gy*10,10,10);
+if(eraKey==="viking"&&n===0){x.fillStyle=pal[2];x.fillRect(gx*10+2,gy*10+4,6,2)}
+if(eraKey!=="viking"&&n===3){x.fillStyle="#24401c";x.fillRect(gx*10+4,gy*10+2,2,6);x.fillRect(gx*10+2,gy*10,6,4)}}
+const ts=towns();x.strokeStyle="#fff3d6";x.lineWidth=2;x.setLineDash([4,3]);x.beginPath();ts.forEach((t,i)=>i?x.lineTo(t.x,t.y):x.moveTo(t.x,t.y));x.stroke();x.setLineDash([]);
+ts.forEach(t=>{const done=S&&S.miles>=t.mile,next=S&&nearestTown().i+1===t.i;
+x.fillStyle=done?"#ffd977":"#f3e5c3";x.fillRect(t.x-4,t.y-3,8,7);x.fillStyle="#b3312a";x.beginPath();x.moveTo(t.x-5,t.y-3);x.lineTo(t.x,t.y-9);x.lineTo(t.x+5,t.y-3);x.fill();
+if(next&&anim%16<9){x.strokeStyle="#fff";x.strokeRect(t.x-8,t.y-12,16,18)}
+x.fillStyle="#14100b";x.font="bold 6px monospace";x.fillText(t.name.split(",")[0].slice(0,12),clamp(t.x-14,2,205),t.y+13)});
+if(S){let px=ts[0].x,py=ts[0].y;for(let i=0;i<ts.length-1;i++){if(S.miles>=ts[i].mile&&S.miles<=ts[i+1].mile){const f=(S.miles-ts[i].mile)/Math.max(1,ts[i+1].mile-ts[i].mile);px=ts[i].x+(ts[i+1].x-ts[i].x)*f;py=ts[i].y+(ts[i+1].y-ts[i].y)*f}}
+if(S.miles>=e.dist){px=ts[ts.length-1].x;py=ts[ts.length-1].y}
+x.font="13px serif";x.fillText(eraKey==="viking"?"⛵":"🐇",px-6,py-10+Math.sin(anim*.3)*1.5)}
+x.fillStyle="rgba(0,0,0,.6)";x.fillRect(4,4,118,13);x.fillStyle="#ffd977";x.font="bold 8px monospace";x.fillText("🗺️ "+e.name.toUpperCase(),7,14)}
 function draw(){const c=$("scene"),x=c.getContext("2d"),e=ERAS[eraKey],t=anim;
 const g=x.createLinearGradient(0,0,0,230);g.addColorStop(0,e.sky[0]);g.addColorStop(1,e.sky[1]);x.fillStyle=g;x.fillRect(0,0,480,230);
 x.fillStyle="#fff3b0";x.beginPath();x.arc(410,42,24,0,7);x.fill();
@@ -131,7 +159,7 @@ for(let i=0;i<4;i++){const a=t*.18+i*1.57;x.beginPath();x.moveTo(wx,30);x.lineTo
 const beast=eraKey==="silk"?"🐪":eraKey==="roman"?"🫏":"🐂";x.font="42px serif";x.fillText(beast,72,28);if(eraKey!=="silk")x.fillText(beast,112,30)}
 x.font="24px serif";x.fillText("🐇",-105,34+Math.sin(t*.4)*4);x.restore();
 x.fillStyle="rgba(0,0,0,.55)";x.fillRect(8,8,260,26);x.fillStyle="#ffd977";x.font="bold 15px Georgia";x.fillText(`${e.icon} ${e.name} · ${e.year}`,14,26)}
-setInterval(()=>{anim++;draw()},90);
-eraBtns();draw();
+setInterval(()=>{anim++;draw();if(anim%4===0)drawMap()},90);
+eraBtns();draw();drawMap();$("map").onclick=ev=>{const r=$("map").getBoundingClientRect(),mx=(ev.clientX-r.left)/r.width*240,my=(ev.clientY-r.top)/r.height*150;let best=towns()[0],bd=1e9;towns().forEach(t=>{const d=(t.x-mx)**2+(t.y-my)**2;if(d<bd){bd=d;best=t}});if(S&&S.miles>=best.mile-30)openTown(best);else log("🗺️ <b>"+best.name+"</b> — "+best.mile+" "+ERAS[eraKey].unit+" mark. Not reached yet.","omen")};
 try{const saved=JSON.parse(localStorage.getItem("ealdforn-trail"));if(saved&&saved.S&&ERAS[saved.eraKey]){eraKey=saved.eraKey;S=saved.S;eraBtns();$("setup").classList.add("hidden");$("game").classList.remove("hidden");log("↩ Journey resumed — day "+S.day+".");render()}}catch(err){}
 </script></body></html>
