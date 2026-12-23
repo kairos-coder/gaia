@@ -1,0 +1,137 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Ealdforn Trail</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:#14100b;color:#f3e5c3;font-family:Georgia,serif}main{max-width:520px;margin:auto;padding:10px 10px 28px}
+h1{margin:4px 0 0;text-align:center;letter-spacing:3px;font-size:30px;color:#ffd977;text-shadow:2px 2px #5a2d0c}.sub{text-align:center;opacity:.85;margin:2px 0 10px;font-style:italic}
+canvas{width:100%;height:230px;display:block;border:3px solid #8a5a2b;border-radius:12px;background:#87b5d6}
+.card{background:#2a1e12;border:2px solid #8a5a2b;border-radius:12px;padding:10px;margin-top:10px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;text-align:center}
+.stat{background:#1c130a;border:1px solid #6b4520;border-radius:9px;padding:7px 2px}.stat b{display:block;font-size:17px;color:#ffd977}.stat span{font-size:10px;text-transform:uppercase;letter-spacing:1px;opacity:.8}
+.bar{height:9px;background:#100a05;border-radius:9px;overflow:hidden;margin:3px 0 7px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#b33,#e8a13a,#6abe30);transition:width .4s}
+button{font:inherit;font-weight:bold;background:linear-gradient(#a86f32,#7a4a1c);color:#fff3d6;border:2px solid #d9a441;border-radius:11px;padding:13px 8px;cursor:pointer;box-shadow:0 3px #3d240d}button:active{transform:translateY(2px);box-shadow:none}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:10px}.big{grid-column:1/-1;font-size:20px;background:linear-gradient(#3f7d2e,#28551c);border-color:#9ed36a;width:100%}
+select,input{font:inherit;width:100%;padding:11px;border-radius:9px;border:2px solid #8a5a2b;background:#fff8e6;color:#241608}
+#log{height:150px;overflow:auto;font-size:14px;line-height:1.45}#log div{border-bottom:1px dotted #6b4520;padding:5px 0}.good{color:#9ed36a}.bad{color:#ff9a7a}.omen{color:#c9a7ff}
+#event{display:none;border-color:#ffd977;background:#3a2810}#event h2{margin:0 0 6px;color:#ffd977}.choices{display:grid;gap:8px;margin-top:9px}
+.eras{display:grid;gap:8px}.era{text-align:left;padding:12px}.era small{display:block;font-weight:normal;opacity:.9;margin-top:3px}.era.sel{outline:3px solid #ffd977}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}label{font-size:12px;text-transform:uppercase;letter-spacing:1px}
+#progress{height:16px;background:#100a05;border:1px solid #8a5a2b;border-radius:9px;position:relative;margin-top:8px;overflow:hidden}#progress i{display:block;height:100%;background:#d9a441}#progress span{position:absolute;inset:0;text-align:center;font-size:11px;color:#fff;text-shadow:1px 1px #000;line-height:16px}
+.hidden{display:none!important}.party{display:flex;flex-wrap:wrap;gap:6px}.party span{background:#1c130a;border:1px solid #6b4520;padding:5px 8px;border-radius:20px;font-size:13px}.dead{opacity:.45;text-decoration:line-through}
+footer{text-align:center;opacity:.6;font-size:12px;margin-top:14px}
+</style></head><body><main>
+<h1>🐇 EALDFORN TRAIL</h1><p class="sub">Same road. Different ages. Don't die stupid.</p>
+<canvas id="scene" width="480" height="230"></canvas>
+<div id="progress"><i style="width:0%"></i><span>Choose your era</span></div>
+<section id="setup" class="card"><h2 style="margin-top:0">Choose your era</h2><div class="eras" id="eras"></div>
+<p><label>Party leader</label><input id="leader" value="Matthew" maxlength="18"></p>
+<div class="row"><p><label>Pace</label><select id="pace"><option value="0">Steady</option><option value="1">Grueling</option><option value="-1">Easy</option></select></p>
+<p><label>Rations</label><select id="rations"><option value="1">Filling</option><option value="0">Meager</option><option value="2">Feast</option></select></p></div>
+<button class="big" id="start">⚔️ BEGIN THE JOURNEY</button></section>
+<section id="game" class="hidden">
+<div class="card"><div class="grid" id="stats"></div>
+<div style="margin-top:8px">Health<div class="bar"><i id="healthBar"></i></div>Morale<div class="bar"><i id="moraleBar"></i></div></div>
+<div class="party" id="party"></div></div>
+<div class="card" id="event"><h2 id="evTitle"></h2><div id="evText"></div><div class="choices" id="evChoices"></div></div>
+<div class="actions">
+<button class="big" id="travel">🥾 TRAVEL A DAY</button>
+<button id="hunt">🏹 Hunt / Forage</button><button id="rest">🔥 Rest &amp; Recover</button>
+<button id="trade">🪙 Trade / Buy Food</button><button id="repair">🛠️ Repair / Tend</button>
+<button id="paceBtn">Pace</button><button id="rationBtn">Rations</button>
+</div>
+<div class="card"><b>📜 Journal</b><div id="log"></div></div>
+<button id="restart" style="width:100%;margin-top:10px">↩ Abandon &amp; choose another era</button>
+</section>
+<footer>Ealdforn Studios · v1 prototype · council refines next</footer></main>
+<script>
+const $=id=>document.getElementById(id),R=(a,b)=>Math.floor(a+Math.random()*(b-a+1)),pick=a=>a[R(0,a.length-1)],clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const ERAS={
+bronze:{icon:"🏺",name:"Bronze Age Migration",year:"c. 1200 BC",from:"Ugarit",to:"Cyprus, a new home",dist:900,unit:"miles",vehicle:"ox-cart",crew:["You","Sister","Bronzesmith","Shepherd","Child"],money:"silver rings",food:"grain & figs",sky:["#f2c879","#c96f3b"],land:"#8a6a35",marks:[[0,"Ugarit, burning behind"],[180,"Amurru coast"],[360,"Byblos"],[540,"Tyre"],[720,"Ships at Sidon"],[900,"Cyprus"]],
+events:[["Sea Peoples on the coast!","Sails crowd the horizon. Smoke behind you.",[["Inland hills",()=>{gain(0,-6,-4,0);return "Hard climbing. You live."}],["Shore road, fast",()=>Math.random()<.55?(gain(35,0,5,0),"You outrun the raiders!"):(gain(10,-14,-8,-15),"Raiders take food and blood.")]]],
+["A bronze hoard","Buried ox-hide ingots. Heavy, valuable. Someone meant to return.",[["Take two",()=>{S.money+=45;gain(0,-3,4,0);return "Wealth for a new forge — if you arrive."}],["Leave it. Omens.",()=>{gain(0,0,6,0);return "The gods note restraint."}]]],
+["Earthquake","The ground rolls. Jars crack, oxen panic.",[["Hold the oxen",()=>{gain(0,-8,0,-10);return "Cart saved, you bruised."}],["Let them run",()=>{gain(-15,0,-6,-20);return "A day lost rounding them up."}]]],
+["Temple granary","Priests trade grain for silver — or labor.",[["Buy grain",()=>buy(90,30)],["Work a day",()=>{S.day++;gain(0,-4,2,70);return "Sweat becomes bread."}]]]]},
+roman:{icon:"🦅",name:"Roman Roads",year:"117 AD",from:"Londinium",to:"Rome",dist:1400,unit:"miles",vehicle:"mule cart",crew:["You","Legionary","Scribe","Cook","Muleteer"],money:"denarii",food:"bread & salt pork",sky:["#a8c8e8","#5a7fa6"],land:"#5d7a3a",marks:[[0,"Londinium"],[250,"Dubris, the Channel"],[500,"Lutetia"],[800,"Lugdunum"],[1100,"Alpine pass"],[1400,"Rome"]],
+events:[["Mansio on the road","Way-station: baths, beds, extortionate soup.",[["Pay & rest",()=>{if(S.money<25)return "No coin, no bed.";S.money-=25;gain(0,14,10,0);return "Clean. Human again."}],["Camp outside",()=>{gain(0,4,0,0);return "Cold, free, alive."}]]],
+["Bandits in Gaul","Three men, one very confident knife.",[["Show the eagle",()=>Math.random()<.6?(gain(0,0,8,0),"They remember Rome. They leave."):(gain(0,-12,-5,-30),"They take food and run.")],["Pay toll",()=>{S.money=Math.max(0,S.money-30);return "Cheaper than bleeding."}]]],
+["Broken milestone","The road forks. The stone lies face-down in mud.",[["Trust the scribe",()=>Math.random()<.7?(gain(20,0,3,0),"Right road!"):(gain(-25,0,-6,0),"Wrong valley. A day gone.")],["Ask a farmer",()=>{gain(0,0,2,-10);return "Directions and an onion."}]]],
+["Alpine snow","The pass closes white. Mules hate this. So do you.",[["Push through",()=>{gain(30,-13,-8,-15);return "Through, frostbitten."}],["Wait it out",()=>{S.day+=2;gain(0,6,2,-40);return "Two days eating stores."}]]]]},
+viking:{icon:"⛵",name:"Viking Crossing",year:"874 AD",from:"Norway",to:"Iceland",dist:1000,unit:"sea-miles",vehicle:"longship",crew:["You","Steersman","Skald","Shipwright","Hound"],money:"hack-silver",food:"dried fish & skyr",sky:["#7fa8c9","#2e4a66"],land:"#1d4e5e",marks:[[0,"Norway fjord"],[200,"Shetland"],[450,"Faroe"],[750,"Open Atlantic"],[1000,"Iceland — land!"]],
+events:[["Storm wall","Black water rises. The shipwright prays to the hull.",[["Run before it",()=>{gain(60,-10,-5,-25);return "Fast and terrifying. You live."}],["Heave to",()=>{gain(5,-5,-8,-10);return "A day of vomiting and prayer."}]]],
+["Ravens!","Flóki's trick: release a raven. If it doesn't return, land is near.",[["Release raven",()=>Math.random()<.65?(gain(40,0,12,0),"It does not return. LAND near!"):(gain(0,0,-4,0),"It returns. Only sea.")],["Save the bird",()=>{gain(0,0,2,0);return "The skald approves."}]]],
+["Whale alongside","Vast and calm. Meat for weeks — or death.",[["Hunt it",()=>Math.random()<.45?(gain(0,-6,8,160),"WHALE! Feast and oil."):(gain(0,-16,-8,-35),"It nearly takes the ship.")],["Let it pass",()=>{gain(0,0,5,0);return "An omen of luck."}]]],
+["Leak below","Water in the bilge. Someone's caulking failed.",[["Bail & tar",()=>{gain(0,-7,0,0);S.cond=clamp(S.cond+15,0,100);return "Sealed. Arms dead."}],["Beach & repair",()=>{S.day++;gain(0,5,3,-20);S.cond=100;return "Hull sound again."}]]]]},
+oregon:{icon:"🐂",name:"Oregon Trail",year:"1848",from:"Bucksport, Maine",to:"Willamette Valley",dist:2800,unit:"miles",vehicle:"covered wagon",crew:["You","Partner","Brother","Sister","Odie the dog"],money:"dollars",food:"bacon & flour",sky:["#f7d774","#7ab648"],land:"#6a8f3c",marks:[[0,"Bucksport, Maine"],[400,"Buffalo"],[800,"Chicago"],[1200,"Independence"],[1700,"Fort Laramie"],[2200,"Snake River"],[2800,"Willamette Valley"]],
+events:[["River crossing","Brown water, fast and cold. The wagon floats — badly.",[["Ford it",()=>Math.random()<.6?(gain(25,0,5,0),"Across! Wet socks, whole wagon."):(gain(5,-12,-8,-70),"Current takes supplies.")],["Pay the ferry",()=>{if(S.money<20)return "Ferry man laughs at empty pockets.";S.money-=20;gain(20,0,4,0);return "Dry and alive."}],["Wait for low water",()=>{S.day+=2;gain(0,5,0,-35);return "Two days. River drops."}]]],
+["Dysentery","It is always dysentery. Someone is very sick.",[["Rest & broth",()=>{S.day++;gain(0,8,-3,-25);return "Slow recovery."}],["Push on",()=>{gain(25,-18,-10,0);return "Miles bought with health."}]]],
+["Broken wagon wheel","CRACK. The wheel folds like a bad argument.",[["Repair it",()=>{S.day++;S.cond=clamp(S.cond+20,0,100);gain(0,-5,0,0);return "Spliced and rolling."}],["Abandon goods, roll light",()=>{gain(20,0,-5,-80);S.cond=clamp(S.cond+10,0,100);return "Lighter. Sadder."}]]],
+["A rabbit at dusk","A snowshoe hare sits in the trail, watching. It does not run. It feels like being known.",[["Follow it a ways",()=>{gain(15,0,12,30);return "Berries and a spring. Mategwas provides."}],["Shoot for supper",()=>{gain(0,0,-8,18);return "Meat. But the night feels colder."}]]]]},
+silk:{icon:"🐪",name:"Silk Road",year:"750 AD",from:"Chang'an",to:"Samarkand",dist:1800,unit:"miles",vehicle:"camel caravan",crew:["You","Translator","Camel-master","Monk","Guard"],money:"dirhams",food:"dates & flatbread",sky:["#f2b879","#a65a3b"],land:"#c2a15a",marks:[[0,"Chang'an"],[350,"Dunhuang"],[700,"Turpan oasis"],[1100,"Taklamakan edge"],[1500,"Kashgar"],[1800,"Samarkand"]],
+events:[["Sandstorm","The sky turns to ground. Camels kneel and refuse the world.",[["Shelter behind camels",()=>{gain(0,-8,-5,-20);return "Buried, breathing, alive."}],["Push for the oasis",()=>Math.random()<.5?(gain(45,0,8,0),"Water! You made it."):(gain(-20,-15,-10,-40),"Lost in the blowing dark.")]]],
+["Caravanserai","Stone walls, well water, merchants from everywhere on Earth.",[["Trade for food",()=>buy(110,35)],["Listen & learn",()=>{gain(0,4,10,0);return "News of safe wells. Morale up."}]]],
+["Bandit toll","Horsemen. Polite. Armed. A toll is expected.",[["Pay",()=>{S.money=Math.max(0,S.money-35);return "Politeness preserved."}],["Monk talks peace",()=>Math.random()<.55?(gain(0,0,10,0),"They bow and ride off."):(gain(0,-10,-6,-50),"Talk failed. Goods taken.")]]],
+["Oasis — mirage?","Green ahead. Real, or the desert lying again?",[["Trust it",()=>Math.random()<.65?(gain(20,10,10,20),"REAL. Palms and water!"):(gain(-10,-8,-10,0),"Sand. Only sand.")],["Stay on route",()=>{gain(15,0,-2,0);return "Discipline over hope."}]]]]}
+};
+let eraKey="oregon",S=null,anim=0;
+function eraBtns(){$("eras").innerHTML=Object.entries(ERAS).map(([k,e])=>`<button class="era ${k===eraKey?'sel':''}" data-era="${k}">${e.icon} <b>${e.name}</b> · ${e.year}<small>${e.from} → ${e.to} · ${e.dist} ${e.unit} · ${e.vehicle} · eats ${e.food}</small></button>`).join("");
+document.querySelectorAll("[data-era]").forEach(b=>b.onclick=()=>{eraKey=b.dataset.era;eraBtns();draw()});}
+function gain(m,h,mo,f){S.miles=clamp(S.miles+m,0,ERAS[eraKey].dist);S.health=clamp(S.health+h,0,100);S.morale=clamp(S.morale+mo,0,100);S.food=Math.max(0,S.food+f)}
+function buy(food,cost){if(S.money<cost)return "Not enough "+ERAS[eraKey].money+".";S.money-=cost;S.food+=food;return `Bought ${food} lb of ${ERAS[eraKey].food}.`}
+function log(t,c=""){const d=document.createElement("div");d.className=c;d.innerHTML=t;$("log").prepend(d)}
+function mark(){let m=ERAS[eraKey].marks[0];ERAS[eraKey].marks.forEach(x=>{if(S.miles>=x[0])m=x});return m[1]}
+function render(){if(!S)return;const e=ERAS[eraKey];
+$("stats").innerHTML=[[S.day,"Day"],[S.miles+" / "+e.dist,e.unit],[mark(),"Where"],[S.food+" lb",e.food],[S.money+" "+e.money,"Purse"],[S.cond+"%",e.vehicle]].map(x=>`<div class="stat"><b>${x[0]}</b><span>${x[1]}</span></div>`).join("");
+$("healthBar").style.width=S.health+"%";$("moraleBar").style.width=S.morale+"%";
+$("party").innerHTML=S.party.map(p=>`<span class="${p.alive?'':'dead'}">${p.alive?'🧑':'💀'} ${p.name}</span>`).join("");
+const pct=Math.round(S.miles/e.dist*100);$("progress").firstElementChild.style.width=pct+"%";$("progress").lastElementChild.textContent=`${e.icon} ${e.from} → ${e.to} · ${pct}%`;
+$("paceBtn").textContent="🐢 Pace: "+["Easy","Steady","Grueling"][S.pace+1];$("rationBtn").textContent="🍞 Rations: "+["Meager","Filling","Feast"][S.rations];
+try{localStorage.setItem("ealdforn-trail",JSON.stringify({eraKey,S}))}catch(err){}draw()}
+function endCheck(){const e=ERAS[eraKey];
+if(S.miles>=e.dist){showEvent("🏆 YOU ARRIVED",`Day ${S.day}. ${S.party.filter(p=>p.alive).length} of ${S.party.length} made it to ${e.to}. Health ${S.health}, morale ${S.morale}, ${S.food} lb left. The road remembers you.`,[["Play another era",()=>{localStorage.removeItem("ealdforn-trail");location.reload()}]]);return true}
+if(S.health<=0){showEvent("💀 THE TRAIL WINS",`Day ${S.day}, ${S.miles} ${e.unit} from ${e.from}. Here lies the party. Somewhere, a rabbit watches.`,[["Try again",()=>{localStorage.removeItem("ealdforn-trail");location.reload()}]]);return true}
+if(S.food<=0){S.health=clamp(S.health-12,0,100);log("⚠️ <b>STARVING.</b> Hunt, trade, or die.","bad")}return false}
+function showEvent(title,text,choices){$("event").style.display="block";$("evTitle").textContent=title;$("evText").innerHTML=text;$("evChoices").innerHTML="";
+choices.forEach(([label,fn])=>{const b=document.createElement("button");b.textContent=label;b.onclick=()=>{const r=fn();if(r)log(r);$("event").style.display="none";render();if(S.miles<ERAS[eraKey].dist&&S.health>0)endCheck()};$("evChoices").appendChild(b)});
+$("event").scrollIntoView({behavior:"smooth",block:"center"})}
+function travel(){if(endCheck())return;S.day++;const sf=ERAS[eraKey].dist/1400,base=[14,22,34][S.pace+1]*sf,miles=Math.round(R(base*.8,base*1.25));
+const eat=Math.round([7,13,22][S.rations]*S.party.filter(p=>p.alive).length/3);S.food=Math.max(0,S.food-eat);
+S.health=clamp(S.health+[-2,-5,-11][S.pace+1]+[-3,1,5][S.rations]+R(-3,3),0,100);
+S.morale=clamp(S.morale+R(-4,3)+[-3,0,4][S.rations],0,100);S.cond=clamp(S.cond-R(0,4),0,100);
+if(S.cond<25&&Math.random()<.4){S.health=clamp(S.health-6,0,100);log("🛠️ The "+ERAS[eraKey].vehicle+" is failing. Repair soon.","bad")}
+gain(miles,0,0,0);log(`Day ${S.day}: <b>+${miles} ${ERAS[eraKey].unit}</b> — ${mark()}. Ate ${eat} lb.`);
+if(S.health<35&&Math.random()<.3){const alive=S.party.filter(p=>p.alive);if(alive.length>1){const v=pick(alive.slice(1));v.alive=false;S.morale=clamp(S.morale-18,0,100);log(`💀 <b>${v.name} has died</b> on the road.`,"bad")}}
+render();if(!endCheck()&&Math.random()<.42){const ev=pick(ERAS[eraKey].events);showEvent(ev[0],ev[1],ev[2])}}
+$("start").onclick=()=>{const e=ERAS[eraKey],leader=$("leader").value.trim()||"You";
+S={day:1,miles:0,food:650,money:160,health:92,morale:80,cond:100,pace:+$("pace").value,rations:+$("rations").value,party:e.crew.map((n,i)=>({name:i===0?leader:n,alive:true}))};
+$("setup").classList.add("hidden");$("game").classList.remove("hidden");$("log").innerHTML="";
+log(`${e.icon} <b>${e.name}, ${e.year}.</b> ${e.from} → ${e.to}. ${e.dist} ${e.unit} by ${e.vehicle}.`,"omen");
+log("Travel, hunt, rest, trade. Watch food and health. Arrive with somebody alive.");render()};
+$("travel").onclick=travel;
+$("hunt").onclick=()=>{S.day++;const got=R(0,130);S.food+=got;S.health=clamp(S.health-R(0,7),0,100);log(got>25?`🏹 Good hunt: <b>+${got} lb</b>.`:`🏹 Poor hunt: +${got} lb.`,got>25?"good":"");render();endCheck()};
+$("rest").onclick=()=>{S.day++;S.food=Math.max(0,S.food-15);gain(0,R(8,16),R(5,12),0);log("🔥 Rested. Songs and hot food.","good");render()};
+$("trade").onclick=()=>showEvent("🪙 Trade","80 lb of "+ERAS[eraKey].food+" for 30 "+ERAS[eraKey].money+"?",[["Buy 80 lb",()=>buy(80,30)],["Sell 60 lb for 25",()=>{if(S.food<60)return "Not enough food to sell.";S.food-=60;S.money+=25;return "Sold."}],["Walk away",()=>"No deal."]]);
+$("repair").onclick=()=>{S.day++;S.cond=clamp(S.cond+R(18,35),0,100);gain(0,2,2,-10);log("🛠️ Tended the "+ERAS[eraKey].vehicle+". Condition "+S.cond+"%.");render()};
+$("paceBtn").onclick=()=>{S.pace=S.pace>=1?-1:S.pace+1;render()};
+$("rationBtn").onclick=()=>{S.rations=(S.rations+1)%3;render()};
+$("restart").onclick=()=>{localStorage.removeItem("ealdforn-trail");location.reload()};
+function draw(){const c=$("scene"),x=c.getContext("2d"),e=ERAS[eraKey],t=anim;
+const g=x.createLinearGradient(0,0,0,230);g.addColorStop(0,e.sky[0]);g.addColorStop(1,e.sky[1]);x.fillStyle=g;x.fillRect(0,0,480,230);
+x.fillStyle="#fff3b0";x.beginPath();x.arc(410,42,24,0,7);x.fill();
+x.fillStyle="rgba(255,255,255,.85)";for(let i=0;i<4;i++){const cx=((i*150-t*.3)%560+560)%560-40;x.beginPath();x.ellipse(cx,35+i*14,34,11,0,0,7);x.fill()}
+x.fillStyle="rgba(0,0,0,.28)";for(let i=0;i<6;i++){const mx=((i*120-t*.7)%720+720)%720-120;x.beginPath();x.moveTo(mx,165);x.lineTo(mx+65,75+(i%3)*18);x.lineTo(mx+130,165);x.fill()}
+x.fillStyle=e.land;x.fillRect(0,165,480,65);
+if(eraKey==="viking"){x.strokeStyle="rgba(255,255,255,.7)";x.lineWidth=3;for(let i=0;i<8;i++){const wx=i*70-(t*2%70);x.beginPath();x.moveTo(wx,185+(i%3)*14);x.lineTo(wx+34,185+(i%3)*14);x.stroke()}}
+else{x.fillStyle="rgba(0,0,0,.35)";for(let i=0;i<10;i++)x.fillRect(((i*57-t*2.2)%570+570)%570-40,196+(i%3)*10,26,5);
+x.fillStyle="#24401c";for(let i=0;i<7;i++){const tx=((i*83-t*1.6)%580+580)%580-50;x.fillRect(tx,138,7,34);x.beginPath();x.moveTo(tx-16,142);x.lineTo(tx+3,105);x.lineTo(tx+22,142);x.fill()}}
+const bob=Math.sin(t*.25)*3;x.save();x.translate(150,158+bob);
+if(eraKey==="viking"){x.fillStyle="#6b3d1c";x.beginPath();x.moveTo(-75,22);x.quadraticCurveTo(0,48,82,18);x.lineTo(66,34);x.quadraticCurveTo(0,58,-58,36);x.fill();
+x.fillRect(-3,-72,6,96);x.fillStyle="#b3312a";x.fillRect(3,-72,52,58);x.fillStyle="#f3e5c3";for(let i=0;i<3;i++)x.fillRect(3,-72+i*20,52,9);
+x.strokeStyle="#3d240d";x.lineWidth=5;x.beginPath();x.moveTo(78,20);x.quadraticCurveTo(96,-8,84,-28);x.stroke()}
+else{x.fillStyle="#7a4a1c";x.fillRect(-58,-8,118,34);x.fillStyle=eraKey==="oregon"?"#f3e5c3":eraKey==="roman"?"#b3312a":"#d9b878";
+x.beginPath();x.moveTo(-58,-8);x.quadraticCurveTo(0,-58,60,-8);x.fill();x.strokeStyle="#5a3410";x.stroke();
+x.fillStyle="#2a1a0a";[-38,38].forEach(wx=>{x.beginPath();x.arc(wx,30,17,0,7);x.fill();x.strokeStyle="#d9a441";x.lineWidth=3;
+for(let i=0;i<4;i++){const a=t*.18+i*1.57;x.beginPath();x.moveTo(wx,30);x.lineTo(wx+Math.cos(a)*15,30+Math.sin(a)*15);x.stroke()}});
+const beast=eraKey==="silk"?"🐪":eraKey==="roman"?"🫏":"🐂";x.font="42px serif";x.fillText(beast,72,28);if(eraKey!=="silk")x.fillText(beast,112,30)}
+x.font="24px serif";x.fillText("🐇",-105,34+Math.sin(t*.4)*4);x.restore();
+x.fillStyle="rgba(0,0,0,.55)";x.fillRect(8,8,260,26);x.fillStyle="#ffd977";x.font="bold 15px Georgia";x.fillText(`${e.icon} ${e.name} · ${e.year}`,14,26)}
+setInterval(()=>{anim++;draw()},90);
+eraBtns();draw();
+try{const saved=JSON.parse(localStorage.getItem("ealdforn-trail"));if(saved&&saved.S&&ERAS[saved.eraKey]){eraKey=saved.eraKey;S=saved.S;eraBtns();$("setup").classList.add("hidden");$("game").classList.remove("hidden");log("↩ Journey resumed — day "+S.day+".");render()}}catch(err){}
+</script></body></html>
