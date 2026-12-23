@@ -24,6 +24,13 @@ button.dest{text-align:left;font-size:13px}
 h3{color:#8fb8d8;font-size:13px;letter-spacing:2px;margin:14px 0 6px}
 #event{background:#1a0f24;border:2px solid #a05ee0;border-radius:10px;padding:10px;display:none;margin:8px 0}
 #event h3{color:#d8a8ff;margin-top:0}
+#term{background:#020604;border:2px solid #2e7d4f;border-radius:8px;padding:8px;margin:8px 0;font-size:13px}
+#termOut{color:#7ef0a1;min-height:54px;line-height:1.5;white-space:pre-wrap}
+#cmdRow{display:flex;gap:6px;margin-top:6px}
+#cmd{flex:1;background:#000;color:#7ef0a1;border:1px solid #2e7d4f;border-radius:6px;padding:11px;font:inherit;min-width:0}
+#cmdGo{padding:11px 16px;min-height:44px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chips button{padding:7px 11px;min-height:36px;font-size:12.5px;border-radius:16px;background:#0a1f14;border-color:#2e7d4f;color:#a8f0c1}
 footer{color:#557;font-size:11px;text-align:center;padding:14px}
 </style></head><body><div id="app">
 <h1>👍 GALAXY THUMB</h1>
@@ -44,6 +51,11 @@ footer{color:#557;font-size:11px;text-align:center;padding:14px}
 <button id="bRest">🛏️ Sleep rough</button>
 <button id="bGuide" class="big">📖 Consult the Roam Index (reliability roll)</button>
 </div>
+<h3>⌨️ TERMINAL — TYPE OR TAP</h3>
+<div id="term"><div id="termOut">&gt; The Roam Index hums. Type HELP, or tap a verb, then a noun.</div>
+<div class="chips" id="verbs"></div><div class="chips" id="nouns"></div>
+<div id="cmdRow"><input id="cmd" placeholder="thumb to brine hollow" autocomplete="off"><button id="cmdGo">↵</button></div>
+<div style="color:#557;font-size:11px;margin-top:5px" id="saveNote">autosave on · no dead ends: the galaxy always feeds a thumb eventually</div></div>
 <div id="log"></div>
 <footer>Keep your towel close. Rides are free; waiting isn't. · Ealdforn</footer>
 </div>
@@ -89,7 +101,7 @@ function render(){
  $("dests").innerHTML=adj[S.at].map(function(id){const d=NODES[id];const seen=S.seen.includes(id);return '<button class="dest" onclick="thumb('+id+')">👍 '+d.name+(seen?"":" · new")+'<br><small style="color:#8fb8d8">'+(d.id===10?"the end of the road":"thumb it")+"</small></button>"}).join("");
  $("bTowel").disabled=S.towel||S.credits<25;$("bEat").disabled=S.credits<8;
  draw();save();
- if(S.health<=0&&!S.over){S.over=true;log("💀 Rescued by Sister Static, retired to soup duty. The Guide adds a footnote.");addReset()}
+ if(S.health<=0){S.health=40;S.food=Math.max(S.food,40);S.at=6;if(!S.seen.includes(6))S.seen.push(6);log("🛟 Sister Static fishes you out, feeds you soup, and sends you on. No dead ends. (health 40, at Sister Static)")}
  if(S.at===10&&!S.over){S.over=true;log("🏆 THE QUIET HARBOR. "+S.days+" days, "+S.credits+"cr left, towel "+(S.towel?"in hand":"regrettably absent")+". Mostly restful.");addReset()}
 }
 function addReset(){const b=document.createElement("button");b.className="big";b.textContent="↻ New journey";b.onclick=function(){localStorage.removeItem("galaxy-thumb");location.reload()};$("dests").appendChild(b)}
@@ -133,6 +145,57 @@ $("bGuide").onclick=function(){
  else if(roll<=rel){log("🎲 Reliability roll "+roll+" vs "+rel+"% — entry holds. Index tip: "+TIP[n.id]);S.morale=Math.min(100,S.morale+3)}
  else{log("🎲 Reliability roll "+roll+" vs "+rel+"% — entry misleads you. The Index swears the soup here is free. It is not. (-6cr, -3 morale)");S.credits=Math.max(0,S.credits-6);S.morale=Math.max(0,S.morale-3)}
  render()};
+
+// ---- Infocom-style parser: typed input + clickable verbs/nouns ----
+const VERBS=["thumb to","go to","work","eat","buy towel","rest","consult guide","hint","look","inventory","help"];
+let pendingVerb="";
+function tout(m){$("termOut").textContent="> "+m;log("⌨️ "+m)}
+function chips(){
+ $("verbs").innerHTML=VERBS.map(function(v){return '<button onclick="tapVerb(\''+v+'\')">'+v+'</button>'}).join("");
+ const nouns=adj[S.at].map(function(id){return NODES[id].name}).concat(["towel","guide","soup"]);
+ $("nouns").innerHTML=nouns.map(function(n){return '<button onclick="tapNoun(\''+n.replace(/'/g,"")+'\')">'+n+'</button>'}).join("");
+}
+window.tapVerb=function(v){pendingVerb=v;$("cmd").value=v+" ";$("cmd").focus();if(["work","eat","rest","hint","look","inventory","help","consult guide","buy towel"].includes(v))parse(v)};
+window.tapNoun=function(n){const c=(pendingVerb?pendingVerb+" ":"thumb to ")+n;$("cmd").value=c;parse(c)};
+function nextHop(){ // BFS to Quiet Harbor (10)
+ const prev={[S.at]:null},q=[S.at];
+ while(q.length){const cur=q.shift();if(cur===10)break;adj[cur].forEach(function(n){if(!(n in prev)){prev[n]=cur;q.push(n)}})}
+ if(!(10 in prev))return null;let cur=10;while(prev[cur]!==S.at&&prev[cur]!==null)cur=prev[cur];return cur;
+}
+function hint(){
+ if(S.at===10)return "You are at the Quiet Harbor. Rest. You won the road.";
+ if(!S.towel&&S.credits>=25)return "Buy the towel here (BUY TOWEL). It pays for itself in bottled weather.";
+ if(S.food<30&&S.credits>=8)return "Eat before you thumb (EAT). Hunger is the only real enemy.";
+ if(S.credits<8)return "Work an odd job (WORK). Credits always come back; that's the no-dead-ends promise.";
+ if(S.health<35)return "Rest (REST) before the next ride. Sister Static rescues the fallen, but soup duty costs days.";
+ const hop=nextHop();return "Thumb to "+NODES[hop].name+" — shortest road to the Quiet Harbor. Consult the Index first if its reliability scares you.";
+}
+function parse(raw){
+ const s=(raw||"").toLowerCase().trim().replace(/\s+/g," ");if(!s)return;
+ pendingVerb="";
+ if(s==="help"||s==="verbs")return tout("Verbs: THUMB TO <port> · WORK · EAT · BUY TOWEL · REST · CONSULT GUIDE · HINT · LOOK · INVENTORY. Tap chips if typing is work.");
+ if(s==="hint")return tout("💡 "+hint());
+ if(s==="look"||s==="where")return tout(NODES[S.at].name+". "+NODES[S.at].guide+" Exits by thumb: "+adj[S.at].map(function(i){return NODES[i].name}).join(", ")+".");
+ if(s==="inventory"||s==="i")return tout("You carry: "+S.credits+"cr, food "+S.food+", health "+S.health+", morale "+S.morale+", "+(S.towel?"a towel (magnificent)":"no towel (fix that)")+", the Roam Index ("+S.corr.length+" corrections filed).");
+ if(s==="work"||s==="odd job"){$("bWork").click();return tout("You work. The Index notes: honest pay, eventually.")}
+ if(s==="eat"||s==="eat soup"||s==="soup"){if(S.credits<8)return tout("No credits for a meal. WORK first — the galaxy always has odd jobs.");$("bEat").click();return tout("You eat. Somewhere, a soup contract goes unsigned.")}
+ if(s.includes("towel")){if(S.towel)return tout("You already own a towel. The galaxy respects you.");if(S.credits<25)return tout("A towel is 25cr; you have "+S.credits+". WORK a day or two.");$("bTowel").click();return tout("Towel acquired. You are now a person to be reckoned with.")}
+ if(s==="rest"||s==="sleep"){$("bRest").click();return tout("You sleep rough and wake mostly yourself.")}
+ if(s.includes("guide")||s.includes("index")||s==="consult"){$("bGuide").click();return tout("You consult the Roam Index. Reliability roll logged above.")}
+ const m=s.match(/^(thumb to|go to|thumb|go|travel to|ride to|hitch to)\s+(.+)$/);
+ if(m){
+   const target=m[2].replace(/^the /,"");
+   const dest=NODES.find(function(n){return n.name.toLowerCase().replace(/^the /,"").includes(target)||target.includes(n.name.toLowerCase().replace(/^the /,""))});
+   if(!dest)return tout("No port by that name in the Index. Exits: "+adj[S.at].map(function(i){return NODES[i].name}).join(", ")+".");
+   if(dest.id===S.at)return tout("You are already in "+dest.name+". The thumb rests.");
+   if(!adj[S.at].includes(dest.id)){const hop=nextHop();return tout(dest.name+" isn't a direct ride from here. Roads run through "+adj[S.at].map(function(i){return NODES[i].name}).join(" / ")+". (HINT knows the way.)")}
+   tout("Thumb out toward "+dest.name+"…");thumb(dest.id);chips();return;
+ }
+ tout("The Index doesn't parse '"+s+"'. Try HELP, HINT, or tap a verb chip. No penalty — parsers should be kind.");
+}
+$("cmdGo").onclick=function(){parse($("cmd").value);$("cmd").value="";chips()};
+$("cmd").addEventListener("keydown",function(e){if(e.key==="Enter")$("cmdGo").click()});
+const _render=render;render=function(){_render();chips();$("saveNote").textContent="autosaved · day "+S.days+" · "+S.corr.length+" corrections · no dead ends"};
 log("👍 Port Sable. Thumb out. The Quiet Harbor is ten ports of weather away.");
 render();
 </script></body></html>
