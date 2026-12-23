@@ -21,9 +21,12 @@ canvas{image-rendering:pixelated;width:min(100%,520px);border:1px solid #445;bor
 .card .e{font-size:36px}.card small{opacity:.7}
 @keyframes flip{from{transform:rotateY(90deg)}to{transform:none}}
 .inv{font-style:italic;font-size:18px;text-align:center;color:#ffe9a8}
+#quest,#mono,#journal{background:#121830;border:1px solid #f0d48a66;border-radius:12px;padding:16px;margin:14px 0;line-height:1.55;display:none}
+#quest button,#mono button{width:100%;padding:12px;margin-top:10px}
+.stone{border-left:3px solid #f0d48a;padding:4px 10px;margin:6px 0;background:#ffffff08}
 .note{font-size:13px;opacity:.65;text-align:center;padding:18px}
 </style></head><body>
-<header><h1>🏺 THE SUMMONING ALTAR</h1><div class="sub">Gaia · choose whom you call, bring an offering, read the sky</div></header>
+<header><h1>🏺 THE SUMMONING ALTAR</h1><div class="sub">Gaia · call, receive a quest, lay a stone — the Monolith grows</div></header>
 <div id="sky">reading the actual sky…</div>
 <main>
 <h2>Ⅰ · THE TWELVE OLYMPIANS</h2><div class="grid" id="oly"></div>
@@ -31,7 +34,7 @@ canvas{image-rendering:pixelated;width:min(100%,520px);border:1px solid #445;bor
 <h2>Ⅲ · THE OFFERING</h2><div class="grid" id="off"></div>
 <div id="altarWrap"><canvas id="cv" width="260" height="180"></canvas></div>
 <button id="summon">🔥 PERFORM THE INVOCATION</button>
-<div id="out"></div>
+<div id="out"></div><div id="quest"></div><div id="mono"></div><div id="journal"></div>
 <div class="note">A respectful simulation and work of imagination inside Gaia. It claims no real summoning — the cards show the weather around a question, not a verdict. <a href="../" style="color:#f0d48a">← Gaia</a> · <a href="../olympians/" style="color:#f0d48a">Olympian sources</a> · <a href="../trail/" style="color:#f0d48a">Trail</a></div>
 </main>
 <script>
@@ -50,6 +53,33 @@ const ph=age<1.8?"new":age<7.4?"waxing crescent":age<9.2?"first quarter":age<14.
 document.getElementById('sky').textContent='☀️ Sun '+(sunLon%30).toFixed(1)+'° '+signs[Math.floor(sunLon/30)]+' · 🌙 Moon '+ph+', '+ill+'% lit, '+age.toFixed(1)+' days old · '+now.toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'2-digit'})+' Bucksport';
 return{sign:signs[Math.floor(sunLon/30)],ph,ill}}
 const SKY=sky();
+
+const QUESTS={Zeus:"Keep one oath today, out loud, before sunset.",Hera:"Tend the household: one repair, one kind word, no score kept.",Poseidon:"Go to real water. Stand there one full minute.",Demeter:"Feed somebody. Grain given away counts double.",Athena:"Finish the clever thing you have been avoiding.",Apollo:"Measure something true and write the number down.",Artemis:"Walk where it is wild, even briefly. Leave nothing.",Ares:"Do the hard physical thing. No enemy required.",Aphrodite:"Tell somebody they are beautiful, and mean the specific part.",Hephaestus:"Make or mend one thing with your hands.",Hermes:"Carry a message / take the road: travel in Trail or Hitchhiker today.",Dionysus:"Share a drink and a story. Let the mask slip kindly.",Hades:"Name one dead thing you are still carrying. Set it down on paper.",Persephone:"Plant or tend something green; return is a practice.",Hecate:"At a crossroads, choose. Do not look back three times.",Thanatos:"Rest without earning it first.",Hypnos:"Sleep early. The quest is surrender.",Melinoe:"Write the dream down before it evaporates.",Charon:"Pay a small debt or fare for somebody else.","The Erinyes":"Make one amends, however small, today."};
+QUESTS["Melinoë"]=QUESTS.Melinoe;
+const INSC={Zeus:"THE SKY WITNESSED",Hera:"THE HOUSE HELD",Poseidon:"THE SALT ROAD OPENED",Demeter:"GRAIN IS NOT GOLD",Athena:"CLEAR COUNSEL",Apollo:"KNOW THE MEASURE",Artemis:"THE WILD REMEMBERS",Ares:"SHIELDS HELD",Aphrodite:"LOVE LOOSENED THE KNOT",Hephaestus:"MADE BY HAND",Hermes:"THE ROAD ANSWERED",Dionysus:"THE VINE LOOSENED","Hades":"THE GATE STOOD BESIDE","Persephone":"SHE RETURNS","Hecate":"THREE ROADS, ONE CHOICE","Thanatos":"GENTLY CARRIED","Hypnos":"REST WAS GIVEN","Melinoë":"THE DARK WAS NAMED","Charon":"THE COIN WAS READY","The Erinyes":"IT WAS REMEMBERED, AND ANSWERED"};
+const STAGES=["bare earth","Foundation","First Course","Second Course","Rising Shaft","Inscribed Shaft","High Shaft","Crowned Shaft","Capstone — the Monolith stands"];
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+function stageOf(n){return n===0?0:n<3?1:n<6?2:n<10?3:n<15?4:n<21?5:n<28?6:n<36?7:8}
+function renderMono(){const m=load('gaia-monolith',{stones:[]}),st=stageOf(m.stones.length),el=document.getElementById('mono');el.style.display='block';
+el.innerHTML='<h2>🗿 THE MONOLITH — Stage '+st+': '+STAGES[st]+'</h2><p>'+m.stones.length+' stone'+(m.stones.length==1?'':'s')+' laid. Every deity called adds a stone and an inscription; it persists in this browser and grows on the altar canvas. Next stage at '+([0,1,3,6,10,15,21,28,36][st+1]||'—')+' stones.</p>'
++(m.stones.length?m.stones.slice().reverse().map(x=>'<div class="stone">'+x.e+' <b>'+x.deity+'</b> · '+x.date+'<br>“'+x.inscription+'” <small style="opacity:.65">offering: '+x.offering+'</small></div>').join(''):'<p>No stones yet. Perform an invocation and the first stone is laid.</p>')}
+function renderQuest(){const b=load('gaia-blessing',null),el=document.getElementById('quest');if(!b){el.style.display='none';return}el.style.display='block';
+el.innerHTML='<h2>'+b.e+' '+b.deity.toUpperCase()+' ANSWERS — QUEST FOR '+b.date+'</h2><p style="font-size:18px">'+b.quest+'</p><p>Blessing active today: <b>'+b.buff+'</b> — it travels with you into <a href="../trail/" style="color:#f0d48a">Trail</a> (+60 food, +10 morale), <a href="../hitchhiker/" style="color:#f0d48a">Galaxy Thumb</a> (+25 credits, +20 food) and <a href="../monolith-map/" style="color:#f0d48a">Monolith Map</a> (+150 grain, +50 gold), once per game per blessing.</p>'
++(b.done?'<p>✅ Quest complete. The blessing is sealed in the journal.</p>':'<button id="qdone">✅ I DID IT — SEAL THE QUEST</button>');
+const q=document.getElementById('qdone');if(q)q.onclick=()=>{b.done=true;save('gaia-blessing',b);const j=load('gaia-journal',[]);j.push({date:today(),text:'Quest sealed for '+b.deity+': '+b.quest});save('gaia-journal',j);renderQuest();renderJournal()}}
+function renderJournal(){const j=load('gaia-journal',[]),el=document.getElementById('journal');if(!j.length){el.style.display='none';return}el.style.display='block';
+el.innerHTML='<h2>📜 JOURNAL OF CALLINGS</h2>'+j.slice().reverse().slice(0,20).map(x=>'<div class="stone"><small style="opacity:.65">'+x.date+'</small> '+x.text+'</div>').join('')}
+function layStone(){const m=load('gaia-monolith',{stones:[]});
+if(m.stones.some(x=>x.deity===sel.name&&x.date===today()))return 'already';
+m.stones.push({deity:sel.name,e:sel.e,date:today(),inscription:INSC[sel.name]||'A STONE WAS LAID',offering:off[0]});save('gaia-monolith',m);return 'laid'}
+function drawMonolith(){const m=load('gaia-monolith',{stones:[]}),n=m.stones.length;if(!n)return;
+const h=Math.min(96,10+n*4),w=26;x.fillStyle='#3a3428';x.fillRect(14,142-h-6,w+8,6);
+for(let i=0;i<Math.min(n,18);i++){const yy=142-(i+1)*(h/Math.min(n,18));x.fillStyle=i%2?'#8a7a5c':'#a08a64';x.fillRect(18,yy,w,h/Math.min(n,18)-1)}
+x.fillStyle='#f0d48a';x.font='11px serif';x.textAlign='center';x.fillText('🗿 '+n,31,142-h-12);
+const last=m.stones[n-1];x.font='16px serif';x.fillText(last.e,31,142-h-24)}
+
 const cv=document.getElementById('cv'),x=cv.getContext('2d');x.imageSmoothingEnabled=false;
 const stars=Array.from({length:70},()=>[Math.floor(Math.random()*260),Math.floor(Math.random()*90)]);
 function draw(t){x.fillStyle=sel.chth?'#0d0818':'#0a1024';x.fillRect(0,0,260,180);
@@ -60,6 +90,7 @@ x.fillStyle='#1c2a1c';x.fillRect(0,140,260,40);x.fillStyle='#8a7a5c';x.fillRect(
 if(summonT>0){const p=Math.min(1,summonT),fy=118-p*52;
 x.globalAlpha=.35*p;x.fillStyle=sel.chth?'#b48ae0':'#f0d48a';x.beginPath();x.arc(130,fy-16,30+Math.sin(t/200)*4,0,7);x.fill();
 x.globalAlpha=.25+.75*p;x.font='44px serif';x.textAlign='center';x.fillText(sel.e,130,fy);x.globalAlpha=1}
+drawMonolith();
 [-26,26].forEach(dx=>{for(let i=0;i<14;i++){const fx=130+dx+Math.floor(Math.random()*10-5),fh=8+Math.random()*16*(1+summonT);x.fillStyle=['#ff7722','#ffaa33','#ffdd66'][i%3];x.fillRect(fx,118-fh,3,fh)}});
 x.font='18px serif';x.textAlign='center';x.fillText(off[1],130,116);
 requestAnimationFrame(draw)}
@@ -72,5 +103,11 @@ out.innerHTML='<div class="inv">“'+sel.epi+' — '+sel.name+', '+sel.dom+'.<br
 +'<div class="cards">'+deck.map((c,i)=>'<div class="card"><span class="e">'+c[1]+'</span><b>'+c[0]+'</b><small>'+pos[i]+'</small></div>').join('')+'</div>'
 +'<p style="text-align:center">'+sel.e+' <b>'+sel.name+'</b> '+(sel.chth?'(a power at the gate)':'')+' — '+omens[Math.floor(Math.random()*omens.length)]+'</p>'
 +'<p style="text-align:center;opacity:.75">Offering: '+off[1]+' '+off[0]+' · Sky: Sun in '+SKY.sign+', moon '+SKY.ill+'% lit. Record it in the journal; the answer, if any, comes later and sideways.</p>';
+const laid=layStone(),buff=sel.name+'\'s blessing';
+save('gaia-blessing',{id:today()+'-'+sel.name,deity:sel.name,e:sel.e,date:today(),quest:QUESTS[sel.name]||'Do one true thing today.',buff:buff,done:false});
+const j=load('gaia-journal',[]);j.push({date:today(),text:'Called '+sel.name+' with '+off[0]+'. '+(laid==='laid'?'A stone was laid: “'+(INSC[sel.name]||'')+'”':'Stone already laid today; the Monolith remembers.')+' Quest given.'});save('gaia-journal',j);
+out.innerHTML+='<p style="text-align:center"><b>'+(laid==='laid'?'🗿 A stone is laid in the Monolith.':'🗿 '+sel.name+'\'s stone already stands today.')+'</b> Quest and blessing below — they do something now.</p>';
+renderMono();renderQuest();renderJournal();
 out.scrollIntoView({behavior:'smooth'})};
+renderMono();renderQuest();renderJournal();
 </script></body></html>
