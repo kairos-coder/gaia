@@ -1,0 +1,127 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Galaxy Thumb — A Hitchhiker Field Guide Simulation</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#05070f;color:#e8f2ff;font-family:ui-monospace,Menlo,Consolas,monospace}
+#app{max-width:520px;margin:0 auto;padding:10px}
+h1{font-size:22px;margin:4px 0 0;letter-spacing:2px;color:#ffd75e}
+.sub{color:#8fb8d8;font-size:12px;margin:2px 0 8px}
+#panic{background:#ffd75e;color:#111;text-align:center;font-weight:900;letter-spacing:4px;padding:6px;border-radius:6px;margin:6px 0}
+#hud{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
+.chip{background:#101a2e;border:1px solid #2a4a6e;border-radius:20px;padding:4px 10px}
+canvas{width:100%;image-rendering:pixelated;background:#03040a;border:2px solid #2a4a6e;border-radius:8px;display:block;margin:8px 0}
+#loc{font-size:18px;color:#7ef0c1}
+#guide{background:#0b1424;border-left:4px solid #ffd75e;padding:8px 10px;font-size:13px;line-height:1.5;border-radius:0 8px 8px 0}
+#guide b{color:#ffd75e}
+#log{background:#070d18;border:1px solid #1c2f4a;border-radius:8px;padding:8px;height:110px;overflow-y:auto;font-size:12.5px;line-height:1.55;margin:8px 0}
+#log div{border-bottom:1px dotted #1c2f4a;padding:2px 0}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{background:#14263f;color:#e8f2ff;border:1px solid #3a6a9e;border-radius:10px;padding:13px 8px;font:inherit;font-size:14px;cursor:pointer;min-height:48px}
+button:active{background:#1e3a5f}button:disabled{opacity:.35}
+button.big{grid-column:1/-1;background:#6e4a00;border-color:#ffd75e;color:#ffe9a8;font-weight:900;font-size:16px}
+button.dest{text-align:left;font-size:13px}
+h3{color:#8fb8d8;font-size:13px;letter-spacing:2px;margin:14px 0 6px}
+#event{background:#1a0f24;border:2px solid #a05ee0;border-radius:10px;padding:10px;display:none;margin:8px 0}
+#event h3{color:#d8a8ff;margin-top:0}
+footer{color:#557;font-size:11px;text-align:center;padding:14px}
+</style></head><body><div id="app">
+<h1>👍 GALAXY THUMB</h1>
+<div class="sub">A hitchhiker field-guide simulation · Port Sable → the Quiet Harbor · original guide, original galaxy</div>
+<div id="panic">DON'T PANIC</div>
+<div id="hud"></div>
+<canvas id="map" width="240" height="170"></canvas>
+<div id="loc"></div>
+<div id="guide"></div>
+<div id="event"><h3 id="evT"></h3><div id="evB" style="font-size:13px;line-height:1.5"></div><div class="btns" id="evBtns" style="margin-top:8px"></div></div>
+<h3>THUMB A RIDE TO…</h3>
+<div class="btns" id="dests"></div>
+<h3>AT THIS PORT</h3>
+<div class="btns">
+<button id="bWork">🧹 Odd job (+credits)</button>
+<button id="bEat">🍜 Eat (−8cr)</button>
+<button id="bTowel">🧣 Buy a towel (−25cr)</button>
+<button id="bRest">🛏️ Sleep rough</button>
+<button id="bGuide" class="big">📖 Read the Guide</button>
+</div>
+<div id="log"></div>
+<footer>Keep your towel close. Rides are free; waiting isn't. · Ealdforn</footer>
+</div>
+<script>
+"use strict";
+const NODES=[
+{id:0,name:"Port Sable",x:18,y:140,c:"#7ef0c1",guide:"Port Sable: a dock town that smells of rain and machine oil. Everyone here is leaving; half of them have been leaving for years. Odd jobs pay badly and promptly, which is the local definition of honest."},
+{id:1,name:"Brine Hollow",x:52,y:112,c:"#5ec8e0",guide:"Brine Hollow: the sea here is shallow, warm, and faintly argumentative. Locals settle disputes by competitive soup-making. Do not accept a third bowl; it is legally a contract."},
+{id:2,name:"Kettle Prime",x:38,y:74,c:"#ffb35e",guide:"Kettle Prime: a foundry world where the kettles are load-bearing. Tea is served at structural temperatures. A towel makes an excellent oven mitt and a poor alibi."},
+{id:3,name:"The Long Verge",x:82,y:88,c:"#c8b8ff",guide:"The Long Verge: a rest stop at the edge of several maps and the middle of none. The vending machines accept credits, buttons, and sincere apologies."},
+{id:4,name:"Mothlight",x:104,y:52,c:"#ffe98a",guide:"Mothlight: one enormous lamp, ten thousand small moths, and a municipal ordinance against sudden darkness. Hitchhikers glow faintly for a day after leaving. This is considered fashionable."},
+{id:5,name:"Gravel Choir",x:96,y:124,c:"#b8a888",guide:"Gravel Choir: the stones here hum in four-part harmony when the wind is right. Quarrying is forbidden; harmonizing is compulsory. Bring earplugs or a good ear."},
+{id:6,name:"Sister Static",x:132,y:84,c:"#ff8ab0",guide:"Sister Static: a radio convent broadcasting weather, recipes, and the occasional prophecy, in that order of reliability. Their soup is famous. Their prophecies are soup-adjacent."},
+{id:7,name:"The Toll Garden",x:150,y:44,c:"#8ae08a",guide:"The Toll Garden: you may pass for one credit, one song, or one true story. The gardeners can tell. They always can tell. Singing is safest."},
+{id:8,name:"Vessel Nine",x:158,y:118,c:"#8ab8ff",guide:"Vessel Nine: a generation ship that arrived, looked around, and decided to stay parked. Its corridors are streets now; its captain is mayor; its mayor is also, technically, the ship."},
+{id:9,name:"Pale Orchard",x:184,y:76,c:"#e8ffd8",guide:"Pale Orchard: white trees, black fruit, and a harvest festival held whenever the fruit falls, which is whenever it pleases. The juice stains memory slightly. Locals call this seasoning."},
+{id:10,name:"The Quiet Harbor",x:218,y:40,c:"#ffd75e",guide:"The Quiet Harbor: no engines after dusk, no shouting ever, and the best beds in the sector. People arrive here by thumb and stay by choice. The Guide rates it: mostly restful."}];
+const EDGES=[[0,1],[0,2],[1,3],[1,5],[2,3],[2,4],[3,4],[3,6],[5,6],[5,8],[4,7],[6,7],[6,9],[8,9],[7,10],[9,10],[6,8]];
+const adj={};EDGES.forEach(function(e){var a=e[0],b=e[1];(adj[a]=adj[a]||[]).push(b);(adj[b]=adj[b]||[]).push(a)});
+const RIDES=["a freighter hauling bottled weather","a retired racing pod with one seat and strong opinions","a wedding procession moving at ceremonial speed","a mail skiff that only stops for thumbs and emergencies","a touring choir bus, mid-rehearsal","an ice hauler with a warm cab and cold jokes","a survey drone that was not supposed to pick anyone up","a grandmother's runabout, doilies on the dash"];
+const EVENTS=[
+{t:"A fork in the vacuum",b:"Your pilot offers a shortcut through a debris field, or the long way round past a very good bakery.",c:[["Shortcut",function(s){s.days+=1;if(Math.random()<.4){s.health-=12;return "A hull-kiss. You arrive rattled (-12 health)."}s.morale+=6;return "Clean run! The pilot whoops. (+6 morale)"}],["Bakery route",function(s){s.days+=2;s.food=Math.min(100,s.food+20);return "Worth every minute. (+20 food, +2 days)"}]]},
+{t:"The toll of stories",b:"A checkpoint keeper will waive the fee for one true story. Or you can pay 12 credits like a normal person.",c:[["Tell a story",function(s){if(Math.random()<.6){s.morale+=8;return "She laughs until the barrier lifts. (+8 morale)"}s.credits=Math.max(0,s.credits-6);return "Half-true. Half-price. (-6cr)"}],["Pay 12cr",function(s){s.credits=Math.max(0,s.credits-12);return "Receipt issued. Story untold. (-12cr)"}]]},
+{t:"Strange cargo",b:"Something in the hold is humming your name, slightly off-key. Investigate, or sit very still?",c:[["Investigate",function(s){if(Math.random()<.5){s.credits+=30;return "A crate of unclaimed harmonicas. Sold at next port. (+30cr)"}s.health-=8;return "It was a beehive. A space beehive. (-8 health)"}],["Sit still",function(s){s.morale-=4;return "It hums for six hours. (-4 morale)"}]]},
+{t:"A fellow thumb",b:"Another hitchhiker is stranded on a beacon rock, waving a sock. Your pilot looks at you. Your call.",c:[["Pick them up",function(s){s.morale+=10;s.food=Math.max(0,s.food-8);return "They share route tips and half a sandwich. (+10 morale, -8 food)"}],["Keep going",function(s){s.morale-=10;return "The sock gets smaller. So does something in you. (-10 morale)"}]]},
+{t:"Weather, bottled",b:"A cargo of bottled storms springs a leak. The cab fills with warm rain and distant thunder.",c:[["Use the towel",function(s){if(s.towel){s.morale+=6;return "Dry, smug, magnificent. This is what towels are for. (+6 morale)"}s.health-=10;return "You have no towel. The rain has opinions. (-10 health)"}],["Enjoy it",function(s){s.health-=5;s.morale+=8;return "A shower, technically. (+8 morale, -5 health)"}]]},
+{t:"Customs of the void",b:"An inspector demands to see your papers. You have a Guide, a thumb, and confidence.",c:[["Show the Guide",function(s){s.morale+=5;return "He reads the entry on his own planet and waves you through, moved. (+5 morale)"}],["Bluff",function(s){if(Math.random()<.5)return "Confidence: accepted as documentation.";s.credits=Math.max(0,s.credits-15);return "Fine paid. (-15cr)"}]]}];
+let S=JSON.parse(localStorage.getItem("galaxy-thumb")||"null")||{at:0,credits:60,food:70,health:85,morale:70,days:0,towel:false,seen:[0],over:false};
+const $=function(id){return document.getElementById(id)};
+function save(){localStorage.setItem("galaxy-thumb",JSON.stringify(S))}
+function log(m){const d=document.createElement("div");d.textContent=m;$("log").prepend(d)}
+function clamp(){["food","health","morale"].forEach(function(k){S[k]=Math.max(0,Math.min(100,S[k]))});S.credits=Math.max(0,S.credits)}
+function render(){
+ clamp();const n=NODES[S.at];
+ $("hud").innerHTML=[["💳",S.credits+"cr"],["🍜",S.food],["❤️",S.health],["🙂",S.morale],["📅","Day "+S.days],["🧣",S.towel?"Towel ✓":"No towel"]].map(function(p){return '<span class="chip">'+p[0]+" "+p[1]+"</span>"}).join("");
+ $("loc").textContent="📍 "+n.name;
+ $("guide").innerHTML="<b>THE GUIDE — "+n.name.toUpperCase()+"</b><br>"+n.guide;
+ $("dests").innerHTML=adj[S.at].map(function(id){const d=NODES[id];const seen=S.seen.includes(id);return '<button class="dest" onclick="thumb('+id+')">👍 '+d.name+(seen?"":" · new")+'<br><small style="color:#8fb8d8">'+(d.id===10?"the end of the road":"thumb it")+"</small></button>"}).join("");
+ $("bTowel").disabled=S.towel||S.credits<25;$("bEat").disabled=S.credits<8;
+ draw();save();
+ if(S.health<=0&&!S.over){S.over=true;log("💀 Rescued by Sister Static, retired to soup duty. The Guide adds a footnote.");addReset()}
+ if(S.at===10&&!S.over){S.over=true;log("🏆 THE QUIET HARBOR. "+S.days+" days, "+S.credits+"cr left, towel "+(S.towel?"in hand":"regrettably absent")+". Mostly restful.");addReset()}
+}
+function addReset(){const b=document.createElement("button");b.className="big";b.textContent="↻ New journey";b.onclick=function(){localStorage.removeItem("galaxy-thumb");location.reload()};$("dests").appendChild(b)}
+function draw(){
+ const c=$("map"),g=c.getContext("2d");g.fillStyle="#03040a";g.fillRect(0,0,240,170);
+ let seed=42;const rnd=function(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648};
+ for(let i=0;i<160;i++){g.fillStyle=rnd()<.15?"#ffd75e":"#a8c8e8";g.fillRect(rnd()*240|0,rnd()*170|0,rnd()<.1?2:1,1)}
+ g.strokeStyle="#2a4a6e";g.setLineDash([3,3]);EDGES.forEach(function(e){g.beginPath();g.moveTo(NODES[e[0]].x,NODES[e[0]].y);g.lineTo(NODES[e[1]].x,NODES[e[1]].y);g.stroke()});g.setLineDash([]);
+ NODES.forEach(function(n){const here=n.id===S.at,seen=S.seen.includes(n.id);
+  g.fillStyle=here?"#ffd75e":seen?n.c:"#33465e";g.fillRect(n.x-3,n.y-3,7,7);
+  g.fillStyle="#0b1424";g.fillRect(n.x-1,n.y-1,3,3);
+  g.fillStyle=here?"#ffd75e":"#8fb8d8";g.font="6px monospace";g.textAlign="center";g.fillText(n.name.toUpperCase(),n.x,n.y-6);
+  if(here){g.font="11px serif";g.fillText("👍",n.x+9,n.y+4)}});
+}
+window.thumb=function(dest){
+ if(S.over)return;
+ const wait=1+(Math.random()*3|0);S.days+=wait;S.food-=wait*4;S.morale-=wait*2;
+ log("👍 Thumb out toward "+NODES[dest].name+". "+wait+" day"+(wait>1?"s":"")+" of waiting, then: "+RIDES[Math.random()*RIDES.length|0]+".");
+ const travel=1+(Math.random()*2|0);S.days+=travel;S.food-=travel*5;
+ S.at=dest;if(!S.seen.includes(dest))S.seen.push(dest);
+ if(S.food<=0){S.health-=15;S.food=10;log("🍜 Starving. A stranger feeds you and lectures you. (-15 health)")}
+ render();
+ if(dest!==10&&Math.random()<.55)showEvent();
+ else log("Arrived: "+NODES[dest].name+". Day "+S.days+".");
+ render();
+};
+function showEvent(){
+ const e=EVENTS[Math.random()*EVENTS.length|0];
+ $("evT").textContent="⚡ "+e.t;$("evB").textContent=e.b;$("event").style.display="block";
+ $("evBtns").innerHTML="";
+ e.c.forEach(function(pair){const b=document.createElement("button");b.textContent=pair[0];b.onclick=function(){$("event").style.display="none";log("⚡ "+pair[1](S));render()};$("evBtns").appendChild(b)});
+}
+$("bWork").onclick=function(){const pay=10+(Math.random()*18|0);S.credits+=pay;S.days++;S.food-=6;S.morale-=3;log("🧹 Odd job done. +"+pay+"cr, one day older.");render()};
+$("bEat").onclick=function(){S.credits-=8;S.food=Math.min(100,S.food+35);S.morale+=4;log("🍜 A hot meal with a name you can't pronounce. (+35 food)");render()};
+$("bTowel").onclick=function(){S.credits-=25;S.towel=true;log("🧣 You now own a towel. The galaxy regards you with new respect.");render()};
+$("bRest").onclick=function(){S.days++;S.health=Math.min(100,S.health+18);S.food-=5;log("🛏️ Slept under a dock awning. (+18 health)");render()};
+$("bGuide").onclick=function(){const unseen=NODES.filter(function(n){return !S.seen.includes(n.id)});log(unseen.length?"📖 Guide consulted. "+unseen.length+" ports still unvisited. Nearest wisdom: keep the towel, mind the soup contracts.":"📖 Every entry read. You are, technically, an expert now.");S.morale=Math.min(100,S.morale+3);render()};
+log("👍 Port Sable. Thumb out. The Quiet Harbor is ten ports of weather away.");
+render();
+</script></body></html>
