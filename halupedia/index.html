@@ -89,15 +89,34 @@ function generate(slug){
   <h3>Decline and return</h3><p>The practice faded when ${dec}. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now. See also the ${link(links[3])}.</p>
   <div class="foot">Sources: none. Footnotes: lies, labeled. Entry invented deterministically from its own name; it will read identically on every visit.</div>`};
 }
-function render(slug){
+let ARCHIVE=null;
+fetch('archive.json').then(r=>r.ok?r.json():null).then(a=>{ARCHIVE=a;const el=$('#archcount');if(el&&a)el.textContent=a.count+' entries pressed into the archive so far, and the crawlers press more daily.';if(location.hash.replace(/^#\/?/,'')==='register')register()}).catch(()=>{});
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function pressedHtml(e){
+  const paras=e.body.map(p=>{
+    if(p.startsWith('## ')){const[h,...rest]=p.split('\n');return `<h3>${esc(h.slice(3))}</h3><p>${esc(rest.join(' '))}</p>`}
+    return `<p>${esc(p)}</p>`}).join('');
+  return paras+`<p>See also: ${e.links.map(link).join(' · ')}.</p>
+  <div class="foot">Pressed into the archive ${esc(e.pressed)} by the ${esc(e.origin)} crawler. Sources: none. Footnotes: lies, labeled.</div>`;
+}
+function pressDoor(slug){
+  const title=encodeURIComponent('halupedia: '+titleize(slug));
+  const body=encodeURIComponent('Press "'+titleize(slug)+'" into the Halupedia archive. The crawler will invent it, label it INVENTION, and follow its links.');
+  return `<div class="canon"><b>Not yet pressed.</b> This entry was invented in your browser just now. <a href="https://github.com/kairos-coder/gaia/issues/new?title=${title}&body=${body}" target="_blank" rel="noopener">Press it into the archive</a> — the crawler seeds the term, commits the entry, and follows its cross-links. Or add it to <a href="https://github.com/kairos-coder/gaia/edit/main/halupedia/seeds.txt" target="_blank" rel="noopener">seeds.txt</a> yourself.</div>`;
+}
+async function render(slug){
   slug=slugify(slug);
   const reg=store.get('halu-register',[]); if(!reg.includes(slug)){reg.push(slug);store.set('halu-register',reg)}
   const seed=SEEDS[slug];
-  const g=seed?{T:seed.t,prior:[],html:seed.body+'<div class="foot">Seed entry of the house. Still invention — the record lives elsewhere and is linked where it exists.</div>'}:generate(slug);
+  let g=seed?{T:seed.t,prior:[],html:seed.body+'<div class="foot">Seed entry of the house. Still invention — the record lives elsewhere and is linked where it exists.</div>'}:generate(slug);
+  let pressed=false;
+  if(!seed){
+    try{const r=await fetch('entries/'+slug+'.json');if(r.ok){const e=await r.json();g={T:e.title,prior:e.hints||[],html:pressedHtml(e)};pressed=true}}catch(e){}
+  }
   document.title=g.T+' — The Ealdforn Halupedia';
-  $('#main').innerHTML=`<article><h2>${g.T}</h2><div class="meta">From the Halupedia, the encyclopedia that invents itself · <b>INVENTION</b></div>
-  ${g.prior.length?`<div class="canon"><b>Prior references — canon:</b><br>${g.prior.map(p=>'· '+p).join('<br>')}</div>`:''}
-  ${g.html}</article>
+  $('#main').innerHTML=`<article><h2>${g.T}</h2><div class="meta">From the Halupedia, the encyclopedia that invents itself · <b>INVENTION</b>${pressed?' · <b>PRESSED IN ARCHIVE</b>':''}</div>
+  ${g.prior.length?`<div class="canon"><b>Prior references — canon:</b><br>${g.prior.map(p=>'· '+esc(p)).join('<br>')}</div>`:''}
+  ${g.html}${(!seed&&!pressed)?pressDoor(slug):''}</article>
   <h3 style="font-variant:small-caps">Marginalia</h3><div id="comments"></div>
   <textarea id="ctext" rows="3" placeholder="Leave a note in the margin. Your name will be hallucinated."></textarea>
   <p><button id="cpost">Post marginalium</button></p>`;
@@ -120,12 +139,16 @@ function home(){
   $('#main').innerHTML=`<article><h2>An encyclopedia that invents itself</h2>
   <div class="meta">Every link leads to an entry that does not exist yet — until you click it.</div>
   <p>Seek anything above. The press will pretend it has always existed, densely cross-linked to further entries that also do not exist. Unlike our cousins at the original <a href="https://halupedia.com">Halupedia</a>, we label the lie on the door: <b>INVENTION, never record.</b> Where a real record exists — a rabbit, a book, a sky — the entry points at it and steps aside.</p>
-  <p>Entries are invented deterministically from their names, so the same subject reads the same on every visit, and link-hints accumulate as canon in your browser. No tokens were burned in the making of this encyclopedia.</p></article>`;
+  <p>Entries are invented deterministically from their names, so the same subject reads the same on every visit, and link-hints accumulate as canon in your browser. No tokens were burned in the making of this encyclopedia.</p>
+  <p><b>The archive grows.</b> <span id="archcount">Crawlers press entries into the repository daily.</span> Search something unpressed and tap <i>press it into the archive</i>: a GitHub Action seeds your term, commits the entry, and follows the cross-links it invents — so every search makes the encyclopedia larger for the next reader.</p></article>`;
 }
 function register(){
   const reg=store.get('halu-register',[]).sort();
-  $('#main').innerHTML=`<article><h2>Register of Entries</h2><div class="meta">${reg.length} invented in this browser so far</div>
-  ${reg.length?`<div class="register">${reg.map(s=>`<div><a href="#/${s}">${titleize(s)}</a></div>`).join('')}</div>`:'<p>Nothing invented yet. Consult something.</p>'}</article>`;
+  const pressed=ARCHIVE?Object.keys(ARCHIVE.entries).sort():[];
+  $('#main').innerHTML=`<article><h2>Register of Entries</h2>
+  <div class="meta">${pressed.length} pressed into the archive by the crawlers · ${reg.length} invented in this browser</div>
+  ${pressed.length?`<h3>Pressed archive</h3><div class="register">${pressed.map(s=>`<div><a href="#/${s}">${titleize(s)}</a></div>`).join('')}</div>`:''}
+  ${reg.length?`<h3>Invented here</h3><div class="register">${reg.map(s=>`<div><a href="#/${s}">${titleize(s)}</a></div>`).join('')}</div>`:'<p>Nothing invented yet. Consult something.</p>'}</article>`;
 }
 $('#seeds').innerHTML=Object.keys(SEEDS).map(s=>`<a href="#/${s}">${SEEDS[s].t}</a>`).join('');
 const go=()=>{const v=$('#q').value.trim(); if(v)location.hash='#/'+slugify(v)};

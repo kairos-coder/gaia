@@ -1,0 +1,102 @@
+name: Halupedia crawler
+
+# Grows gaia/halupedia/archive.json + entries/ three ways:
+#  1. a search on the page opens an issue titled "halupedia: <term>"
+#  2. a term is added to halupedia/seeds.txt (push)
+#  3. daily, the crawler follows the link frontier a little further
+# Every pressed entry is labeled INVENTION — never record.
+
+on:
+  issues:
+    types: [opened]
+  push:
+    branches: [main]
+    paths: ['halupedia/seeds.txt']
+  schedule:
+    - cron: '17 9 * * *'   # daily 09:17 UTC
+  workflow_dispatch:
+    inputs:
+      term:
+        description: 'Term to seed (optional)'
+        required: false
+        type: string
+      budget:
+        description: 'Max new entries this run'
+        required: false
+        default: '25'
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: halupedia-crawl
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    if: >-
+      github.event_name != 'issues' ||
+      startsWith(github.event.issue.title, 'halupedia:')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Press the archive
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          INPUT_TERM: ${{ inputs.term }}
+          INPUT_BUDGET: ${{ inputs.budget }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          TERM=""
+          BUDGET=12
+          if [ "$EVENT" = "issues" ]; then
+            TERM="${ISSUE_TITLE#halupedia:}"
+            BUDGET=25
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            TERM="$INPUT_TERM"
+            BUDGET="${INPUT_BUDGET:-25}"
+          fi
+          TERM="$(printf '%s' "$TERM" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | cut -c1-80)"
+          if [ -n "$TERM" ]; then
+            python3 halupedia/crawler.py --add "$TERM" --budget "$BUDGET"
+          else
+            python3 halupedia/crawler.py --budget "$BUDGET"
+          fi
+
+      - name: Commit pressed entries
+        id: commit
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain halupedia/)" ]; then
+            echo "archive unchanged — nothing to commit"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "halupedia-press"
+          git config user.email "halupedia-press@users.noreply.github.com"
+          git add halupedia/
+          git commit -m "Halupedia crawler: press new entries into the archive [skip ci]"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Answer the searcher
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          CHANGED: ${{ steps.commit.outputs.changed }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$CHANGED" = "true" ]; then
+            BODY="Pressed into the archive in $SHA. The entry now exists — labeled INVENTION, never record: https://kairos-coder.github.io/gaia/halupedia/"
+          else
+            BODY="Already in the pressed archive (or already queued). Labeled INVENTION, never record: https://kairos-coder.github.io/gaia/halupedia/"
+          fi
+          gh issue comment "$ISSUE" --body "$BODY"
+          gh issue close "$ISSUE" --reason completed
