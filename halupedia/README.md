@@ -128,3 +128,24 @@ Actions cannot reach it. Instead the OptiPlex runs
 (`halupedia-press.timer`, every 6 hours): pull, press 1 new
 seed/frontier entry + upgrade 1 deterministic entry with the house
 model, commit, push. Slow law holds: ~4 new + 4 upgraded a day.
+
+## The Halluciforn
+
+The world the Halupedia files has a name: **The Halluciforn**, the Hall
+of Invention. Swarm-built 2026-12-24 (historians, geography, economy,
+factions, calendar, hall/atlas/museum seats; specs in
+`workspace/proactivity/haluworld-2026-12-24/`).
+
+Every entry carries a derived Halluciforn filing — era and attested
+year against real anchors (1200 BC, 117 AD, 750, 874, 1852, 1917;
+anchors RECORD, subjects INVENTION), region and site, Petty Office and
+guild stance, currency and toll (grain and gold in separate columns,
+never converted), Salt Ledger Calendar filing day. Each layer runs on
+its own deterministic rng stream mirrored JS/Python, so no pressed
+entry ever re-rolls. Contradictions are preserved, never merged:
+retroactive filing is the normal case, and the register says so.
+
+Doors: `#/halluciforn` (the Hall), `#/chronology`, `#/atlas`,
+`#/offices`, `#/calendar`, plus static twins `halluciforn.html` and
+`chronology.json` regenerated on every press. Backfill:
+`crawler.py --retrofit-world`.
