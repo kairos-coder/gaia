@@ -112,3 +112,19 @@ text as an edition.
   of linked-but-unpressed subjects. The live page's `#/index` register reads
   `index.json` and adds subjects searched/invented in the reader's browser,
   so the index grows with every search as well as every press.
+
+## Station press — Ollama on the OptiPlex
+
+The house model hallucinates entries too. `crawler.py --ollama` puts a
+local Ollama server (default `http://127.0.0.1:11434`, model
+`llama3.2:3b`; `HALUPEDIA_OLLAMA_URL` / `HALUPEDIA_OLLAMA_MODEL`
+override) first in the writer ladder, under the identical prompt
+contract and parser as Pollinations: Ollama -> Pollinations ->
+deterministic. Writer is recorded as `ollama` with its model.
+
+Ollama is tailnet/LAN only and never exposed publicly, so GitHub
+Actions cannot reach it. Instead the OptiPlex runs
+`~/devstation/halupedia-press/press.sh` on a systemd user timer
+(`halupedia-press.timer`, every 6 hours): pull, press 1 new
+seed/frontier entry + upgrade 1 deterministic entry with the house
+model, commit, push. Slow law holds: ~4 new + 4 upgraded a day.

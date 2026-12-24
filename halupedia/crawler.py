@@ -21,6 +21,14 @@ A 402 day-limit opens a circuit breaker for the rest of the run.
 (old text kept as an edition). Disable with --no-pollinations or
 HALUPEDIA_NO_POLLINATIONS=1.
 
+--ollama puts the house model first: a local Ollama server (default
+http://127.0.0.1:11434, model llama3.2:3b; HALUPEDIA_OLLAMA_URL /
+HALUPEDIA_OLLAMA_MODEL override) writes the entry under the identical
+prompt contract, then Pollinations, then the deterministic press.
+Ollama is tailnet/LAN only and never exposed publicly, so this runs
+on the OptiPlex station press (systemd timer), not in GitHub Actions:
+the station pulls, presses the seed/frontier queue, commits, pushes.
+
 Usage:
   crawler.py [--budget N] [--depth D]   crawl seeds + link frontier
   crawler.py --add "some term"          queue a term in seeds.txt, then crawl
@@ -460,7 +468,61 @@ def pollinations_entry(slug, origin, hint=None, delay=46, timeout=90,
     print(f"pollinations exhausted for {slug}; deterministic fallback")
     return None
 
-def upgrade_deterministic(count, delay=46, attempts=2):
+# --- Ollama: the house model on the OptiPlex -------------------------------
+# Tailnet/LAN only, never public. Same prompt contract as Pollinations,
+# same parser/salvage, writer recorded as "ollama" with its model.
+# Tested 2026-12-24 on the station (i7-4770, Pharaoh running):
+# llama3.2:3b wrote a usable 3,099-char entry in 95s; qwen3.5:9b spent
+# 253s thinking and returned nothing, so the 3b is the house writer.
+OLLAMA_URL = os.environ.get('HALUPEDIA_OLLAMA_URL', 'http://127.0.0.1:11434')
+OLLAMA_MODEL = os.environ.get('HALUPEDIA_OLLAMA_MODEL', 'llama3.2:3b')
+
+def ollama_entry(slug, origin, hint=None, timeout=600, attempts=2):
+    """Ask the station Ollama to hallucinate the entry. Returns the
+    entry or None — caller falls through to Pollinations/deterministic."""
+    for attempt in range(max(1, attempts)):
+        data = json.dumps({
+            "model": OLLAMA_MODEL, "system": POLLINATIONS_SYSTEM,
+            "prompt": pollinations_prompt(slug, hint), "stream": False,
+            "think": False,
+            "options": {"temperature": 0.9, "num_predict": 700},
+        }).encode()
+        req = urllib.request.Request(
+            OLLAMA_URL.rstrip('/') + '/api/generate', data=data,
+            headers={'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                text = json.loads(r.read()).get('response', '')
+        except Exception as e:
+            print(f"ollama unreachable for {slug} ({e})")
+            return None
+        text = re.sub(r'<think>.*?</think>', '', text, flags=re.S).strip()
+        parsed = parse_pollinations(text, slug)
+        salvaged = False
+        if parsed:
+            body, links = parsed
+        else:
+            salv = salvage_pollinations(text, slug)
+            if not salv:
+                print(f"ollama reply unusable for {slug} "
+                      f"(attempt {attempt+1}/{attempts}, {len(text)} chars)")
+                continue
+            body, links, salvaged = salv
+            print(f"ollama reply salvaged for {slug}")
+        entry = {
+            "slug": slug, "title": titleize(slug),
+            "label": "INVENTION — NEVER RECORD",
+            "origin": origin, "writer": "ollama", "model": OLLAMA_MODEL,
+            "pressed": date.today().isoformat(),
+            "hints": [hint] if hint else [], "links": links, "body": body,
+        }
+        if salvaged:
+            entry["salvaged"] = True
+        return entry
+    print(f"ollama exhausted for {slug}; falling through the ladder")
+    return None
+
+def upgrade_deterministic(count, delay=46, attempts=2, use_ollama=False):
     """Retry queue for the pressed archive: oldest deterministic
     entries get a Pollinations rewrite when quota allows. The old
     text is kept as an edition — nothing disappears. Returns upgraded
@@ -478,8 +540,11 @@ def upgrade_deterministic(count, delay=46, attempts=2):
             continue
         old = json.loads(jf.read_text())
         hint = (old.get('hints') or [None])[0]
-        entry = pollinations_entry(slug, old.get('origin', 'crawl'), hint,
-                                   delay=delay, attempts=attempts)
+        entry = (ollama_entry(slug, old.get('origin', 'crawl'), hint)
+                 if use_ollama else None)
+        if entry is None:
+            entry = pollinations_entry(slug, old.get('origin', 'crawl'), hint,
+                                       delay=delay, attempts=attempts)
         if entry is None:
             break  # quota gone or model down; keep the deterministic text
         entry['pressed'] = old.get('pressed', entry['pressed'])
@@ -490,10 +555,10 @@ def upgrade_deterministic(count, delay=46, attempts=2):
             'links': old.get('links', [])}]
         write_entry_files(entry)
         archive['entries'][slug].update(
-            {'writer': 'pollinations', 'links': entry['links']})
+            {'writer': entry['writer'], 'links': entry['links']})
         done += 1
-        print(f"upgraded {slug}: deterministic -> pollinations "
-              f"({entry['model']}, {entry['endpoint']}"
+        print(f"upgraded {slug}: deterministic -> {entry['writer']} "
+              f"({entry['model']}, {entry.get('endpoint', 'station')}"
               f"{', salvaged' if entry.get('salvaged') else ''}); "
               "old text kept as an edition")
     if done:
@@ -522,6 +587,14 @@ def plate_svg(slug):
             f'<rect x="{gatex}" y="190" width="70" height="130" fill="#f3ead3" stroke="{ink}" stroke-width="4"/>'
             f'<path d="M{gatex} 190 Q{gatex+35} 130 {gatex+70} 190" fill="none" stroke="{ink}" stroke-width="4"/>'
             f'<circle cx="{gatex+35}" cy="255" r="7" fill="{acc}"/></svg>')
+
+def writer_line(entry):
+    w = str(entry.get('writer', ''))
+    if w == 'ollama':
+        return f"Ollama ({entry.get('model', 'house model')}) on the OptiPlex"
+    if w.startswith('pollinations'):
+        return 'Pollinations, the free model'
+    return 'the deterministic press'
 
 def entry_html(entry):
     """Static reader page for one entry — auto-generated by GitHub Actions
@@ -566,7 +639,7 @@ figure{{margin:18px 0}}figcaption{{font-size:14px;color:#7a6a52;font-style:itali
 </head><body><main>
 <div class="meta"><a href="../">The Halupedia</a> · <a href="../#/index">Index of All Entries</a></div>
 <h1>{htmlmod.escape(T)}</h1>
-<div class="meta">INVENTION — NEVER RECORD · pressed {entry['pressed']} by the {entry['origin']} crawler · written by {'Pollinations, the free model' if str(entry.get('writer','')).startswith('pollinations') else 'the deterministic press'}</div>
+<div class="meta">INVENTION — NEVER RECORD · pressed {entry['pressed']} by the {entry['origin']} crawler · written by {writer_line(entry)}</div>
 <figure>{plate_svg(slug)}<figcaption>Plate: {htmlmod.escape(T)}, as imagined by the press. Also invented.</figcaption></figure>
 <article>{body_html}
 <p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: {links}.</p></article>
@@ -731,10 +804,12 @@ def issue_draft_entry(issue_body, slug, origin, hint=None):
     return None
 
 def press(archive, slug, origin, hint=None, use_pollinations=True, delay=46, attempts=2,
-          draft_entry=None):
+          draft_entry=None, use_ollama=False):
     entry = draft_entry
     if entry is not None:
         origin = entry["origin"]
+    if entry is None and use_ollama:
+        entry = ollama_entry(slug, origin, hint)
     if entry is None and use_pollinations:
         entry = pollinations_entry(slug, origin, hint, delay=delay, attempts=attempts)
     if entry is None:
@@ -779,7 +854,7 @@ def retrofit_terms():
     print(f"retrofit: {changed} entries now carry three invented linked terms")
     return changed
 
-def crawl(budget, depth, mine=False, use_pollinations=True, delay=46, draft_entry=None, attempts=2):
+def crawl(budget, depth, mine=False, use_pollinations=True, delay=46, draft_entry=None, attempts=2, use_ollama=False):
     archive = load_archive()
     pressed_now = 0
     # frontier: (slug, origin, hint, depth) — seeds first, then invented links
@@ -793,7 +868,8 @@ def crawl(budget, depth, mine=False, use_pollinations=True, delay=46, draft_entr
             entry_links = archive["entries"][slug]["links"]
         else:
             entry = press(archive, slug, origin, hint, use_pollinations, delay, attempts,
-                          draft_entry if draft_entry and draft_entry['slug'] == slug else None)
+                          draft_entry if draft_entry and draft_entry['slug'] == slug else None,
+                          use_ollama=use_ollama)
             pressed_now += 1
             entry_links = entry["links"]
         if d < depth:
@@ -811,7 +887,7 @@ def crawl(budget, depth, mine=False, use_pollinations=True, delay=46, draft_entr
             if pressed_now >= budget: break
             if slug in archive["entries"]: continue
             press(archive, slug, 'crawl', 'mined by the crawler from the link vocabulary',
-                  use_pollinations, delay, attempts)
+                  use_pollinations, delay, attempts, use_ollama=use_ollama)
             pressed_now += 1
     save_archive(archive)
     print(f"done: pressed {pressed_now} new, archive holds {len(archive['entries'])} entries")
@@ -833,6 +909,9 @@ if __name__ == '__main__':
                     help='rewrite up to N oldest deterministic entries with Pollinations (old text kept as an edition)')
     ap.add_argument('--pollinations-attempts', type=int, default=2,
                     help='GET then POST attempts per entry before deterministic fallback')
+    ap.add_argument('--ollama', action='store_true',
+                    help='house model first: local Ollama (tailnet/LAN only) '
+                         'writes, then Pollinations, then deterministic')
     ap.add_argument('--pollinations-delay', type=int, default=46,
                     help='seconds between Pollinations calls (free tier ~1/45s per IP)')
     args = ap.parse_args()
@@ -842,9 +921,12 @@ if __name__ == '__main__':
         retrofit_terms(); sys.exit(0)
     if args.index_only:
         save_archive(load_archive()); sys.exit(0)
-    if args.upgrade and not (args.no_pollinations or os.environ.get('HALUPEDIA_NO_POLLINATIONS')):
+    use_ollama = args.ollama or bool(os.environ.get('HALUPEDIA_OLLAMA'))
+    if args.upgrade and (use_ollama or not (args.no_pollinations
+                                            or os.environ.get('HALUPEDIA_NO_POLLINATIONS'))):
         upgrade_deterministic(args.upgrade, delay=args.pollinations_delay,
-                              attempts=args.pollinations_attempts)
+                              attempts=args.pollinations_attempts,
+                              use_ollama=use_ollama)
     use_pollinations = not (args.no_pollinations
                             or os.environ.get('HALUPEDIA_NO_POLLINATIONS'))
     issue_body = os.environ.get('HALUPEDIA_ISSUE_BODY', '')
@@ -856,4 +938,5 @@ if __name__ == '__main__':
         print(f"browser Pollinations draft accepted for {draft_entry['slug']}")
     sys.exit(0 if crawl(args.budget, args.depth, args.mine,
                         use_pollinations, args.pollinations_delay,
-                        draft_entry, args.pollinations_attempts) >= 0 else 1)
+                        draft_entry, args.pollinations_attempts,
+                        use_ollama=use_ollama) >= 0 else 1)
