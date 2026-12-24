@@ -12,6 +12,23 @@ labeled **INVENTION, never record**, and records its writer
 (`pollinations`, `pollinations-browser`, or `deterministic`). Where a real
 record exists, the entry points at it and steps aside.
 
+## The Petty Offices — whimsical entry mechanism
+
+The deterministic press is no longer four fixed paragraphs. Every
+hardcoded entry is filed by an invented petty office (Office of Tidal
+Corrections, Bureau of Doors Left Ajar…), sponsored, curated, or
+entered under protest by an invented guild, given a reliability rating
+("Sound, except on Tuesdays"), charged an absurd filing fee, cast in
+one of six forms — Guild Charter, Traveller's Advisory, Municipal
+Ordinance, Natural History, Scholarly Dispute, Lost Property Notice —
+bound by one petty bylaw, and closed with deadpan advice *For the
+traveller* and a petty footnote. Original house mechanism in the
+spirit of guilds, footnotes, petty bureaucracy, and traveller's-guide
+deadpan; no borrowed names, phrases, characters, or text. Pools and
+form templates live in `crawler.py` and `index.html`, injected from one
+source so JS/Python parity cannot drift; the Pollinations prompt and
+the Gateway packet ask model-written entries for the same apparatus.
+
 ## Three linked terms
 
 Every entry invents **exactly three linked terms** — new subjects woven
