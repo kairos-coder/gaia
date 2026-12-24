@@ -40,6 +40,11 @@ FIGURES = ['Bartram Pellbrick-Thwaite','a clerk named only in the margin','Mothe
 PRACTICES = ['keeping a second ledger for things that had not happened','reading the sky before the cards, and the cards before the sky','leaving one chair empty at every council','burying the first draft under the threshold','counting grain and gold in separate columns, always','answering a question with a door instead of a description']
 DECLINES = ['the press ran out of a particular ink','everyone who knew the second verse moved away','the river took the road, politely, over one spring','it was explained, and explanation is a kind of domestication','the last keeper sealed it in a monolith and walked off']
 LINKWORDS = ['threshold','ledger','ferryman','ice-giant','vest-pocket','galactic-center','monolith','snowshoe-hare','footnote','tide-table','salt-keeper','ninth-gate','blank-road','charon-coin','winter-sky','rabbit-archive','door-without-description','second-ledger','empty-chair','drowned-road']
+# Three linked terms: every entry invents exactly three new subjects,
+# derived deterministically from its own slug, woven into the text.
+# Clicking one generates its entry, which invents three more.
+TERM_MODS = ['salt','winter','ninth','hollow','gilded','drowned','second','silent','iron','paper','tidal','ashen','velvet','amber','crooked','lunar']
+TERM_NOUNS = ['ledger','ferry','threshold','bell','archive','stair','garden','mirror','harbor','chapel','market','observatory','road','gate','tide','footnote','chair','coin','orchard','keeper']
 
 # --- JS arithmetic emulation (32-bit signed / unsigned) ---
 def i32(x): x &= 0xFFFFFFFF; return x - 0x100000000 if x >= 0x80000000 else x
@@ -71,28 +76,44 @@ def slugify(s):
 def titleize(slug):
     return ' '.join(w[:1].upper() + w[1:] for w in slug.split('-') if w)
 
+def invent_terms(slug):
+    """The three linked terms an entry invents — new subjects spawned
+    from its own name, deterministic (same slug, same three terms, in
+    the browser and in the press). Each term, consulted, generates a
+    subsequent entry that invents three terms of its own."""
+    root = slug
+    for w in reversed(slug.split('-')):
+        if w.isalpha() and len(w) > 2:
+            root = w; break
+    r = rng(hash_slug(slug + '-terms'))
+    terms, guard = [], 0
+    while len(terms) < 3 and guard < 60:
+        guard += 1
+        mod, noun = pick(r, TERM_MODS), pick(r, TERM_NOUNS)
+        i = len(terms)
+        if i == 0:
+            term = f"{mod}-{root}-{noun}"
+        elif i == 1:
+            term = f"{noun}-of-the-{mod}-{root}"
+        else:
+            term = f"{root}-{noun}" if noun != root else f"the-{mod}-{root}"
+        if term != slug and term not in terms:
+            terms.append(term)
+    return terms
+
 def generate(slug, origin, hint=None):
     """Deterministic entry; pick order mirrors index.html generate()."""
     r = rng(hash_slug(slug)); T = titleize(slug)
     place, era, fig = pick(r, PLACES), pick(r, ERAS), pick(r, FIGURES)
     prac, dec = pick(r, PRACTICES), pick(r, DECLINES)
-    links = []
-    for _ in range(4):
-        w = pick(r, LINKWORDS)
-        if w not in links and w != slug:
-            links.append(w)
-    guard = 0
-    while len(links) < 4 and guard < 50:
-        w = pick(r, LINKWORDS); guard += 1
-        if w not in links and w != slug:
-            links.append(w)
+    links = invent_terms(slug)
     year = 1100 + int(r() * 850)
     L = [titleize(x) for x in links]
     body = [
         f"{T} is first attested — the press uses the word loosely — in {era}, at {place}, where {fig} is said to have formalized the practice of {prac}. No contemporary record survives, which the editors regard as consistent with the subject's character.",
-        f"## Origins\nThe earliest account, dated by internal evidence to {year}, describes {T} as already old and already disputed. Two schools formed at once: those who held it a {L[0]} matter, and those who insisted it belonged with the {L[1]}. The quarrel outlived both schools and is now preserved as a courtesy.",
+        f"## Origins\nThe earliest account, dated by internal evidence to {year}, describes {T} as already old and already disputed. Two schools formed at once: those who held it a {L[0]} matter, and those who insisted the truth was filed under the {L[1]}. The quarrel outlived both schools and is now preserved as a courtesy.",
         f"## Practice\nIn its mature form, {T} required {prac}. Practitioners were known by their refusal to explain it to visitors, offering instead a door, a chair, or a walk to {place}. The {L[2]} is frequently confused with it and the confusion is, by house rule, never corrected in print.",
-        f"## Decline and return\nThe practice faded when {dec}. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now. See also the {L[3]}.",
+        f"## Decline and return\nThe practice faded when {dec}. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now. The three linked terms above were invented by this entry; consult any one and a subsequent entry will be generated, inventing three more.",
     ]
     return {
         "slug": slug, "title": T, "label": "INVENTION — NEVER RECORD",
@@ -126,9 +147,14 @@ def pollinations_prompt(slug, hint=None):
         '"## Origins" and a paragraph, then "## Practice" and a paragraph, '
         'then "## Decline and return" and a paragraph. '
         "250 to 400 words total. Plain text only, no markdown bold or lists. "
-        "Weave in exactly four cross-references to other invented entries, "
-        "each written like [[threshold]] or [[salt-keeper]] (lowercase, "
-        "hyphenated), spread through the text. Set it in a world of tidal "
+        "Invent exactly three linked terms: new subjects that do not exist "
+        "yet, each two to four words, arising from this entry (a place, "
+        "practice, keeper, object, or dispute it implies). Weave each term "
+        "into the text exactly once, written like [[salt-orchard-ledger]] "
+        "or [[bell-of-the-winter-orchard]] (lowercase, hyphenated) — one "
+        "in Origins, one in Practice, one in Decline and return. Clicking "
+        "a term will generate its own entry, so make each worth an entry. "
+        "Set it in a world of tidal "
         "rivers, winter skies, ledgers, ferries, thresholds, rabbits, and "
         "doors without descriptions, without naming that world."
     )
@@ -171,13 +197,15 @@ def parse_pollinations(text, slug):
         return None
     if slugify(titleize(slug)) not in slugify(' '.join(body)):
         return None
-    # top links up to four from the deterministic vocabulary
-    for l in generate(slug, 'crawl')['links']:
-        if len(links) >= 4:
+    # exactly three linked terms: keep the model's first three invented
+    # terms, top up from the deterministic invention if it gave fewer
+    links = links[:3]
+    for l in invent_terms(slug):
+        if len(links) >= 3:
             break
         if l not in links:
             links.append(l)
-    return body, links[:6]
+    return body, links
 
 _last_pollinations_call = 0.0
 
@@ -248,8 +276,16 @@ def entry_html(entry):
             paras.append(f"<h2>{htmlmod.escape(head[3:])}</h2><p>{htmlmod.escape(rest)}</p>")
         else:
             paras.append(f"<p>{htmlmod.escape(para)}</p>")
+    body_html = "".join(paras)
+    # linkify each invented term's first mention in the text; the See
+    # also line below links all three regardless. A term with no static
+    # page yet opens in the reader, which generates its entry on click.
+    for l in entry["links"]:
+        title = htmlmod.escape(titleize(l))
+        body_html = body_html.replace(
+            title, f'<a href="../#/{l}">{title}</a>', 1)
     links = " · ".join(
-        f'<a href="{l}.html">{htmlmod.escape(titleize(l))}</a>' for l in entry["links"])
+        f'<a href="../#/{l}">{htmlmod.escape(titleize(l))}</a>' for l in entry["links"])
     ld = json.dumps({"@context": "https://schema.org", "@type": "Article",
                      "headline": T, "genre": "INVENTION — NEVER RECORD",
                      "datePublished": entry["pressed"],
@@ -273,8 +309,8 @@ figure{{margin:18px 0}}figcaption{{font-size:14px;color:#7a6a52;font-style:itali
 <h1>{htmlmod.escape(T)}</h1>
 <div class="meta">INVENTION — NEVER RECORD · pressed {entry['pressed']} by the {entry['origin']} crawler · written by {'Pollinations, the free model' if str(entry.get('writer','')).startswith('pollinations') else 'the deterministic press'}</div>
 <figure>{plate_svg(slug)}<figcaption>Plate: {htmlmod.escape(T)}, as imagined by the press. Also invented.</figcaption></figure>
-<article>{''.join(paras)}
-<p>See also: {links}.</p></article>
+<article>{body_html}
+<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: {links}.</p></article>
 <div class="foot">Machine-readable twin: <a href="{slug}.json">{slug}.json</a> ·
 <a href="../#/{slug}">Open in the Halupedia reader</a>. Sources: none. Footnotes: lies, labeled.</div>
 </main></body></html>
@@ -352,7 +388,7 @@ def save_index(archive):
         lines.append(f"- [{e['title']}]"
                      f"(https://kairos-coder.github.io/gaia/halupedia/entries/{e['slug']}.html)"
                      f" \u2014 {e['origin']}, written by {e.get('writer','deterministic')}, pressed {e['pressed']}, "
-                     f"{len(e['links'])} cross-links, cited by {e['inbound']}")
+                     f"{len(e['links'])} linked terms, cited by {e['inbound']}")
     if frontier:
         lines += ["", "## Frontier \u2014 awaiting the press", ""]
         lines += [f"- {titleize(f)} (linked from "
@@ -420,8 +456,9 @@ def issue_draft_entry(issue_body, slug, origin, hint=None):
             l = slugify(str(raw))
             if l != slug and l not in links:
                 links.append(l)
-        for l in generate(slug, 'crawl')['links']:
-            if len(links) >= 4:
+        links = links[:3]
+        for l in invent_terms(slug):
+            if len(links) >= 3:
                 break
             if l not in links:
                 links.append(l)
@@ -430,7 +467,7 @@ def issue_draft_entry(issue_body, slug, origin, hint=None):
             "label": "INVENTION — NEVER RECORD",
             "origin": origin, "writer": "pollinations-browser",
             "pressed": date.today().isoformat(),
-            "hints": [hint] if hint else [], "links": links[:6], "body": body,
+            "hints": [hint] if hint else [], "links": links, "body": body,
         }
     return None
 
@@ -451,6 +488,37 @@ def press(archive, slug, origin, hint=None, use_pollinations=True, delay=46,
     print(f"pressed {slug} ({origin}, written by {entry['writer']})"
           f" -> links {', '.join(entry['links'])}")
     return entry
+
+def retrofit_terms():
+    """Bring every pressed entry under the three-linked-terms law:
+    links become the three terms the entry invents, and a Doors left
+    ajar paragraph names them in the text if they are not already
+    woven in. Idempotent. Returns entries changed."""
+    archive = load_archive()
+    changed = 0
+    for slug in sorted(archive["entries"]):
+        jf = ENTRIES_DIR / f"{slug}.json"
+        if not jf.exists():
+            continue
+        entry = json.loads(jf.read_text())
+        terms = invent_terms(slug)
+        if entry.get("links") == terms and any(
+                p.startswith("## Doors left ajar") for p in entry["body"]):
+            continue
+        entry["links"] = terms
+        if not any(p.startswith("## Doors left ajar") for p in entry["body"]):
+            names = ", ".join(titleize(x) for x in terms)
+            entry["body"].append(
+                "## Doors left ajar\nThe press enters three linked terms "
+                f"in the margin, each invented by this entry and awaiting "
+                f"its own: {names}. Consult any one and a subsequent "
+                "entry will be generated, inventing three terms more.")
+        write_entry_files(entry)
+        archive["entries"][slug]["links"] = terms
+        changed += 1
+    save_archive(archive)
+    print(f"retrofit: {changed} entries now carry three invented linked terms")
+    return changed
 
 def crawl(budget, depth, mine=False, use_pollinations=True, delay=46, draft_entry=None):
     archive = load_archive()
@@ -497,6 +565,7 @@ if __name__ == '__main__':
     ap.add_argument('--add', metavar='TERM', help='queue a term in seeds.txt first')
     ap.add_argument('--mine', action='store_true', help='allow compound term-mining when frontier drains (off by default: slow, sustainable growth)')
     ap.add_argument('--index-only', action='store_true', help='regenerate index.json/INDEX.md, press nothing')
+    ap.add_argument('--retrofit-terms', action='store_true', help='give every pressed entry its three invented linked terms, press nothing')
     ap.add_argument('--no-pollinations', action='store_true',
                     help='deterministic writing only, never call Pollinations')
     ap.add_argument('--issue-body-file', metavar='PATH',
@@ -506,6 +575,8 @@ if __name__ == '__main__':
     args = ap.parse_args()
     if args.add:
         add_seed(args.add)
+    if args.retrofit_terms:
+        retrofit_terms(); sys.exit(0)
     if args.index_only:
         save_archive(load_archive()); sys.exit(0)
     use_pollinations = not (args.no_pollinations

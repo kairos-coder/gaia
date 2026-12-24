@@ -81,12 +81,28 @@ const FIGURES=['Bartram Pellbrick-Thwaite','a clerk named only in the margin','M
 const PRACTICES=['keeping a second ledger for things that had not happened','reading the sky before the cards, and the cards before the sky','leaving one chair empty at every council','burying the first draft under the threshold','counting grain and gold in separate columns, always','answering a question with a door instead of a description'];
 const DECLINES=['the press ran out of a particular ink','everyone who knew the second verse moved away','the river took the road, politely, over one spring','it was explained, and explanation is a kind of domestication','the last keeper sealed it in a monolith and walked off'];
 const LINKWORDS=['threshold','ledger','ferryman','ice-giant','vest-pocket','galactic-center','monolith','snowshoe-hare','footnote','tide-table','salt-keeper','ninth-gate','blank-road','charon-coin','winter-sky','rabbit-archive','door-without-description','second-ledger','empty-chair','drowned-road'];
+/* Three linked terms: every entry invents exactly three new subjects,
+   derived deterministically from its own slug (mirrors crawler.py
+   invent_terms), woven into the text. Clicking one generates its
+   entry, which invents three more. */
+const TERM_MODS=['salt','winter','ninth','hollow','gilded','drowned','second','silent','iron','paper','tidal','ashen','velvet','amber','crooked','lunar'];
+const TERM_NOUNS=['ledger','ferry','threshold','bell','archive','stair','garden','mirror','harbor','chapel','market','observatory','road','gate','tide','footnote','chair','coin','orchard','keeper'];
+function inventTerms(slug){
+  let root=slug;
+  for(const w of slug.split('-').reverse()){if(/^[a-z]+$/.test(w)&&w.length>2){root=w;break}}
+  const r=rng(hash(slug+'-terms')),terms=[];let guard=0;
+  while(terms.length<3&&guard++<60){
+    const mod=pick(r,TERM_MODS),noun=pick(r,TERM_NOUNS),i=terms.length;
+    const term=i===0?`${mod}-${root}-${noun}`:i===1?`${noun}-of-the-${mod}-${root}`:(noun!==root?`${root}-${noun}`:`the-${mod}-${root}`);
+    if(term!==slug&&!terms.includes(term))terms.push(term);
+  }
+  return terms;
+}
 const link=slug=>`<a href="#/${slug}">${titleize(slug)}</a>`;
 function generate(slug){
   const r=rng(hash(slug)), T=titleize(slug);
   const place=pick(r,PLACES), era=pick(r,ERAS), fig=pick(r,FIGURES), prac=pick(r,PRACTICES), dec=pick(r,DECLINES);
-  const links=[...new Set([pick(r,LINKWORDS),pick(r,LINKWORDS),pick(r,LINKWORDS),pick(r,LINKWORDS)])].filter(l=>l!==slug);
-  let guard=0;while(links.length<4&&guard++<50){const w=pick(r,LINKWORDS);if(!links.includes(w)&&w!==slug)links.push(w)}
+  const links=inventTerms(slug);
   const hints=store.get('halu-hints',{});
   links.forEach(l=>{hints[l]=hints[l]||[];const h=`mentioned in ${T} as bound up with ${place}`;if(!hints[l].includes(h))hints[l].push(h)});
   store.set('halu-hints',hints);
@@ -94,9 +110,10 @@ function generate(slug){
   const year=1100+Math.floor(r()*850);
   return {T,prior,html:`
   <p><b>${T}</b> is first attested — the press uses the word loosely — in ${era}, at ${place}, where ${fig} is said to have formalized the practice of ${prac}. No contemporary record survives, which the editors regard as consistent with the subject's character.</p>
-  <h3>Origins</h3><p>The earliest account, dated by internal evidence to ${year}, describes ${T} as already old and already disputed. Two schools formed at once: those who held it a ${link(links[0])} matter, and those who insisted it belonged with the ${link(links[1])}. The quarrel outlived both schools and is now preserved as a courtesy.</p>
+  <h3>Origins</h3><p>The earliest account, dated by internal evidence to ${year}, describes ${T} as already old and already disputed. Two schools formed at once: those who held it a ${link(links[0])} matter, and those who insisted the truth was filed under the ${link(links[1])}. The quarrel outlived both schools and is now preserved as a courtesy.</p>
   <h3>Practice</h3><p>In its mature form, ${T} required ${prac}. Practitioners were known by their refusal to explain it to visitors, offering instead a door, a chair, or a walk to ${place}. The ${link(links[2])} is frequently confused with it and the confusion is, by house rule, never corrected in print.</p>
-  <h3>Decline and return</h3><p>The practice faded when ${dec}. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now. See also the ${link(links[3])}.</p>
+  <h3>Decline and return</h3><p>The practice faded when ${dec}. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now.</p>
+  <p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: ${links.map(link).join(' · ')}.</p>
   <div class="foot">Sources: none. Footnotes: lies, labeled. Entry invented deterministically from its own name; it will read identically on every visit.</div>`};
 }
 /* Pollinations — free model writes the searched entry in-browser.
@@ -107,7 +124,7 @@ function generate(slug){
    submits it with their own account and the Action commits it; no token
    is ever exposed in the browser. crawler.py mirrors this contract. */
 const POL_SYSTEM="You are the house encyclopedist of the Ealdforn Halupedia, an invented encyclopedia. Everything you write is fiction and will be labeled INVENTION - NEVER RECORD. Write deadpan, in the register of a 19th-century scholarly encyclopedia that is completely certain about things that never happened. Never claim anything is real, never cite real sources, never break character, never mention that you are an AI or that the subject was invented.";
-const polPrompt=(slug,hint)=>`Write the encyclopedia entry for "${titleize(slug)}".${hint?` Prior references treat it as: ${hint}. Honor that.`:''} It is a fictional subject: invent its history whole. Structure exactly: one opening paragraph, then the heading line "## Origins" and a paragraph, then "## Practice" and a paragraph, then "## Decline and return" and a paragraph. 250 to 400 words total. Plain text only, no markdown bold or lists. Weave in exactly four cross-references to other invented entries, each written like [[threshold]] or [[salt-keeper]] (lowercase, hyphenated), spread through the text. Set it in a world of tidal rivers, winter skies, ledgers, ferries, thresholds, rabbits, and doors without descriptions, without naming that world.`;
+const polPrompt=(slug,hint)=>`Write the encyclopedia entry for "${titleize(slug)}".${hint?` Prior references treat it as: ${hint}. Honor that.`:''} It is a fictional subject: invent its history whole. Structure exactly: one opening paragraph, then the heading line "## Origins" and a paragraph, then "## Practice" and a paragraph, then "## Decline and return" and a paragraph. 250 to 400 words total. Plain text only, no markdown bold or lists. Invent exactly three linked terms: new subjects that do not exist yet, each two to four words, arising from this entry (a place, practice, keeper, object, or dispute it implies). Weave each term into the text exactly once, written like [[salt-orchard-ledger]] or [[bell-of-the-winter-orchard]] (lowercase, hyphenated) — one in Origins, one in Practice, one in Decline and return. Clicking a term will generate its own entry, so make each worth an entry. Set it in a world of tidal rivers, winter skies, ledgers, ferries, thresholds, rabbits, and doors without descriptions, without naming that world.`;
 function parsePollinations(text,slug){
   if(!text)return null;
   text=text.trim();
@@ -126,8 +143,9 @@ function parsePollinations(text,slug){
   flush();
   if(body.length<3||body.filter(b=>b.startsWith('## ')).length<2)return null;
   if(!slugify(body.join(' ')).includes(slug))return null;
-  for(const l of linksFor(slug)){if(links.length>=4)break;if(!links.includes(l))links.push(l)}
-  return {body,links:links.slice(0,6)};
+  const three=links.slice(0,3);
+  for(const l of inventTerms(slug)){if(three.length>=3)break;if(!three.includes(l))three.push(l)}
+  return {body,links:three};
 }
 const polOn=()=>store.get('halu-pollinations-on',true);
 const polDraft=slug=>(store.get('halu-pollinations',{}))[slug]||null;
@@ -167,18 +185,22 @@ fetch('index.json').then(r=>r.ok?r.json():Promise.reject()).catch(()=>fetch('arc
   const h=location.hash.replace(/^#\/?/,'');if(h==='register'||h==='index')register();
 }).catch(()=>{});
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function linkifyTerms(html,links){
+  for(const l of links){const t=esc(titleize(l));html=html.replace(t,`<a href="#/${l}">${t}</a>`)}
+  return html;
+}
 function pressedHtml(e){
   const paras=e.body.map(p=>{
     if(p.startsWith('## ')){const[h,...rest]=p.split('\n');return `<h3>${esc(h.slice(3))}</h3><p>${esc(rest.join(' '))}</p>`}
     return `<p>${esc(p)}</p>`}).join('');
-  return paras+`<p>See also: ${e.links.map(link).join(' · ')}.</p>
+  return linkifyTerms(paras,e.links)+`<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: ${e.links.map(link).join(' · ')}.</p>
   <div class="foot">Pressed into the archive ${esc(e.pressed)} by the ${esc(e.origin)} crawler, written by ${e.writer&&e.writer.startsWith('pollinations')?'Pollinations, the free model':'the deterministic press'}. Sources: none. Footnotes: lies, labeled.</div>`;
 }
 function draftHtml(slug,draft){
   const paras=draft.body.map(p=>{
     if(p.startsWith('## ')){const[h,...rest]=p.split('\n');return `<h3>${esc(h.slice(3))}</h3><p>${esc(rest.join(' '))}</p>`}
     return `<p>${esc(p)}</p>`}).join('');
-  return paras+`<p>See also: ${draft.links.map(link).join(' · ')}.</p>
+  return linkifyTerms(paras,draft.links)+`<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: ${draft.links.map(link).join(' · ')}.</p>
   <div class="foot">Written just now by Pollinations, the free model, from your search — a browser draft, kept in this browser. Press it below and this exact text enters the archive. Sources: none. Footnotes: lies, labeled.</div>`;
 }
 function pressDoor(slug,draft){
@@ -222,7 +244,7 @@ async function render(slug){
   const reg=store.get('halu-register',[]); if(!reg.includes(slug)){reg.push(slug);store.set('halu-register',reg)}
   const seen=store.get('halu-searched',{});seen[slug]={n:(seen[slug]?.n||0)+1,last:new Date().toISOString().slice(0,10)};store.set('halu-searched',seen);
   const seed=SEEDS[slug];
-  let g=seed?{T:seed.t,prior:[],html:seed.body+'<div class="foot">Seed entry of the house. Still invention — the record lives elsewhere and is linked where it exists.</div>'}:generate(slug);
+  let g=seed?{T:seed.t,prior:[],html:seed.body+`<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: ${inventTerms(slug).map(link).join(' · ')}.</p>`+'<div class="foot">Seed entry of the house. Still invention — the record lives elsewhere and is linked where it exists.</div>'}:generate(slug);
   let pressed=false,draft=null;
   if(!seed){
     try{const r=await fetch('entries/'+slug+'.json');if(r.ok){const e=await r.json();g={T:e.title,prior:e.hints||[],html:pressedHtml(e)};pressed=true}}catch(e){}
@@ -254,17 +276,12 @@ function renderComments(slug){
   const list=(store.get('halu-comments',{})[slug]||[]);
   $('#comments').innerHTML=list.length?list.map(c=>`<div class="comment"><b>${c.name}</b> <span style="color:var(--mut);font-size:13px">@${c.user} · ${c.when}</span><br>${c.text.replace(/</g,'&lt;')}</div>`).join(''):'<p class="sub">No marginalia yet. The margin is patient.</p>';
 }
-function linksFor(slug){
-  const r=rng(hash(slug));pick(r,PLACES);pick(r,ERAS);pick(r,FIGURES);pick(r,PRACTICES);pick(r,DECLINES);
-  const links=[...new Set([pick(r,LINKWORDS),pick(r,LINKWORDS),pick(r,LINKWORDS),pick(r,LINKWORDS)])].filter(l=>l!==slug);
-  let guard=0;while(links.length<4&&guard++<50){const w=pick(r,LINKWORDS);if(!links.includes(w)&&w!==slug)links.push(w)}
-  return links;
-}
+function linksFor(slug){return inventTerms(slug)}
 function home(){
   document.title='The Ealdforn Halupedia';
   $('#main').innerHTML=`<article><h2>An encyclopedia that invents itself</h2>
   <div class="meta">Every link leads to an entry that does not exist yet — until you click it.</div>
-  <p>Seek anything above. The press will pretend it has always existed, densely cross-linked to further entries that also do not exist. Unlike our cousins at the original <a href="https://halupedia.com">Halupedia</a>, we label the lie on the door: <b>INVENTION, never record.</b> Where a real record exists — a rabbit, a book, a sky — the entry points at it and steps aside.</p>
+  <p>Seek anything above. The press will pretend it has always existed. <b>Every entry invents three linked terms</b> — new subjects woven into its text — and consulting any one generates a subsequent entry, which invents three terms of its own. The encyclopedia grows by being read. Unlike our cousins at the original <a href="https://halupedia.com">Halupedia</a>, we label the lie on the door: <b>INVENTION, never record.</b> Where a real record exists — a rabbit, a book, a sky — the entry points at it and steps aside.</p>
   <p>Search an unpressed subject and <b>Pollinations</b>, the free model, writes the entry from your search — a fuller invention, kept as a draft in your browser. When its free tier is spent, the deterministic press takes over: invented from the name alone, the same subject reads the same on every visit. Link-hints accumulate as canon either way. No tokens were burned in the making of this encyclopedia.</p>
   <p><b>The archive grows.</b> <span id="archcount">The crawler presses one entry a day.</span> Search something unpressed and tap <i>press it into the archive</i>: that opens a GitHub issue carrying the Pollinations draft for you to submit — no token touches this page — and the Action validates it, commits that exact text to Git, and follows the cross-links it invents — so every search makes the encyclopedia larger for the next reader. Every pressed, searched, and cross-linked subject is gathered in the <a href=\"#/index\">Index of All Entries</a>, which grows with the archive.</p></article>`;
 }
@@ -318,7 +335,7 @@ function register(){
     let html='',cur='';
     rows.forEach(e=>{
       if(so==='az'){const L=(e.title[0]||'#').toUpperCase();if(L!==cur){cur=L;html+=`<h3 class="idx-letter">${L}</h3>`}}
-      html+=`<div class="idx-row"><span class="grow"><a href="${e.status==='pressed'?'entries/'+e.slug+'.html':'#/'+e.slug}">${esc(e.title)}</a> <span class="sub"><a href="#/${e.slug}">${esc(e.slug)}</a>${e.status==='pressed'?' · <a href="entries/'+e.slug+'.json">json</a>':''}</span></span><span class="tag ${e.status}">${e.status}</span><span class="tag">${esc(e.origin)}</span><span class="sub">${esc(e.detail)} · ${e.links} cross-links${e.inbound?' · cited by '+e.inbound:''}</span></div>`;
+      html+=`<div class="idx-row"><span class="grow"><a href="${e.status==='pressed'?'entries/'+e.slug+'.html':'#/'+e.slug}">${esc(e.title)}</a> <span class="sub"><a href="#/${e.slug}">${esc(e.slug)}</a>${e.status==='pressed'?' · <a href="entries/'+e.slug+'.json">json</a>':''}</span></span><span class="tag ${e.status}">${e.status}</span><span class="tag">${esc(e.origin)}</span><span class="sub">${esc(e.detail)} · ${e.links} linked terms${e.inbound?' · cited by '+e.inbound:''}</span></div>`;
     });
     $('#idxlist').innerHTML=html||'<p>Nothing in the index matches. Consult it above and it will exist.</p>';
   };
