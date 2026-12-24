@@ -45,3 +45,7 @@ Per-run budget: 1/day scheduled, 3 per search (the term + up to two links).
   of linked-but-unpressed subjects. The live page's `#/index` register reads
   `index.json` and adds subjects searched/invented in the reader's browser,
   so the index grows with every search as well as every press.
+- `gateway.html` — the manual LLM gate: export a copy-paste packet to any
+  LLM, paste its reply back, validate shape/label/links/length in-browser,
+  preview with plate, index locally, download entry JSON / reader HTML, or
+  copy a press issue for the crawler. No API key; a human carries each entry.

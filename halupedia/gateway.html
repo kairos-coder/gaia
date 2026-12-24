@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Gateway — Halupedia manual LLM press</title>
+<meta name="description" content="Copy a packet to any LLM, paste its entry back, validate it, and index it. INVENTION — never record.">
+<style>
+:root{--paper:#f3ead3;--paper2:#eadfc2;--ink:#2b2118;--mut:#7a6a52;--acc:#7c2d12;--gold:#b8860b;--line:#c9b98f;--ok:#3d6b35;--bad:#8a2015}
+*{box-sizing:border-box}body{margin:0;background:#241a12;color:var(--ink);font-family:Georgia,'Times New Roman',serif}
+.wrap{max-width:820px;margin:0 auto;background:linear-gradient(var(--paper),var(--paper2));min-height:100vh;padding:22px 18px 60px;box-shadow:0 0 60px #000a}
+header{text-align:center;border-bottom:3px double var(--ink);padding-bottom:14px}
+h1{margin:4px 0;font-size:clamp(30px,7vw,48px);font-variant:small-caps;letter-spacing:.04em}
+h2{font-variant:small-caps;margin:30px 0 6px}h3{font-variant:small-caps;margin:20px 0 4px}
+.sub{font-style:italic;color:var(--mut)}.badge{display:inline-block;border:1px solid var(--acc);color:var(--acc);padding:2px 10px;border-radius:20px;font-size:12px;letter-spacing:.15em;margin-top:8px}
+a{color:var(--acc)}button{padding:12px 16px;font:inherit;background:var(--ink);color:var(--paper);border:0;border-radius:6px;cursor:pointer;min-height:48px}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--ink)}button:disabled{opacity:.4}
+input,textarea,select{width:100%;padding:12px;font:inherit;font-size:16px;background:#fff8e6;border:1px solid var(--line);border-radius:6px}
+textarea{min-height:150px;font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.45}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.row>*{flex:1;min-width:150px}.row button{flex:0 1 auto}
+.step{border:1px solid var(--line);background:#fff8e655;border-radius:10px;padding:16px;margin:18px 0}
+.step .no{display:inline-block;background:var(--ink);color:var(--paper);border-radius:50%;width:28px;height:28px;line-height:28px;text-align:center;margin-right:8px}
+.stats{display:flex;flex-wrap:wrap;gap:8px}.stat{flex:1;min-width:100px;text-align:center;border:1px solid var(--line);background:#fff8e6;border-radius:8px;padding:10px 6px}
+.stat b{display:block;font-size:26px}.stat span{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.msg{padding:10px 14px;border-radius:8px;margin:10px 0;font-size:15px}.msg.ok{border:1px solid var(--ok);color:var(--ok)}.msg.bad{border:1px solid var(--bad);color:var(--bad)}.msg.warn{border:1px dashed var(--gold)}
+article{font-size:18px;line-height:1.65}.meta{color:var(--mut);font-style:italic}
+.idx-row{display:flex;gap:8px;align-items:baseline;padding:8px 2px;border-bottom:1px dotted var(--line);flex-wrap:wrap}
+.idx-row .grow{flex:1;min-width:160px}.tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--gold);border-radius:12px;padding:1px 8px;color:var(--mut)}
+.foot{font-size:14px;color:var(--mut);border-top:1px solid var(--line);margin-top:28px;padding-top:10px}
+figure{margin:14px 0}figcaption{font-size:14px;color:var(--mut);font-style:italic;text-align:center}
+</style></head><body><div class="wrap">
+<header>
+<div class="sub">EALDFORN PRESS · THE MANUAL GATE</div>
+<h1>The Gateway</h1>
+<div class="sub">No API key. No tokens burned here. You carry the packet to any LLM, and carry its entry back.</div>
+<div><span class="badge">EVERY ENTRY: INVENTION — NEVER RECORD</span></div>
+<p><a href="./">Halupedia</a> · <a href="./#/index">Index of All Entries</a> · <a href="INDEX.md">INDEX.md</a></p>
+</header>
+
+<div class="stats" id="stats" style="margin-top:16px"></div>
+<div id="notice"></div>
+
+<section class="step">
+<h2><span class="no">1</span>Export — the packet</h2>
+<p>Name a subject. The Gateway writes a copy-paste packet: house law, the exact JSON schema, and the pressed index it must cross-link. Paste it into ChatGPT, Claude, Gemini, DeepSeek — any seat.</p>
+<label>Subject<input id="term" placeholder="e.g. The Salt Stair" autocomplete="off"></label>
+<div class="row">
+<button id="make">Make packet</button>
+<button id="copyPacket" class="ghost" disabled>Copy packet</button>
+<button id="dlPacket" class="ghost" disabled>Download .md</button>
+</div>
+<textarea id="packet" placeholder="Your packet will appear here…" readonly></textarea>
+</section>
+
+<section class="step">
+<h2><span class="no">2</span>Import — paste the reply</h2>
+<p>Paste the LLM's whole reply. Code fences and stray prose around the JSON are forgiven; the entry itself is not.</p>
+<textarea id="incoming" placeholder='{"slug":"the-salt-stair","title":"The Salt Stair", …}'></textarea>
+<div class="row">
+<button id="validate">Validate</button>
+<button id="sample" class="ghost">Load a sample</button>
+<button id="clearIn" class="ghost">Clear</button>
+</div>
+<div id="verdict"></div>
+<div id="preview"></div>
+<div class="row" id="acceptRow" hidden>
+<button id="accept">Index it here</button>
+<button id="dlJson" class="ghost">Download entry JSON</button>
+<button id="dlHtml" class="ghost">Download reader HTML</button>
+<button id="copyIssue" class="ghost">Copy press issue</button>
+</div>
+<p class="sub">“Index it here” adds it to this browser's index at once. To press it into the shared archive, copy the press issue and open it on GitHub — the crawler then generates its HTML reader + JSON twin, slow law: one a day on schedule.</p>
+</section>
+
+<section class="step">
+<h2><span class="no">3</span>Index — carried through the gate</h2>
+<div class="row"><input id="idxq" placeholder="Search gateway + pressed index" aria-label="Search index"></div>
+<p class="sub" id="idxcount"></p>
+<div id="idxlist"></div>
+</section>
+
+<div class="foot">The Gateway validates shape, labels, links and length — it cannot validate truth, and does not pretend to. Where a real record exists, the entry must point at it and step aside. Slow, sustainable growth: a human carries each entry through the gate.</div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const slugify=s=>String(s||'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'the-void';
+const titleize=s=>s.split('-').map(w=>w?w[0].toUpperCase()+w.slice(1):w).join(' ');
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){localStorage.setItem(k,JSON.stringify(v))}};
+let INDEX=null,current=null;
+
+function plate(slug){
+  let h=2166136261;for(const c of slug+'-plate'){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}
+  let a=h>>>0;const r=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const sunx=90+r()*620,suny=70+r()*90,sunr=26+r()*34,gatex=330+r()*140;
+  let stars='';for(let i=0;i<28;i++)stars+=`<circle cx="${r()*800}" cy="${r()*180}" r="${1+r()*2}" fill="#b8860b"/>`;
+  let hills='';for(let x=0;x<=800;x+=100)hills+=`${x},${300-r()*90} `;
+  return `<svg viewBox="0 0 800 360" style="width:100%;height:auto;display:block;border:1px solid #c9b98f" role="img" aria-label="Invented plate"><rect width="800" height="360" fill="#f3ead3"/>${stars}<circle cx="${sunx}" cy="${suny}" r="${sunr}" fill="none" stroke="#b8860b" stroke-width="3"/><circle cx="${sunx}" cy="${suny}" r="${Math.max(8,sunr/3)}" fill="#7c2d12"/><polyline points="0,360 ${hills}800,360" fill="#2b2118" opacity="0.88"/><rect x="${gatex}" y="190" width="70" height="130" fill="#f3ead3" stroke="#2b2118" stroke-width="4"/><path d="M${gatex} 190 Q${gatex+35} 130 ${gatex+70} 190" fill="none" stroke="#2b2118" stroke-width="4"/></svg>`;
+}
+function notice(html,cls='ok'){$('#notice').innerHTML=`<div class="msg ${cls}">${html}</div>`}
+async function copyText(t,what){
+  try{await navigator.clipboard.writeText(t);notice(what+' copied. Carry it through the gate.')}
+  catch(e){notice('Copy was refused by the browser — select the text and copy it by hand.','warn')}
+}
+function download(name,text,type='text/plain'){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+
+function makePacket(){
+  const term=$('#term').value.trim();if(!term){notice('Name a subject first.','warn');return}
+  const slug=slugify(term),pressed=INDEX?INDEX.entries:[];
+  const known=pressed.map(e=>e.slug);
+  const packet=`# HALUPEDIA GATEWAY PACKET — invent one entry
+
+Subject: ${titleize(slug)}  (slug: ${slug})
+
+You are writing for the Ealdforn Halupedia, an encyclopedia that invents
+itself. House law, non-negotiable:
+
+1. The entry is INVENTION — never record. Write in deadpan scholarly
+   register, but invent nothing that claims to be real history, a real
+   person, a real citation, or a real source. No fake footnotes presented
+   as true. If the subject touches a real record (a real place, tale, or
+   tradition), say so plainly and step aside — point at the record,
+   do not impersonate it.
+2. Chthonic figures are powers at gates, never enthroned gods.
+3. Cross-link exactly 4 subjects by slug. Prefer slugs already pressed
+   (list below); new slugs are allowed and become frontier.
+4. Body: 4 paragraphs. Paragraphs 2–4 begin with a heading line
+   "## Origins", "## Practice", "## Decline and return" then the text.
+   90–220 words per paragraph. No markdown besides those headings.
+5. Reply with ONLY the JSON object below, filled in. No prose around it.
+
+{
+  "slug": "${slug}",
+  "title": "${titleize(slug)}",
+  "label": "INVENTION — NEVER RECORD",
+  "origin": "gateway",
+  "hints": ["one line: how this entry was mentioned / why it exists"],
+  "links": ["slug-one", "slug-two", "slug-three", "slug-four"],
+  "body": ["paragraph one", "## Origins\\nparagraph two",
+           "## Practice\\nparagraph three", "## Decline and return\\nparagraph four"]
+}
+
+Already pressed in the archive (${known.length} entries) — cross-link from these where it fits:
+${known.join(', ')||'(index unavailable — invent link slugs freely)'}
+`;
+  $('#packet').value=packet;$('#copyPacket').disabled=false;$('#dlPacket').disabled=false;
+  notice('Packet made for <b>'+esc(titleize(slug))+'</b>. Copy it to any LLM, then paste the reply in step 2.');
+}
+
+function extractJson(text){
+  const fenced=text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const raw=fenced?fenced[1]:text;
+  const start=raw.indexOf('{'),end=raw.lastIndexOf('}');
+  if(start<0||end<=start)throw new Error('No JSON object found in the paste.');
+  return JSON.parse(raw.slice(start,end+1));
+}
+function validateEntry(e){
+  const errors=[],warnings=[];
+  if(!e||typeof e!=='object'||Array.isArray(e))return{errors:['Entry is not a JSON object.'],warnings,entry:null};
+  const entry={...e};
+  entry.slug=slugify(e.slug||e.title||'');
+  if(!e.slug)warnings.push('No slug given — derived "'+entry.slug+'" from the title.');
+  else if(e.slug!==entry.slug)warnings.push('Slug normalized: "'+e.slug+'" → "'+entry.slug+'".');
+  entry.title=String(e.title||titleize(entry.slug)).trim();
+  if(!e.title)warnings.push('No title given — derived from slug.');
+  if(e.label!=='INVENTION — NEVER RECORD'){errors.push('Label must be exactly "INVENTION — NEVER RECORD" (got: '+JSON.stringify(e.label??null)+').');entry.label='INVENTION — NEVER RECORD'}
+  entry.origin='gateway';
+  entry.pressed=new Date().toISOString().slice(0,10);
+  entry.hints=Array.isArray(e.hints)?e.hints.map(String).slice(0,3):[];
+  if(!Array.isArray(e.links)||!e.links.length)errors.push('links must be a non-empty array of slugs.');
+  entry.links=[...new Set((Array.isArray(e.links)?e.links:[]).map(slugify))].filter(l=>l!==entry.slug);
+  if(entry.links.length!==4)warnings.push('House form is exactly 4 cross-links; this entry has '+entry.links.length+'.');
+  const pressed=new Set(INDEX?INDEX.entries.map(x=>x.slug):[]);
+  const frontier=entry.links.filter(l=>!pressed.has(l));
+  if(frontier.length)warnings.push('Frontier links (not yet pressed, will grow the index): '+frontier.join(', ')+'.');
+  if(pressed.has(entry.slug))warnings.push('"'+entry.slug+'" is already pressed in the archive — indexing here will not overwrite it.');
+  if(!Array.isArray(e.body)||e.body.length<2)errors.push('body must be an array of at least 2 paragraphs (house form: 4).');
+  entry.body=(Array.isArray(e.body)?e.body:[]).map(p=>String(p).trim()).filter(Boolean);
+  entry.body.forEach((p,i)=>{
+    const words=p.replace(/^##.*\n/,'').split(/\s+/).length;
+    if(words<40)warnings.push('Paragraph '+(i+1)+' is short ('+words+' words; house form 90–220).');
+    if(words>320)warnings.push('Paragraph '+(i+1)+' is long ('+words+' words; house form 90–220).');
+    if(/https?:\/\//.test(p))warnings.push('Paragraph '+(i+1)+' contains a URL — invented entries carry no citations; check it points at a real record.');
+  });
+  const joined=entry.body.join(' ');
+  if(/\b(according to|records show|historically documented|archaeologists have)\b/i.test(joined))
+    warnings.push('Body uses record-claiming language ("according to / records show…") — invention must not impersonate record. Read it before indexing.');
+  return{errors,warnings,entry:errors.length?null:entry};
+}
+function previewHtml(e){
+  const paras=e.body.map(p=>{
+    if(p.startsWith('## ')){const[h,...rest]=p.split('\n');return `<h3>${esc(h.slice(3))}</h3><p>${esc(rest.join(' '))}</p>`}
+    return `<p>${esc(p)}</p>`}).join('');
+  return `<article><h2>${esc(e.title)}</h2><div class="meta">INVENTION — NEVER RECORD · via the Gateway · ${e.pressed}</div>
+  <figure>${plate(e.slug)}<figcaption>Plate: ${esc(e.title)}, as imagined by the press. Also invented.</figcaption></figure>
+  ${paras}<p>See also: ${e.links.map(l=>`<a href="./#/${l}">${esc(titleize(l))}</a>`).join(' · ')}.</p></article>`;
+}
+function readerHtml(e){
+  return `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>${esc(e.title)} — The Ealdforn Halupedia</title>\n<link rel="alternate" type="application/json" href="${e.slug}.json">\n<style>body{margin:0;background:#241a12;color:#2b2118;font-family:Georgia,serif}main{max-width:760px;margin:0 auto;background:#f3ead3;min-height:100vh;padding:26px 22px 60px}article{font-size:18px;line-height:1.65}a{color:#7c2d12}.meta{color:#7a6a52;font-style:italic}</style>\n</head><body><main>\n<p><a href="../">The Halupedia</a> · <a href="../#/index">Index of All Entries</a></p>\n${previewHtml(e)}\n<p class="meta">Machine-readable twin: <a href="${e.slug}.json">${e.slug}.json</a>. Sources: none. Footnotes: lies, labeled.</p>\n</main></body></html>\n`;
+}
+function doValidate(){
+  let parsed;
+  try{parsed=extractJson($('#incoming').value)}
+  catch(err){$('#verdict').innerHTML=`<div class="msg bad"><b>Not carried through.</b> ${esc(err.message)}</div>`;$('#preview').innerHTML='';$('#acceptRow').hidden=true;current=null;return}
+  const{errors,warnings,entry}=validateEntry(parsed);
+  current=entry;
+  $('#verdict').innerHTML=
+    (errors.length?`<div class="msg bad"><b>Refused at the gate.</b><br>${errors.map(esc).join('<br>')}</div>`:
+     `<div class="msg ok"><b>Valid.</b> “${esc(entry.title)}” may be indexed.</div>`)+
+    (warnings.length?`<div class="msg warn"><b>Warnings — your eye decides:</b><br>${warnings.map(esc).join('<br>')}</div>`:'');
+  $('#preview').innerHTML=entry?previewHtml(entry):'';
+  $('#acceptRow').hidden=!entry;
+}
+function gatewayEntries(){return store.get('halu-gateway-entries',{})}
+function accept(){
+  if(!current)return;
+  const all=gatewayEntries();all[current.slug]=current;store.set('halu-gateway-entries',all);
+  const reg=store.get('halu-register',[]);if(!reg.includes(current.slug)){reg.push(current.slug);store.set('halu-register',reg)}
+  notice('“'+esc(current.title)+'” indexed in this browser. It now stands in the index below and in the Halupedia register.');
+  drawIndex();
+}
+function drawStats(){
+  const pressed=INDEX?INDEX.count:0,gw=Object.keys(gatewayEntries()).length;
+  const frontier=INDEX?INDEX.frontier_count:0;
+  $('#stats').innerHTML=`
+   <div class="stat"><b>${pressed}</b><span>pressed archive</span></div>
+   <div class="stat"><b>${gw}</b><span>through the gate</span></div>
+   <div class="stat"><b>${frontier}</b><span>frontier</span></div>
+   <div class="stat"><b>1/day</b><span>slow law</span></div>`;
+}
+function drawIndex(){
+  drawStats();
+  const q=$('#idxq').value.trim().toLowerCase();
+  const gw=Object.values(gatewayEntries()).map(e=>({slug:e.slug,title:e.title,status:'gateway'}));
+  const pressed=(INDEX?INDEX.entries:[]).map(e=>({slug:e.slug,title:e.title,status:'pressed'}));
+  const gwSlugs=new Set(gw.map(e=>e.slug));
+  const all=[...gw,...pressed.filter(e=>!gwSlugs.has(e.slug))].sort((a,b)=>a.title.localeCompare(b.title));
+  const rows=all.filter(e=>!q||e.title.toLowerCase().includes(q)||e.slug.includes(q));
+  $('#idxcount').textContent='Showing '+rows.length+' of '+all.length+' indexed entries ('+gw.length+' through the gate here, '+pressed.length+' pressed).';
+  $('#idxlist').innerHTML=rows.map(e=>`<div class="idx-row"><span class="grow"><a href="${e.status==='pressed'?'entries/'+e.slug+'.html':'./#/'+e.slug}">${esc(e.title)}</a> <span class="sub">${esc(e.slug)}</span></span><span class="tag">${e.status}</span>${e.status==='gateway'?`<button class="ghost" data-del="${e.slug}" style="min-height:36px;padding:6px 10px">Remove</button>`:''}</div>`).join('')||'<p>Nothing matches. Carry something through the gate.</p>';
+  $('#idxlist').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
+    const all2=gatewayEntries();delete all2[b.dataset.del];store.set('halu-gateway-entries',all2);drawIndex();
+  });
+}
+$('#make').onclick=makePacket;
+$('#term').addEventListener('keydown',e=>{if(e.key==='Enter')makePacket()});
+$('#copyPacket').onclick=()=>copyText($('#packet').value,'Packet');
+$('#dlPacket').onclick=()=>download('halupedia-packet-'+slugify($('#term').value)+'.md',$('#packet').value,'text/markdown');
+$('#validate').onclick=doValidate;
+$('#clearIn').onclick=()=>{$('#incoming').value='';$('#verdict').innerHTML='';$('#preview').innerHTML='';$('#acceptRow').hidden=true;current=null};
+$('#sample').onclick=()=>{
+  $('#incoming').value='Here is your entry:\n```json\n'+JSON.stringify({
+    slug:'the-salt-stair',title:'The Salt Stair',label:'INVENTION — NEVER RECORD',origin:'gateway',
+    hints:['mentioned at the Gateway as a way down to the tide'],
+    links:['threshold','tide-table','salt-keeper','drowned-road'],
+    body:[
+      'The Salt Stair is first attested — the press uses the word loosely — in the third winter of the long frost, on a tidal shelf off Bucksport, where a widow who kept the ledger in salt is said to have formalized the practice of counting grain and gold in separate columns, always. No contemporary record survives, which the editors regard as consistent with the subject\u2019s character. Each step was cut to be climbed exactly once before the tide revised it.',
+      '## Origins\nThe earliest account describes the stair as already old and already disputed. Two schools formed at once: those who held it a threshold matter, and those who insisted it belonged with the tide-table. The quarrel outlived both schools and is now preserved as a courtesy between keepers who no longer meet.',
+      '## Practice\nIn its mature form, the stair required leaving one chair empty at every council and descending without looking at the water. Practitioners were known by their refusal to explain it to visitors, offering instead a door, a chair, or a walk to the tidal shelf. The salt-keeper is frequently confused with its keeper and the confusion is, by house rule, never corrected in print.',
+      '## Decline and return\nThe practice faded when the river took the road, politely, over one spring. It returns, as these things do, whenever someone carries an entry through a gate by hand — which is to say, now. See also the drowned-road.'
+    ]},null,2)+'\n```';
+  doValidate();
+};
+$('#accept').onclick=accept;
+$('#dlJson').onclick=()=>current&&download(current.slug+'.json',JSON.stringify(current,null,2)+'\n','application/json');
+$('#dlHtml').onclick=()=>current&&download(current.slug+'.html',readerHtml(current),'text/html');
+$('#copyIssue').onclick=()=>current&&copyText(
+  'halupedia: '+current.title+'\n\nPress "'+current.title+'" into the Halupedia archive (carried through the Gateway, validated in-browser).\n\n```json\n'+JSON.stringify(current,null,2)+'\n```\n',
+  'Press issue');
+$('#idxq').addEventListener('input',drawIndex);
+if(location.hash==='#sample'){$('#term').value='The Salt Stair';makePacket();$('#sample').click()}
+fetch('index.json').then(r=>r.ok?r.json():null).then(a=>{INDEX=a;drawIndex()}).catch(()=>drawIndex());
+drawIndex();
+</script></body></html>
