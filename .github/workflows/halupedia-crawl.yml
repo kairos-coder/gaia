@@ -58,18 +58,21 @@ jobs:
           set -euo pipefail
           TERM=""
           BUDGET=1   # slow law: one entry a day on schedule
+          UPGRADE=0
           if [ "$EVENT" = "issues" ]; then
             TERM="${ISSUE_TITLE#halupedia:}"
             BUDGET=3    # a search presses its term + up to two of its three linked terms
+          elif [ "$EVENT" = "schedule" ]; then
+            UPGRADE=1  # retry queue: rewrite oldest deterministic entry if quota allows
           elif [ "$EVENT" = "workflow_dispatch" ]; then
             TERM="$INPUT_TERM"
             BUDGET="${INPUT_BUDGET:-3}"
           fi
           TERM="$(printf '%s' "$TERM" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | cut -c1-80)"
           if [ -n "$TERM" ]; then
-            python3 halupedia/crawler.py --add "$TERM" --budget "$BUDGET"
+            python3 halupedia/crawler.py --add "$TERM" --budget "$BUDGET" --upgrade "$UPGRADE"
           else
-            python3 halupedia/crawler.py --budget "$BUDGET"
+            python3 halupedia/crawler.py --budget "$BUDGET" --upgrade "$UPGRADE"
           fi
 
       - name: Commit pressed entries

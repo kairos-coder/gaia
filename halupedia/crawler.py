@@ -14,7 +14,12 @@ labeled INVENTION — never record.
 
 Pollinations free tier is rate-limited per IP (about one reply per 45s,
 100/day), so successive calls in one run sleep --pollinations-delay apart.
-Disable with --no-pollinations or HALUPEDIA_NO_POLLINATIONS=1.
+Fallback ladder: cached anonymous model list -> classic GET -> classic
+POST /openai retry -> salvage a partial reply -> deterministic press.
+A 402 day-limit opens a circuit breaker for the rest of the run.
+--upgrade N rewrites oldest deterministic entries when quota allows
+(old text kept as an edition). Disable with --no-pollinations or
+HALUPEDIA_NO_POLLINATIONS=1.
 
 Usage:
   crawler.py [--budget N] [--depth D]   crawl seeds + link frontier
@@ -34,11 +39,11 @@ INDEX_FILE = HERE / "index.json"
 INDEX_MD = HERE / "INDEX.md"
 
 # --- word pools: MUST stay identical to index.html or pressed != browser ---
-PLACES = ['the Elk River bottoms','a tidal shelf off Bucksport','the upper Penobscot','a caravanserai east of Samarkand','Londinium in the rain','a lighthouse that lists to port','the vest pocket of a sagamore','a granary town on the floodplain','the Nacre Observatory','a mansio on the road to Rome']
-ERAS = ['the third winter of the long frost','c. 1200 BC, as the Sea Peoples were sighted','the year the river changed its mind','117 AD, under a sky no one recorded','the solstice the press refuses to date','a decade the chroniclers skipped','the reign of a king whose name is a footnote']
-FIGURES = ['Bartram Pellbrick-Thwaite','a clerk named only in the margin','Mother Sable of the lower ferry','an unnamed woodpecker of unusual authority','the ninth keeper of the gate','a widow who kept the ledger in salt','Captain Ilex, retired from a navy of one boat']
-PRACTICES = ['keeping a second ledger for things that had not happened','reading the sky before the cards, and the cards before the sky','leaving one chair empty at every council','burying the first draft under the threshold','counting grain and gold in separate columns, always','answering a question with a door instead of a description']
-DECLINES = ['the press ran out of a particular ink','everyone who knew the second verse moved away','the river took the road, politely, over one spring','it was explained, and explanation is a kind of domestication','the last keeper sealed it in a monolith and walked off']
+PLACES = ['the Elk River bottoms','a tidal shelf off Bucksport','the upper Penobscot','a caravanserai east of Samarkand','Londinium in the rain','a lighthouse that lists to port','the vest pocket of a sagamore','a granary town on the floodplain','the Nacre Observatory','a mansio on the road to Rome', 'a ferry landing below the ice', 'the salt flats of a forgotten inland sea', 'a stair that arrives before it departs']
+ERAS = ['the third winter of the long frost','c. 1200 BC, as the Sea Peoples were sighted','the year the river changed its mind','117 AD, under a sky no one recorded','the solstice the press refuses to date','a decade the chroniclers skipped','the reign of a king whose name is a footnote', 'the winter the bells froze mid-note', 'the year of the second spring']
+FIGURES = ['Bartram Pellbrick-Thwaite','a clerk named only in the margin','Mother Sable of the lower ferry','an unnamed woodpecker of unusual authority','the ninth keeper of the gate','a widow who kept the ledger in salt','Captain Ilex, retired from a navy of one boat', 'a cartographer who mapped only departures', "the ferryman's widow, who kept the toll book", 'a child who answered every question with a door']
+PRACTICES = ['keeping a second ledger for things that had not happened','reading the sky before the cards, and the cards before the sky','leaving one chair empty at every council','burying the first draft under the threshold','counting grain and gold in separate columns, always','answering a question with a door instead of a description', 'ferrying one true sentence a day, no more', 'writing the footnote first and the text around it']
+DECLINES = ['the press ran out of a particular ink','everyone who knew the second verse moved away','the river took the road, politely, over one spring','it was explained, and explanation is a kind of domestication','the last keeper sealed it in a monolith and walked off', 'the toll was raised to a name, and nobody would pay', 'it was photographed, and the photograph was believed instead']
 LINKWORDS = ['threshold','ledger','ferryman','ice-giant','vest-pocket','galactic-center','monolith','snowshoe-hare','footnote','tide-table','salt-keeper','ninth-gate','blank-road','charon-coin','winter-sky','rabbit-archive','door-without-description','second-ledger','empty-chair','drowned-road']
 # Three linked terms: every entry invents exactly three new subjects,
 # derived deterministically from its own slug, woven into the text.
@@ -54,15 +59,15 @@ TERM_NOUNS = ['ledger','ferry','threshold','bell','archive','stair','garden','mi
 # a filing fee, cast in one of six forms, bound by one bylaw, and closed
 # with traveller's advice and a petty footnote. MUST stay identical to
 # index.html (both injected from one source) or pressed != browser.
-OFFICES = ['the Office of Tidal Corrections', 'the Bureau of Doors Left Ajar', 'the Department of Second Ledgers', 'the Office of Preventative Nostalgia', 'the Bureau of Damp Statistics', 'the Sub-Committee for Unverified Phenomena', 'the Office of the Empty Chair', 'the Registry of Returned Weather']
-GUILDS = ['the Amalgamated Guild of Rumour-Mongers', 'the Society for Applied Pedantry', 'the Guild of Ferrymen Who Wait', 'the League of Persistent Complainants', 'the Guild of Ledger-Keepers and Lamp-Trimmers', 'the Society for the Preservation of Unfinished Business', 'the Guild of Threshold-Menders', 'the Order of the Ninth Keeper']
+OFFICES = ['the Office of Tidal Corrections', 'the Bureau of Doors Left Ajar', 'the Department of Second Ledgers', 'the Office of Preventative Nostalgia', 'the Bureau of Damp Statistics', 'the Sub-Committee for Unverified Phenomena', 'the Office of the Empty Chair', 'the Registry of Returned Weather', "the Office of Unclaimed Departures", "the Bureau of Exact Change"]
+GUILDS = ['the Amalgamated Guild of Rumour-Mongers', 'the Society for Applied Pedantry', 'the Guild of Ferrymen Who Wait', 'the League of Persistent Complainants', 'the Guild of Ledger-Keepers and Lamp-Trimmers', 'the Society for the Preservation of Unfinished Business', 'the Guild of Threshold-Menders', 'the Order of the Ninth Keeper', "the Guild of Second Verses", "the Society of Ferrymen’s Widows"]
 STANCES = ['sponsored by', 'curated by', 'entered under protest by', 'tolerated by', 'filed, reluctantly, by', 'certified in the margin by']
 RATINGS = ['Sound, except on Tuesdays', 'Mostly documented, partly damp', 'Reliable in fair weather only', 'Certified by nobody in particular', 'True in the margin, doubtful in the text', 'Accurate to within one ferry crossing', 'Pending since the year of the long frost']
 FEES = ['four pence and a button', 'three hours of awkward silence', 'one dried turnip', 'a coin for the ferry, exact change', 'two names spelled correctly', 'the second verse, if remembered', 'one chair, left empty', 'a page of the second ledger']
-BYLAWS = ['no practitioner may explain it before breakfast', 'the empty chair is not to be sat in, moved, or apologised to', 'all disputes are settled by walking to the river and back', 'a door left ajar counts as a decision', 'grain and gold are counted in separate columns, always', 'whoever names it three times must feed it', 'the ledger is kept in salt, so that errors dissolve honestly', 'visitors are offered a door, a chair, or a walk — never an explanation']
-ADVICE = ['If it asks for a receipt, surrender the copy, never the original.', 'Carry a spare name. The first one gets wet.', 'Do not applaud. It encourages the tide.', 'Arrive by the long way; the short way has been under repair since {year}.', 'Bring exact change and an inexact story. Both will be accepted, in that order.', 'If the keeper offers tea, accept. If the keeper offers the ledger, decline politely and leave by the door you did not use.', 'Count your companions on arrival and again on departure. A difference of one is normal; a difference of two is a story.', 'Whatever it is doing when you arrive, it was doing it before you arrived. Do not take credit.']
-FOOTNOTES = ['The editors regret that the previous edition spelled this correctly.', 'The inspector disputes the year, the place, and, on reflection, the subject.', 'This footnote was filed late and is therefore true.', 'A marginal hand adds: "we tried it the other way in {year}. Once."', 'The guild denies everything in this paragraph and confirms the rest twice.', 'Measurements were taken with a wet rope and are exact in spirit.', 'The previous keeper sealed his opinion in a monolith. It is still in there.']
-FORMS = [['Guild Charter', ['Origins', 'Practice', 'Decline and return'], "{T} is first attested — the press uses the word loosely — in {era}, at {place}, where {fig} is said to have formalized the practice of {prac}. No contemporary record survives, which the editors regard as consistent with the subject's character.", 'The earliest account, dated by internal evidence to {year}, describes {T} as already old and already disputed. Two schools formed at once: those who held it a {L0} matter, and those who insisted the truth was filed under the {L1}. The quarrel outlived both schools and is now preserved as a courtesy.', 'In its mature form, {T} required {prac}. The charter adds one bylaw, underlined twice: {bylaw}. The {L2} is frequently confused with it and the confusion is, by house rule, never corrected in print.', 'The practice faded when {dec}. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now.'], ["Traveller's Advisory", ['Arrival', 'Conduct', 'Departure'], 'Travellers bound for {T} are advised that it is first attested — the press uses the word loosely — in {era}, at {place}, and has been receiving visitors under protest ever since. {Fig} left the earliest directions, which consist mostly of warnings.', 'Arrival is straightforward provided one does not arrive. The road passes the {L0}, where the toll is taken in exact change and inexact stories, and the {L1}, where it is not taken at all, which regulars find more expensive in the long run.', 'Conduct on the premises is governed by one bylaw, posted where nobody reads it: {bylaw}. Practitioners of {prac} are known by their refusal to explain it to visitors, offering instead a door, a chair, or a walk to {place}. The {L2} is frequently confused with it; the confusion is, by house rule, never corrected in print.', 'Departure faded from the timetables when {dec}. The service resumes, as these things do, whenever someone clicks a link that was not there before — which is to say, now.'], ['Municipal Ordinance', ['Enactment', 'Enforcement', 'Repeal and return'], '{T} was enacted, if that is the word, in {era}, at {place}, on the motion of {fig}, who is said to have formalized the practice of {prac} and then immediately proposed a committee to look into it.', 'The ordinance of {year} runs to one page, of which the operative clause concerns the {L0} and the remainder concerns the {L1}, which nobody had mentioned. The council minutes record a vote, a recount, and an adjournment for weather.', 'Enforcement is entrusted to whoever is standing nearest. The standing bylaw provides that {bylaw}. Fines are assessed in the currency of the filing fee and are, by long custom, never collected from anyone who can name the {L2} without hesitating.', 'The ordinance was repealed when {dec}, and un-repealed the following spring on a technicality nobody now remembers. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now.'], ['Natural History', ['Habitat', 'Habits', 'Seasonal return'], '{T} is a shy and largely administrative phenomenon, first attested — the press uses the word loosely — in {era}, at {place}. {Fig} kept the earliest field notes, in salt, so that errors would dissolve honestly.', 'Its habitat is the margin between the {L0} and the {L1}, a range it shares with damp statistics and returned weather. Specimens dated to {year} are already old, already disputed, and already labelled in two different hands.', 'Its habits centre on {prac}. Observers report one consistent behaviour, recorded here as a bylaw of the species: {bylaw}. It is frequently confused with the {L2}; the confusion is, by house rule, never corrected in print, the two being easier to tell apart than to describe.', 'The population faded when {dec}. It returns seasonally, as these things do, whenever someone clicks a link that was not there before — which is to say, now.'], ['Scholarly Dispute', ['The claim', 'The objection', 'The present truce'], 'Few subjects divide the press like {T}, first attested — the word is used loosely, and then fought over — in {era}, at {place}. {Fig} opened the correspondence with a letter consisting of one sentence and eleven footnotes.', 'The claim, dated by internal evidence to {year}, holds that {T} is a {L0} matter and always was. Its supporters cite the practice of {prac} and the testimony of everyone who has since moved away.', 'The objection holds that the truth was filed under the {L1} and that the claimants know it. Both parties agree on one bylaw, which is therefore probably the oldest thing here: {bylaw}. The {L2} is introduced by each side as evidence against the other.', 'Hostilities lapsed when {dec}. The truce holds until someone clicks a link that was not there before — which is to say, now. Both schools have been notified. Neither has replied.'], ['Lost Property Notice', ['Description', 'Custody', 'Claim and return'], 'Lost, or possibly filed: {T}, last attested — the press uses the word loosely — in {era}, at {place}. {Fig} reported it missing in terms that suggested it had been missing for some time and was rather good at it.', 'Description, per the register of {year}: one {T}, associated with {prac}, answering also to the {L0} and, in poor light, to the {L1}. Distinguishing marks include a tendency to be exactly where the ledger says it is not.', 'Custody is governed by the standing bylaw: {bylaw}. The {L2} was offered in exchange and politely refused, the refusal being entered in the second ledger, where things that have not happened are kept.', 'The notice was withdrawn when {dec}, and re-posted the following morning without comment. Claimants are directed to click a link that was not there before — which is to say, now. Proof of ownership will not be required. It never is.']]
+BYLAWS = ['no practitioner may explain it before breakfast', 'the empty chair is not to be sat in, moved, or apologised to', 'all disputes are settled by walking to the river and back', 'a door left ajar counts as a decision', 'grain and gold are counted in separate columns, always', 'whoever names it three times must feed it', 'the ledger is kept in salt, so that errors dissolve honestly', 'visitors are offered a door, a chair, or a walk — never an explanation', "the toll is one true sentence, exact change only", "no map may show a road the maker has not walked in winter"]
+ADVICE = ['If it asks for a receipt, surrender the copy, never the original.', 'Carry a spare name. The first one gets wet.', 'Do not applaud. It encourages the tide.', 'Arrive by the long way; the short way has been under repair since {year}.', 'Bring exact change and an inexact story. Both will be accepted, in that order.', 'If the keeper offers tea, accept. If the keeper offers the ledger, decline politely and leave by the door you did not use.', 'Count your companions on arrival and again on departure. A difference of one is normal; a difference of two is a story.', 'Whatever it is doing when you arrive, it was doing it before you arrived. Do not take credit.', "If the ferry is late, it is not late. You are early for a different crossing.", "Leave the second verse where you found it. It is load-bearing."]
+FOOTNOTES = ['The editors regret that the previous edition spelled this correctly.', 'The inspector disputes the year, the place, and, on reflection, the subject.', 'This footnote was filed late and is therefore true.', 'A marginal hand adds: "we tried it the other way in {year}. Once."', 'The guild denies everything in this paragraph and confirms the rest twice.', 'Measurements were taken with a wet rope and are exact in spirit.', 'The previous keeper sealed his opinion in a monolith. It is still in there.', "The toll book for {year} survives. Every entry is the same sentence.", "A later hand corrects this footnote. The correction is also wrong."]
+FORMS = [['Guild Charter', ['Origins', 'Practice', 'Decline and return'], "{T} is first attested — the press uses the word loosely — in {era}, at {place}, where {fig} is said to have formalized the practice of {prac}. No contemporary record survives, which the editors regard as consistent with the subject's character.", 'The earliest account, dated by internal evidence to {year}, describes {T} as already old and already disputed. Two schools formed at once: those who held it a {L0} matter, and those who insisted the truth was filed under the {L1}. The quarrel outlived both schools and is now preserved as a courtesy.', 'In its mature form, {T} required {prac}. The charter adds one bylaw, underlined twice: {bylaw}. The {L2} is frequently confused with it and the confusion is, by house rule, never corrected in print.', 'The practice faded when {dec}. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now.'], ["Traveller's Advisory", ['Arrival', 'Conduct', 'Departure'], 'Travellers bound for {T} are advised that it is first attested — the press uses the word loosely — in {era}, at {place}, and has been receiving visitors under protest ever since. {Fig} left the earliest directions, which consist mostly of warnings.', 'Arrival is straightforward provided one does not arrive. The road passes the {L0}, where the toll is taken in exact change and inexact stories, and the {L1}, where it is not taken at all, which regulars find more expensive in the long run.', 'Conduct on the premises is governed by one bylaw, posted where nobody reads it: {bylaw}. Practitioners of {prac} are known by their refusal to explain it to visitors, offering instead a door, a chair, or a walk to {place}. The {L2} is frequently confused with it; the confusion is, by house rule, never corrected in print.', 'Departure faded from the timetables when {dec}. The service resumes, as these things do, whenever someone clicks a link that was not there before — which is to say, now.'], ['Municipal Ordinance', ['Enactment', 'Enforcement', 'Repeal and return'], '{T} was enacted, if that is the word, in {era}, at {place}, on the motion of {fig}, who is said to have formalized the practice of {prac} and then immediately proposed a committee to look into it.', 'The ordinance of {year} runs to one page, of which the operative clause concerns the {L0} and the remainder concerns the {L1}, which nobody had mentioned. The council minutes record a vote, a recount, and an adjournment for weather.', 'Enforcement is entrusted to whoever is standing nearest. The standing bylaw provides that {bylaw}. Fines are assessed in the currency of the filing fee and are, by long custom, never collected from anyone who can name the {L2} without hesitating.', 'The ordinance was repealed when {dec}, and un-repealed the following spring on a technicality nobody now remembers. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now.'], ['Natural History', ['Habitat', 'Habits', 'Seasonal return'], '{T} is a shy and largely administrative phenomenon, first attested — the press uses the word loosely — in {era}, at {place}. {Fig} kept the earliest field notes, in salt, so that errors would dissolve honestly.', 'Its habitat is the margin between the {L0} and the {L1}, a range it shares with damp statistics and returned weather. Specimens dated to {year} are already old, already disputed, and already labelled in two different hands.', 'Its habits centre on {prac}. Observers report one consistent behaviour, recorded here as a bylaw of the species: {bylaw}. It is frequently confused with the {L2}; the confusion is, by house rule, never corrected in print, the two being easier to tell apart than to describe.', 'The population faded when {dec}. It returns seasonally, as these things do, whenever someone clicks a link that was not there before — which is to say, now.'], ['Scholarly Dispute', ['The claim', 'The objection', 'The present truce'], 'Few subjects divide the press like {T}, first attested — the word is used loosely, and then fought over — in {era}, at {place}. {Fig} opened the correspondence with a letter consisting of one sentence and eleven footnotes.', 'The claim, dated by internal evidence to {year}, holds that {T} is a {L0} matter and always was. Its supporters cite the practice of {prac} and the testimony of everyone who has since moved away.', 'The objection holds that the truth was filed under the {L1} and that the claimants know it. Both parties agree on one bylaw, which is therefore probably the oldest thing here: {bylaw}. The {L2} is introduced by each side as evidence against the other.', 'Hostilities lapsed when {dec}. The truce holds until someone clicks a link that was not there before — which is to say, now. Both schools have been notified. Neither has replied.'], ['Lost Property Notice', ['Description', 'Custody', 'Claim and return'], 'Lost, or possibly filed: {T}, last attested — the press uses the word loosely — in {era}, at {place}. {Fig} reported it missing in terms that suggested it had been missing for some time and was rather good at it.', 'Description, per the register of {year}: one {T}, associated with {prac}, answering also to the {L0} and, in poor light, to the {L1}. Distinguishing marks include a tendency to be exactly where the ledger says it is not.', 'Custody is governed by the standing bylaw: {bylaw}. The {L2} was offered in exchange and politely refused, the refusal being entered in the second ledger, where things that have not happened are kept.', 'The notice was withdrawn when {dec}, and re-posted the following morning without comment. Claimants are directed to click a link that was not there before — which is to say, now. Proof of ownership will not be required. It never is.'], ["Recipe for a Departure", ["Ingredients", "Method", "Serving and return"], "{T} is prepared, when it is prepared at all, in {era}, at {place}. {Fig} left the only recipe, written on the back of a toll receipt, and it begins with a warning.", "Take one {L0}, a measure of {prac}, and whatever the {L1} was keeping for a special occasion. Season with the year {year}, which the press keeps in stock for this purpose.", "Method: combine slowly, observing the standing bylaw — {bylaw}. If the mixture asks questions, answer with a door. The {L2} may be substituted, but the result will be a different subject and must be filed as such.", "Serve at the ferry, to travellers. The dish faded from menus when {dec}. It returns whenever someone clicks a link that was not there before — which is to say, now. Leftovers keep indefinitely and improve in the telling."], ["Weather Report", ["Conditions", "Outlook", "Warnings and return"], "Conditions at {T}: first attested — the press uses the word loosely — in {era}, over {place}, where {fig} kept the barometer and the barometer kept its own counsel.", "A front of {prac} is moving in from the {L0}, bringing scattered {L1} and visibility down to one ferry crossing. Readings dated {year} show the same pattern, which the office describes as seasonal and the guild describes as personal.", "Outlook: settled, except where unsettled. The standing bylaw applies in all weathers: {bylaw}. Travellers are warned of the {L2}, which is frequently confused with the subject and, by house rule, never corrected in print.", "The forecast was discontinued when {dec}. It resumes whenever someone clicks a link that was not there before — which is to say, now. Wrap up warm. The archive is draughty."]]
 
 # --- JS arithmetic emulation (32-bit signed / unsigned) ---
 def i32(x): x &= 0xFFFFFFFF; return x - 0x100000000 if x >= 0x80000000 else x
@@ -94,6 +99,7 @@ def slugify(s):
 def titleize(slug):
     return ' '.join(w[:1].upper() + w[1:] for w in slug.split('-') if w)
 
+GLOSSES = ['said to be kept where the {place} road gives out', 'a toll, a place, or a person, depending on who is asked', 'entered in the second ledger under a name nobody uses aloud', 'the part of the subject that travels without it', 'a door the subject leaves ajar on purpose', 'counted in grain, never in gold', 'what the ferry carries when it carries nothing else', 'a winter name for a summer thing']
 def invent_terms(slug):
     """The three linked terms an entry invents — new subjects spawned
     from its own name, deterministic (same slug, same three terms, in
@@ -137,6 +143,7 @@ def generate(slug, origin, hint=None):
     office, guild, stance = pick(r, OFFICES), pick(r, GUILDS), pick(r, STANCES)
     rating, fee, bylaw = pick(r, RATINGS), pick(r, FEES), pick(r, BYLAWS)
     advice, footnote = pick(r, ADVICE), pick(r, FOOTNOTES)
+    glosses = [pick(r, GLOSSES) for _ in range(3)]
     L = [titleize(x) for x in links]
     slots = {"T": T, "place": place, "era": era, "fig": fig, "prac": prac,
              "dec": dec, "year": str(year), "bylaw": bylaw,
@@ -152,6 +159,9 @@ def generate(slug, origin, hint=None):
         f"## {heads[2]}\n{fill(s3, slots)}",
         f"## For the traveller\n{fill(advice, slots)} "
         f"* {fill(footnote, slots)}",
+        "## Marginal gloss\n" + "; ".join(
+            f"{titleize(l)} — {fill(g, slots)}"
+            for l, g in zip(links, glosses)) + ".",
     ]
     return {
         "slug": slug, "title": T, "label": "INVENTION — NEVER RECORD",
@@ -235,6 +245,8 @@ def parse_pollinations(text, slug):
             continue  # a title line; the press supplies its own
         elif line:
             buf.append(line)
+        else:
+            flush(); buf = []
     flush()
     heads = [b.split('\n')[0] for b in body if b.startswith('## ')]
     if len(body) < 3 or len(heads) < 2:
@@ -252,39 +264,242 @@ def parse_pollinations(text, slug):
     return body, links
 
 _last_pollinations_call = 0.0
+_pollinations_dead = False   # circuit breaker: 402 day-limit ends calls this run
+_pollinations_models = None
 
-def pollinations_entry(slug, origin, hint=None, delay=46, timeout=90):
-    """Ask Pollinations to write the entry. None on any failure — the
-    caller falls back to the deterministic generator."""
+def pollinations_models():
+    """Anonymous model list, fetched once per run (the browser caches it
+    a day). Evaluated 2026-12-24: gen.pollinations.ai needs a key (401
+    anonymous); classic /models names one anonymous model, openai-fast.
+    Env override: HALUPEDIA_POLLINATIONS_MODELS=comma,list."""
+    global _pollinations_models
+    if _pollinations_models is not None:
+        return _pollinations_models
+    env = os.environ.get('HALUPEDIA_POLLINATIONS_MODELS', '')
+    if env:
+        _pollinations_models = [m.strip() for m in env.split(',') if m.strip()]
+        return _pollinations_models
+    try:
+        req = urllib.request.Request(
+            'https://text.pollinations.ai/models',
+            headers={'User-Agent': 'ealdforn-halupedia-press'})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read().decode('utf-8', 'replace'))
+        names = [m['name'] for m in data if isinstance(m, dict)
+                 and m.get('name') and m.get('tier') in (None, 'anonymous')]
+        _pollinations_models = names or ['openai-fast']
+    except Exception as e:
+        print(f"pollinations models list unavailable ({e}); using openai-fast")
+        _pollinations_models = ['openai-fast']
+    print(f"pollinations anonymous models: {', '.join(_pollinations_models)}")
+    return _pollinations_models
+
+def salvage_pollinations(text, slug):
+    """Keep a partial reply: model paragraphs stand, missing filing
+    line / traveller close are supplied by the Petty Offices. Returns
+    (body, links, True) or None. Mirrors salvagePollinations in
+    index.html."""
+    if not text:
+        return None
+    text = re.sub(r'^```[a-z]*\s*|\s*```$', '', text.strip(), flags=re.I).strip()
+    low = text.lower()
+    if ("free limit reached" in low or "payment required" in low
+            or "enter.pollinations.ai" in low or len(text) < 350):
+        return None
+    links = []
+    for m in re.findall(r'\[\[([^\]]{2,60})\]\]', text):
+        l = slugify(m)
+        if l != slug and l not in links:
+            links.append(l)
+    text = re.sub(r'\[\[([^\]]+)\]\]',
+                  lambda m: titleize(slugify(m.group(1))), text)
+    text = text.replace('**', '').replace('__', '')
+    body, head, buf = [], None, []
+    def flush():
+        if buf:
+            para = ' '.join(' '.join(buf).split())
+            body.append(f"## {head}\n{para}" if head else para)
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith('## '):
+            flush(); buf = []; head = line[3:].strip()
+        elif line.startswith('# '):
+            continue
+        elif line:
+            buf.append(line)
+        else:
+            flush(); buf = []
+    flush()
+    if len(body) < 2:
+        return None
+    joined = ' '.join(body)
+    if slug not in slugify(joined) and not any(
+            w in low for w in slug.split('-') if len(w) > 2):
+        return None
+    if not any(b.startswith('## ') for b in body):
+        heads = ['Origins', 'Practice', 'Decline and return']
+        for i in range(1, min(len(body), 4)):
+            body[i] = f"## {heads[i-1]}\n{body[i]}"
+    det = generate(slug, 'salvage')['body']
+    if not body[0].lower().startswith('filed by'):
+        body.insert(0, det[0])
+    if not any(b.startswith('## For the traveller') for b in body):
+        body.append(next(b for b in det
+                         if b.startswith('## For the traveller')))
+    links = links[:3]
+    for l in invent_terms(slug):
+        if len(links) >= 3:
+            break
+        if l not in links:
+            links.append(l)
+    return body[:6], links, True
+
+def _pollinations_once(slug, hint, model, use_post, timeout):
+    """One attempt. Returns (text, kind): kind None on HTTP 200, else
+    'day' (402 quota), 'slot' (429), 'network' (5xx/timeout/DNS)."""
     global _last_pollinations_call
-    wait = delay - (time.time() - _last_pollinations_call)
-    if _last_pollinations_call and wait > 0:
-        print(f"pollinations: waiting {int(wait)}s for the free-tier slot")
-        time.sleep(wait)
     prompt = pollinations_prompt(slug, hint)
-    url = ("https://text.pollinations.ai/" + urllib.parse.quote(prompt, safe='')
-           + "?system=" + urllib.parse.quote(POLLINATIONS_SYSTEM, safe='')
-           + f"&seed={hash_slug(slug) % 100000}")
-    req = urllib.request.Request(url, headers={"User-Agent": "ealdforn-halupedia-press"})
     try:
         _last_pollinations_call = time.time()
+        if use_post:
+            data = json.dumps({
+                'model': model, 'seed': hash_slug(slug) % 100000,
+                'messages': [{'role': 'system', 'content': POLLINATIONS_SYSTEM},
+                             {'role': 'user', 'content': prompt}]}).encode()
+            req = urllib.request.Request(
+                'https://text.pollinations.ai/openai', data=data,
+                headers={'Content-Type': 'application/json',
+                         'User-Agent': 'ealdforn-halupedia-press'})
+        else:
+            url = ("https://text.pollinations.ai/"
+                   + urllib.parse.quote(prompt, safe='')
+                   + "?model=" + urllib.parse.quote(model, safe='')
+                   + "&system=" + urllib.parse.quote(POLLINATIONS_SYSTEM, safe='')
+                   + f"&seed={hash_slug(slug) % 100000}")
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "ealdforn-halupedia-press"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            text = r.read().decode('utf-8', 'replace')
-    except Exception as e:  # 402 rate limit, timeout, DNS — all fall back
-        print(f"pollinations unavailable for {slug} ({e}); deterministic fallback")
+            raw = r.read().decode('utf-8', 'replace')
+    except urllib.error.HTTPError as e:
+        body = ''
+        try:
+            body = e.read().decode('utf-8', 'replace')
+        except Exception:
+            pass
+        low = body.lower()
+        if e.code == 402 or 'free limit' in low or 'payment required' in low:
+            return None, 'day'
+        if e.code == 429:
+            return None, 'slot'
+        print(f"pollinations HTTP {e.code} for {slug}")
+        return None, 'network' if e.code >= 500 else 'http'
+    except Exception as e:
+        print(f"pollinations unreachable for {slug} ({e})")
+        return None, 'network'
+    if use_post:
+        try:
+            return json.loads(raw)['choices'][0]['message']['content'], None
+        except Exception:
+            return raw, None
+    return raw, None
+
+def pollinations_entry(slug, origin, hint=None, delay=46, timeout=90,
+                       attempts=2):
+    """Ladder: classic GET, then classic POST /openai on retry (spaced
+    by the free-tier delay), salvage a partial reply, else None — the
+    caller falls back to the deterministic generator. A 402 day-limit
+    trips the circuit breaker: no further calls this run, so remaining
+    entries press deterministic at once instead of waiting out slots
+    that will only refuse."""
+    global _pollinations_dead
+    if _pollinations_dead:
+        print(f"pollinations circuit open (day limit); {slug} deterministic")
         return None
-    parsed = parse_pollinations(text, slug)
-    if not parsed:
-        print(f"pollinations reply unusable for {slug}; deterministic fallback")
-        return None
-    body, links = parsed
-    return {
-        "slug": slug, "title": titleize(slug),
-        "label": "INVENTION — NEVER RECORD",
-        "origin": origin, "writer": "pollinations",
-        "pressed": date.today().isoformat(),
-        "hints": [hint] if hint else [], "links": links, "body": body,
-    }
+    model = pollinations_models()[0]
+    for attempt in range(max(1, attempts)):
+        wait = delay - (time.time() - _last_pollinations_call)
+        if _last_pollinations_call and wait > 0:
+            print(f"pollinations: waiting {int(wait)}s for the free-tier slot")
+            time.sleep(wait)
+        use_post = attempt % 2 == 1
+        text, kind = _pollinations_once(slug, hint, model, use_post, timeout)
+        if kind == 'day':
+            _pollinations_dead = True
+            print(f"pollinations day limit for {slug}; circuit breaker open, "
+                  "deterministic fallback for the rest of this run")
+            return None
+        if kind is not None:
+            print(f"pollinations {kind} failure for {slug} "
+                  f"(attempt {attempt+1}/{attempts}, "
+                  f"{'POST' if use_post else 'GET'})")
+            continue
+        parsed = parse_pollinations(text, slug)
+        salvaged = False
+        if parsed:
+            body, links = parsed
+        else:
+            salv = salvage_pollinations(text, slug)
+            if not salv:
+                print(f"pollinations reply unusable for {slug} "
+                      f"(attempt {attempt+1}/{attempts})")
+                continue
+            body, links, salvaged = salv
+            print(f"pollinations reply salvaged for {slug} "
+                  "(partial entry, Petty Offices supplied the rest)")
+        entry = {
+            "slug": slug, "title": titleize(slug),
+            "label": "INVENTION — NEVER RECORD",
+            "origin": origin, "writer": "pollinations",
+            "model": model, "endpoint": "post" if use_post else "get",
+            "pressed": date.today().isoformat(),
+            "hints": [hint] if hint else [], "links": links, "body": body,
+        }
+        if salvaged:
+            entry["salvaged"] = True
+        return entry
+    print(f"pollinations exhausted for {slug}; deterministic fallback")
+    return None
+
+def upgrade_deterministic(count, delay=46, attempts=2):
+    """Retry queue for the pressed archive: oldest deterministic
+    entries get a Pollinations rewrite when quota allows. The old
+    text is kept as an edition — nothing disappears. Returns upgraded
+    count. Circuit breaker stops the pass on a day-limit."""
+    archive = load_archive()
+    cands = [(e.get('pressed', ''), slug) for slug, e in archive['entries'].items()
+             if e.get('writer', 'deterministic') == 'deterministic']
+    cands.sort()
+    done = 0
+    for _, slug in cands:
+        if done >= count or _pollinations_dead:
+            break
+        jf = ENTRIES_DIR / f"{slug}.json"
+        if not jf.exists():
+            continue
+        old = json.loads(jf.read_text())
+        hint = (old.get('hints') or [None])[0]
+        entry = pollinations_entry(slug, old.get('origin', 'crawl'), hint,
+                                   delay=delay, attempts=attempts)
+        if entry is None:
+            break  # quota gone or model down; keep the deterministic text
+        entry['pressed'] = old.get('pressed', entry['pressed'])
+        entry['upgraded'] = date.today().isoformat()
+        entry['editions'] = old.get('editions', []) + [{
+            'writer': old.get('writer', 'deterministic'),
+            'pressed': old.get('pressed'), 'body': old.get('body', []),
+            'links': old.get('links', [])}]
+        write_entry_files(entry)
+        archive['entries'][slug].update(
+            {'writer': 'pollinations', 'links': entry['links']})
+        done += 1
+        print(f"upgraded {slug}: deterministic -> pollinations "
+              f"({entry['model']}, {entry['endpoint']}"
+              f"{', salvaged' if entry.get('salvaged') else ''}); "
+              "old text kept as an edition")
+    if done:
+        save_archive(archive)
+    print(f"upgrade pass: {done} deterministic entries rewritten")
+    return done
 
 
 def plate_svg(slug):
@@ -515,13 +730,13 @@ def issue_draft_entry(issue_body, slug, origin, hint=None):
         }
     return None
 
-def press(archive, slug, origin, hint=None, use_pollinations=True, delay=46,
+def press(archive, slug, origin, hint=None, use_pollinations=True, delay=46, attempts=2,
           draft_entry=None):
     entry = draft_entry
     if entry is not None:
         origin = entry["origin"]
     if entry is None and use_pollinations:
-        entry = pollinations_entry(slug, origin, hint, delay=delay)
+        entry = pollinations_entry(slug, origin, hint, delay=delay, attempts=attempts)
     if entry is None:
         entry = generate(slug, origin, hint)
     write_entry_files(entry)
@@ -564,7 +779,7 @@ def retrofit_terms():
     print(f"retrofit: {changed} entries now carry three invented linked terms")
     return changed
 
-def crawl(budget, depth, mine=False, use_pollinations=True, delay=46, draft_entry=None):
+def crawl(budget, depth, mine=False, use_pollinations=True, delay=46, draft_entry=None, attempts=2):
     archive = load_archive()
     pressed_now = 0
     # frontier: (slug, origin, hint, depth) — seeds first, then invented links
@@ -577,7 +792,7 @@ def crawl(budget, depth, mine=False, use_pollinations=True, delay=46, draft_entr
         if slug in archive["entries"]:
             entry_links = archive["entries"][slug]["links"]
         else:
-            entry = press(archive, slug, origin, hint, use_pollinations, delay,
+            entry = press(archive, slug, origin, hint, use_pollinations, delay, attempts,
                           draft_entry if draft_entry and draft_entry['slug'] == slug else None)
             pressed_now += 1
             entry_links = entry["links"]
@@ -596,7 +811,7 @@ def crawl(budget, depth, mine=False, use_pollinations=True, delay=46, draft_entr
             if pressed_now >= budget: break
             if slug in archive["entries"]: continue
             press(archive, slug, 'crawl', 'mined by the crawler from the link vocabulary',
-                  use_pollinations, delay)
+                  use_pollinations, delay, attempts)
             pressed_now += 1
     save_archive(archive)
     print(f"done: pressed {pressed_now} new, archive holds {len(archive['entries'])} entries")
@@ -614,6 +829,10 @@ if __name__ == '__main__':
                     help='deterministic writing only, never call Pollinations')
     ap.add_argument('--issue-body-file', metavar='PATH',
                     help='GitHub issue body carrying a browser Pollinations draft')
+    ap.add_argument('--upgrade', type=int, default=0,
+                    help='rewrite up to N oldest deterministic entries with Pollinations (old text kept as an edition)')
+    ap.add_argument('--pollinations-attempts', type=int, default=2,
+                    help='GET then POST attempts per entry before deterministic fallback')
     ap.add_argument('--pollinations-delay', type=int, default=46,
                     help='seconds between Pollinations calls (free tier ~1/45s per IP)')
     args = ap.parse_args()
@@ -623,6 +842,9 @@ if __name__ == '__main__':
         retrofit_terms(); sys.exit(0)
     if args.index_only:
         save_archive(load_archive()); sys.exit(0)
+    if args.upgrade and not (args.no_pollinations or os.environ.get('HALUPEDIA_NO_POLLINATIONS')):
+        upgrade_deterministic(args.upgrade, delay=args.pollinations_delay,
+                              attempts=args.pollinations_attempts)
     use_pollinations = not (args.no_pollinations
                             or os.environ.get('HALUPEDIA_NO_POLLINATIONS'))
     issue_body = os.environ.get('HALUPEDIA_ISSUE_BODY', '')
@@ -634,4 +856,4 @@ if __name__ == '__main__':
         print(f"browser Pollinations draft accepted for {draft_entry['slug']}")
     sys.exit(0 if crawl(args.budget, args.depth, args.mine,
                         use_pollinations, args.pollinations_delay,
-                        draft_entry) >= 0 else 1)
+                        draft_entry, args.pollinations_attempts) >= 0 else 1)

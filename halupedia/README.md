@@ -69,6 +69,24 @@ Three doors feed the crawler (`.github/workflows/halupedia-crawl.yml`):
 Per-run budget: 1/day scheduled, 3 per search (the term + up to two of
 its three linked terms; the third waits on the frontier).
 
+## Pollinations fallback ladder
+
+Evaluated 2026-12-24: `gen.pollinations.ai` requires a key (401
+anonymous); classic `text.pollinations.ai` is the only no-key route,
+and its `/models` list names one anonymous model (`openai-fast`). The
+browser caches that model list for a day and draft entries (cap 40);
+failures join a persisted retry queue (backoff, GET/POST routes
+alternating, max 6 attempts, processed on load/online/visible), and a
+402 day-limit trips a circuit breaker until midnight UTC instead of
+hammering a spent quota. Partial replies are salvaged — model
+paragraphs stand, the Petty Offices supply any missing filing line or
+traveller close — before the deterministic press (now eight forms,
+wider pools, a marginal gloss on its three terms) takes over. The
+crawler mirrors the ladder, opens its own circuit breaker on a
+day-limit, and the daily run also upgrades the oldest deterministic
+entry to a Pollinations rewrite when quota allows, keeping the old
+text as an edition.
+
 ## Files
 
 - `index.html` — the press. Serves pressed entries from `entries/` when
