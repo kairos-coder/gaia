@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
 """Halupedia crawler — grows the pressed archive.
 
-Reads seeds.txt (the queue), generates any missing entry deterministically
+Reads seeds.txt (the queue), writes any missing entry with Pollinations
+(free text API, no key: https://text.pollinations.ai/{prompt}), then crawls
+the cross-links those entries invent, pressing new terms as it goes, up to
+a per-run budget. If Pollinations is rate-limited, unreachable, or returns
+something unusable, the entry falls back to the deterministic generator
 (same FNV-1a hash + mulberry32 rng + word pools as the browser press in
-index.html, so a pressed entry reads identically to the in-browser one),
-then crawls the cross-links those entries invent, pressing new terms as it
-goes, up to a per-run budget. Entries land in entries/<slug>.json and the
-register in archive.json. Everything is labeled INVENTION — never record.
+index.html) — the press never stops for want of a model. Each entry records
+its writer ("pollinations" or "deterministic"). Entries land in
+entries/<slug>.json and the register in archive.json. Everything is
+labeled INVENTION — never record.
+
+Pollinations free tier is rate-limited per IP (about one reply per 45s,
+100/day), so successive calls in one run sleep --pollinations-delay apart.
+Disable with --no-pollinations or HALUPEDIA_NO_POLLINATIONS=1.
 
 Usage:
   crawler.py [--budget N] [--depth D]   crawl seeds + link frontier
   crawler.py --add "some term"          queue a term in seeds.txt, then crawl
 Stdlib only. Run from anywhere; paths resolve beside this file.
 """
-import argparse, html as htmlmod, json, re, sys
+import argparse, html as htmlmod, json, os, re, sys, time
+import urllib.error, urllib.parse, urllib.request
 from datetime import date
 from pathlib import Path
 
@@ -87,7 +96,121 @@ def generate(slug, origin, hint=None):
     ]
     return {
         "slug": slug, "title": T, "label": "INVENTION — NEVER RECORD",
-        "origin": origin, "pressed": date.today().isoformat(),
+        "origin": origin, "writer": "deterministic",
+        "pressed": date.today().isoformat(),
+        "hints": [hint] if hint else [], "links": links, "body": body,
+    }
+
+# --- Pollinations: free LLM writing, deterministic fallback ---------------
+# Classic API: GET https://text.pollinations.ai/{prompt}?system=..&seed=..
+# No key, CORS-open, rate-limited per IP. The browser press in index.html
+# uses the identical prompt/contract, so a searched entry and a pressed
+# entry are written the same way (the pressed text is the permanent one).
+POLLINATIONS_SYSTEM = (
+    "You are the house encyclopedist of the Ealdforn Halupedia, an invented "
+    "encyclopedia. Everything you write is fiction and will be labeled "
+    "INVENTION - NEVER RECORD. Write deadpan, in the register of a "
+    "19th-century scholarly encyclopedia that is completely certain about "
+    "things that never happened. Never claim anything is real, never cite "
+    "real sources, never break character, never mention that you are an AI "
+    "or that the subject was invented."
+)
+
+def pollinations_prompt(slug, hint=None):
+    T = titleize(slug)
+    canon = f' Prior references treat it as: {hint}. Honor that.' if hint else ''
+    return (
+        f'Write the encyclopedia entry for "{T}".{canon} '
+        "It is a fictional subject: invent its history whole. "
+        "Structure exactly: one opening paragraph, then the heading line "
+        '"## Origins" and a paragraph, then "## Practice" and a paragraph, '
+        'then "## Decline and return" and a paragraph. '
+        "250 to 400 words total. Plain text only, no markdown bold or lists. "
+        "Weave in exactly four cross-references to other invented entries, "
+        "each written like [[threshold]] or [[salt-keeper]] (lowercase, "
+        "hyphenated), spread through the text. Set it in a world of tidal "
+        "rivers, winter skies, ledgers, ferries, thresholds, rabbits, and "
+        "doors without descriptions, without naming that world."
+    )
+
+def parse_pollinations(text, slug):
+    """Validate + structure a Pollinations reply. Returns (body, links)
+    or None if unusable (rate-limit notice, too short, no sections)."""
+    if not text:
+        return None
+    text = text.strip()
+    low = text.lower()
+    if ("free limit reached" in low or "payment required" in low
+            or "enter.pollinations.ai" in low or len(text) < 600):
+        return None
+    text = re.sub(r'^```[a-z]*\s*|\s*```$', '', text, flags=re.I).strip()
+    links = []
+    for m in re.findall(r'\[\[([^\]]{2,60})\]\]', text):
+        l = slugify(m)
+        if l != slug and l not in links:
+            links.append(l)
+    # body keeps the cross-reference titles as plain words; links ride apart
+    text = re.sub(r'\[\[([^\]]+)\]\]', lambda m: titleize(slugify(m.group(1))), text)
+    text = text.replace('**', '').replace('__', '')
+    body, head, buf = [], None, []
+    def flush():
+        if buf:
+            para = ' '.join(' '.join(buf).split())
+            body.append(f"## {head}\n{para}" if head else para)
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith('## '):
+            flush(); buf = []; head = line[3:].strip()
+        elif line.startswith('# '):
+            continue  # a title line; the press supplies its own
+        elif line:
+            buf.append(line)
+    flush()
+    heads = [b.split('\n')[0] for b in body if b.startswith('## ')]
+    if len(body) < 3 or len(heads) < 2:
+        return None
+    if slugify(titleize(slug)) not in slugify(' '.join(body)):
+        return None
+    # top links up to four from the deterministic vocabulary
+    for l in generate(slug, 'crawl')['links']:
+        if len(links) >= 4:
+            break
+        if l not in links:
+            links.append(l)
+    return body, links[:6]
+
+_last_pollinations_call = 0.0
+
+def pollinations_entry(slug, origin, hint=None, delay=46, timeout=90):
+    """Ask Pollinations to write the entry. None on any failure — the
+    caller falls back to the deterministic generator."""
+    global _last_pollinations_call
+    wait = delay - (time.time() - _last_pollinations_call)
+    if _last_pollinations_call and wait > 0:
+        print(f"pollinations: waiting {int(wait)}s for the free-tier slot")
+        time.sleep(wait)
+    prompt = pollinations_prompt(slug, hint)
+    url = ("https://text.pollinations.ai/" + urllib.parse.quote(prompt, safe='')
+           + "?system=" + urllib.parse.quote(POLLINATIONS_SYSTEM, safe='')
+           + f"&seed={hash_slug(slug) % 100000}")
+    req = urllib.request.Request(url, headers={"User-Agent": "ealdforn-halupedia-press"})
+    try:
+        _last_pollinations_call = time.time()
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            text = r.read().decode('utf-8', 'replace')
+    except Exception as e:  # 402 rate limit, timeout, DNS — all fall back
+        print(f"pollinations unavailable for {slug} ({e}); deterministic fallback")
+        return None
+    parsed = parse_pollinations(text, slug)
+    if not parsed:
+        print(f"pollinations reply unusable for {slug}; deterministic fallback")
+        return None
+    body, links = parsed
+    return {
+        "slug": slug, "title": titleize(slug),
+        "label": "INVENTION — NEVER RECORD",
+        "origin": origin, "writer": "pollinations",
+        "pressed": date.today().isoformat(),
         "hints": [hint] if hint else [], "links": links, "body": body,
     }
 
@@ -148,7 +271,7 @@ figure{{margin:18px 0}}figcaption{{font-size:14px;color:#7a6a52;font-style:itali
 </head><body><main>
 <div class="meta"><a href="../">The Halupedia</a> · <a href="../#/index">Index of All Entries</a></div>
 <h1>{htmlmod.escape(T)}</h1>
-<div class="meta">INVENTION — NEVER RECORD · pressed {entry['pressed']} by the {entry['origin']} crawler</div>
+<div class="meta">INVENTION — NEVER RECORD · pressed {entry['pressed']} by the {entry['origin']} crawler · written by {'Pollinations, the free model' if entry.get('writer') == 'pollinations' else 'the deterministic press'}</div>
 <figure>{plate_svg(slug)}<figcaption>Plate: {htmlmod.escape(T)}, as imagined by the press. Also invented.</figcaption></figure>
 <article>{''.join(paras)}
 <p>See also: {links}.</p></article>
@@ -198,7 +321,8 @@ def save_index(archive):
                       "linked_from": sorted(inbound[f])} for f in frontier],
         "entries": [
             {"slug": slug, "title": e.get("title", titleize(slug)),
-             "origin": e.get("origin"), "pressed": e.get("pressed"),
+             "origin": e.get("origin"), "writer": e.get("writer", "deterministic"),
+             "pressed": e.get("pressed"),
              "links": e.get("links", []),
              "html": f"entries/{slug}.html", "json": f"entries/{slug}.json",
              "inbound": len(inbound.get(slug, []))}
@@ -227,7 +351,7 @@ def save_index(archive):
             lines += [f"## {letter}", ""]
         lines.append(f"- [{e['title']}]"
                      f"(https://kairos-coder.github.io/gaia/halupedia/entries/{e['slug']}.html)"
-                     f" \u2014 {e['origin']}, pressed {e['pressed']}, "
+                     f" \u2014 {e['origin']}, written by {e.get('writer','deterministic')}, pressed {e['pressed']}, "
                      f"{len(e['links'])} cross-links, cited by {e['inbound']}")
     if frontier:
         lines += ["", "## Frontier \u2014 awaiting the press", ""]
@@ -255,17 +379,80 @@ def add_seed(term):
     print(f"seed queued: {slug}")
     return slug
 
-def press(archive, slug, origin, hint=None):
-    entry = generate(slug, origin, hint)
+def issue_draft_entry(issue_body, slug, origin, hint=None):
+    """A browser Pollinations draft carried in a GitHub issue body
+    (HALUPEDIA-POLLINATIONS-1 packet). Anyone can open an issue, so the
+    packet is validated hard: exact slug match, plain text only, no URLs
+    or HTML, length caps, sections present. Returns the entry to press
+    verbatim, or None — the caller then writes it server-side instead.
+    No token ever reaches the browser: the reader submits the issue with
+    their own account, the Action commits with its own."""
+    if not issue_body:
+        return None
+    for block in re.findall(r'```json\s*(.*?)```', issue_body, re.S):
+        try:
+            packet = json.loads(block)
+        except Exception:
+            continue
+        if packet.get('protocol') != 'HALUPEDIA-POLLINATIONS-1':
+            continue
+        if slugify(str(packet.get('slug', ''))) != slug:
+            print(f"issue draft slug mismatch for {slug}; ignoring draft")
+            return None
+        body = packet.get('body')
+        if not isinstance(body, list) or not 3 <= len(body) <= 6:
+            print(f"issue draft body shape invalid for {slug}; ignoring draft")
+            return None
+        if any(not isinstance(p, str) or not 40 <= len(p) <= 2000 for p in body):
+            print(f"issue draft paragraph invalid for {slug}; ignoring draft")
+            return None
+        joined = '\n'.join(body)
+        low = joined.lower()
+        if (not 600 <= len(joined) <= 6000
+                or sum(p.startswith('## ') for p in body) < 2
+                or any(x in low for x in ('http://', 'https://', 'www.',
+                                          '<', '>', 'free limit reached'))
+                or slug not in slugify(joined)):
+            print(f"issue draft failed validation for {slug}; ignoring draft")
+            return None
+        links = []
+        for raw in packet.get('links') or []:
+            l = slugify(str(raw))
+            if l != slug and l not in links:
+                links.append(l)
+        for l in generate(slug, 'crawl')['links']:
+            if len(links) >= 4:
+                break
+            if l not in links:
+                links.append(l)
+        return {
+            "slug": slug, "title": titleize(slug),
+            "label": "INVENTION — NEVER RECORD",
+            "origin": origin, "writer": "pollinations-browser",
+            "pressed": date.today().isoformat(),
+            "hints": [hint] if hint else [], "links": links[:6], "body": body,
+        }
+    return None
+
+def press(archive, slug, origin, hint=None, use_pollinations=True, delay=46,
+          draft_entry=None):
+    entry = draft_entry
+    if entry is not None:
+        origin = entry["origin"]
+    if entry is None and use_pollinations:
+        entry = pollinations_entry(slug, origin, hint, delay=delay)
+    if entry is None:
+        entry = generate(slug, origin, hint)
     write_entry_files(entry)
     archive["entries"][slug] = {
-        "title": entry["title"], "origin": origin,
+        "title": entry["title"], "origin": origin, "writer": entry["writer"],
         "pressed": entry["pressed"], "links": entry["links"],
     }
-    print(f"pressed {slug} ({origin}) -> links {', '.join(entry['links'])}")
+    print(f"pressed {slug} ({origin}, written by {entry['writer']})"
+          f" -> links {', '.join(entry['links'])}")
     return entry
 
-def crawl(budget, depth, mine=False):
+def crawl(budget, depth, mine=False, use_pollinations=True, delay=46, draft_entry=None):
     archive = load_archive()
     pressed_now = 0
     # frontier: (slug, origin, hint, depth) — seeds first, then invented links
@@ -278,7 +465,8 @@ def crawl(budget, depth, mine=False):
         if slug in archive["entries"]:
             entry_links = archive["entries"][slug]["links"]
         else:
-            entry = press(archive, slug, origin, hint)
+            entry = press(archive, slug, origin, hint, use_pollinations, delay,
+                          draft_entry if draft_entry and draft_entry['slug'] == slug else None)
             pressed_now += 1
             entry_links = entry["links"]
         if d < depth:
@@ -295,7 +483,8 @@ def crawl(budget, depth, mine=False):
         for slug in compounds:
             if pressed_now >= budget: break
             if slug in archive["entries"]: continue
-            press(archive, slug, 'crawl', 'mined by the crawler from the link vocabulary')
+            press(archive, slug, 'crawl', 'mined by the crawler from the link vocabulary',
+                  use_pollinations, delay)
             pressed_now += 1
     save_archive(archive)
     print(f"done: pressed {pressed_now} new, archive holds {len(archive['entries'])} entries")
@@ -308,9 +497,26 @@ if __name__ == '__main__':
     ap.add_argument('--add', metavar='TERM', help='queue a term in seeds.txt first')
     ap.add_argument('--mine', action='store_true', help='allow compound term-mining when frontier drains (off by default: slow, sustainable growth)')
     ap.add_argument('--index-only', action='store_true', help='regenerate index.json/INDEX.md, press nothing')
+    ap.add_argument('--no-pollinations', action='store_true',
+                    help='deterministic writing only, never call Pollinations')
+    ap.add_argument('--issue-body-file', metavar='PATH',
+                    help='GitHub issue body carrying a browser Pollinations draft')
+    ap.add_argument('--pollinations-delay', type=int, default=46,
+                    help='seconds between Pollinations calls (free tier ~1/45s per IP)')
     args = ap.parse_args()
     if args.add:
         add_seed(args.add)
     if args.index_only:
         save_archive(load_archive()); sys.exit(0)
-    sys.exit(0 if crawl(args.budget, args.depth, args.mine) >= 0 else 1)
+    use_pollinations = not (args.no_pollinations
+                            or os.environ.get('HALUPEDIA_NO_POLLINATIONS'))
+    issue_body = os.environ.get('HALUPEDIA_ISSUE_BODY', '')
+    if args.issue_body_file:
+        issue_body = Path(args.issue_body_file).read_text()
+    draft_entry = (issue_draft_entry(issue_body, slugify(args.add), 'search')
+                   if issue_body and args.add else None)
+    if draft_entry:
+        print(f"browser Pollinations draft accepted for {draft_entry['slug']}")
+    sys.exit(0 if crawl(args.budget, args.depth, args.mine,
+                        use_pollinations, args.pollinations_delay,
+                        draft_entry) >= 0 else 1)

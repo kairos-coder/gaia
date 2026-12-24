@@ -50,13 +50,13 @@ textarea{width:100%;padding:10px;font:inherit;background:#fff8e6;border:1px soli
 <button id="go">Consult</button>
 <button id="rand" class="ghost">Random entry</button>
 <button id="reg" class="ghost">Index of All Entries</button>
-<button id="gate" class="ghost">Gateway</button>
+<button id="pol" class="ghost" title="Pollinations free model writes searched entries; deterministic press is the fallback">Pollinations: on</button>
 </nav>
 <div class="seeds" id="seeds"></div>
 <main id="main"></main>
 <div class="doors">
 <a href="../">Gaia</a> · <a href="../summon/">Summoning Altar</a> · <a href="../trail/">Ealdforn Trail</a> · <a href="../hitchhiker/">Galaxy Thumb</a> · <a href="https://github.com/kairos-coder/halupedia">The fork</a> · <a href="https://github.com/BaderBC/halupedia">Original Halupedia (GPL-3)</a>
-<p class="sub">Forked in spirit from BaderBC/halupedia. Theirs hallucinates with an LLM on Cloudflare; ours invents deterministically in your browser — same entry, every visit, no tokens burned. The footnotes are also lies, and now they are labeled.</p>
+<p class="sub">Forked in spirit from BaderBC/halupedia. Theirs hallucinates with an LLM on Cloudflare; ours asks Pollinations' free model to write each searched entry, and falls back to the deterministic press — same entry, every visit, no tokens burned — when the free tier is spent. Pressing an entry opens a GitHub issue carrying the draft; the Action commits it. No token ever touches your browser. The footnotes are also lies, and now they are labeled.</p>
 </div>
 </div>
 <script>
@@ -99,6 +99,54 @@ function generate(slug){
   <h3>Decline and return</h3><p>The practice faded when ${dec}. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now. See also the ${link(links[3])}.</p>
   <div class="foot">Sources: none. Footnotes: lies, labeled. Entry invented deterministically from its own name; it will read identically on every visit.</div>`};
 }
+/* Pollinations — free model writes the searched entry in-browser.
+   Classic API, no key: GET text.pollinations.ai/{prompt}?system=..&seed=..
+   Rate-limited per IP (~1 reply/45s, 100/day), so: cache every draft,
+   throttle auto-calls, and always keep the deterministic entry as fallback.
+   The draft presses into Git via a GitHub issue (pressDoor) — the reader
+   submits it with their own account and the Action commits it; no token
+   is ever exposed in the browser. crawler.py mirrors this contract. */
+const POL_SYSTEM="You are the house encyclopedist of the Ealdforn Halupedia, an invented encyclopedia. Everything you write is fiction and will be labeled INVENTION - NEVER RECORD. Write deadpan, in the register of a 19th-century scholarly encyclopedia that is completely certain about things that never happened. Never claim anything is real, never cite real sources, never break character, never mention that you are an AI or that the subject was invented.";
+const polPrompt=(slug,hint)=>`Write the encyclopedia entry for "${titleize(slug)}".${hint?` Prior references treat it as: ${hint}. Honor that.`:''} It is a fictional subject: invent its history whole. Structure exactly: one opening paragraph, then the heading line "## Origins" and a paragraph, then "## Practice" and a paragraph, then "## Decline and return" and a paragraph. 250 to 400 words total. Plain text only, no markdown bold or lists. Weave in exactly four cross-references to other invented entries, each written like [[threshold]] or [[salt-keeper]] (lowercase, hyphenated), spread through the text. Set it in a world of tidal rivers, winter skies, ledgers, ferries, thresholds, rabbits, and doors without descriptions, without naming that world.`;
+function parsePollinations(text,slug){
+  if(!text)return null;
+  text=text.trim();
+  const low=text.toLowerCase();
+  if(low.includes('free limit reached')||low.includes('payment required')||low.includes('enter.pollinations.ai')||text.length<600)return null;
+  text=text.replace(/^```[a-z]*\s*/i,'').replace(/\s*```$/,'').trim();
+  const links=[];
+  for(const m of text.matchAll(/\[\[([^\]]{2,60})\]\]/g)){const l=slugify(m[1]);if(l!==slug&&!links.includes(l))links.push(l)}
+  text=text.replace(/\[\[([^\]]+)\]\]/g,(m,p)=>titleize(slugify(p))).replace(/\*\*/g,'').replace(/__/g,'');
+  const body=[];let head=null,buf=[];
+  const flush=()=>{if(buf.length){const para=buf.join(' ').replace(/\s+/g,' ');body.push(head?`## ${head}\n${para}`:para);buf=[]}};
+  for(const raw of text.split('\n')){const line=raw.trim();
+    if(line.startsWith('## ')){flush();head=line.slice(3).trim()}
+    else if(line.startsWith('# ')){/* title line; the press supplies its own */}
+    else if(line)buf.push(line)}
+  flush();
+  if(body.length<3||body.filter(b=>b.startsWith('## ')).length<2)return null;
+  if(!slugify(body.join(' ')).includes(slug))return null;
+  for(const l of linksFor(slug)){if(links.length>=4)break;if(!links.includes(l))links.push(l)}
+  return {body,links:links.slice(0,6)};
+}
+const polOn=()=>store.get('halu-pollinations-on',true);
+const polDraft=slug=>(store.get('halu-pollinations',{}))[slug]||null;
+async function fetchPollinations(slug,hint){
+  const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),75000);
+  store.set('halu-pollinations-last',Date.now());
+  try{
+    const url='https://text.pollinations.ai/'+encodeURIComponent(polPrompt(slug,hint))
+      +'?system='+encodeURIComponent(POL_SYSTEM)+'&seed='+(hash(slug)%100000);
+    const r=await fetch(url,{signal:ctl.signal});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const draft=parsePollinations(await r.text(),slug);
+    if(!draft)throw new Error('unusable reply');
+    const all=store.get('halu-pollinations',{});
+    all[slug]={...draft,when:new Date().toISOString().slice(0,10)};
+    store.set('halu-pollinations',all);
+    return all[slug];
+  }finally{clearTimeout(timer)}
+}
 let ARCHIVE=null,INDEX=null;
 function pressedEntries(){
   if(INDEX&&INDEX.entries)return INDEX.entries;
@@ -124,12 +172,50 @@ function pressedHtml(e){
     if(p.startsWith('## ')){const[h,...rest]=p.split('\n');return `<h3>${esc(h.slice(3))}</h3><p>${esc(rest.join(' '))}</p>`}
     return `<p>${esc(p)}</p>`}).join('');
   return paras+`<p>See also: ${e.links.map(link).join(' · ')}.</p>
-  <div class="foot">Pressed into the archive ${esc(e.pressed)} by the ${esc(e.origin)} crawler. Sources: none. Footnotes: lies, labeled.</div>`;
+  <div class="foot">Pressed into the archive ${esc(e.pressed)} by the ${esc(e.origin)} crawler, written by ${e.writer&&e.writer.startsWith('pollinations')?'Pollinations, the free model':'the deterministic press'}. Sources: none. Footnotes: lies, labeled.</div>`;
 }
-function pressDoor(slug){
+function draftHtml(slug,draft){
+  const paras=draft.body.map(p=>{
+    if(p.startsWith('## ')){const[h,...rest]=p.split('\n');return `<h3>${esc(h.slice(3))}</h3><p>${esc(rest.join(' '))}</p>`}
+    return `<p>${esc(p)}</p>`}).join('');
+  return paras+`<p>See also: ${draft.links.map(link).join(' · ')}.</p>
+  <div class="foot">Written just now by Pollinations, the free model, from your search — a browser draft, kept in this browser. Press it below and this exact text enters the archive. Sources: none. Footnotes: lies, labeled.</div>`;
+}
+function pressDoor(slug,draft){
   const title=encodeURIComponent('halupedia: '+titleize(slug));
-  const body=encodeURIComponent('Press "'+titleize(slug)+'" into the Halupedia archive. The crawler will invent it, label it INVENTION, and follow its links.');
-  return `<div class="canon"><b>Not yet pressed.</b> This entry was invented in your browser just now. <a href="https://github.com/kairos-coder/gaia/issues/new?title=${title}&body=${body}" target="_blank" rel="noopener">Press it into the archive</a> — the crawler seeds the term, commits the entry, and follows its cross-links. Or add it to <a href="https://github.com/kairos-coder/gaia/edit/main/halupedia/seeds.txt" target="_blank" rel="noopener">seeds.txt</a> yourself.</div>`;
+  let issue='Press "'+titleize(slug)+'" into the Halupedia archive. The crawler will write it (Pollinations, deterministic fallback), label it INVENTION, and follow its links.';
+  if(draft){
+    const packet={protocol:'HALUPEDIA-POLLINATIONS-1',slug,title:titleize(slug),
+      writer:'pollinations-browser',label:'INVENTION — NEVER RECORD',
+      links:draft.links,body:draft.body};
+    issue='Press "'+titleize(slug)+'" into the Halupedia archive. The draft below was written by Pollinations in the reader\'s browser; the Action validates it and commits this exact text, labeled INVENTION, then follows its cross-links.\n\n```json\n'
+      +JSON.stringify(packet,null,1)+'\n```';
+  }
+  const body=encodeURIComponent(issue);
+  return `<div class="canon"><b>Not yet pressed.</b> ${draft?'This Pollinations draft lives only in your browser.':'This entry was invented in your browser just now.'} <a href="https://github.com/kairos-coder/gaia/issues/new?title=${title}&body=${body}" target="_blank" rel="noopener">Press it into the archive</a> — that opens a GitHub issue ${draft?'carrying this exact draft':''} for you to submit with your own account; the Action validates it, commits the entry to Git, and follows its cross-links. No token ever touches this page. Or add the term to <a href="https://github.com/kairos-coder/gaia/edit/main/halupedia/seeds.txt" target="_blank" rel="noopener">seeds.txt</a> yourself.</div>`;
+}
+async function askPollinations(slug,hint,force){
+  const box=$('#polstatus');if(!box)return;
+  const stillHere=()=>location.hash.replace(/^#\/?/,'')===slug&&$('#polstatus');
+  if(!polOn()){
+    box.innerHTML='Pollinations writing is off — the deterministic entry above stands. <button class="ghost" id="polretry">Write it with Pollinations</button>';
+  }else{
+    const since=Date.now()-(store.get('halu-pollinations-last',0)||0);
+    if(!force&&since<45000){
+      box.innerHTML='The deterministic entry above stands. Pollinations\' free tier allows about one entry per 45 seconds from this network — the next slot opens in '+Math.ceil((45000-since)/1000)+'s. <button class="ghost" id="polretry">Write it with Pollinations</button>';
+    }else{
+      box.textContent='Asking Pollinations, the free model, to write this entry from your search…';
+      try{
+        await fetchPollinations(slug,hint);
+        if(stillHere())render(slug);
+        return;
+      }catch(e){
+        if(!stillHere())return;
+        box.innerHTML='Pollinations could not write just now (free tier spent or unreachable) — the deterministic entry above stands, same as always. <button class="ghost" id="polretry">Try Pollinations again</button>';
+      }
+    }
+  }
+  const b=$('#polretry');if(b)b.onclick=()=>askPollinations(slug,hint,true);
 }
 async function render(slug){
   slug=slugify(slug);
@@ -137,18 +223,24 @@ async function render(slug){
   const seen=store.get('halu-searched',{});seen[slug]={n:(seen[slug]?.n||0)+1,last:new Date().toISOString().slice(0,10)};store.set('halu-searched',seen);
   const seed=SEEDS[slug];
   let g=seed?{T:seed.t,prior:[],html:seed.body+'<div class="foot">Seed entry of the house. Still invention — the record lives elsewhere and is linked where it exists.</div>'}:generate(slug);
-  let pressed=false;
+  let pressed=false,draft=null;
   if(!seed){
     try{const r=await fetch('entries/'+slug+'.json');if(r.ok){const e=await r.json();g={T:e.title,prior:e.hints||[],html:pressedHtml(e)};pressed=true}}catch(e){}
   }
+  if(!seed&&!pressed){
+    draft=polDraft(slug);
+    if(draft)g={T:titleize(slug),prior:g.prior,html:draftHtml(slug,draft)};
+  }
   document.title=g.T+' — The Ealdforn Halupedia';
-  $('#main').innerHTML=`<article><h2>${g.T}</h2><div class="meta">From the Halupedia, the encyclopedia that invents itself · <b>INVENTION</b>${pressed?' · <b>PRESSED IN ARCHIVE</b>':''}</div>
+  $('#main').innerHTML=`<article><h2>${g.T}</h2><div class="meta">From the Halupedia, the encyclopedia that invents itself · <b>INVENTION</b>${pressed?' · <b>PRESSED IN ARCHIVE</b>':draft?' · <b>POLLINATIONS DRAFT</b>':''}</div>
   ${g.prior.length?`<div class="canon"><b>Prior references — canon:</b><br>${g.prior.map(p=>'· '+esc(p)).join('<br>')}</div>`:''}
-  ${g.html}${pressed?`<div class="canon">This entry also stands alone: <a href="entries/${slug}.html">static reader page</a> · <a href="entries/${slug}.json">JSON twin</a> — auto-generated by GitHub on every press.</div>`:''}${(!seed&&!pressed)?pressDoor(slug):''}</article>
+  ${(!seed&&!pressed&&!draft)?'<div class="canon" id="polstatus">The deterministic press has set this entry. Asking Pollinations to write a fuller one…</div>':''}
+  ${g.html}${pressed?`<div class="canon">This entry also stands alone: <a href="entries/${slug}.html">static reader page</a> · <a href="entries/${slug}.json">JSON twin</a> — auto-generated by GitHub on every press.</div>`:''}${(!seed&&!pressed)?pressDoor(slug,draft):''}</article>
   <h3 style="font-variant:small-caps">Marginalia</h3><div id="comments"></div>
   <textarea id="ctext" rows="3" placeholder="Leave a note in the margin. Your name will be hallucinated."></textarea>
   <p><button id="cpost">Post marginalium</button></p>`;
   renderComments(slug);
+  if(!seed&&!pressed&&!draft)askPollinations(slug,g.prior[0]);
   $('#cpost').onclick=()=>{
     const text=$('#ctext').value.trim(); if(!text)return;
     let me=store.get('halu-me',null);
@@ -173,8 +265,8 @@ function home(){
   $('#main').innerHTML=`<article><h2>An encyclopedia that invents itself</h2>
   <div class="meta">Every link leads to an entry that does not exist yet — until you click it.</div>
   <p>Seek anything above. The press will pretend it has always existed, densely cross-linked to further entries that also do not exist. Unlike our cousins at the original <a href="https://halupedia.com">Halupedia</a>, we label the lie on the door: <b>INVENTION, never record.</b> Where a real record exists — a rabbit, a book, a sky — the entry points at it and steps aside.</p>
-  <p>Entries are invented deterministically from their names, so the same subject reads the same on every visit, and link-hints accumulate as canon in your browser. No tokens were burned in the making of this encyclopedia.</p>
-  <p><b>The archive grows.</b> <span id="archcount">The crawler presses one entry a day.</span> Search something unpressed and tap <i>press it into the archive</i>: a GitHub Action seeds your term, commits the entry, and follows the cross-links it invents — so every search makes the encyclopedia larger for the next reader. Every pressed, searched, and cross-linked subject is gathered in the <a href=\"#/index\">Index of All Entries</a>, which grows with the archive. Or carry an entry through <a href="gateway.html">the Gateway</a> yourself: export a packet to any LLM, paste its reply back, validate, index.</p></article>`;
+  <p>Search an unpressed subject and <b>Pollinations</b>, the free model, writes the entry from your search — a fuller invention, kept as a draft in your browser. When its free tier is spent, the deterministic press takes over: invented from the name alone, the same subject reads the same on every visit. Link-hints accumulate as canon either way. No tokens were burned in the making of this encyclopedia.</p>
+  <p><b>The archive grows.</b> <span id="archcount">The crawler presses one entry a day.</span> Search something unpressed and tap <i>press it into the archive</i>: that opens a GitHub issue carrying the Pollinations draft for you to submit — no token touches this page — and the Action validates it, commits that exact text to Git, and follows the cross-links it invents — so every search makes the encyclopedia larger for the next reader. Every pressed, searched, and cross-linked subject is gathered in the <a href=\"#/index\">Index of All Entries</a>, which grows with the archive.</p></article>`;
 }
 function register(){
   document.title='Index of All Entries — The Ealdforn Halupedia';
@@ -187,8 +279,8 @@ function register(){
   const frontier=[...frontierMap.values()].filter(f=>!pressedSet.has(f.slug)&&!local.includes(f.slug));
   const byOrigin={};pressed.forEach(e=>byOrigin[e.origin||'?']=(byOrigin[e.origin||'?']||0)+1);
   const all=[
-    ...pressed.map(e=>({slug:e.slug,title:e.title||titleize(e.slug),status:'pressed',origin:e.origin||'press',pressed:e.pressed||'',links:(e.links||[]).length,inbound:e.inbound||0,detail:'pressed '+(e.pressed||'')})),
-    ...local.map(s=>({slug:s,title:SEEDS[s]?.t||titleize(s),status:'invented',origin:SEEDS[s]?'seed of the house':'searched here',pressed:'',links:linksFor(s).length,inbound:0,detail:'invented in this browser'+(searched[s]?' · consulted '+searched[s].n+'×, last '+searched[s].last:'')})),
+    ...pressed.map(e=>({slug:e.slug,title:e.title||titleize(e.slug),status:'pressed',origin:e.origin||'press',pressed:e.pressed||'',links:(e.links||[]).length,inbound:e.inbound||0,detail:'pressed '+(e.pressed||'')+' · written by '+((e.writer||'deterministic').startsWith('pollinations')?'Pollinations':'deterministic press')})),
+    ...local.map(s=>({slug:s,title:SEEDS[s]?.t||titleize(s),status:'invented',origin:SEEDS[s]?'seed of the house':'searched here',pressed:'',links:linksFor(s).length,inbound:0,detail:(polDraft(s)?'Pollinations draft in this browser':'invented in this browser')+(searched[s]?' · consulted '+searched[s].n+'×, last '+searched[s].last:'')})),
     ...frontier.map(f=>({slug:f.slug,title:f.title||titleize(f.slug),status:'frontier',origin:'awaiting press',pressed:'',links:linksFor(f.slug).length,inbound:(f.linked_from||[]).length,detail:'linked from '+(f.linked_from||[]).map(titleize).join(', ')})),
   ];
   const origins=[...new Set(all.map(e=>e.origin))].sort();
@@ -238,7 +330,8 @@ const go=()=>{const v=$('#q').value.trim(); if(v)location.hash='#/'+slugify(v)};
 $('#go').onclick=go; $('#q').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
 $('#rand').onclick=()=>{location.hash='#/'+LINKWORDS[Math.floor(Math.random()*LINKWORDS.length)]+'-'+Math.floor(Math.random()*900+100)};
 $('#reg').onclick=()=>{location.hash='#/index'};
-$('#gate').onclick=()=>{location.href='gateway.html'};
+const polBtn=$('#pol');const polLabel=()=>polBtn.textContent='Pollinations: '+(polOn()?'on':'off');polLabel();
+polBtn.onclick=()=>{store.set('halu-pollinations-on',!polOn());polLabel();route()};
 function route(){const h=location.hash.replace(/^#\/?/,''); if(!h)home(); else if(h==='register'||h==='index')register(); else render(h)}
 addEventListener('hashchange',route); route();
 </script></body></html>

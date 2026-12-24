@@ -1,7 +1,9 @@
 name: Halupedia crawler
 
 # Grows gaia/halupedia/archive.json + entries/ three ways:
-#  1. a search on the page opens an issue titled "halupedia: <term>"
+#  1. a search on the page opens an issue titled "halupedia: <term>",
+#     carrying the reader's browser Pollinations draft (no token in the
+#     browser; the reader submits, this Action validates + commits it)
 #  2. a term is added to halupedia/seeds.txt (push)
 #  3. daily, the crawler presses ONE entry from the frontier (slow law:
 #     sustainable growth, no compound mining in silence)
@@ -41,12 +43,14 @@ jobs:
       github.event_name != 'issues' ||
       startsWith(github.event.issue.title, 'halupedia:')
     runs-on: ubuntu-latest
+    timeout-minutes: 15   # Pollinations free tier: ~1 call/45s, budget <= 3
     steps:
       - uses: actions/checkout@v4
 
       - name: Press the archive
         env:
           ISSUE_TITLE: ${{ github.event.issue.title }}
+          HALUPEDIA_ISSUE_BODY: ${{ github.event.issue.body }}
           INPUT_TERM: ${{ inputs.term }}
           INPUT_BUDGET: ${{ inputs.budget }}
           EVENT: ${{ github.event_name }}

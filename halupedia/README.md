@@ -4,18 +4,30 @@ Live: https://kairos-coder.github.io/gaia/halupedia/
 
 Forked in spirit from [BaderBC/halupedia](https://github.com/BaderBC/halupedia)
 (GPL-3; Matthew's fork: kairos-coder/halupedia). Theirs hallucinates with an
-LLM on Cloudflare; ours invents deterministically — same entry every visit,
-no tokens burned — and labels every entry **INVENTION, never record**. Where
-a real record exists, the entry points at it and steps aside.
+LLM on Cloudflare; ours asks **Pollinations' free model**
+(`text.pollinations.ai`, no key) to write each searched entry in the
+reader's browser, and falls back to deterministic invention — same entry
+every visit, no tokens burned — when the free tier is spent. Every entry is
+labeled **INVENTION, never record**, and records its writer
+(`pollinations`, `pollinations-browser`, or `deterministic`). Where a real
+record exists, the entry points at it and steps aside.
 
 ## How the archive grows
 
 Three doors feed the crawler (`.github/workflows/halupedia-crawl.yml`):
 
-1. **Search.** Seek an unpressed subject on the page and tap *press it into
-   the archive* — that opens a GitHub issue titled `halupedia: <term>`. The
-   Action seeds the term, presses the entry, follows its invented
-   cross-links, commits, and closes the issue with a link.
+1. **Search.** Seek an unpressed subject on the page: Pollinations writes
+   a draft entry from your search, in your browser (deterministic entry
+   stands in if the free tier — about one reply per 45s per network,
+   100/day — is spent; drafts are cached locally). Tap *press it into the
+   archive* and a GitHub issue titled `halupedia: <term>` opens carrying
+   that exact draft as a `HALUPEDIA-POLLINATIONS-1` packet, for you to
+   submit with your own account — **no token ever touches the browser**.
+   The Action validates the packet (slug match, plain text, no URLs/HTML,
+   length caps), commits the draft verbatim to Git, follows its
+   cross-links, and closes the issue with a link. An issue without a
+   valid draft still presses: the crawler asks Pollinations server-side,
+   then falls back to the deterministic press.
 2. **Seed queue.** Add a term to `seeds.txt` and push. The Action presses
    everything queued.
 3. **Daily crawl — slow law.** Every day at 09:17 UTC the crawler presses
@@ -28,11 +40,16 @@ Per-run budget: 1/day scheduled, 3 per search (the term + up to two links).
 ## Files
 
 - `index.html` — the press. Serves pressed entries from `entries/` when
-  they exist; otherwise invents in-browser (identical text) and offers the
-  press door.
-- `crawler.py` — stdlib-only. Mirrors the browser generator exactly
-  (FNV-1a + mulberry32 + same word pools), so pressed == in-browser.
-  `python3 crawler.py --add "some term" --budget 25`
+  they exist; otherwise Pollinations writes a browser draft from the
+  search (toggle in the nav), the deterministic generator stands in on
+  any failure, and the press door carries the draft into a GitHub issue.
+- `crawler.py` — stdlib-only. Validates/commits browser drafts from the
+  issue body, writes new entries with Pollinations server-side
+  (`--no-pollinations` / `HALUPEDIA_NO_POLLINATIONS=1` to disable,
+  `--pollinations-delay` between free-tier calls), and mirrors the
+  browser deterministic generator exactly (FNV-1a + mulberry32 + same
+  word pools) as the fallback that never stops.
+  `python3 crawler.py --add "some term" --budget 3`
 - `seeds.txt` — the queue, one term per line.
 - `entries/<slug>.json` + `entries/<slug>.html` — pressed entries as JSON
   and as auto-generated static HTML reader pages (illustration plate,
@@ -45,7 +62,3 @@ Per-run budget: 1/day scheduled, 3 per search (the term + up to two links).
   of linked-but-unpressed subjects. The live page's `#/index` register reads
   `index.json` and adds subjects searched/invented in the reader's browser,
   so the index grows with every search as well as every press.
-- `gateway.html` — the manual LLM gate: export a copy-paste packet to any
-  LLM, paste its reply back, validate shape/label/links/length in-browser,
-  preview with plate, index locally, download entry JSON / reader HTML, or
-  copy a press issue for the crawler. No API key; a human carries each entry.
