@@ -271,7 +271,7 @@ figure{{margin:18px 0}}figcaption{{font-size:14px;color:#7a6a52;font-style:itali
 </head><body><main>
 <div class="meta"><a href="../">The Halupedia</a> · <a href="../#/index">Index of All Entries</a></div>
 <h1>{htmlmod.escape(T)}</h1>
-<div class="meta">INVENTION — NEVER RECORD · pressed {entry['pressed']} by the {entry['origin']} crawler · written by {'Pollinations, the free model' if entry.get('writer') == 'pollinations' else 'the deterministic press'}</div>
+<div class="meta">INVENTION — NEVER RECORD · pressed {entry['pressed']} by the {entry['origin']} crawler · written by {'Pollinations, the free model' if str(entry.get('writer','')).startswith('pollinations') else 'the deterministic press'}</div>
 <figure>{plate_svg(slug)}<figcaption>Plate: {htmlmod.escape(T)}, as imagined by the press. Also invented.</figcaption></figure>
 <article>{''.join(paras)}
 <p>See also: {links}.</p></article>
