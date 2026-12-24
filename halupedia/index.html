@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Ealdforn Halupedia — an encyclopedia that invents itself</title>
+<meta name="description" content="Every link leads to an entry that does not exist yet. Click, and the press invents it — labeled INVENTION, never record.">
+<style>
+:root{--paper:#f3ead3;--paper2:#eadfc2;--ink:#2b2118;--mut:#7a6a52;--acc:#7c2d12;--gold:#b8860b;--line:#c9b98f}
+*{box-sizing:border-box}body{margin:0;background:#241a12;color:var(--ink);font-family:Georgia,'Times New Roman',serif}
+.wrap{max-width:820px;margin:0 auto;background:linear-gradient(var(--paper),var(--paper2));min-height:100vh;padding:22px 22px 60px;box-shadow:0 0 60px #000a}
+header{text-align:center;border-bottom:3px double var(--ink);padding-bottom:14px}
+h1{margin:4px 0;font-size:clamp(30px,7vw,52px);letter-spacing:.04em;font-variant:small-caps}
+.sub{font-style:italic;color:var(--mut)}
+.badge{display:inline-block;border:1px solid var(--acc);color:var(--acc);padding:2px 10px;border-radius:20px;font-size:12px;letter-spacing:.15em;margin-top:8px}
+nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:16px 0}
+input{flex:1;min-width:200px;padding:11px 14px;font:inherit;font-size:17px;background:#fff8e6;border:1px solid var(--line);border-radius:6px}
+button{padding:11px 16px;font:inherit;background:var(--ink);color:var(--paper);border:0;border-radius:6px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--ink)}
+article{font-size:18px;line-height:1.65}
+article h2{font-size:clamp(26px,6vw,40px);margin:18px 0 2px;font-variant:small-caps}
+.meta{color:var(--mut);font-style:italic;border-bottom:1px solid var(--line);padding-bottom:10px}
+article h3{margin:26px 0 6px;font-variant:small-caps;letter-spacing:.05em}
+a{color:var(--acc);text-decoration:none;border-bottom:1px dotted var(--acc)}
+.canon{background:#fff8e6;border:1px dashed var(--gold);padding:12px 16px;margin:16px 0;font-size:15px}
+.foot{font-size:14px;color:var(--mut);border-top:1px solid var(--line);margin-top:28px;padding-top:10px}
+.seeds{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px 0}
+.seeds a{border:1px solid var(--line);border-radius:20px;padding:6px 14px;background:#fff8e6}
+.register{columns:2;font-size:16px}
+.comment{border-top:1px solid var(--line);padding:10px 0;font-size:16px}
+textarea{width:100%;padding:10px;font:inherit;background:#fff8e6;border:1px solid var(--line);border-radius:6px}
+.doors{text-align:center;margin-top:36px;font-size:15px}
+@media(max-width:560px){.register{columns:1}article{font-size:17px}}
+</style></head><body><div class="wrap">
+<header>
+<div class="sub">EALDFORN PRESS · BUCKSPORT · EST. WHEN CLICKED</div>
+<h1>The Halupedia</h1>
+<div class="sub">“Comprehensive coverage of topics mainstream encyclopedias overlooked.”</div>
+<div><span class="badge">EVERY ENTRY: INVENTION — NEVER RECORD</span></div>
+</header>
+<nav>
+<input id="q" placeholder="Seek any subject. It does not exist. Yet." aria-label="Search the Halupedia">
+<button id="go">Consult</button>
+<button id="rand" class="ghost">Random entry</button>
+<button id="reg" class="ghost">Register</button>
+</nav>
+<div class="seeds" id="seeds"></div>
+<main id="main"></main>
+<div class="doors">
+<a href="../">Gaia</a> · <a href="../summon/">Summoning Altar</a> · <a href="../trail/">Ealdforn Trail</a> · <a href="../hitchhiker/">Galaxy Thumb</a> · <a href="https://github.com/kairos-coder/halupedia">The fork</a> · <a href="https://github.com/BaderBC/halupedia">Original Halupedia (GPL-3)</a>
+<p class="sub">Forked in spirit from BaderBC/halupedia. Theirs hallucinates with an LLM on Cloudflare; ours invents deterministically in your browser — same entry, every visit, no tokens burned. The footnotes are also lies, and now they are labeled.</p>
+</div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const slugify=s=>s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'the-void';
+const titleize=s=>s.split('-').map(w=>w?w[0].toUpperCase()+w.slice(1):w).join(' ');
+function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function rng(seed){let a=seed;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const pick=(r,arr)=>arr[Math.floor(r()*arr.length)];
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){localStorage.setItem(k,JSON.stringify(v))}};
+const SEEDS={
+ 'ealdforn':{t:'Ealdforn',body:`<p><b>Ealdforn</b> is a word one man made, and then a house built around it: cards and sky, a rabbit archive, games that fit in a browser, and doors with no descriptions. The press insists it is older than it is. It is not. That is the point.</p><p>Scholars of the house divide its history into the foundation (closed), the push (ongoing), and the blank road, which returns every practitioner to the work whether he wills it or not.</p>`},
+ 'mategwas':{t:'Mategwas',body:`<p><b>Mategwas</b>, the Master Rabbit of Wabanaki telling, is not invented here and this entry knows it. The real tellings live in the <a href="https://kairos-coder.github.io/ealdforn/mategwas-archive/book-of-mategwas.html">Book of Mategwas</a>, where record, legend, and invention are never merged. This page is only the door with the wrong sign on it, pointing at the right house.</p><p>What the Halupedia can honestly add: he is small enough for a vest pocket and large enough to carry a century of tellers. The people telling matter. Rabbit is rabbit.</p>`},
+ 'metoullin':{t:'Metoullin',body:`<p>A <b>metoullin</b> is a medicine-helper, a power that assists rather than reigns. In this encyclopedia's invented taxonomy they sit at gates, never on thrones.</p><p>The little magic rabbit becomes one. The ice giant is accused of being one. The distinction is left, correctly, to the tellers.</p>`},
+ 'charon':{t:'Charon',body:`<p><b>Charon</b> ferries. In the house economy his coin is $1.61 and the system is built on trust: everything they click ends in a Charon. In this encyclopedia he ferries readers between entries that did not exist a moment ago, and charges exactly one click.</p>`},
+ 'the-blank-road':{t:'The Blank Road',body:`<p>The <b>Blank Road</b> is the stretch every maker walks when the work seems pointless and quitting seems honest. House doctrine holds it is not a detour. It is the road, and it leads back to the work, and the loop shortens each time it is walked.</p>`},
+ 'footnote-drift':{t:'Footnote Drift',body:`<p><b>Footnote drift</b> is the slow migration of a citation away from the thing it once supported, until it supports only itself. This encyclopedia is its natural habitat. Every footnote here drifted before it was written.</p>`}
+};
+const PLACES=['the Elk River bottoms','a tidal shelf off Bucksport','the upper Penobscot','a caravanserai east of Samarkand','Londinium in the rain','a lighthouse that lists to port','the vest pocket of a sagamore','a granary town on the floodplain','the Nacre Observatory','a mansio on the road to Rome'];
+const ERAS=['the third winter of the long frost','c. 1200 BC, as the Sea Peoples were sighted','the year the river changed its mind','117 AD, under a sky no one recorded','the solstice the press refuses to date','a decade the chroniclers skipped','the reign of a king whose name is a footnote'];
+const FIGURES=['Bartram Pellbrick-Thwaite','a clerk named only in the margin','Mother Sable of the lower ferry','an unnamed woodpecker of unusual authority','the ninth keeper of the gate','a widow who kept the ledger in salt','Captain Ilex, retired from a navy of one boat'];
+const PRACTICES=['keeping a second ledger for things that had not happened','reading the sky before the cards, and the cards before the sky','leaving one chair empty at every council','burying the first draft under the threshold','counting grain and gold in separate columns, always','answering a question with a door instead of a description'];
+const DECLINES=['the press ran out of a particular ink','everyone who knew the second verse moved away','the river took the road, politely, over one spring','it was explained, and explanation is a kind of domestication','the last keeper sealed it in a monolith and walked off'];
+const LINKWORDS=['threshold','ledger','ferryman','ice-giant','vest-pocket','galactic-center','monolith','snowshoe-hare','footnote','tide-table','salt-keeper','ninth-gate','blank-road','charon-coin','winter-sky','rabbit-archive','door-without-description','second-ledger','empty-chair','drowned-road'];
+const link=slug=>`<a href="#/${slug}">${titleize(slug)}</a>`;
+function generate(slug){
+  const r=rng(hash(slug)), T=titleize(slug);
+  const place=pick(r,PLACES), era=pick(r,ERAS), fig=pick(r,FIGURES), prac=pick(r,PRACTICES), dec=pick(r,DECLINES);
+  const links=[...new Set([pick(r,LINKWORDS),pick(r,LINKWORDS),pick(r,LINKWORDS),pick(r,LINKWORDS)])].filter(l=>l!==slug);
+  while(links.length<4)links.push(pick(r,LINKWORDS));
+  const hints=store.get('halu-hints',{});
+  links.forEach(l=>{hints[l]=hints[l]||[];const h=`mentioned in ${T} as bound up with ${place}`;if(!hints[l].includes(h))hints[l].push(h)});
+  store.set('halu-hints',hints);
+  const prior=(hints[slug]||[]).slice(0,3);
+  const year=1100+Math.floor(r()*850);
+  return {T,prior,html:`
+  <p><b>${T}</b> is first attested — the press uses the word loosely — in ${era}, at ${place}, where ${fig} is said to have formalized the practice of ${prac}. No contemporary record survives, which the editors regard as consistent with the subject's character.</p>
+  <h3>Origins</h3><p>The earliest account, dated by internal evidence to ${year}, describes ${T} as already old and already disputed. Two schools formed at once: those who held it a ${link(links[0])} matter, and those who insisted it belonged with the ${link(links[1])}. The quarrel outlived both schools and is now preserved as a courtesy.</p>
+  <h3>Practice</h3><p>In its mature form, ${T} required ${prac}. Practitioners were known by their refusal to explain it to visitors, offering instead a door, a chair, or a walk to ${place}. The ${link(links[2])} is frequently confused with it and the confusion is, by house rule, never corrected in print.</p>
+  <h3>Decline and return</h3><p>The practice faded when ${dec}. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now. See also the ${link(links[3])}.</p>
+  <div class="foot">Sources: none. Footnotes: lies, labeled. Entry invented deterministically from its own name; it will read identically on every visit.</div>`};
+}
+function render(slug){
+  slug=slugify(slug);
+  const reg=store.get('halu-register',[]); if(!reg.includes(slug)){reg.push(slug);store.set('halu-register',reg)}
+  const seed=SEEDS[slug];
+  const g=seed?{T:seed.t,prior:[],html:seed.body+'<div class="foot">Seed entry of the house. Still invention — the record lives elsewhere and is linked where it exists.</div>'}:generate(slug);
+  document.title=g.T+' — The Ealdforn Halupedia';
+  $('#main').innerHTML=`<article><h2>${g.T}</h2><div class="meta">From the Halupedia, the encyclopedia that invents itself · <b>INVENTION</b></div>
+  ${g.prior.length?`<div class="canon"><b>Prior references — canon:</b><br>${g.prior.map(p=>'· '+p).join('<br>')}</div>`:''}
+  ${g.html}</article>
+  <h3 style="font-variant:small-caps">Marginalia</h3><div id="comments"></div>
+  <textarea id="ctext" rows="3" placeholder="Leave a note in the margin. Your name will be hallucinated."></textarea>
+  <p><button id="cpost">Post marginalium</button></p>`;
+  renderComments(slug);
+  $('#cpost').onclick=()=>{
+    const text=$('#ctext').value.trim(); if(!text)return;
+    let me=store.get('halu-me',null);
+    if(!me){const r=rng(hash(text+Date.now()));me={name:pick(r,['Bartram Pellbrick-Thwaite','Mother Sable','Captain Ilex','The Ninth Keeper']),user:pick(r,['pellbrick_archivist','tide_keeper','margin_clerk','ninth_keeper','salt_ledger'])};store.set('halu-me',me)}
+    const all=store.get('halu-comments',{}); all[slug]=all[slug]||[]; all[slug].push({name:me.name,user:me.user,text,when:new Date().toLocaleDateString()}); store.set('halu-comments',all);
+    renderComments(slug); $('#ctext').value='';
+  };
+  window.scrollTo(0,0);
+}
+function renderComments(slug){
+  const list=(store.get('halu-comments',{})[slug]||[]);
+  $('#comments').innerHTML=list.length?list.map(c=>`<div class="comment"><b>${c.name}</b> <span style="color:var(--mut);font-size:13px">@${c.user} · ${c.when}</span><br>${c.text.replace(/</g,'&lt;')}</div>`).join(''):'<p class="sub">No marginalia yet. The margin is patient.</p>';
+}
+function home(){
+  document.title='The Ealdforn Halupedia';
+  $('#main').innerHTML=`<article><h2>An encyclopedia that invents itself</h2>
+  <div class="meta">Every link leads to an entry that does not exist yet — until you click it.</div>
+  <p>Seek anything above. The press will pretend it has always existed, densely cross-linked to further entries that also do not exist. Unlike our cousins at the original <a href="https://halupedia.com">Halupedia</a>, we label the lie on the door: <b>INVENTION, never record.</b> Where a real record exists — a rabbit, a book, a sky — the entry points at it and steps aside.</p>
+  <p>Entries are invented deterministically from their names, so the same subject reads the same on every visit, and link-hints accumulate as canon in your browser. No tokens were burned in the making of this encyclopedia.</p></article>`;
+}
+function register(){
+  const reg=store.get('halu-register',[]).sort();
+  $('#main').innerHTML=`<article><h2>Register of Entries</h2><div class="meta">${reg.length} invented in this browser so far</div>
+  ${reg.length?`<div class="register">${reg.map(s=>`<div><a href="#/${s}">${titleize(s)}</a></div>`).join('')}</div>`:'<p>Nothing invented yet. Consult something.</p>'}</article>`;
+}
+$('#seeds').innerHTML=Object.keys(SEEDS).map(s=>`<a href="#/${s}">${SEEDS[s].t}</a>`).join('');
+const go=()=>{const v=$('#q').value.trim(); if(v)location.hash='#/'+slugify(v)};
+$('#go').onclick=go; $('#q').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+$('#rand').onclick=()=>{location.hash='#/'+LINKWORDS[Math.floor(Math.random()*LINKWORDS.length)]+'-'+Math.floor(Math.random()*900+100)};
+$('#reg').onclick=()=>{location.hash='#/register'};
+function route(){const h=location.hash.replace(/^#\/?/,''); if(!h)home(); else if(h==='register')register(); else render(h)}
+addEventListener('hashchange',route); route();
+</script></body></html>
