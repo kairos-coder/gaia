@@ -25,6 +25,15 @@ a{color:var(--acc);text-decoration:none;border-bottom:1px dotted var(--acc)}
 .seeds{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px 0}
 .seeds a{border:1px solid var(--line);border-radius:20px;padding:6px 14px;background:#fff8e6}
 .register{columns:2;font-size:16px}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.stat{flex:1;min-width:104px;text-align:center;border:1px solid var(--line);background:#fff8e6;border-radius:8px;padding:10px 6px}
+.stat b{display:block;font-size:26px;line-height:1.1}.stat span{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.idx-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.idx-tools select{padding:11px;font:inherit;background:#fff8e6;border:1px solid var(--line);border-radius:6px}
+.letters{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.letters button{padding:5px 9px;font-size:14px;background:transparent;color:var(--ink);border:1px solid var(--line)}
+.letters button.on{background:var(--ink);color:var(--paper)}.letters button:disabled{opacity:.3;cursor:default}
+.idx-row{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;padding:7px 2px;border-bottom:1px dotted var(--line);font-size:16px}
+.idx-row .grow{flex:1;min-width:170px}.tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--gold);border-radius:12px;padding:1px 8px;color:var(--mut);white-space:nowrap}
+.tag.pressed{border-color:var(--acc);color:var(--acc)}.idx-letter{margin:22px 0 2px;font-variant:small-caps;border-bottom:2px solid var(--line)}
 .comment{border-top:1px solid var(--line);padding:10px 0;font-size:16px}
 textarea{width:100%;padding:10px;font:inherit;background:#fff8e6;border:1px solid var(--line);border-radius:6px}
 .doors{text-align:center;margin-top:36px;font-size:15px}
@@ -40,7 +49,7 @@ textarea{width:100%;padding:10px;font:inherit;background:#fff8e6;border:1px soli
 <input id="q" placeholder="Seek any subject. It does not exist. Yet." aria-label="Search the Halupedia">
 <button id="go">Consult</button>
 <button id="rand" class="ghost">Random entry</button>
-<button id="reg" class="ghost">Register</button>
+<button id="reg" class="ghost">Index of All Entries</button>
 </nav>
 <div class="seeds" id="seeds"></div>
 <main id="main"></main>
@@ -89,8 +98,25 @@ function generate(slug){
   <h3>Decline and return</h3><p>The practice faded when ${dec}. It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now. See also the ${link(links[3])}.</p>
   <div class="foot">Sources: none. Footnotes: lies, labeled. Entry invented deterministically from its own name; it will read identically on every visit.</div>`};
 }
-let ARCHIVE=null;
-fetch('archive.json').then(r=>r.ok?r.json():null).then(a=>{ARCHIVE=a;const el=$('#archcount');if(el&&a)el.textContent=a.count+' entries pressed into the archive so far, and the crawlers press more daily.';if(location.hash.replace(/^#\/?/,'')==='register')register()}).catch(()=>{});
+let ARCHIVE=null,INDEX=null;
+function pressedEntries(){
+  if(INDEX&&INDEX.entries)return INDEX.entries;
+  if(ARCHIVE&&ARCHIVE.entries)return Object.keys(ARCHIVE.entries).sort().map(slug=>({slug,...ARCHIVE.entries[slug],inbound:0}));
+  return [];
+}
+function frontierEntries(){
+  if(INDEX&&INDEX.frontier)return INDEX.frontier;
+  const have=new Set(pressedEntries().map(e=>e.slug)),from={};
+  pressedEntries().forEach(e=>(e.links||[]).forEach(l=>{if(!have.has(l)){(from[l]=from[l]||[]).push(e.slug)}}));
+  return Object.keys(from).sort().map(slug=>({slug,title:titleize(slug),linked_from:from[slug]}));
+}
+fetch('index.json').then(r=>r.ok?r.json():Promise.reject()).catch(()=>fetch('archive.json').then(r=>r.ok?r.json():null)).then(a=>{
+  if(a&&a.entries&&Array.isArray(a.entries))INDEX=a; else ARCHIVE=a;
+  const n=pressedEntries().length;
+  const el=$('#archcount');if(el&&n)el.textContent=n+' entries pressed into the archive so far, and the crawlers press more daily.';
+  const rb=$('#reg');if(rb&&n)rb.textContent='Index ('+n+')';
+  const h=location.hash.replace(/^#\/?/,'');if(h==='register'||h==='index')register();
+}).catch(()=>{});
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
 function pressedHtml(e){
   const paras=e.body.map(p=>{
@@ -107,6 +133,7 @@ function pressDoor(slug){
 async function render(slug){
   slug=slugify(slug);
   const reg=store.get('halu-register',[]); if(!reg.includes(slug)){reg.push(slug);store.set('halu-register',reg)}
+  const seen=store.get('halu-searched',{});seen[slug]={n:(seen[slug]?.n||0)+1,last:new Date().toISOString().slice(0,10)};store.set('halu-searched',seen);
   const seed=SEEDS[slug];
   let g=seed?{T:seed.t,prior:[],html:seed.body+'<div class="foot">Seed entry of the house. Still invention — the record lives elsewhere and is linked where it exists.</div>'}:generate(slug);
   let pressed=false;
@@ -134,27 +161,82 @@ function renderComments(slug){
   const list=(store.get('halu-comments',{})[slug]||[]);
   $('#comments').innerHTML=list.length?list.map(c=>`<div class="comment"><b>${c.name}</b> <span style="color:var(--mut);font-size:13px">@${c.user} · ${c.when}</span><br>${c.text.replace(/</g,'&lt;')}</div>`).join(''):'<p class="sub">No marginalia yet. The margin is patient.</p>';
 }
+function linksFor(slug){
+  const r=rng(hash(slug));pick(r,PLACES);pick(r,ERAS);pick(r,FIGURES);pick(r,PRACTICES);pick(r,DECLINES);
+  const links=[...new Set([pick(r,LINKWORDS),pick(r,LINKWORDS),pick(r,LINKWORDS),pick(r,LINKWORDS)])].filter(l=>l!==slug);
+  let guard=0;while(links.length<4&&guard++<50){const w=pick(r,LINKWORDS);if(!links.includes(w)&&w!==slug)links.push(w)}
+  return links;
+}
 function home(){
   document.title='The Ealdforn Halupedia';
   $('#main').innerHTML=`<article><h2>An encyclopedia that invents itself</h2>
   <div class="meta">Every link leads to an entry that does not exist yet — until you click it.</div>
   <p>Seek anything above. The press will pretend it has always existed, densely cross-linked to further entries that also do not exist. Unlike our cousins at the original <a href="https://halupedia.com">Halupedia</a>, we label the lie on the door: <b>INVENTION, never record.</b> Where a real record exists — a rabbit, a book, a sky — the entry points at it and steps aside.</p>
   <p>Entries are invented deterministically from their names, so the same subject reads the same on every visit, and link-hints accumulate as canon in your browser. No tokens were burned in the making of this encyclopedia.</p>
-  <p><b>The archive grows.</b> <span id="archcount">Crawlers press entries into the repository daily.</span> Search something unpressed and tap <i>press it into the archive</i>: a GitHub Action seeds your term, commits the entry, and follows the cross-links it invents — so every search makes the encyclopedia larger for the next reader.</p></article>`;
+  <p><b>The archive grows.</b> <span id="archcount">Crawlers press entries into the repository daily.</span> Search something unpressed and tap <i>press it into the archive</i>: a GitHub Action seeds your term, commits the entry, and follows the cross-links it invents — so every search makes the encyclopedia larger for the next reader. Every pressed, searched, and cross-linked subject is gathered in the <a href=\"#/index\">Index of All Entries</a>, which grows with the archive.</p></article>`;
 }
 function register(){
-  const reg=store.get('halu-register',[]).sort();
-  const pressed=ARCHIVE?Object.keys(ARCHIVE.entries).sort():[];
-  $('#main').innerHTML=`<article><h2>Register of Entries</h2>
-  <div class="meta">${pressed.length} pressed into the archive by the crawlers · ${reg.length} invented in this browser</div>
-  ${pressed.length?`<h3>Pressed archive</h3><div class="register">${pressed.map(s=>`<div><a href="#/${s}">${titleize(s)}</a></div>`).join('')}</div>`:''}
-  ${reg.length?`<h3>Invented here</h3><div class="register">${reg.map(s=>`<div><a href="#/${s}">${titleize(s)}</a></div>`).join('')}</div>`:'<p>Nothing invented yet. Consult something.</p>'}</article>`;
+  document.title='Index of All Entries — The Ealdforn Halupedia';
+  const pressed=pressedEntries();
+  const pressedSet=new Set(pressed.map(e=>e.slug));
+  const local=store.get('halu-register',[]).filter(s=>!pressedSet.has(s));
+  const searched=store.get('halu-searched',{});
+  const frontierMap=new Map(frontierEntries().map(f=>[f.slug,f]));
+  local.forEach(s=>linksFor(s).forEach(l=>{if(!pressedSet.has(l)&&!local.includes(l)&&!frontierMap.has(l))frontierMap.set(l,{slug:l,title:titleize(l),linked_from:[s]})}));
+  const frontier=[...frontierMap.values()].filter(f=>!pressedSet.has(f.slug)&&!local.includes(f.slug));
+  const byOrigin={};pressed.forEach(e=>byOrigin[e.origin||'?']=(byOrigin[e.origin||'?']||0)+1);
+  const all=[
+    ...pressed.map(e=>({slug:e.slug,title:e.title||titleize(e.slug),status:'pressed',origin:e.origin||'press',pressed:e.pressed||'',links:(e.links||[]).length,inbound:e.inbound||0,detail:'pressed '+(e.pressed||'')})),
+    ...local.map(s=>({slug:s,title:SEEDS[s]?.t||titleize(s),status:'invented',origin:SEEDS[s]?'seed of the house':'searched here',pressed:'',links:linksFor(s).length,inbound:0,detail:'invented in this browser'+(searched[s]?' · consulted '+searched[s].n+'×, last '+searched[s].last:'')})),
+    ...frontier.map(f=>({slug:f.slug,title:f.title||titleize(f.slug),status:'frontier',origin:'awaiting press',pressed:'',links:linksFor(f.slug).length,inbound:(f.linked_from||[]).length,detail:'linked from '+(f.linked_from||[]).map(titleize).join(', ')})),
+  ];
+  const origins=[...new Set(all.map(e=>e.origin))].sort();
+  $('#main').innerHTML=`<article><h2>Index of All Entries</h2>
+  <div class="meta">Every subject the press has pressed, this browser has searched into being, or a cross-link has promised. It grows with every search. <b>INVENTION — NEVER RECORD.</b></div>
+  <div class="stats">
+    <div class="stat"><b>${all.length}</b><span>known entries</span></div>
+    <div class="stat"><b>${pressed.length}</b><span>pressed archive</span></div>
+    <div class="stat"><b>${local.length}</b><span>invented here</span></div>
+    <div class="stat"><b>${frontier.length}</b><span>frontier</span></div>
+    ${Object.entries(byOrigin).sort().map(([k,v])=>`<div class="stat"><b>${v}</b><span>${esc(k)} origin</span></div>`).join('')}
+  </div>
+  <div class="idx-tools">
+    <input id="idxq" placeholder="Search the index — title or slug" aria-label="Search the index">
+    <select id="idxstatus" aria-label="Filter by status"><option value="">All statuses</option><option value="pressed">Pressed</option><option value="invented">Invented here</option><option value="frontier">Frontier</option></select>
+    <select id="idxorigin" aria-label="Filter by origin"><option value="">All origins</option>${origins.map(o=>`<option>${esc(o)}</option>`).join('')}</select>
+    <select id="idxsort" aria-label="Sort index"><option value="az">A–Z</option><option value="new">Newest pressed</option><option value="cited">Most cited</option></select>
+  </div>
+  <div class="letters" id="idxletters"></div>
+  <p class="sub" id="idxcount"></p><div id="idxlist"></div>
+  <div class="foot">Pressed entries are committed by the crawlers and listed in <a href="index.json">index.json</a> / <a href="https://github.com/kairos-coder/gaia/blob/main/halupedia/INDEX.md">INDEX.md</a>, regenerated every run. Searched subjects join this index in your browser at once, and join the pressed archive when a reader presses them. Frontier entries exist only as cross-links — consult one and it is invented.</div></article>`;
+  let letter='';
+  const lettersEl=$('#idxletters');
+  const drawLetters=()=>{
+    const counts={};all.forEach(e=>{const L=(e.title[0]||'#').toUpperCase();counts[L]=(counts[L]||0)+1});
+    lettersEl.innerHTML=['',...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(L=>L?`<button data-l="${L}" ${counts[L]?'':'disabled'} class="${letter===L?'on':''}">${L} ${counts[L]||0}</button>`:`<button data-l="" class="${letter===''?'on':''}">All ${all.length}</button>`).join('');
+    lettersEl.querySelectorAll('button').forEach(b=>b.onclick=()=>{letter=b.dataset.l;draw()});
+  };
+  const draw=()=>{
+    drawLetters();
+    const q=$('#idxq').value.trim().toLowerCase(),st=$('#idxstatus').value,or=$('#idxorigin').value,so=$('#idxsort').value;
+    let rows=all.filter(e=>(!q||e.title.toLowerCase().includes(q)||e.slug.includes(q))&&(!st||e.status===st)&&(!or||e.origin===or)&&(!letter||(e.title[0]||'').toUpperCase()===letter));
+    rows.sort((a,b)=>so==='new'?(b.pressed||'').localeCompare(a.pressed||'')||a.title.localeCompare(b.title):so==='cited'?b.inbound-a.inbound||a.title.localeCompare(b.title):a.title.localeCompare(b.title));
+    $('#idxcount').textContent='Showing '+rows.length+' of '+all.length+' known entries'+(q?' matching “'+$('#idxq').value.trim()+'”':'')+'.';
+    let html='',cur='';
+    rows.forEach(e=>{
+      if(so==='az'){const L=(e.title[0]||'#').toUpperCase();if(L!==cur){cur=L;html+=`<h3 class="idx-letter">${L}</h3>`}}
+      html+=`<div class="idx-row"><span class="grow"><a href="#/${e.slug}">${esc(e.title)}</a> <span class="sub">${esc(e.slug)}</span></span><span class="tag ${e.status}">${e.status}</span><span class="tag">${esc(e.origin)}</span><span class="sub">${esc(e.detail)} · ${e.links} cross-links${e.inbound?' · cited by '+e.inbound:''}</span></div>`;
+    });
+    $('#idxlist').innerHTML=html||'<p>Nothing in the index matches. Consult it above and it will exist.</p>';
+  };
+  ['idxq','idxstatus','idxorigin','idxsort'].forEach(id=>{$('#'+id).addEventListener('input',draw);$('#'+id).addEventListener('change',draw)});
+  draw();window.scrollTo(0,0);
 }
 $('#seeds').innerHTML=Object.keys(SEEDS).map(s=>`<a href="#/${s}">${SEEDS[s].t}</a>`).join('');
 const go=()=>{const v=$('#q').value.trim(); if(v)location.hash='#/'+slugify(v)};
 $('#go').onclick=go; $('#q').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
 $('#rand').onclick=()=>{location.hash='#/'+LINKWORDS[Math.floor(Math.random()*LINKWORDS.length)]+'-'+Math.floor(Math.random()*900+100)};
-$('#reg').onclick=()=>{location.hash='#/register'};
-function route(){const h=location.hash.replace(/^#\/?/,''); if(!h)home(); else if(h==='register')register(); else render(h)}
+$('#reg').onclick=()=>{location.hash='#/index'};
+function route(){const h=location.hash.replace(/^#\/?/,''); if(!h)home(); else if(h==='register'||h==='index')register(); else render(h)}
 addEventListener('hashchange',route); route();
 </script></body></html>
