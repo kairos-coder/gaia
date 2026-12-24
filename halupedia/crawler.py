@@ -72,7 +72,9 @@ def generate(slug, origin, hint=None):
             links.append(w)
     guard = 0
     while len(links) < 4 and guard < 50:
-        links.append(pick(r, LINKWORDS)); guard += 1
+        w = pick(r, LINKWORDS); guard += 1
+        if w not in links and w != slug:
+            links.append(w)
     year = 1100 + int(r() * 850)
     L = [titleize(x) for x in links]
     body = [
