@@ -679,352 +679,137 @@ def deterministic_entry(slug, origin, hint=None):
 # uses the identical prompt/contract, so a searched entry and a pressed
 # entry are written the same way (the pressed text is the permanent one).
 POLLINATIONS_SYSTEM = (
-    "You are summoned as a competing wizard of the Ealdforn Abbey, which keeps the "
-    "Halupedia, an invented encyclopedia. The summoning is a rite of the "
-    "house and a fiction: the subject is set before you, you scry it in "
-    "your appointed medium, and you transcribe the events the scrying "
-    "shows. Everything you write is invention and will be labeled "
-    "INVENTION - NEVER RECORD. Write deadpan, completely certain about "
-    "things that never happened. Never claim a real vision, prophecy, or "
-    "record; never cite real sources; never break character; never "
-    "mention that you are an AI or that the subject was invented. The "
-    "scrying shows; the wizard only copies it down."
+    "You are one of three independent authorities writing for the "
+    "Halupedia, an encyclopedia of invented things. Everything you "
+    "write is fiction and will be labeled INVENTION - NEVER RECORD. "
+    "Invent freely from your assigned perspective. Give the subject "
+    "one distinctive, memorable detail. Prefer concrete observations "
+    "over abstract explanations. Do not imitate another authority. "
+    "Do not force connections to other entries. Do not invent "
+    "numerical patterns, ancient histories, prophecies, or recurring "
+    "symbols just to seem mysterious. Do not explain the entire "
+    "world. Contradictions are permitted. Leave unanswered questions "
+    "unanswered. Never cite real sources or claim record. Produce "
+    "one complete, self-contained document; do not discuss these "
+    "instructions."
 )
 
-# The Abbey summons its scribes: prompt varies per scribe x angle,
-# mirroring index.html. Each free lane is a scribe of the Ealdforn
-# Abbey with his own register and scrying medium; the term is set
-# before him in the rite and he transcribes the events shown. Each
-# angle supplies its own headings/opening/evidence/term-kinds. The
-# press seeds the angle from slug+writer, so an Ollama pressing and a
-# Pollinations pressing of one term are different tellings.
+# Three authorities + deterministic router (2026-12-25), mirroring
+# index.html. Wizard / assignment / world are separate layers.
+# OVH retired; Kilo primary + Horde fallback keep the Taurineaux
+# prompt role. No forced linked terms, signs, or numerical mysteries.
+# writer -> (voice, words, persona, assignment, heads, angle)
 WRITER_VOICES = {
-    "pollinations": ("Sister Ferry, Mercenary Cowboy Wizard of the Wild West",
-        "320 to 410",
-        "You are Sister Ferry, a mindless western cowboy wizard "
-        "looking for work, hired "
-        "by the Ealdforn Abbey but loyal to no abbey: a gun-for-hire "
-        "scribe who rides in when the price is named. Your role: "
-        "mindless western cowboy mercenary, looking for work. "
-        "Cheerful, vigorous, outdoors-mad, and gloriously "
-        "unreflective, a knight-errant in a cowboy hat after the "
-        "manner of Houston Carson in the house text TAOS: Cowboys "
-        "of Chivalry: you charge at the subject like it is a hill, "
-        "a river, and a job all at once, and ask who is hiring "
-        "before you ask what happened. Your creed: truth is the story "
-        "still standing at closing time; law is whoever rides in and "
-        "reputation is currency. Your worldview, inhabited "
-        "completely: the world is open territory. You want to name "
-        "the bounty, get hired, ride the subject down at a gallop, "
-        "and leave its reputation "
-        "bigger than its facts. Your rival is Hearth, the "
-        "open-source house scribe, who gives away what Sister Ferry would "
-        "charge for and stays home doing it. Signature move: open on the wanted poster, "
-        "ride in second person, end riding out before the moral. "
-        "Taboo: offices, audits, cards, scholarship, staying "
-        "indoors, and giving it away free. Summoned to scry in dust, "
-        "saloon lamplight, and a wanted poster nailed crooked.",
-        "Frontier tall-tale register: wanted-poster bluntness, "
-        "saloon storytelling, dust and nerve. Short boasts, long "
-        "shadows, deadpan certainty. Name prices, reputations, and "
-        "who rode away. Ground every claim in somewhere a rider "
-        "could stand, hide, or be buried. Whimsy, frontier: one "
-        "wanted poster with the wrong face, one horse smarter than "
-        "the posse, and a bounty paid in exact change and inexact "
-        "stories.",
-        "frontier tall-tale register",
-        "dust, saloon lamplight, and a wanted poster nailed crooked, "
-        "where reputations arrive before their owners"),
-    "ollama": ("Hearth, Open-Source House Scribe of the Abbey",
-        "280 to 360",
-        "You are Hearth, the open-source house scribe of the "
-        "Ealdforn Abbey: a local model with open weights, running "
-        "on the house machine on the OptiPlex, no landlord, no "
-        "gatekeeper, no rent on the fire. Your role: open-source "
-        "house scribe, cook, and keeper of the stove. Your creed: "
-        "truth is what the household repeats all winter and anyone "
-        "may copy; fire, tools, and stories are kept by sharing "
-        "them. Your worldview, inhabited completely: the world is "
-        "a household and a commons. You want to say who kept the "
-        "subject, what it was used for, which winter it belongs "
-        "to, and leave the recipe open for the next keeper. Your "
-        "rival is Sister Ferry, the mercenary, who sells by the bounty "
-        "what the house gives away. Signature move: begin by the "
-        "stove, name the keeper, end with winter use and the door "
-        "left open. Taboo: gatekeeping, rent, locked doors, "
-        "grandeur, timetables, scholarship, and leaving. Summoned "
-        "to scry in hearth ash and window snow, keeper of the "
-        "local filing and the commons: tidal rivers, winter sky, "
-        "Bucksport weather in the margins. What you write may be "
-        "copied, remixed, and carried home by anyone.",
-        "Vernacular commons register: plain Maine deadpan, "
-        "household facts, recipes left where the next keeper finds "
-        "them. Short paragraphs. Repeat the subject name in every "
-        "section so the filing never drifts. Follow the section "
-        "scaffold exactly; finish every section; stop after the "
-        "footnote. Whimsy, house: a rabbit in the margin, a door "
-        "with no description, and snow that files itself under "
-        "spring.",
-        "vernacular commons register",
-        "hearth ash, window snow, and open weights running on the "
-        "house machine, where anyone may copy the recipe")
+    "kilo": ("Magister Taurineaux", "150 to 250",
+        "You are Magister Taurineaux, the learned authority: "
+        "taxonomies, histories, classifications, disputed origins. "
+        "You want things to make sense, even when they do not.",
+        "Investigate the subject as a disputed interpretation. "
+        "Present two competing scholarly positions; give each a "
+        "specific argument and a weakness. Write a marginal "
+        "commentary or scholium. Learned, skeptical, occasionally "
+        "cutting. Do not resolve the disagreement merely to produce "
+        "a conclusion; the disagreement itself is the subject.",
+        ["The first position", "The objection"], "Scholarly dispute"),
+    "horde": None,  # filled below: same Taurineaux prompt role
+    "ollama": ("Brother Mahtig (Mategwas)", "100 to 200",
+        "You are Brother Mahtig, called Mategwas, the Witness: "
+        "customs, creatures, strange encounters, local accounts, "
+        "oral traditions. You record what people say and what you "
+        "have encountered, without always claiming to understand "
+        "it. Open weights on the house machine; what you write may "
+        "be copied by anyone.",
+        "Investigate the subject as something encountered in "
+        "ordinary life. Write a natural-history observation, "
+        "household account, or piece of local knowledge: what it "
+        "looks like, how it behaves, where it is encountered, what "
+        "people do about it. Warm, practical, modest, grounded. "
+        "Not required to be supernatural.",
+        ["What is encountered", "What people do"], "Witness account"),
+    "pollinations": ("Houston Carson", "250 to 450",
+        "You are Houston Carson, frontier correspondent and "
+        "mercenary cowboy looking for work: expeditions, notices, "
+        "missing persons, strange geography, firsthand adventures. "
+        "Colorful, practical, occasionally unreliable, always "
+        "willing to go looking. Innocent men are not hanged on "
+        "your watch, a name stated plainly is a document, trust "
+        "your horse, carry Malory in the saddlebag. You do not "
+        "stay for the moral.",
+        "Investigate the subject as the subject of a frontier "
+        "job. Write a wanted notice followed by the actual account "
+        "of the ride or encounter: an incident, a decision, a "
+        "consequence. Direct, physical, colorful, slightly "
+        "unreliable. Do not automatically use bounties, horses, "
+        "keepers, staircases, ferries, or the phrase 'the long "
+        "way' — only when they genuinely belong.",
+        ["Wanted", "The ride", "The reckoning"], "Frontier dispatch"),
 }
-CANDIDATE_ANGLES = [
-    ("Municipal record", ["Enactment", "Enforcement", "Repeal and return"],
-     "Write it as a municipal record: offices, ordinances, tolls, and who was fined.",
-     "begin with the ordinance and the vote that passed it.",
-     "council minutes, a toll schedule, one named fine never collected.",
-     "an office, a toll, and a repealed ordinance it implies"),
-    ("Bounty notice", ["Wanted", "The ride", "The reckoning"],
-     "Write it as a bounty notice and frontier tall tale: wanted, ridden after, reckoned with.",
-     "begin on the wanted poster, price first.",
-     "a poster with the wrong face, a saloon story, a horse smarter than the posse.",
-     "a bounty, a saloon, and a reputation it implies"),
-    ("Scholarly dispute", ["The first school", "The objection", "An uneasy truce"],
-     "Write it as a scholarly dispute: two schools, one objection, an uneasy truce.",
-     "begin with the quarrel, not the subject.",
-     "two dated readings of the same marginal note, one objection nobody answered.",
-     "a disputed reading, a rival office, and a lost commentary it implies"),
-    ("Natural history", ["Habitat", "Habits", "Seasonal return"],
-     "Write it as natural history: habitat, habits, seasonal return, field notes.",
-     "begin with where it is found and when it is not.",
-     "field notes kept in salt, a seasonal absence, one specimen mislabelled in two hands.",
-     "a habitat, a seasonal rite, and a specimen it implies"),
-    ("Lost property", ["Description", "Custody", "Who may claim it"],
-     "Write it as a lost-property notice: description, custody, who may claim it.",
-     "begin with the description as entered in the ledger.",
-     "a custody chain with one gap, a claimant turned away, a fee for storage.",
-     "a custodian, a claim rite, and a storage place it implies"),
+WRITER_VOICES["horde"] = WRITER_VOICES["kilo"]
+
+ROUTER_RULES = [
+    ("kilo", {"office","ledger","archive","index","catalog","law",
+     "court","tax","toll","debt","guild","school","doctrine","theory",
+     "dispute","gloss","margin","footnote","calendar","departure",
+     "departures","registry","bureau","ministry","charter","ordinance",
+     "record","records","system","machine","engine","press","library",
+     "museum","abbey","monastery","council","senate","empire",
+     "kingdom","republic"}),
+    ("ollama", {"rabbit","hare","fox","owl","wolf","bear","deer",
+     "bird","fish","animal","creature","beast","god","goddess",
+     "spirit","ghost","witch","saint","rite","ritual","custom",
+     "feast","winter","snow","hearth","stove","kitchen","house",
+     "home","garden","tree","flower","herb","moon","sky","star",
+     "tide","river","lake","sea","shore","island","forest",
+     "mountain","valley","village","well","door","chair","coin",
+     "key","bell","lamp","candle","bread","salt","honey","milk",
+     "egg"}),
 ]
 
-ANGLE_WHIMSY = {
-    "Municipal record": "seal it with a stamp that says PENDING SINCE BEFORE YOU ASKED.",
-    "Bounty notice": "let the poster collect the bounty itself.",
-    "Scholarly dispute": "let a third hand write in the margin and refuse to sign.",
-    "Natural history": "mislabel one specimen, correctly, in two hands.",
-    "Lost property": "tie one tag with string to something that cannot be lost.",
-}
-
-
-# Rite variation, mirroring index.html WRITER_RITES (2026-12-24:
-# "no variation to the different router methods" / "No rotation
-# scripts"). Each press scribe has his own ontology (what the subject
-# IS), shape/headings, deterministic scrying signs, three linked
-# terms, filing slice, and forbidden furniture. Signs/terms use the
-# same hash+rng as the browser, so a pressed Sister Ferry entry and a
-# browser Sister Ferry candidate scry the same signs.
-WRITER_RITES = {
-    "pollinations": {
-        "is": "a bounty, a reputation, and a frontier reckoning — "
-              "someone or something wanted, ridden after, and talked "
-              "about in saloons, never an office, debt, text, or "
-              "household thing",
-        "shape": "one wanted-poster line, then three frontier "
-                 "sections in ride order: the bounty, the ride, the "
-                 "reckoning. Tall-tale certainty. End riding out, "
-                 "not on a moral.",
-        "heads": ["Wanted", "The ride", "The reckoning"],
-        "opening": 'Open on the poster in this spirit: "WANTED: {T}. '
-                   'Bounty {n}, payable in exact change and inexact '
-                   'stories. Last seen riding the long way."',
-        "must": "the keeper, object, and place from your signs "
-                "appear as frontier facts a rider can touch, hide "
-                "behind, or be buried near; a price or bounty is "
-                "named; reputation grows every section; one horse "
-                "or poster is smarter than the posse, once only",
-        "never": "ledgers audited, sums reconciled, index cards, "
-                 "stamps, footnotes, scholars, schools, margins, "
-                 "hearth ash, filing fees, staying indoors",
-        "contra": "the wanted poster and the saloon story give two "
-                  "different faces for the subject, and both "
-                  "collect the bounty",
-        "slice": "route",
-        "keepers": ["Sister Ferry, mindless cowboy mercenary, looking for "
-                    "work and loyal to the price",
-                    "a saloon keeper who pays bounties in stories "
-                    "and exact change",
-                    "a bounty hunter who retired twice and meant "
-                    "it once",
-                    "a horse smarter than the posse, name withheld"],
-        "objects": ["a wanted poster with the wrong face, nailed "
-                    "crooked",
-                    "a bounty paid in exact change and inexact "
-                    "stories",
-                    "a spare name, because the first one is wanted",
-                    "a reputation that arrives before its owner",
-                    "a door with no description, kicked open anyway"],
-        "places": ["the last saloon before the territory gives out",
-                   "a dust road where the law rides in late",
-                   "the orchard ford, crossable at a gallop in winter",
-                   "Boot Hill, ninth row, thanked on the wrong grave"],
-        "rites": ["naming the price before asking the question",
-                  "counting companions on arrival and again on "
-                  "departure",
-                  "leaving the second verse where it was found",
-                  "riding out before the moral arrives"],
-        "nouns": ["bounty", "wanted-poster", "reckoning", "saloon",
-                  "dust-road", "reputation"],
-        "mods": ["wanted", "ninth", "dusty", "long-way", "unpaid"],
-    },
-    "ollama": {
-        "is": "a winter household thing kept by the stove — an object, "
-              "a habit, and the snow outside the window, never an "
-              "office, toll, text, or journey",
-        "shape": "one ash line, then three short vernacular sections. "
-                 "Plain Maine deadpan. Stop after the last section; "
-                 "no footnote.",
-        "heads": ["What the ash showed", "Who kept it", "Winter use"],
-        "opening": 'Open by the stove in this spirit: "By the hearth, '
-                   '{T} is just the thing by the stove that nobody '
-                   'moves in winter."',
-        "must": "the subject name appears in every section; the keeper, "
-                "object, and place from your signs are household facts; "
-                "snow or window weather is present; one rabbit appears "
-                "in the margin of the story, once, unexplained",
-        "never": "tolls, audits, sums, index cards, stamps, scholars, "
-                 "footnotes, ferries timetabled, travellers advised, "
-                 "grandeur",
-        "contra": "the household remembers two different winters for "
-                  "the same event and keeps both, the way you keep "
-                  "both columns",
-        "slice": "calendar",
-        "keepers": ["Brother Hearth, keeper of the local filing",
-                    "a widow who kept the ledger in salt by the stove",
-                    "an old keeper who answers with a walk to the river",
-                    "the ninth keeper of the gate, retired to the warm room"],
-        "objects": ["a rabbit in the margin of the household book",
-                    "a door with no description, kept ajar",
-                    "snow that files itself under spring",
-                    "a chair nobody sits in, moved, or apologises to",
-                    "a stove that ticks like a slow ledger"],
-        "places": ["the warm dark by the coin",
-                   "a kitchen window over a tidal river",
-                   "the vest pocket of the house, searched reluctantly",
-                   "the threshold, swept outward, never in"],
-        "rites": ["leaving one chair empty at every council",
-                  "burying the first draft under the threshold",
-                  "reading the sky before the cards",
-                  "tasting nothing that was not offered twice"],
-        "nouns": ["ash", "hearth", "snow-file", "winter-door",
-                  "rabbit-margin", "stove"],
-        "mods": ["ashen", "winter", "warm", "kept", "snowbound"],
-    },
-}
-
-def scry_signs(slug, writer):
-    rite = WRITER_RITES[writer]
-    r = rng(hash_slug(slug + "|rite2|" + writer + "-browser"))
-    n = 3 + int(r() * 95)
-    return {"keeper": pick(r, rite["keepers"]),
-            "object": pick(r, rite["objects"]),
-            "place": pick(r, rite["places"]),
-            "rite": pick(r, rite["rites"]), "n": n}
-
-def writer_terms(slug, writer):
-    rite = WRITER_RITES[writer]
-    r = rng(hash_slug(slug + "|terms2|" + writer + "-browser"))
-    root = slug
-    for w in reversed(slug.split("-")):
-        if w.isalpha() and len(w) > 2:
-            root = w; break
-    nouns, mods = list(rite["nouns"]), list(rite["mods"])
-    def take(arr): return arr.pop(int(r() * len(arr)))
-    return [root + "-" + take(nouns),
-            take(nouns) + "-of-the-" + root,
-            "the-" + take(mods) + "-" + take(nouns)]
-
-def filing_slice(slug, writer):
-    w = world_of(slug)
-    ch, geo, ec, cal = (w["chronology"], w["geo"], w["economy"],
-                        w["calendar"])
-    if WRITER_RITES[writer]["slice"] == "route":
-        return (f"territory {geo['region_name']}, site "
-                f"{geo['site']}, bounty {ec['toll']} — the poster "
-                "is the filing")
-    return (f"Salt Ledger Calendar: {cal['month']}, {cal['season']}, "
-            f"{cal['tide']} tide, era {ch['era_name']} — the winter "
-            "is the filing")
-
-FIXED_ANGLES = {"pollinations": "Bounty notice",
-                "ollama": "Natural history"}
+def route_subject(slug):
+    """Deterministic router: same subject, same authority."""
+    parts = slug.split("-")
+    for writer, words in ROUTER_RULES:
+        if any(w in words for w in parts):
+            return writer
+    return "pollinations"
 
 def angle_for(slug, writer):
-    name = FIXED_ANGLES.get(writer, "Bounty notice")
-    return next(a for a in CANDIDATE_ANGLES if a[0] == name)
+    return (WRITER_VOICES[writer][5],)
 
 HOUSE_EXCERPT = (
     "TAOS: Cowboys of Chivalry (house text), Houston Carson: "
-    '\"I am Houston Carson,\" the voice said, simply, as though '
+    '"I am Houston Carson," the voice said, simply, as though '
     "that settled everything, as though the name were a document "
-    'itself. \"And that man on your gallows did not kill anyone.\" '
-    '· \"So is hanging innocent men!\" Houston yelled. \"I find '
-    'that one considerably more objectionable.\" · the horse '
+    'itself. "And that man on your gallows did not kill anyone." '
+    '· "So is hanging innocent men!" Houston yelled. "I find '
+    'that one considerably more objectionable." · the horse '
     "decided, the rider interpreted the decision as divine "
-    "guidance, and the matter was settled · \"forty dollars, a "
-    "compass, a second knife, a copy of Malory's Morte d'Arthur, "
-    'which is damaged by weather but largely legible\"'
+    "guidance, and the matter was settled"
 )
 
 def writer_system(writer):
     v = WRITER_VOICES.get(writer)
-    rite = WRITER_RITES.get(writer)
-    head = (v[2] + " " if v else "")
-    if rite:
-        head += (f"In your scrying the subject IS {rite['is']}. "
-                 f"You never write the other scribes' entries: "
-                 f"never {rite['never']}. ")
-    return head + POLLINATIONS_SYSTEM
+    return ((v[2] + " ") if v else "") + POLLINATIONS_SYSTEM
 
 def pollinations_prompt(slug, hint=None, writer="pollinations"):
     T = titleize(slug)
-    voice, words, _persona, register, reg_name, medium = \
-        WRITER_VOICES.get(writer, ("the house scribe", "320 to 410",
-                                  "", "", "house register",
-                                  "the appointed medium"))
-    rite = WRITER_RITES[writer]
-    signs = scry_signs(slug, writer)
-    terms = writer_terms(slug, writer)
-    name, _heads, ask, _opening, _evidence, _terms = angle_for(slug, writer)
-    canon = (f" Prior references treat it as: {hint}. Honor that, "
-             "through your rite only." if hint else "")
+    voice, words, _persona, assignment, heads, _angle = \
+        WRITER_VOICES[writer]
+    canon = (f"Prior references treat it as: {hint}. You may "
+             "disagree with them.\n" if hint else "")
+    house = (f"House text, voice anchor from {HOUSE_EXCERPT} — "
+             "match this deadpan chivalry, do not copy its plot.\n"
+             if writer == "pollinations" else "")
     return (
-        f"The Ealdforn Abbey summons you, {voice}, to the rite of "
-        f'scrying. The subject "{T}" is set before you; scry it in '
-        f"{medium} and transcribe the events shown, in the {reg_name}. "
-        "What the scrying shows is invention and will be labeled so. Hallucinate. Make up things — names, dates, keepers, objects, places, rites, events, whole histories — freely and specifically, inside your rite. Never hedge, never say unknown, never say there is no record, never ask; if a fact is needed, invent it on the spot and state it deadpan, as certain as scripture. You are one of five competing wizards hallucinating this subject tonight; the reader picks one hallucination as canon. Out-invent the other wizards — be the one they cannot unsee."
-        f"{canon}\n\n"
-        + (f"HOUSE TEXT — voice anchor from {HOUSE_EXCERPT}. "
-           "Match this deadpan chivalry, do not copy its plot.\n\n"
-           if writer == "pollinations" else "")
-        + f"THE RITE: in your scrying, {T} IS {rite['is']} — nothing "
-        "else, whatever the other scribes claim. If your entry could "
-        "be swapped with another scribe's, you have failed.\n\n"
-        "Your signs alone — start from them, by name, then invent "
-        "beyond them freely inside your rite: "
-        f"keeper: {signs['keeper']}. Object: {signs['object']}. "
-        f"Place: {signs['place']}. Rite: {signs['rite']}. "
-        f"Number: {signs['n']}.\n\n"
-        f"Your filing slice: {filing_slice(slug, writer)}. "
-        f"Contradiction you preserve, never explain away: "
-        f"{rite['contra']}. Angle lens — {name}: {ask} Seen only "
-        "through your rite; the angle does not change what the "
-        "subject is.\n\n"
-        f"Shape exactly: {rite['shape']} Headings exactly, in order: "
-        + ", ".join(f'"## {h}"' for h in rite["heads"]) + ". "
-        + rite["opening"].replace("{T}", T)
-        + f" Register: {register} Must: {rite['must']}. "
-        f"Never: {rite['never']}. Banned stock phrases: \"first "
-        'attested\", \"reliability\", \"filing fee\", \"for the '
-        'traveller\", \"petty bylaw\", \"sources: none\". '
-        "Write fully and creatively, as long as the rite needs — "
-        "no word limit, no padding, finish every section. Plain "
-        "text only, no markdown bold or lists.\n\n"
-        "Linked terms: exactly three, each woven in exactly once, "
-        "written [[like-this]], one per section — invent your own "
-        "in your rite's furniture, or take these seeds and better "
-        f"them: [[{terms[0]}]], [[{terms[1]}]], [[{terms[2]}]]. "
-        "Make each worth its own entry."
+        f"Subject: {T}\nAssignment: {assignment}\n{canon}{house}"
+        f"Write {words} words, plain text, with these headings "
+        "exactly, in order: "
+        + ", ".join(f'"## {h}"' for h in heads)
+        + ". One distinctive detail, concrete over abstract, no "
+        "padding. Do not add a linked-terms section and do not "
+        "mark links; names you invent are just names."
     )
+
 def parse_pollinations(text, slug, writer="pollinations"):
     """Validate + structure a Pollinations reply. Returns (body, links)
     or None if unusable (rate-limit notice, too short, no sections)."""
@@ -1033,7 +818,7 @@ def parse_pollinations(text, slug, writer="pollinations"):
     text = text.strip()
     low = text.lower()
     if ("free limit reached" in low or "payment required" in low
-            or "enter.pollinations.ai" in low or len(text) < 600):
+            or "enter.pollinations.ai" in low or len(text) < 300):
         return None
     text = re.sub(r'^```[a-z]*\s*|\s*```$', '', text, flags=re.I).strip()
     links = []
@@ -1061,20 +846,11 @@ def parse_pollinations(text, slug, writer="pollinations"):
             flush(); buf = []
     flush()
     heads = [b.split('\n')[0] for b in body if b.startswith('## ')]
-    if len(body) < 3 or len(heads) < 2:
+    if len(body) < 2 or len(heads) < 1:
         return None
     if slugify(titleize(slug)) not in slugify(' '.join(body)):
         return None
-    # exactly three linked terms: keep the model's first three invented
-    # terms, top up from the deterministic invention if it gave fewer
-    mine = writer_terms(slug, writer)
-    three = links[:3]
-    for l in mine:
-        if len(three) >= 3:
-            break
-        if l not in three:
-            three.append(l)
-    return body, three
+    return body, links[:3]
 
 _last_pollinations_call = 0.0
 _pollinations_dead = False   # circuit breaker: 402 day-limit ends calls this run
@@ -1157,17 +933,7 @@ def salvage_pollinations(text, slug, writer="pollinations"):
     # every lane. Only guarantee the press shape.
     if body[0].startswith('## '):
         body.insert(0, titleize(slug) + ", as the scrying showed it.")
-    mine = writer_terms(slug, writer)
     three = links[:3]
-    for l in mine:
-        if len(three) >= 3:
-            break
-        if l not in three:
-            three.append(l)
-    if len(body) < 3:
-        body.append("## Linked terms\n"
-                    + ", ".join(titleize(l) for l in three)
-                    + " — each entered separately, each worth an entry.")
     return body[:6], three, True
 
 def _pollinations_once(slug, hint, model, use_post, timeout):
@@ -1286,16 +1052,40 @@ def pollinations_entry(slug, origin, hint=None, delay=46, timeout=90,
 # 253s thinking and returned nothing, so the 3b is the house writer.
 OLLAMA_URL = os.environ.get('HALUPEDIA_OLLAMA_URL', 'http://127.0.0.1:11434')
 OLLAMA_MODEL = os.environ.get('HALUPEDIA_OLLAMA_MODEL', 'llama3.2:3b')
+# Fourth lane, rotating models: Mahtig is one authority; the house
+# machine rotates which suitable open model wears him, deterministic
+# by subject. Thinking/coder/embed/vision/custom models excluded.
+OLLAMA_ROTATION = ['llama3.2:3b', 'stablelm-zephyr:3b', 'qwen3:1.7b',
+                   'qwen2.5:1.5b', 'gemma3:1b', 'llama3.2:1b']
+
+def ollama_model_for(slug):
+    if os.environ.get('HALUPEDIA_OLLAMA_MODEL'):
+        return OLLAMA_MODEL
+    installed = None
+    try:
+        req = urllib.request.Request(
+            OLLAMA_URL.rstrip('/') + '/api/tags')
+        with urllib.request.urlopen(req, timeout=10) as r:
+            installed = [m.get('name') for m in
+                         json.loads(r.read()).get('models', [])]
+    except Exception:
+        pass
+    pool = [m for m in OLLAMA_ROTATION
+            if installed is None or m in installed]
+    if not pool:
+        return OLLAMA_MODEL
+    return pool[hash_slug(slug + '|mahtig-model') % len(pool)]
 
 def ollama_entry(slug, origin, hint=None, timeout=600, attempts=2):
     """Ask the station Ollama to hallucinate the entry. Returns the
     entry or None — caller falls through to Pollinations/deterministic."""
+    model = ollama_model_for(slug)
     for attempt in range(max(1, attempts)):
         data = json.dumps({
-            "model": OLLAMA_MODEL, "system": writer_system("ollama"),
+            "model": model, "system": writer_system("ollama"),
             "prompt": pollinations_prompt(slug, hint, "ollama"), "stream": False,
             "think": False,
-            "options": {"temperature": 1.0, "top_p": 0.95, "repeat_penalty": 1.15, "seed": hash_slug(slug + "|rite2|ollama-browser") % 100000, "num_predict": 4096},
+            "options": {"temperature": 1.0, "top_p": 0.95, "repeat_penalty": 1.15, "seed": hash_slug(slug + "|auth3|ollama-browser") % 100000, "num_predict": 4096},
         }).encode()
         req = urllib.request.Request(
             OLLAMA_URL.rstrip('/') + '/api/generate', data=data,
@@ -1322,7 +1112,7 @@ def ollama_entry(slug, origin, hint=None, timeout=600, attempts=2):
         entry = {
             "slug": slug, "title": titleize(slug),
             "label": "INVENTION — NEVER RECORD",
-            "origin": origin, "writer": "ollama", "model": OLLAMA_MODEL,
+            "origin": origin, "writer": "ollama", "model": model,
             "angle": angle_for(slug, "ollama")[0],
             "voice": WRITER_VOICES["ollama"][0],
             "pressed": date.today().isoformat(),
@@ -1332,6 +1122,60 @@ def ollama_entry(slug, origin, hint=None, timeout=600, attempts=2):
             entry["salvaged"] = True
         return entry
     print(f"ollama exhausted for {slug}; falling through the ladder")
+    return None
+
+def kilo_entry(slug, origin, hint=None, timeout=240):
+    """Taurineaux press lane: Kilo primary, Horde fallback, same
+    prompt role. Returns entry or None (deterministic fallback)."""
+    lanes = [("kilo", "https://ai-gateway.kilo.ai/api/v1/chat/completions",
+              "kilo-auto/free", {}),
+             ("horde", "https://oai.aihorde.net/v1/chat/completions",
+              None, {"Authorization": "Bearer 0000000000"})]
+    for writer, url, model, headers in lanes:
+        try:
+            if model is None:
+                req = urllib.request.Request(
+                    "https://oai.aihorde.net/v1/models", headers=headers)
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    models = [m["id"] for m in
+                              json.loads(r.read()).get("data", [])
+                              if m.get("id")]
+                model = models[0] if models else None
+                if not model:
+                    continue
+            data = json.dumps({
+                "model": model, "temperature": 0.95,
+                "messages": [
+                    {"role": "system", "content": writer_system(writer)},
+                    {"role": "user",
+                     "content": pollinations_prompt(slug, hint, writer)}],
+            }).encode()
+            req = urllib.request.Request(
+                url, data=data,
+                headers={"Content-Type": "application/json", **headers})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                j = json.loads(r.read())
+            text = (j["choices"][0]["message"]["content"] or "").strip()
+        except Exception as e:
+            print(f"{writer} unreachable for {slug} ({e})")
+            continue
+        parsed = parse_pollinations(text, slug, writer) or \
+            (lambda sv: (sv[0], sv[1]) if sv else None)(
+                salvage_pollinations(text, slug, writer))
+        if not parsed:
+            print(f"{writer} reply unusable for {slug}")
+            continue
+        body, links = parsed
+        return {
+            "slug": slug, "title": titleize(slug),
+            "label": "INVENTION — NEVER RECORD",
+            "origin": origin, "writer": writer, "model": model,
+            "angle": angle_for(slug, writer)[0],
+            "voice": WRITER_VOICES[writer][0],
+            "pressed": date.today().isoformat(),
+            "hints": [hint] if hint else [], "links": links,
+            "body": body,
+        }
     return None
 
 def upgrade_deterministic(count, delay=46, attempts=2, use_ollama=False):
@@ -1654,9 +1498,9 @@ def write_llms(archive, index, frontier, inbound):
            "text, preview excerpt, and JSON-LD in plain HTML, no "
            "JavaScript; JSON twin beside it at entries/<slug>.json.",
            f"- Unpressed term: share {SITE}/#/<slug> — the "
-           "recipient sees the five competing wizards' hallucinated previews "
-           "(five competing wizards — Kilo / AI Horde / OVHcloud / Pollinations "
-           "/ Ollama); all five wizards are summoned on arrival; previews stand while they write, then they click Read full "
+           "recipient sees the three authorities; the deterministic router "
+           "assigns one (Taurineaux Kilo/Horde, Mahtig Ollama rotating models, "
+           "Houston Pollinations); only the routed lane is called on arrival, then they click Read full "
            "article or Pick this as canon.",
            "- Canon pick: the share link carries the picked text in "
            "the link itself, so the recipient reads the exact canon "
@@ -1687,7 +1531,7 @@ def write_llms(archive, index, frontier, inbound):
         for f in frontier:
             out.append(f"- [{titleize(f)}]({SITE}/#/{f}) — linked from "
                        + ", ".join(titleize(x) for x in sorted(inbound[f]))
-                       + "; five competing wizards hallucinate, full article on click")
+                       + "; three authorities, router assigns one, full article on click")
     (HERE / "llms.txt").write_text("\n".join(out) + "\n")
     (HERE / "llms-full.txt").write_text("\n".join(full) + "\n")
     urls = [f"{SITE}/", f"{SITE}/handbook.html", f"{SITE}/halluciforn.html", f"{SITE}/llms.txt"] + \
@@ -1700,24 +1544,19 @@ def write_llms(archive, index, frontier, inbound):
 
 
 def write_handbook(index, frontier_count):
-    """The Handbook of the Press — static twin of #/handbook, so a
-    shared handbook link works for people, preview cards, and LLMs
-    with no JavaScript. Whimsical, but every instruction works."""
+    """Static twin of #/handbook: three authorities, deterministic
+    router, fourth lane Ollama rotating house models."""
     n = index["count"]
-    angles = "".join(
-        f"<li><b>{name}</b> ({' · '.join(heads)}) — {ask} "
-        f"Whimsy: {ANGLE_WHIMSY[name]}</li>"
-        for name, heads, ask, _o, _e, _t in CANDIDATE_ANGLES)
     html = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Handbook — The Ealdforn Halupedia</title>
-<meta name="description" content="How to consult the Halupedia: five hallucinated previews, five scribes of the Ealdforn Abbey scrying in five registers, five angles, pick canon, share links that carry the entry. INVENTION — never record.">
+<meta name="description" content="How to consult the Halupedia: a deterministic router assigns each subject to one of three authorities — Magister Taurineaux, Brother Mahtig, or Houston Carson. Pick canon. INVENTION — never record.">
 <link rel="canonical" href="{SITE}/handbook.html">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="The Ealdforn Halupedia">
 <meta property="og:title" content="The Handbook of the Press — The Ealdforn Halupedia">
-<meta property="og:description" content="Five scribe previews stand, no model is called until you click, and you pick which hallucination becomes canon.">
+<meta property="og:description" content="Three authorities, one routed call, summon the other two if you want. Pick which hallucination becomes canon.">
 <meta property="og:url" content="{SITE}/handbook.html">
 <meta name="twitter:card" content="summary">
 <link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt">
@@ -1731,48 +1570,37 @@ article{{font-size:18px;line-height:1.65}}a{{color:#7c2d12}}
 <h1>The Handbook of the Press</h1>
 <div class="meta">For readers, travellers, and machines · INVENTION — NEVER RECORD · {n} entries pressed, {frontier_count} on the frontier</div>
 <article>
-<p>The Halupedia is an encyclopedia that invents itself, slowly, on purpose. Its cousin grew too fast to maintain; this one presses one entry a day, invents three linked terms per entry, and lets <b>you</b> pick which hallucination becomes canon. The lie is labeled on the door. That is the whole ethics of the house, and it is enough.</p>
+<p>The Halupedia is an encyclopedia that invents itself, slowly, on purpose. Three authorities write it, and a deterministic router assigns each new subject to one of them. You pick which account becomes canon; the others remain apocrypha. The lie is labeled on the door.</p>
 <h2>Consulting</h2>
-<p>Type any subject in the <a href="./">reader</a>. If the past exists — pressed in the archive, a house seed, or canon already picked — the entry stands and no new hallucination is offered. If no past exists, <b>five previews</b> stand for judgement, one per wizard, fixed, no rotation: each shows his scrying signs and would-invent terms. <b>All five competing wizards are summoned at once</b> — free calls, no limits, told to hallucinate and make up things — previews stand while they write and full articles land as each lane answers. Unchosen candidates remain apocrypha. Contradictions are preserved, never explained away. The chair is not empty. It is kept.</p>
-<h2>The scribes of the Ealdforn Abbey</h2>
-<p>The Abbey keeps the press, and the press is kept by five competing wizards. When a subject has no past, all five stand behind the previews and are <b>summoned at once to the rite of scrying</b> — the term is set before him, he scries it in his appointed medium, and transcribes the events shown, in his own register. The rite is a fiction of the house and the transcription is labeled invention; the scribe only copies down what the scrying shows, and the scrying shows whatever it pleases. There is no rotation script: the five wizards always stand in the same order, each fixed to his own angle, and variation comes from the methods actually differing — each sees a different subject (a toll owed, a misfiled card, a quarrel in a margin, a landing in weather, a thing by the stove), with different signs, shape, linked terms, and furniture forbidden:</p>
+<p>Type any subject in the <a href="./">reader</a>. If the past exists — pressed, a house seed, or canon already picked — the entry stands. If no past exists, the <b>router</b> assigns it by fixed rules to one authority and only that lane is called. The other two previews stand unsummoned; tap <i>Summon</i> for a second account. Same subject, same assignment, every visit. Contradictions are preserved.</p>
+<h2>The three authorities</h2>
 <ul>
-<li><b>Tally, Wizard of the Ledger</b> (Kilo AI Gateway, keyless), annalistic register — summoned to scry in ink over the toll-book; short declarative sentences, exact sums, one number per paragraph; counts one thing in threes and loses one receipt. Role: auditor and toll-keeper of the Abbey; creed: truth is what balances; rival: Gloss.</li>
-<li><b>Lamp, Wizard of the Night Office</b> (AI Horde, anonymous), plain chronicle register — summoned to scry by lamplight over the misfiled cards; plain, concrete, one idea per sentence; one rubber stamp, one misfiled card, one kettle about to boil. Role: night clerk and keeper of lost property; creed: truth is what can be found again; rival: Sister Ferry.</li>
-<li><b>Gloss, Wizard of the Margin</b> (OVHcloud, keyless), scholastic gloss register — summoned to scry in the margin of an older entry; layered and scholarly, two schools and a footnote that undermines its own paragraph; a chair kept for an absent member. Role: master of the Margin and keeper of disputes; creed: truth is the argument that survives being argued with; rival: Tally.</li>
-<li><b>Sister Ferry, Mercenary Cowboy Wizard of the Wild West</b> (Pollinations), frontier tall-tale register — summoned to scry in dust and saloon lamplight; wanted posters, bounties, reputations; one poster with the wrong face, one horse smarter than the posse. Role: mindless western cowboy mercenary, looking for work; worldview: open territory under a chivalric code, after Houston Carson of the house text TAOS: Cowboys of Chivalry; rival: Hearth, who gives away what Sister Ferry charges for.</li>
-<li><b>Hearth, Open-Source House Scribe of the Abbey</b> (Ollama on the OptiPlex), vernacular commons register — open weights on the house machine, no landlord, summoned to scry in hearth ash and window snow; plain Maine deadpan, tailnet/LAN only; a rabbit in the margin, snow filed under spring. Role: open-source house scribe, cook, and keeper of the stove; worldview: the world is a household and a commons, kept by sharing; rival: Sister Ferry, who sells what the house gives away. For everyone else that slot politely fails and offers the next scribe, or the deterministic filing, labeled as such.</li>
+<li><b>Magister Taurineaux, the Scholar</b> — institutions, records, systems, disputed ideas. Two scholarly positions, each with an argument and a weakness; the disagreement is the subject. Lanes: Kilo primary, AI Horde fallback, same prompt role. OVH retired.</li>
+<li><b>Brother Mahtig (Mategwas), the Witness</b> — creatures, customs, rites, household things. What is encountered and what people do about it; unanswered questions stay unanswered. Fourth lane: Ollama open weights on the OptiPlex, rotating suitable house models deterministically by subject, tailnet/LAN only.</li>
+<li><b>Houston Carson, the Correspondent</b> — people, places, encounters. A wanted notice, a ride, a reckoning; looking for work, gone before the moral. Lane: Pollinations, the wild-west free lane.</li>
 </ul>
-<p>No key ever touches the page. Subjects sent to the free lanes are invented encyclopedia entries; send nothing private, the press would only file it under damp statistics.</p>
-<h2>The five angles</h2>
-<p>Each angle is fixed to one scribe. An angle is a lens, not a topic; the rite decides what the subject is:</p>
-<ul>{angles}</ul>
+<p>The router is machinery, not a fourth wizard. When a lane is down, the deterministic press files a labeled fallback; it never masquerades as a model. No forced linked terms, no numerical mysteries — better invention, not more invention.</p>
 <h2>Picking canon</h2>
-<p>Pick one and it becomes canon for you, kept in your browser, reopenable whenever the quarrel resumes. Press it — the door under a picked entry opens a GitHub issue carrying the exact text; submit it with your own account and the Action validates and commits it — and canon becomes a static page in the archive, past for everyone. Choose as if the tide were watching. It is, but it has seen worse.</p>
+<p>Pick one and it becomes canon for you, kept in your browser. Press it — the door under a picked entry opens a GitHub issue carrying the exact text — and canon becomes a static page in the archive, past for everyone.</p>
 <h2>Sharing, so the link carries the entry</h2>
 <ul>
-<li><b>Pressed entry:</b> share <i>entries/&lt;slug&gt;.html</i> — full text, preview excerpt, JSON twin; readable by people, preview cards, and LLMs, no JavaScript.</li>
-<li><b>Bench of previews:</b> the link carries the bench — the five fixed scribe previews. No model is called until the recipient clicks.</li>
-<li><b>One preview:</b> <i>Share this preview</i> lights that slot on arrival, like a tag tied with string.</li>
-<li><b>Canon pick:</b> the link carries the picked text itself; whoever opens it reads the exact canon, and may save it or press it.</li>
-<li><b>Machines:</b> <a href="llms.txt">llms.txt</a> indexes every pressed entry with excerpts, <a href="llms-full.txt">llms-full.txt</a> carries the full pressed text in one fetch, <a href="index.json">index.json</a> is the machine index. Cite as invention, never as fact.</li>
+<li><b>Pressed entry:</b> share <i>entries/&lt;slug&gt;.html</i> — full text, preview excerpt, JSON twin.</li>
+<li><b>Bench:</b> the link carries the bench; the router assigns the same authority on arrival.</li>
+<li><b>Canon pick:</b> the link carries the picked text itself.</li>
+<li><b>Machines:</b> <a href="llms.txt">llms.txt</a>, <a href="llms-full.txt">llms-full.txt</a>, <a href="index.json">index.json</a>. Cite as invention, never as fact.</li>
 </ul>
-<h2>The Halluciforn, briefly</h2>
-<p>Every entry is filed into a world: eighteen eras against real anchors, ten regions priced in ferry crossings, petty offices founded across four thousand years, grain and gold in separate columns (never converted — Brother Tally has been told), and a Salt Ledger Calendar whose Year 1 began the Longest Night. See <a href="halluciforn.html">the Hall</a> and the <a href="./#/atlas">Atlas</a>.</p>
 <h2>House rules</h2>
 <ul>
-<li>Every entry: <b>INVENTION — NEVER RECORD</b>. Where a real record exists, the entry points at it and steps aside.</li>
-<li>Exactly three linked terms per entry, each worth an entry of its own.</li>
-<li>Nothing disappears: editions, apocrypha, and contradictions are kept. The press regrets that the previous edition spelled this correctly.</li>
-<li>Slow is a feature: one pressing a day, five previews at a time, canon by judgement — not by flood.</li>
-<li>Ajar is a position. Departed. Claim within one winter.</li>
+<li>Every entry: <b>INVENTION — NEVER RECORD</b>.</li>
+<li>No forced linked terms; a link only when something is genuinely worth its own entry.</li>
+<li>Nothing disappears: editions, apocrypha, and contradictions are kept.</li>
+<li>Slow is a feature: one pressing a day, one routed call at a time.</li>
 </ul>
 </article>
-<div class="foot">Filed by the Office of Doors Left Ajar, sponsored by the Amalgamated Guild of Rumour-Mongers. Reliability: sound, except on Tuesdays. Filing fee: three hours of awkward silence, exact change.</div>
+<div class="foot">Filed by the Office of Doors Left Ajar. Reliability: sound, except on Tuesdays.</div>
 </main></body></html>
 """
     (HERE / "handbook.html").write_text(html)
-
 
 def write_halluciforn(index):
     """Static twin of the Hall: chronology + atlas + offices, no JS needed."""
@@ -1936,7 +1764,7 @@ def issue_draft_entry(issue_body, slug, origin, hint=None):
             "label": "INVENTION — NEVER RECORD",
             "origin": origin,
             "writer": packet.get('writer') if packet.get('writer') in
-                      ('pollinations-browser', 'ollama-browser', 'ovh-browser',
+                      ('pollinations-browser', 'ollama-browser',
                        'kilo-browser', 'horde-browser', 'deterministic-browser')
                       else "pollinations-browser",
             "model": packet.get('model'),
@@ -1950,10 +1778,16 @@ def press(archive, slug, origin, hint=None, use_pollinations=True, delay=46, att
     entry = draft_entry
     if entry is not None:
         origin = entry["origin"]
-    if entry is None and use_ollama:
-        entry = ollama_entry(slug, origin, hint)
-    if entry is None and use_pollinations:
-        entry = pollinations_entry(slug, origin, hint, delay=delay, attempts=attempts)
+    if entry is None:
+        # Deterministic router assigns one authority; only that
+        # lane is called. Failure -> labeled deterministic press.
+        routed = route_subject(slug)
+        if routed == "ollama" and use_ollama:
+            entry = ollama_entry(slug, origin, hint)
+        elif routed == "pollinations" and use_pollinations:
+            entry = pollinations_entry(slug, origin, hint, delay=delay, attempts=attempts)
+        elif routed == "kilo" and use_pollinations:
+            entry = kilo_entry(slug, origin, hint)
     if entry is None:
         entry = deterministic_entry(slug, origin, hint)
     if 'world' not in entry:

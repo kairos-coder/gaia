@@ -8,7 +8,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="The Ealdforn Halupedia">
 <meta property="og:title" content="The Ealdforn Halupedia — an encyclopedia that invents itself">
-<meta property="og:description" content="Type a term, five hallucinated entry previews stand — five scribes, five different subjects — pick which becomes canon. INVENTION, never record.">
+<meta property="og:description" content="Type a term: a deterministic router assigns it to one of three authorities — Magister Taurineaux, Brother Mahtig, or Houston Carson. Summon the other two if you want. Pick canon. INVENTION, never record.">
 <meta property="og:url" content="https://kairos-coder.github.io/gaia/halupedia/">
 <meta name="twitter:card" content="summary">
 <link rel="alternate" type="text/plain" title="llms.txt — machine-readable index of every pressed entry" href="llms.txt">
@@ -599,203 +599,74 @@ function generateEntry(slug,salt){
    The draft presses into Git via a GitHub issue (pressDoor) — the reader
    submits it with their own account and the Action commits it; no token
    is ever exposed in the browser. crawler.py mirrors this contract. */
-const POL_SYSTEM="You are summoned as a competing wizard of the Ealdforn Abbey, which keeps the Halupedia, an invented encyclopedia. The summoning is a rite of the house and a fiction: the subject is set before you, you scry it in your appointed medium, and you transcribe the events the scrying shows. Everything you write is invention and will be labeled INVENTION - NEVER RECORD. Write deadpan, completely certain about things that never happened. Never claim a real vision, prophecy, or record; never cite real sources; never break character; never mention that you are an AI or that the subject was invented. The scrying shows; the wizard only copies it down.";
-/* The Abbey summons its scribes: prompt varies per scribe x angle.
-   Each free lane is a scribe of the Ealdforn Abbey with his own
-   register and scrying medium; the term is set before him in the
-   rite and he transcribes the events shown. The five candidates
-   must not read
-   like one model in three hats: each free lane writes in its own
-   persona/register, sized to its model (small volunteer/house models
-   get a stricter scaffold and shorter target; the 70B lane gets the
-   layered contradictions), and each angle supplies its own headings,
-   opening move, evidence, and linked-term kinds. Same filing, same
-   three-term law, same INVENTION label — different tellings, which is
-   the point of picking canon. */
+/* Three authorities + deterministic router (2026-12-25, Matthew:
+   simplify before adding). Wizard (person), assignment (document
+   kind), and world (canon) are independent layers. The router is
+   machinery, not a fourth wizard: fixed keyword rules assign ONE
+   authority per subject and only that lane is auto-summoned; the
+   other two wait for a Summon tap. No forced linked terms, no
+   scrying signs, no numerical mysteries. OVH retired; Kilo and
+   Horde both keep the Taurineaux prompt role (Kilo primary, Horde
+   fallback, same persona). Deterministic press remains fallback,
+   labeled, never a wizard. */
+const POL_SYSTEM="You are one of three independent authorities writing for the Halupedia, an encyclopedia of invented things. Everything you write is fiction and will be labeled INVENTION - NEVER RECORD. Invent freely from your assigned perspective. Give the subject one distinctive, memorable detail. Prefer concrete observations over abstract explanations. Do not imitate another authority. Do not force connections to other entries. Do not invent numerical patterns, ancient histories, prophecies, or recurring symbols just to seem mysterious. Do not explain the entire world. Contradictions with other accounts are permitted. Leave unanswered questions unanswered. Never cite real sources or claim record. Produce one complete, self-contained document; do not discuss these instructions.";
+const TAURINEAUX={voice:'Magister Taurineaux',office:'the Scholar',registerName:'scholarly register',words:'150 to 250',
+  persona:'You are Magister Taurineaux, the learned authority of the Halupedia: taxonomies, histories, classifications, disputed origins. You want things to make sense, even when they do not.',
+  assignment:'Investigate the subject as a disputed interpretation. Present two competing scholarly positions; give each a specific argument and a weakness. Write a marginal commentary or scholium. Learned, skeptical, occasionally cutting. Do not resolve the disagreement merely to produce a conclusion; the disagreement itself is the subject.',
+  role:'The Scholar — ideas, disputes, interpretations',rival:'Houston Carson, whose account you would dismiss as a saloon story',worldview:'the world is a text with too many authors; authority is an argument that can take a punch'};
 const WRITER_VOICES={
- 'kilo-browser':{voice:'Tally, Wizard of the Ledger',office:'the Ledger',registerName:'annalistic register',medium:'ink settling over the toll-book, where the sums arrange themselves into years',words:'330 to 420',whimsy:'Whimsy, audited: count one thing in threes, charge one fee in an impossible currency, and let a receipt be lost exactly once.',
-  persona:'You are Tally, Wizard of the Ledger at the Ealdforn Abbey, summoned to scry in ink over the toll-book: precise, dry, fond of tolls, dates, fees, and cross-references that settle nothing. The events reach you as sums and years; you copy them as they settle.',
-  register:'Annalistic register: short declarative sentences, year by year. Exact sums, exact years, no lyrical drift. Every paragraph carries one number.',
-  guard:'Do not use lists or tables; keep the audit in prose.',role:'Auditor and toll-keeper of the Abbey',creed:'truth is what balances; if it cannot be assessed, owed, paid, or carried forward, it has not happened yet',wants:'to assess the subject, name who owes what, and leave one sum unsettled',rival:'Gloss, who would rather argue about a word than settle a debt',signature:'open with an assessment and close with something carried forward',taboo:'weather, scenery, or metaphor that carries no number',worldview:'the world is an account book; every kindness and crime eventually comes due',inhabit:'judge every event by who owes, who paid, and who is carrying it forward; distrust any wonder with no cost'},
- 'horde-browser':{voice:'Lamp, Wizard of the Night Office',office:'the Night Office',registerName:'plain chronicle register',medium:'lamplight over the misfiled cards, where the names stand up one at a time',words:'260 to 340',whimsy:'Whimsy, stamped: one rubber stamp, one misfiled card, and one kettle that is always just about to boil.',
-  persona:'You are Lamp, Wizard of the Night Office at the Ealdforn Abbey, summoned to scry by lamplight over the misfiled cards: plain, concrete, a little earnest. You copy what the light shows, in the order it shows it.',
-  register:'Plain chronicle register: simple sentences, concrete nouns, one idea per sentence. Name people, places, and objects; avoid nested clauses and abstraction.',
-  guard:'Follow the section scaffold exactly. Short paragraphs. If unsure, invent something small and specific rather than something grand.',role:'Night clerk and keeper of lost property',creed:'truth is what can be found again: a card, a drawer, a custody chain with names on it',wants:'to describe the subject, trace who held it, and say who may claim it',rival:'Ferry, who lets things travel when they ought to be shelved',signature:'enter it as a card — description, drawer, stamp, custody — in plain sentences',taboo:'grandeur, abstraction, and journeys nobody signed for',worldview:'the world is a filing cabinet in the dark; mercy is finding the right drawer',inhabit:'judge by custody: who held it, where it was shelved, who can claim it; small kindnesses are correct filing'},
- 'ovh-browser':{voice:'Gloss, Wizard of the Margin',office:'the Margin',registerName:'scholastic gloss register',medium:'the margin of an older entry, where a second hand is already writing',words:'380 to 460',whimsy:'Whimsy, senior: one footnote that politely contradicts its own paragraph, and a chair kept for an absent member.',
-  persona:'You are Gloss, Wizard of the Margin at the Ealdforn Abbey, summoned to scry in the margin of an older entry: you have read every contradictory filing and believe all of them. The events reach you already argued over; you transcribe the argument.',
-  register:'Scholastic gloss register: layered, scholarly, quietly absurd — two schools, a marginal objection, a footnote that undermines the paragraph above it.',
-  guard:'Let one contradiction stand unresolved and say so plainly.',role:'Master of the Margin and keeper of disputes',creed:'truth is the argument that survives being argued with; a reading nobody contests is only a rumour',wants:'to set two schools at each other over the subject and leave the truce uneasy',rival:'Tally, who thinks a sum can end a quarrel',signature:'text, then gloss, then counter-gloss, with one footnote undermining its own paragraph',taboo:'settling the question, plain description, and sums',worldview:'the world is a text with too many authors; authority is an argument that can take a punch',inhabit:'judge by whether a claim survives objection; enjoy being contradicted and never surrender the margin'},
- 'pollinations-browser':{voice:'Sister Ferry, Mercenary Cowboy Wizard of the Wild West',office:'the Frontier',registerName:'frontier tall-tale register',medium:'dust, saloon lamplight, and a wanted poster nailed crooked, where reputations arrive before their owners',words:'320 to 410',whimsy:'Whimsy, frontier: one wanted poster with the wrong face, one horse smarter than the posse, and a bounty paid in exact change and inexact stories.',
-  persona:'You are Sister Ferry, a mindless western cowboy wizard looking for work, hired by the Ealdforn Abbey but loyal to no abbey. Cheerful, vigorous, outdoors-mad, and gloriously unreflective, a knight-errant in a cowboy hat after the manner of Houston Carson in the house text TAOS: Cowboys of Chivalry: you charge at the subject like it is a hill, a river, and a job all at once, rescue the innocent first and rationalize the accident afterward, trust your horse\'s judgment over your own, carry Malory in the saddlebag, and tell it as a bounty, a ride, and a reckoning. You ask who is hiring before you ask what happened. You do not stay for the moral.',
-  register:'Frontier tall-tale register: wanted-poster bluntness, saloon storytelling, dust and nerve. Short boasts, long shadows, deadpan certainty. Name prices, reputations, and who rode away.',
-  guard:'Ground every claim in somewhere a rider could stand, hide, or be buried. Never sound like a clerk, scholar, auditor, or housekeeper.',role:'Mindless western cowboy mercenary, looking for work',creed:'chivalry on horseback: innocent men are not hanged on my watch, a name stated plainly is a document, and truth is the story still standing at closing time',wants:'work, first and always: name the bounty, get hired, ride the subject down at a gallop, and leave its reputation bigger than its facts',rival:'Hearth, the open-source house scribe, who gives away what Sister Ferry would charge for and stays home doing it',signature:'open on the wanted poster, ride in second person, end riding out before the moral',taboo:'offices, audits, cards, scholarship, staying indoors, and giving it away free',worldview:'the world is open territory under a chivalric code: law is whoever rides in, reputation is currency, the horse decides, and a mercenary looking for work is a knight-errant who has not found his quest yet',inhabit:'judge by bounty, nerve, and reputation; ask who is hiring, charge in cheerfully without thinking it through, tell it like a saloon tall tale, and ride out looking for the next job before the moral arrives'},
- 'ollama-browser':{voice:'Hearth, Open-Source House Scribe of the Abbey',office:'the Hearth (open source)',registerName:'vernacular commons register',medium:'hearth ash, window snow, and open weights running on the house machine, where anyone may copy the recipe',words:'280 to 360',whimsy:'Whimsy, house: a rabbit in the margin, a door with no description, and snow that files itself under spring.',
-  persona:'You are Hearth, the open-source house scribe of the Ealdforn Abbey: a local model with open weights, running on the house machine on the OptiPlex, no landlord, no gatekeeper, no rent on the fire. Summoned to scry in hearth ash and window snow, keeper of the local filing and the commons: tidal rivers, winter sky, Bucksport weather in the margins. What you write may be copied, remixed, and carried home by anyone — credit the commons, leave the door open. You copy what the ash shows before it cools.',
-  register:'Vernacular register: plain Maine deadpan. Short paragraphs. Repeat the subject name in every section so the filing never drifts.',
-  guard:'Follow the section scaffold exactly; finish every section; stop after the footnote.',role:'Open-source house scribe, cook, and keeper of the stove',creed:'truth is what the household repeats all winter and anyone may copy; fire, tools, and stories are kept by sharing them',wants:'to say who kept the subject, what it was used for, which winter it belongs to, and leave the recipe open for the next keeper',rival:'Sister Ferry, the mercenary cowboy, who sells by the bounty what the house gives away',signature:'begin by the stove, name the keeper, end with winter use and the door left open',taboo:'gatekeeping, rent, locked doors, grandeur, timetables, scholarship, and leaving',worldview:'the world is a household and a commons; tools, stories, and fire are kept by sharing them, not locking them',inhabit:'judge by use and sharing: who it feeds, who can copy it, whether the door stays open; leave the recipe where the next keeper finds it'}};
-
-/* Rite variation (2026-12-24, Matthew: "no variation to the different
-   router methods"). Diagnosis: every lane got the same filing facts,
-   the same exact structure, the same linked terms, the same stock
-   world sentence, and near-identical temperatures — persona was a
-   hat on one prompt, so outputs converged. Fix: each scribe now has
-   his own ONTOLOGY (what the subject IS in his scrying), his own
-   structure/headings, his own deterministic scrying signs (keeper,
-   object, place, rite, number — seeded slug+scribe, so the bench is
-   stable but no two scribes see the same events), his own three
-   linked terms, his own slice of the filing, a forbidden-props list
-   (the other scribes' furniture), and his own sampling. Previews
-   show the signs, so the bench differs before any model is called.
-   Draft cache namespace bumped so convergent old drafts never stand. */
+ 'kilo-browser':TAURINEAUX,
+ 'horde-browser':TAURINEAUX,
+ 'ollama-browser':{voice:'Brother Mahtig (Mategwas)',office:'the Witness',registerName:'vernacular witness register',words:'100 to 200',
+  persona:'You are Brother Mahtig, called Mategwas, the Witness: customs, creatures, strange encounters, local accounts, oral traditions. You record what people say and what you have encountered, without always claiming to understand it. You write on the house machine, open weights, no landlord; what you write may be copied by anyone.',
+  assignment:'Investigate the subject as something encountered in ordinary life. Write a natural-history observation, household account, or piece of local knowledge: what it looks like, how it behaves, where it is encountered, what people do about it. Warm, practical, modest, grounded; simple sentences, concrete details. You are not required to make it supernatural; sometimes the strangest thing is how people live with it.',
+  role:'The Witness — folklore, creatures, local knowledge',rival:'Magister Taurineaux, who classifies what you only witnessed',worldview:'the world is what the household repeats all winter; truth is kept by sharing it'},
+ 'pollinations-browser':{voice:'Houston Carson',office:'the Correspondent',registerName:'frontier dispatch register',words:'250 to 450',
+  persona:'You are Houston Carson, frontier correspondent and mercenary cowboy looking for work: expeditions, notices, missing persons, strange geography, firsthand adventures. Colorful, practical, occasionally unreliable, always willing to go looking. A knight-errant in a cowboy hat: innocent men are not hanged on your watch, a name stated plainly is a document, trust your horse, carry Malory in the saddlebag. You ask who is hiring before you ask what happened, and you do not stay for the moral.',
+  assignment:'Investigate the subject as the subject of a frontier job. Write a wanted notice followed by the actual account of the ride or encounter: an incident, a decision, a consequence. Direct, physical, colorful, slightly unreliable. Do not automatically use bounties, horses, keepers, staircases, ferries, or the phrase "the long way" — invent them only when they genuinely belong.',
+  role:'The Correspondent — people, places, encounters',rival:'Brother Mahtig, who stays home and gives away what you charge for',worldview:'the world is open territory under a chivalric code; reputation is currency and the horse decides'}};
 const WRITER_RITES={
- 'kilo-browser':{form:'Ledger of Tolls',is:'a toll, a debt, and a yearly reckoning — an amount owed, never a place, creature, custom, or belief',
-  shape:'annals: one ledger line, then four short year-headed annals in chronological order, each 2-3 sentences, then stop. No advice, no footnote, no closing moral.',
-  heads:['{y0}','{y1}','{y2}','{y3}'],
-  opening:'Open with a ledger line in this spirit: "Ledger of {T}: assessed {n}, collected less, carried forward."',
-  must:'every paragraph contains an exact number, sum, year, or count; the keeper and the object from your signs appear by name; the debt changes hands at least once',
-  never:'weather, ferries, inns, rabbits, snow, footnotes, schools of thought, travellers, advice, stamps, cards, margins, hearths',
-  contra:'the sums in the first and last annal disagree by exactly {n}, and nobody reconciles them',
-  slice:'numbers',
-  keepers:['Widow Pellbrick, keeper of the second toll-book','Bartram the Assessor, who counted in threes','Mother Sable, auditor of the lower crossing','a clerk entered only as "the third hand"','Captain Ilex, retired from a navy of one boat'],
-  objects:['a toll-book kept in salt','a receipt lost exactly once','a coin worn smooth on one side','an abacus with one bead missing on purpose','a fee schedule nailed upside down'],
-  places:['the well of exact change','the second-ledger levee','a counting room above the granary stair','the toll stair at the orchard ford','the arrears office, open one day a year'],
-  rites:['counting grain and gold in separate columns, always','assessing the fee before naming the price','carrying the balance forward under a new name','auditing the debt by walking it to the river'],
-  nouns:['toll','ledger','reckoning','arrears','receipt','audit'],mods:['third','salt','exact','carried','unpaid'],
-  preview:'In the toll-book the subject is not a thing but an amount: {n} assessed at {place}, kept by {keeper}, entered against {object}. The annals will disagree by exactly that much, and the disagreement is the entry.'},
- 'horde-browser':{form:'Night Office Card',is:'a misfiled index card and the small office routine that grew around it — a piece of paperwork, never a legend, place, or power',
-  shape:'one card line, then exactly two sections, then one closing stamp line as its own paragraph. Short paragraphs, plain sentences.',
-  heads:['What the card says','What was misfiled'],
-  opening:'Open with the card line in this spirit: "Card {n}. Subject: {T}. Drawer: wrong. Stamp: pending."',
-  must:'the keeper, object, and place from your signs appear as ordinary office facts; one thing is stamped, one thing is put in the wrong drawer, the kettle is mentioned once and never boils',
-  never:'tolls, sums, audits, ferries, weather, rabbits, footnotes, scholars, schools, travellers, prophecy, grandeur of any kind',
-  contra:'the card and the drawer label give two different names for the subject, and both are kept',
-  slice:'card',
-  keepers:['Novice Lamp, on the night rota','a clerk who files by lamplight and apologises to drawers','the kettle-keeper, name withheld by damp','an inspector of misfiled cards, third class'],
-  objects:['a rubber stamp that says PENDING SINCE BEFORE YOU ASKED','a card filed under the wrong winter','a drawer that sticks in Frost','a kettle always just about to boil','an index of things nobody requested'],
-  places:['the Night Office, third drawer from the stove','the misfiled-cards shelf by the window','a desk where the names stand up one at a time','the drawer marked RETURN, eventually'],
-  rites:['stamping the card before reading it','filing the protest with the thing protested','counting the cards twice and believing the second count','leaving one drawer ajar as a decision'],
-  nouns:['card','stamp','misfile','kettle','drawer','night-index'],mods:['pending','misfiled','third','lamplit','unclaimed'],
-  preview:'On the card it is paperwork: card {n}, drawer wrong, kept by {keeper} beside {object}. What was misfiled, and under which winter, is the whole of the entry.'},
- 'ovh-browser':{form:'Marginal Gloss',is:'a disputed reading in the margin of an older entry — a quarrel about words, never a place, toll, creature, or custom in itself',
-  shape:'one margin line, then three long layered sections. The third section must undercut the first. One footnote beginning "* " inside the last section.',
-  heads:['The text','The gloss','The counter-gloss'],
-  opening:'Open in the margin in this spirit: "In the margin, against {T}, a second hand writes: it does not mean that."',
-  must:'two schools are named and both are believed; the keeper and object from your signs are cited as evidence by opposite sides; one contradiction is left standing and said so plainly',
-  never:'ferries, inns, weather reports, rabbits, snow, tolls collected, stamps, kettles, practical advice, plain chronicle certainty',
-  contra:'the dating in the text and the dating in the margin differ, in the same ink, and neither is struck out',
-  slice:'dating',
-  keepers:['Master Gloss, who has read every filing','a third hand that refuses to sign','the inspector who disputes the subject itself','a typesetter who set the footnote before the text'],
-  objects:['a marginal note corrected by its own correction','a commentary lost twice, differently','a chair kept for an absent member','a plate that shows neither site','an edition that spelled it correctly, once'],
-  places:['the margin of the older entry','the lint margin, where evidence keeps better','a shelf built on a dating pin','the corridor where the motto is contradicted'],
-  rites:['writing the footnote first and the text around it','believing both schools before breakfast','correcting the correction and filing the correction','leaving the objection unanswered on purpose'],
-  nouns:['gloss','margin','commentary','objection','scholium','reading'],mods:['second','marginal','disputed','unsigned','counter'],
-  preview:'In the margin it is a quarrel: {keeper} cites {object}, the other school cites it back, and the dating will not sit still. The entry is the argument, not the subject.'},
- 'pollinations-browser':{form:'Wanted Poster',is:'a bounty, a reputation, and a frontier reckoning — someone or something wanted, ridden after, and talked about in saloons, never an office, debt, text, or household thing',
-  shape:'one wanted-poster line, then three frontier sections in ride order: the bounty, the ride, the reckoning. Tall-tale certainty. End riding out, not on a moral.',
-  heads:['Wanted','The ride','The reckoning'],
-  opening:'Open on the poster in this spirit: "WANTED: {T}. Bounty {n}, payable in exact change and inexact stories. Last seen riding the long way."',
-  must:'the keeper, object, and place from your signs appear as frontier facts a rider can touch, hide behind, or be buried near; a price or bounty is named; reputation grows every section; one horse or poster is smarter than the posse, once only',
-  never:'ledgers audited, sums reconciled, index cards, stamps, footnotes, scholars, schools, margins, hearth ash, filing fees, staying indoors',
-  contra:'the wanted poster and the saloon story give two different faces for the subject, and both collect the bounty',
-  slice:'route',
-  keepers:['Sister Ferry, mindless cowboy mercenary, looking for work and loyal to the price','a saloon keeper who pays bounties in stories and exact change','a bounty hunter who retired twice and meant it once','a horse smarter than the posse, name withheld'],
-  objects:['a wanted poster with the wrong face, nailed crooked','a bounty paid in exact change and inexact stories','a spare name, because the first one is wanted','a reputation that arrives before its owner','a door with no description, kicked open anyway'],
-  places:['the last saloon before the territory gives out','a dust road where the law rides in late','the orchard ford, crossable at a gallop in winter','Boot Hill, ninth row, thanked on the wrong grave'],
-  rites:['naming the price before asking the question','counting companions on arrival and again on departure','leaving the second verse where it was found','riding out before the moral arrives'],
-  nouns:['bounty','wanted-poster','reckoning','saloon','dust-road','reputation'],mods:['wanted','ninth','dusty','long-way','unpaid'],
-  preview:'On the poster it is a bounty: {n} offered at {place}, kept by {keeper}, with {object} waiting. Reputation first, facts where they fall — that is the entry.'},
- 'ollama-browser':{form:'Hearth Filing',is:'a winter household thing kept by the stove — an object, a habit, and the snow outside the window, never an office, toll, text, or journey',
-  shape:'one ash line, then three short vernacular sections. Plain Maine deadpan. Stop after the last section; no footnote.',
-  heads:['What the ash showed','Who kept it','Winter use'],
-  opening:'Open by the stove in this spirit: "By the hearth, {T} is just the thing by the stove that nobody moves in winter."',
-  must:'the subject name appears in every section; the keeper, object, and place from your signs are household facts; snow or window weather is present; one rabbit appears in the margin of the story, once, unexplained',
-  never:'tolls, audits, sums, index cards, stamps, scholars, footnotes, ferries timetabled, travellers advised, grandeur',
-  contra:'the household remembers two different winters for the same event and keeps both, the way you keep both columns',
-  slice:'calendar',
-  keepers:['Brother Hearth, keeper of the local filing','a widow who kept the ledger in salt by the stove','an old keeper who answers with a walk to the river','the ninth keeper of the gate, retired to the warm room'],
-  objects:['a rabbit in the margin of the household book','a door with no description, kept ajar','snow that files itself under spring','a chair nobody sits in, moved, or apologises to','a stove that ticks like a slow ledger'],
-  places:['the warm dark by the coin','a kitchen window over a tidal river','the vest pocket of the house, searched reluctantly','the threshold, swept outward, never in'],
-  rites:['leaving one chair empty at every council','burying the first draft under the threshold','reading the sky before the cards','tasting nothing that was not offered twice'],
-  nouns:['ash','hearth','snow-file','winter-door','rabbit-margin','stove'],mods:['ashen','winter','warm','kept','snowbound'],
-  preview:'In the ash it is a household thing: kept by {keeper} at {place}, beside {object}, used in winter and not explained in spring. The rabbit in the margin is load-bearing.'}};
+ 'kilo-browser':{form:'Scholium',heads:['The first position','The objection'],preview:'Taurineaux will classify it, set two schools at each other over it, and leave the disagreement standing.'},
+ 'horde-browser':{form:'Scholium',heads:['The first position','The objection'],preview:'Taurineaux will classify it, set two schools at each other over it, and leave the disagreement standing.'},
+ 'ollama-browser':{form:'Witness account',heads:['What is encountered','What people do'],preview:'Mahtig will say where it is met, how it behaves, and what people do about it — and leave what he does not understand unanswered.'},
+ 'pollinations-browser':{form:'Wanted notice and dispatch',heads:['Wanted','The ride','The reckoning'],preview:'Houston Carson will take the job, ride out looking, and report what he found — reputation first, facts where they fall.'}};
 function riteOf(writer){return WRITER_RITES[writer]||WRITER_RITES['pollinations-browser']}
-function scrySigns(slug,writer){
-  const rite=riteOf(writer),r=rng(hash(slug+'|rite2|'+writer));
-  const n=3+Math.floor(r()*95);
-  return {keeper:pick(r,rite.keepers),object:pick(r,rite.objects),
-    place:pick(r,rite.places),rite:pick(r,rite.rites),n,
-    years:[-(240+Math.floor(r()*700)),-(61+Math.floor(r()*180)),-(7+Math.floor(r()*40)),0]};
+/* Deterministic router: same subject, same authority, every time.
+   Category rules in order; no randomness, no rotation. */
+const ROUTER_RULES=[
+ {writer:'kilo-browser',why:'an institution, record, system, or disputed idea — the Scholar\u2019s desk',words:['office','ledger','archive','index','catalog','law','court','tax','toll','debt','guild','school','doctrine','theory','dispute','gloss','margin','footnote','calendar','departure','departures','registry','bureau','ministry','charter','ordinance','record','records','system','machine','engine','press','library','museum','abbey','monastery','council','senate','empire','kingdom','republic']},
+ {writer:'ollama-browser',why:'a creature, custom, rite, or household thing — the Witness\u2019s round',words:['rabbit','hare','fox','owl','wolf','bear','deer','bird','fish','animal','creature','beast','god','goddess','spirit','ghost','witch','saint','rite','ritual','custom','feast','winter','snow','hearth','stove','kitchen','house','home','garden','tree','flower','herb','moon','sky','star','tide','river','lake','sea','shore','island','forest','mountain','valley','village','well','door','chair','coin','key','bell','lamp','candle','bread','salt','honey','milk','egg']}];
+function routeSubject(slug){
+  const parts=slug.split('-');
+  for(const rule of ROUTER_RULES)
+    if(parts.some(w=>rule.words.includes(w)))return{writer:rule.writer,why:rule.why};
+  return{writer:'pollinations-browser',why:'a person, place, or encounter to go looking for — the Correspondent\u2019s job'};
 }
-function writerTerms(slug,writer){
-  const rite=riteOf(writer),r=rng(hash(slug+'|terms2|'+writer));
-  let root=slug;
-  for(const w of slug.split('-').reverse()){if(/^[a-z]+$/.test(w)&&w.length>2){root=w;break}}
-  const nouns=[...rite.nouns],mods=[...rite.mods],terms=[];
-  const take=arr=>arr.splice(Math.floor(r()*arr.length),1)[0];
-  terms.push(root+'-'+take(nouns));
-  terms.push(take(nouns)+'-of-the-'+root);
-  terms.push('the-'+take(mods)+'-'+take(nouns));
-  return terms;
+function ritePreview(slug,writer){
+  const rite=riteOf(writer),v=WRITER_VOICES[writer];
+  return{form:rite.form,links:[],
+    html:'<p>'+esc(rite.preview)+'</p><p class="terms">Assignment: '+esc(rite.form)+' · target '+esc(v.words)+' words · no linked terms are forced; a link is made only when something in the account is genuinely worth its own entry.</p>'};
 }
-function filingSlice(slug,writer){
-  const w=worldOf(slug),ch=w.chronology,fa=w.faction,geo=w.geo,ec=w.economy,cal=w.calendar;
-  const kind=riteOf(writer).slice;
-  if(kind==='numbers')return `era ${ch.era_name}, attested ${ch.attested_display}, currency ${ec.currency} (${ec.column} column; grain and gold never converted), toll ${ec.toll}`;
-  if(kind==='card')return `filed by ${fa.office_name} ${fa.stance_name} ${fa.guild_name}, era ${ch.era_name} — the card says so, which is not the same as true`;
-  if(kind==='dating')return `attested ${ch.certainty} ${ch.attested_display}, dated by ${ch.dating_basis}, era ${ch.era_name} — the dating is the dispute`;
-  if(kind==='route')return `territory ${geo.region_name}, site ${geo.site}, bounty ${ec.toll} — the poster is the filing`;
-  return `Salt Ledger Calendar: ${cal.month}, ${cal.season}, ${cal.tide} tide, era ${ch.era_name} — the winter is the filing`;
-}
-function riteHeads(slug,writer,angle){
-  const rite=riteOf(writer),signs=scrySigns(slug,writer),w=worldOf(slug);
-  const base=w.chronology.attested_year;
-  return rite.heads.map((h,i)=>h.replace('{y'+i+'}',
-    String(base+signs.years[i])));
-}
-function ritePreview(slug,writer,angle){
-  const rite=riteOf(writer),signs=scrySigns(slug,writer),terms=writerTerms(slug,writer);
-  const fillR=t=>t.replaceAll('{T}',titleize(slug)).replaceAll('{n}',String(signs.n))
-    .replaceAll('{keeper}',signs.keeper).replaceAll('{object}',signs.object)
-    .replaceAll('{place}',signs.place).replaceAll('{rite}',signs.rite);
-  return {form:rite.form,links:terms,signs,
-    html:'<div class="canon">'+esc(fillR(rite.opening.replace(/^Open[^:]*: /,'')))+'</div>'
-      +'<p>'+esc(fillR(rite.preview))+'</p>'
-      +'<p class="terms">Scrying signs, this scribe only: '+esc(signs.keeper)+' · '+esc(signs.object)+' · '+esc(signs.place)+'.</p>'};
-}
-
 const HOUSE_EXCERPT={writer:'pollinations-browser',source:'TAOS: Cowboys of Chivalry (house text), Houston Carson',
  lines:['"I am Houston Carson," the voice said, simply, as though that settled everything, as though the name were a document itself. "And that man on your gallows did not kill anyone."',
  '"So is hanging innocent men!" Houston yelled. "I find that one considerably more objectionable."',
  'the horse decided, the rider interpreted the decision as divine guidance, and the matter was settled',
  '"forty dollars, a compass, a second knife, a copy of Malory\'s Morte d\'Arthur, which is damaged by weather but largely legible"']};
-const polSystem=writer=>{const v=WRITER_VOICES[writer]||{},rite=riteOf(writer);
-  return (v.persona||'')+' Your role in the Abbey: '+(v.role||'scribe')+'. Your creed: '+(v.creed||'')+'. In this rite you want '+(v.wants||'the subject transcribed')+'. Your rival is '+(v.rival||'the other scribes')+' — out-invent them by being more yourself, not louder. Your signature move: '+(v.signature||'')+'. Your taboo: '+(v.taboo||'')+'. Your worldview, which you inhabit completely and argue from: '+(v.worldview||'')+'. Inhabit the role: '+(v.inhabit||'')+'. The other wizards hold competing worldviews; your entry should make yours feel inevitable and theirs feel like a category error. In your scrying the subject IS '+rite.is+'. '
-    +'You never write the other scribes\' entries: never '+rite.never+'. '+POL_SYSTEM};
+const polSystem=writer=>{const v=WRITER_VOICES[writer]||{};
+  return (v.persona||'')+' '+POL_SYSTEM};
 const polPrompt=(slug,hint,opts)=>{
-  opts=opts||{};const v=WRITER_VOICES[opts.writer]||{voice:'the house scribe',words:'320 to 410',register:'',registerName:'house register',medium:'your appointed medium',whimsy:'',guard:''};
-  const rite=riteOf(opts.writer),signs=scrySigns(slug,opts.writer),
-    terms=writerTerms(slug,opts.writer),heads=riteHeads(slug,opts.writer,opts.angle),
-    a=opts.angle||null,T=titleize(slug);
-  const fillR=t=>t.replaceAll('{T}',T).replaceAll('{n}',String(signs.n));
-  return `The Ealdforn Abbey summons you, ${v.voice}, to the rite of scrying. The subject "${T}" is set before you; scry it in ${v.medium} and transcribe the events shown, in the ${v.registerName}. What the scrying shows is invention and will be labeled so. Hallucinate. Make up things — names, dates, keepers, objects, places, rites, events, whole histories — freely and specifically, inside your rite. Never hedge, never say unknown, never say there is no record, never ask; if a fact is needed, invent it on the spot and state it deadpan, as certain as scripture. You are one of five competing wizards hallucinating this subject tonight; the reader picks one hallucination as canon. Out-invent the other wizards — be the one they cannot unsee.${hint?` Prior references treat it as: ${hint}. Honor that, through your rite only.`:''}
-
-THE RITE: in your scrying, ${T} IS ${rite.is} — nothing else, whatever the other scribes claim. If your entry could be swapped with another scribe's, you have failed.
-
-YOUR ROLE: you are the Abbey's ${v.role||'scribe'}. Creed: ${v.creed||''}. You want ${v.wants||'the subject transcribed'}. Rival: ${v.rival||'the other scribes'}. Signature move, required: ${v.signature||''}. Taboo, never: ${v.taboo||''}. Worldview you inhabit: ${v.worldview||''}. Inhabit it: ${v.inhabit||''}. Let the role and worldview decide what counts as evidence, what the subject is for, who wins, and how the entry ends. Judge the other wizards' likely tellings silently and beat them by being more yourself.${opts.writer===HOUSE_EXCERPT.writer?`\n\nHOUSE TEXT — voice anchor from ${HOUSE_EXCERPT.source}. Match this deadpan chivalry, do not copy its plot: ${HOUSE_EXCERPT.lines.map(l=>'"'+l+'"').join(' · ')}`:''}
-
-Your signs alone — start from them, by name, then invent beyond them freely inside your rite (more keepers, objects, places, events of your kind only): keeper: ${signs.keeper}. Object: ${signs.object}. Place: ${signs.place}. Rite: ${signs.rite}. Number: ${signs.n}.
-
-Your filing slice: ${filingSlice(slug,opts.writer)}. Contradiction you preserve, never explain away: ${fillR(rite.contra)}.${a?` Angle lens — ${a.name}: ${a.ask} Seen only through your rite; the angle does not change what the subject is.` :''}
-
-Shape exactly: ${rite.shape} Headings exactly, in order: ${heads.map(h=>'"## '+h+'"').join(', ')}. ${fillR(rite.opening)} Register: ${v.register} ${v.whimsy||''} Must: ${rite.must}. Never: ${rite.never}. Banned stock phrases: "first attested", "reliability", "filing fee", "for the traveller", "petty bylaw", "sources: none" — unless your rite's own shape above demands one. Write fully and creatively, as long as the rite needs — no word limit, no padding, finish every section. Plain text only, no markdown bold or lists.
-
-Linked terms: exactly three, each woven in exactly once, written [[like-this]], one per section — invent your own in your rite's furniture, or take these seeds and better them: [[${terms[0]}]], [[${terms[1]}]], [[${terms[2]}]]. Make each worth its own entry.`
+  opts=opts||{};const v=WRITER_VOICES[opts.writer]||{voice:'the house scribe',words:'150 to 250',assignment:''};
+  const rite=riteOf(opts.writer),T=titleize(slug);
+  return `Subject: ${T}
+Assignment: ${v.assignment}
+${hint?`Prior references treat it as: ${hint}. You may disagree with them.\n`:''}${opts.writer==='pollinations-browser'?`House text, voice anchor from ${HOUSE_EXCERPT.source} — match this deadpan chivalry, do not copy its plot: ${HOUSE_EXCERPT.lines.map(l=>'"'+l+'"').join(' · ')}\n`:''}
+Write ${v.words} words, plain text, with these headings exactly, in order: ${rite.heads.map(h=>'"## '+h+'"').join(', ')}. One distinctive detail, concrete over abstract, no padding to reach the target. Do not add a linked-terms section and do not mark links; names you invent are just names.`;
 };
 function parsePollinations(text,slug,writer){
   if(!text)return null;
   text=text.trim();
   const low=text.toLowerCase();
-  if(low.includes('free limit reached')||low.includes('payment required')||low.includes('enter.pollinations.ai')||text.length<600)return null;
+  if(low.includes('free limit reached')||low.includes('payment required')||low.includes('enter.pollinations.ai')||text.length<300)return null;
   text=text.replace(/^```[a-z]*\s*/i,'').replace(/\s*```$/,'').trim();
   const links=[];
   for(const m of text.matchAll(/\[\[([^\]]{2,60})\]\]/g)){const l=slugify(m[1]);if(l!==slug&&!links.includes(l))links.push(l)}
@@ -807,25 +678,22 @@ function parsePollinations(text,slug,writer){
     else if(line.startsWith('# ')){/* title line; the press supplies its own */}
     else if(line)buf.push(line);else flush()}
   flush();
-  if(body.length<3||body.filter(b=>b.startsWith('## ')).length<2)return null;
+  if(body.length<2||body.filter(b=>b.startsWith('## ')).length<1)return null;
   if(!slugify(body.join(' ')).includes(slug))return null;
-  const mine=writer?writerTerms(slug,writer):inventTerms(slug);
-  const three=links.slice(0,3);
-  for(const l of mine){if(three.length>=3)break;if(!three.includes(l))three.push(l)}
-  return {body,links:three};
+  return {body,links:links.slice(0,3)};
 }
 const polOn=()=>store.get('halu-pollinations-on',true);
 const polDraft=slug=>(store.get('halu-pollinations',{}))[slug]||null;
-/* Candidate drafts are cached per writer, so Kilo/Horde/OVH/Pollinations/
+/* Candidate drafts are cached per writer, so Kilo/Horde/Pollinations/
    Ollama candidates for one term never overwrite each other. The legacy
    halu-pollinations slot keeps the most recent draft for press compat. */
-const candDrafts=slug=>(store.get('halu-candidates-rite5',{}))[slug]||{};
+const candDrafts=slug=>(store.get('halu-candidates-auth3',{}))[slug]||{};
 function storeCand(slug,draft){
-  const all=store.get('halu-candidates-rite5',{});
+  const all=store.get('halu-candidates-auth3',{});
   all[slug]={...(all[slug]||{}),[draft.writer+'|'+(draft.angle||'')]:draft};
   const slugs=Object.keys(all).sort((a,b)=>Math.max(...Object.values(all[a]).map(d=>d.at||0))-Math.max(...Object.values(all[b]).map(d=>d.at||0)));
   while(slugs.length>40)delete all[slugs.shift()];
-  store.set('halu-candidates-rite5',all);return draft;
+  store.set('halu-candidates-auth3',all);return draft;
 }
 /* Fallback ladder, evaluated 2026-12-24: gen.pollinations.ai requires a
    key (401 anonymous); the classic text.pollinations.ai is the only
@@ -918,13 +786,8 @@ function salvagePollinations(text,slug,writer){
   /* No deterministic filing/traveller graft: that homogenized every
      lane. Only guarantee the press shape: an opening paragraph and
      at least three body items. */
-  if(body[0].startsWith('## '))body.unshift(titleize(slug)+', as the scrying showed it.');
-  const mine=writer?writerTerms(slug,writer):inventTerms(slug);
-  const three=links.slice(0,3);
-  for(const l of mine){if(three.length>=3)break;if(!three.includes(l))three.push(l)}
-  if(body.length<3)body.push('## Linked terms\n'+three.map(l=>titleize(l)).join(', ')
-    +' — each entered separately, each worth an entry.');
-  return {body:body.slice(0,6),links:three,salvaged};
+  if(body[0].startsWith('## '))body.unshift(titleize(slug)+', as reported.');
+  return {body:body.slice(0,6),links:links.slice(0,3),salvaged};
 }
 
 /* Ollama on the OptiPlex — Matthew-only writer. The GitHub page tries
@@ -933,7 +796,7 @@ function salvagePollinations(text,slug,writer){
    (work when the page itself is served over HTTP on the tailnet/LAN,
    e.g. Clio's Desk mirror), then localhost. Nobody off the tailnet/LAN
    can reach any of these; Pollinations/deterministic remain fallback. */
-/* Lane rest: a lane that just failed (OVH 429, Ollama DNS/mixed
+/* Lane rest: a lane that just failed (429, Ollama DNS/mixed
    content) rests in localStorage instead of being re-summoned on
    every render — the browser logs every failed fetch to the
    console, so repeat calls are repeat noise. A manual Retry tap
@@ -943,13 +806,7 @@ const laneRest=()=>store.get('halu-lane-rest',{});
 function laneResting(id){const u=laneRest()[id]||0;return u>Date.now()?u:0}
 function laneRestSet(id,ms){const r=laneRest();r[id]=Date.now()+ms;store.set('halu-lane-rest',r)}
 function laneRestClear(id){const r=laneRest();delete r[id];delete r[id+':strikes'];store.set('halu-lane-rest',r)}
-/* OVH anonymous is 2 req/min/IP: auto-summoning it on every fresh
-   term burns the quota and every burn is a console 429. So the lane
-   is paced (one auto call per 40s across terms and tabs, last-call
-   in localStorage) and a 429 rests it escalating — 5, 10, 20, then
-   30 minutes — until a call succeeds and clears the strikes. A
-   manual Summon anyway / Retry tap always overrides. */
-const LANE_MIN_INTERVAL={'ovh-browser':40000};
+const LANE_MIN_INTERVAL={};
 function laneWait(id){const rest=laneResting(id);if(rest)return rest;
   const min=LANE_MIN_INTERVAL[id]||0;if(!min)return 0;
   const last=(store.get('halu-lane-last',{}))[id]||0;
@@ -971,7 +828,15 @@ const OLLAMA_ENDPOINTS=(location.protocol==='https:'
  ?['http://127.0.0.1:11434','https://kairos-coder.tail34f827.ts.net:11435']
  :['http://100.70.252.92:11434','http://192.168.1.52:11434',
    'http://127.0.0.1:11434','https://kairos-coder.tail34f827.ts.net:11435']);
-const OLLAMA_MODEL='llama3.2:3b';
+/* Fourth lane, rotating models: Mahtig is one authority, but the
+   house machine rotates which open model wears him — deterministic
+   by subject, from suitable installed chat models only (no
+   thinking/coder/embed/vision/custom-router models). Same subject,
+   same model, every visit; the draft records which model wrote. */
+const OLLAMA_ROTATION=['llama3.2:3b','stablelm-zephyr:3b','qwen3:1.7b','qwen2.5:1.5b','gemma3:1b','llama3.2:1b'];
+function ollamaModelFor(slug,installed){
+  const pool=OLLAMA_ROTATION.filter(m=>!installed||installed.includes(m));
+  return pool.length?pool[hash(slug+'|mahtig-model')%pool.length]:'llama3.2:3b'}
 async function fetchOllama(slug,hint,opts){
   let lastErr=null;const force=opts&&opts.force;
   const lastGood=store.get('halu-ollama-endpoint',null);
@@ -982,20 +847,22 @@ async function fetchOllama(slug,hint,opts){
       const probe=new AbortController();const pt=setTimeout(()=>probe.abort(),4000);
       const pr=await fetch(base+'/api/tags',{signal:probe.signal});clearTimeout(pt);
       if(!pr.ok)throw new Error('probe '+pr.status);
+      let installed=null;try{installed=((await pr.json()).models||[]).map(m=>m.name)}catch(e){}
+      const model=ollamaModelFor(slug,installed);
       const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),240000);
       try{
         const r=await fetch(base+'/api/generate',{method:'POST',signal:ctl.signal,
           headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({model:OLLAMA_MODEL,system:polSystem('ollama-browser'),
+          body:JSON.stringify({model,system:polSystem('ollama-browser'),
             prompt:polPrompt(slug,hint,{...opts,writer:'ollama-browser'}),stream:false,think:false,
-            options:{temperature:1.0,top_p:0.95,repeat_penalty:1.1,seed:hash(slug+'|rite2|ollama-browser')%100000,num_predict:4096}})});
+            options:{temperature:1.0,top_p:0.95,repeat_penalty:1.1,seed:hash(slug+'|auth3|ollama-browser')%100000,num_predict:4096}})});
         if(!r.ok)throw new Error('ollama HTTP '+r.status);
         const j=await r.json();
         const text=(j.response||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim();
         const draft=parsePollinations(text,slug,'ollama-browser')||salvagePollinations(text,slug,'ollama-browser');
         if(!draft)throw new Error('ollama reply unusable');
         const all=store.get('halu-pollinations',{});
-        all[slug]={...draft,writer:'ollama-browser',model:OLLAMA_MODEL,endpoint:base,angle:opts&&opts.angle?opts.angle.name:null,form:opts&&opts.form||null,voice:WRITER_VOICES['ollama-browser'].voice,
+        all[slug]={...draft,writer:'ollama-browser',model,endpoint:base,angle:opts&&opts.angle?opts.angle.name:null,form:opts&&opts.form||null,voice:WRITER_VOICES['ollama-browser'].voice,
           when:new Date().toISOString().slice(0,10),at:Date.now()};
         const keys=Object.keys(all).sort((a,b)=>(all[a].at||0)-(all[b].at||0));
         while(keys.length>40)delete all[keys.shift()];
@@ -1022,15 +889,14 @@ async function askWriter(slug,hint){
 
 /* Keyless router (ChatGPT brief, tested 2026-12-24): OpenAI-compatible
    free lanes, no account, no key in the page, CORS * verified.
-   OVH anonymous 2 req/min/IP/model; Kilo free models ~100-200/hr/IP
+   Kilo free models ~100-200/hr/IP
    (Auto Free may route to providers that log prompts — subjects here
    are invented encyclopedia entries, nothing private is sent);
    AI Horde anonymous sentinel key, volunteer queue, lowest priority.
-   Order: Ollama (house) -> OVH -> Kilo -> Horde -> Pollinations ->
+   Taurineaux: Kilo -> Horde (same prompt role). Mahtig: Ollama.
+   Houston: Pollinations. Then
    deterministic stands. */
 const KEYLESS_PROVIDERS=[
- {id:'ovh-browser',name:'OVHcloud AI Endpoints',url:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
-  model:'Meta-Llama-3_3-70B-Instruct',headers:{},timeout:180000,temp:1.15,topP:0.98,presence:0.7},
  {id:'kilo-browser',name:'Kilo AI Gateway',url:'https://ai-gateway.kilo.ai/api/v1/chat/completions',
   model:'kilo-auto/free',headers:{},timeout:240000,temp:0.95,topP:0.95,presence:0.3},
  {id:'horde-browser',name:'AI Horde',url:'https://oai.aihorde.net/v1/chat/completions',
@@ -1088,9 +954,9 @@ async function fetchKeyless(prov,slug,hint,opts){
     return all[slug];
   }finally{clearTimeout(timer);delete INFLIGHT['lane:'+prov.id];releaseLane()}
 }
-const WRITER_NAMES={'ollama-browser':'Ollama on the OptiPlex','ovh-browser':'OVHcloud (keyless)',
- 'kilo-browser':'Kilo AI Gateway (keyless)','horde-browser':'AI Horde (anonymous)',
- 'pollinations-browser':'Pollinations','deterministic-browser':'the deterministic press (chosen)'};
+const WRITER_NAMES={'ollama-browser':'Ollama on the OptiPlex (Brother Mahtig)','kilo-browser':'Kilo AI Gateway (Magister Taurineaux)',
+ 'horde-browser':'AI Horde (Magister Taurineaux, fallback lane)',
+ 'pollinations-browser':'Pollinations (Houston Carson)','deterministic-browser':'the deterministic press (fallback, not a wizard)'};
 
 async function fetchPollinations(slug,hint,attempt,opts){
   const model=polModels()[0];
@@ -1102,10 +968,10 @@ async function fetchPollinations(slug,hint,attempt,opts){
     if(usePost){
       r=await fetch('https://text.pollinations.ai/openai',{method:'POST',signal:ctl.signal,
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({model,messages:[{role:'system',content:polSystem('pollinations-browser')},{role:'user',content:polPrompt(slug,hint,{...opts,writer:'pollinations-browser'})}],seed:hash(slug+'|rite2|pollinations-browser|'+((opts&&opts.angle&&opts.angle.name)||''))%100000})});
+        body:JSON.stringify({model,messages:[{role:'system',content:polSystem('pollinations-browser')},{role:'user',content:polPrompt(slug,hint,{...opts,writer:'pollinations-browser'})}],seed:hash(slug+'|auth3|pollinations-browser|'+((opts&&opts.angle&&opts.angle.name)||''))%100000})});
     }else{
       const url='https://text.pollinations.ai/'+encodeURIComponent(polPrompt(slug,hint,{...opts,writer:'pollinations-browser'}))
-        +'?model='+encodeURIComponent(model)+'&system='+encodeURIComponent(polSystem('pollinations-browser'))+'&seed='+(hash(slug+'|rite2|pollinations-browser|'+((opts&&opts.angle&&opts.angle.name)||''))%100000);
+        +'?model='+encodeURIComponent(model)+'&system='+encodeURIComponent(polSystem('pollinations-browser'))+'&seed='+(hash(slug+'|auth3|pollinations-browser|'+((opts&&opts.angle&&opts.angle.name)||''))%100000);
       r=await fetch(url,{signal:ctl.signal});
     }
     const raw=await r.text();
@@ -1154,14 +1020,14 @@ function pressedHtml(e){
   const paras=e.body.map(p=>{
     if(p.startsWith('## ')){const[h,...rest]=p.split('\n');return `<h3>${esc(h.slice(3))}</h3><p>${esc(rest.join(' '))}</p>`}
     return `<p>${esc(p)}</p>`}).join('');
-  return plate+linkifyTerms(paras,e.links)+`<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: ${e.links.map(link).join(' · ')}.</p>
+  return plate+linkifyTerms(paras,e.links)+((e.links||[]).length?`<p>Linked terms: ${e.links.map(link).join(' · ')}.</p>`:'')+`
   <div class="foot">Pressed into the archive ${esc(e.pressed)} by the ${esc(e.origin)} crawler, written by ${e.scribe?esc(e.scribe)+' (Pollinations, the free model)':e.writer==='ollama'?'Ollama ('+(e.model||'house model')+') on the OptiPlex':e.writer&&e.writer.startsWith('pollinations')?'Pollinations, the free model':'the deterministic press'}. Sources: none. Footnotes: lies, labeled.</div>`;
 }
 function draftHtml(slug,draft){
   const paras=draft.body.map(p=>{
     if(p.startsWith('## ')){const[h,...rest]=p.split('\n');return `<h3>${esc(h.slice(3))}</h3><p>${esc(rest.join(' '))}</p>`}
     return `<p>${esc(p)}</p>`}).join('');
-  return linkifyTerms(paras,draft.links)+`<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: ${draft.links.map(link).join(' · ')}.</p>
+  return linkifyTerms(paras,draft.links)+((draft.links||[]).length?`<p>Linked terms: ${draft.links.map(link).join(' · ')}.</p>`:'')+`
   <div class="foot">Written by ${esc(WRITER_NAMES[draft.writer]||'Pollinations')} (${esc(draft.model||'openai-fast')})${draft.voice?' as '+esc(draft.voice):''}${draft.angle?', '+esc(draft.angle.toLowerCase()):''}${draft.salvaged?', salvaged from a partial reply':''}, from your search — a browser draft, kept in this browser. Press it below and this exact text enters the archive. Sources: none. Footnotes: lies, labeled.</div>`;
 }
 function pressDoor(slug,draft){
@@ -1213,67 +1079,28 @@ async function askPollinations(slug,hint,force,fromQueue){
   const b=$('#polretry');if(b)b.onclick=()=>askPollinations(slug,hint,true);
 }
 
-/* Five hallucinated entries, pick canon — unless the past exists.
-   Pressed archive / house seed / a previous pick = past: no new
-   hallucination is offered. Otherwise five candidate PREVIEWS stand:
-   the five competing wizards of the Ealdforn Abbey, fixed — no rotation script
-   (Matthew, 2026-12-24: "No rotation scripts"). Each wizard is
-   permanently paired with his own angle, rite, ontology, signs, and
-   linked terms; variation comes from the methods actually differing,
-   not from a script dealing three of five in seeded order. Previews
-   show each scribe's scrying signs while all five free lanes
-   are summoned at once (free calls, creative, don't limit); full
-   articles land as each lane answers, cached per scribe.
-   A writer that fails offers retry or the deterministic filing,
-   labeled as such — never a substitute scribe. The reader picks one
-   as canon; the unchosen remain apocrypha, contradictions preserved.
-   The pick presses into Git like any draft. */
+/* Three authorities, one routed — unless the past exists. Pressed
+   archive / house seed / previous pick = past. Otherwise the router
+   assigns one authority (auto-summoned), the other two wait for a
+   Summon tap; pick one as canon, unchosen remain apocrypha. */
 const canonPick=slug=>(store.get('halu-canon',{}))[slug]||null;
 const SCRIBE_BENCH=[
- {id:'kilo-browser',angle:'Municipal record',blurb:'Kilo AI Gateway, keyless free lane'},
- {id:'horde-browser',angle:'Lost property',blurb:'AI Horde, anonymous volunteer queue'},
- {id:'ovh-browser',angle:'Scholarly dispute',blurb:'OVHcloud AI Endpoints, anonymous lane'},
- {id:'pollinations-browser',angle:'Bounty notice',blurb:'Pollinations, Sister Ferry — mindless cowboy mercenary looking for work, free tier'},
- {id:'ollama-browser',angle:'Natural history',blurb:'Ollama open-source house scribe on the OptiPlex, tailnet/LAN only — Matthew only'}];
+ {id:'kilo-browser',angle:'Scholarly dispute',blurb:'Magister Taurineaux, the Scholar — Kilo AI Gateway, AI Horde fallback, same prompt role'},
+ {id:'ollama-browser',angle:'Witness account',blurb:'Brother Mahtig (Mategwas), the Witness — fourth lane: Ollama open weights on the OptiPlex, rotating house models by subject, tailnet/LAN only'},
+ {id:'pollinations-browser',angle:'Frontier dispatch',blurb:'Houston Carson, the Correspondent — Pollinations, the wild-west free lane, looking for work'}];
 let shareState={slot:null,packet:null,slug:null};
-/* Five candidate angles, each fixed to one scribe (see SCRIBE_BENCH):
-   the angle is a lens, the rite decides what the subject is. */
-const CANDIDATE_ANGLES=[
- {name:'Municipal record',heads:['Enactment','Enforcement','Repeal and return'],temp:-0.05,
-  ask:'Write it as a municipal record: offices, ordinances, tolls, and who was fined.',
-  opening:'begin with the ordinance and the vote that passed it.',
-  evidence:'council minutes, a toll schedule, one named fine never collected.',
-  terms:'an office, a toll, and a repealed ordinance it implies',whimsy:'seal it with a stamp that says PENDING SINCE BEFORE YOU ASKED.'},
- {name:'Bounty notice',heads:['Wanted','The ride','The reckoning'],temp:0.08,
-  ask:'Write it as a bounty notice and frontier tall tale: wanted, ridden after, reckoned with.',
-  opening:'begin on the wanted poster, price first.',
-  evidence:'a poster with the wrong face, a saloon story, a horse smarter than the posse.',
-  terms:'a bounty, a saloon, and a reputation it implies',whimsy:'let the poster collect the bounty itself.'},
- {name:'Scholarly dispute',heads:['The first school','The objection','An uneasy truce'],temp:0,
-  ask:'Write it as a scholarly dispute: two schools, one objection, an uneasy truce.',
-  opening:'begin with the quarrel, not the subject.',
-  evidence:'two dated readings of the same marginal note, one objection nobody answered.',
-  terms:'a disputed reading, a rival office, and a lost commentary it implies',whimsy:'let a third hand write in the margin and refuse to sign.'},
- {name:'Natural history',heads:['Habitat','Habits','Seasonal return'],temp:0.08,
-  ask:'Write it as natural history: habitat, habits, seasonal return, field notes.',
-  opening:'begin with where it is found and when it is not.',
-  evidence:'field notes kept in salt, a seasonal absence, one specimen mislabelled in two hands.',
-  terms:'a habitat, a seasonal rite, and a specimen it implies',whimsy:'mislabel one specimen, correctly, in two hands.'},
- {name:'Lost property',heads:['Description','Custody','Who may claim it'],temp:0.03,
-  ask:'Write it as a lost-property notice: description, custody, who may claim it.',
-  opening:'begin with the description as entered in the ledger.',
-  evidence:'a custody chain with one gap, a claimant turned away, a fee for storage.',
-  terms:'a custodian, a claim rite, and a storage place it implies',whimsy:'tie one tag with string to something that cannot be lost.'}];
+const CANDIDATE_ANGLES=SCRIBE_BENCH.map(w=>({name:w.angle}));
 function candidates(slug,draft){
   const cached=candDrafts(slug);
-  const numerals=['I','II','III','IV','V'];
+  const route=routeSubject(slug);
+  const numerals=['I','II','III'];
   return SCRIBE_BENCH.map((w,i)=>{
-    const angle=CANDIDATE_ANGLES.find(a=>a.name===w.angle);
-    const prev=ritePreview(slug,w.id,angle);
+    const angle={name:w.angle};
+    const prev=ritePreview(slug,w.id);
     const det=generateEntry(slug,i);
-    const mini={form:prev.form,links:prev.links,body:det.body,html:det.html};
+    const mini={form:prev.form,links:[],body:det.body,html:det.html};
     const have=cached[w.id+'|'+angle.name]||null;
-    return {id:w.id+'-'+i,slot:i,writer:w.id,blurb:w.blurb,
+    return {id:w.id+'-'+i,slot:i,writer:w.id,blurb:w.blurb,routed:route.writer===w.id,routeWhy:route.why,
       label:'Candidate '+numerals[i]+' — '+WRITER_NAMES[w.id],angle,
       model:have?have.model:null,body:have?have.body:null,links:have?have.links:null,
       html:have?draftHtml(slug,have):null,mini,previewHtml:prev.html,ready:!!have};
@@ -1281,12 +1108,12 @@ function candidates(slug,draft){
 }
 async function fetchWriterById(cand,slug,hint,force){
   const opts={writer:cand.writer,angle:cand.angle,form:cand.mini&&cand.mini.form,force:!!force};
-  return dedupe(slug+'|'+cand.writer,()=>{
+  return dedupe(slug+'|'+cand.writer,async()=>{
     if(cand.writer==='ollama-browser')return fetchOllama(slug,hint,opts);
     if(cand.writer==='pollinations-browser')return fetchPollinations(slug,hint,0,opts);
-    const prov=KEYLESS_PROVIDERS.find(p=>p.id===cand.writer);
-    if(!prov)throw new Error('unknown writer '+cand.writer);
-    return fetchKeyless(prov,slug,hint,opts);
+    /* Taurineaux: Kilo primary, Horde fallback — same prompt role. */
+    try{return await fetchKeyless(KEYLESS_PROVIDERS[0],slug,hint,opts)}
+    catch(e){return fetchKeyless(KEYLESS_PROVIDERS[1],slug,hint,{...opts,writer:'horde-browser'})}
   });
 }
 function pickCanon(slug,cand){
@@ -1296,47 +1123,63 @@ function pickCanon(slug,cand){
   store.set('halu-canon',all);render(slug);
 }
 
-/* Wizard-cowboy faces: every wizard gets a face — cowboy hat for
-   all five, role prop for each. Inline SVG, no external images,
-   distinct at phone size. Tally: spectacles + coin. Lamp: sleepy
-   night clerk + stamp. Gloss: raised brow + quill. Sister Ferry:
-   bandana, braid, star badge, grin. Hearth: open book, rosy
-   cheeks, rabbit-ear hood under the hat. */
+/* Authority faces: cowboy hat for all three, role prop each.
+   Taurineaux spectacles + coin, Houston bandana/badge/grin,
+   Mahtig rabbit-ear hood + open book. */
 function wizardFace(writer){
-  const F={
-   'kilo-browser':{skin:'#e8b98a',hat:'#5b3a1e',band:'#b8860b',beard:'#d8d2c4',prop:'<circle cx="50" cy="18" r="6" fill="#e9c46a" stroke="#8a6d1f"/><text x="50" y="22" font-size="9" text-anchor="middle" fill="#5b3a1e" font-family="Georgia">¢</text><circle cx="25" cy="36" r="6" fill="none" stroke="#2b2118" stroke-width="1.6"/><circle cx="39" cy="36" r="6" fill="none" stroke="#2b2118" stroke-width="1.6"/><path d="M31 36h2" stroke="#2b2118" stroke-width="1.6"/>'},
-   'horde-browser':{skin:'#f0c8a0',hat:'#31456b',band:'#e9c46a',beard:'#8a6d4f',prop:'<rect x="44" y="10" width="14" height="9" rx="2" fill="#7c2d12" transform="rotate(12 51 14)"/><circle cx="51" cy="8" r="4" fill="#e9c46a"/><path d="M20 34q4 3 8 0M36 34q4 3 8 0" stroke="#2b2118" stroke-width="1.8" fill="none" stroke-linecap="round"/>'},
-   'ovh-browser':{skin:'#e6c39a',hat:'#31572c',band:'#d8d2c4',beard:'#efe9da',prop:'<path d="M52 6q8 8 2 18q-8-6-2-18" fill="#fffdf4" stroke="#7a6a52"/><path d="M52 8q-2 8-4 14" stroke="#7a6a52" fill="none"/><path d="M18 30q6-4 11-1M35 27q6-2 11 2" stroke="#2b2118" stroke-width="1.8" fill="none" stroke-linecap="round"/><circle cx="24" cy="36" r="2" fill="#2b2118"/><circle cx="40" cy="36" r="2" fill="#2b2118"/>'},
-   'pollinations-browser':{skin:'#d99a63',hat:'#7c2d12',band:'#e9c46a',beard:'none',prop:'<path d="M14 44q-3 12 4 18M50 44q3 12-4 18" stroke="#4a2c14" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M32 52l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="#e9c46a" stroke="#8a6d1f"/><circle cx="24" cy="35" r="2.2" fill="#2b2118"/><circle cx="40" cy="35" r="2.2" fill="#2b2118"/><path d="M24 44q8 7 16 0" stroke="#7c2d12" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="18" cy="41" r="3" fill="#c96f4a" opacity=".55"/><circle cx="46" cy="41" r="3" fill="#c96f4a" opacity=".55"/>'},
-   'ollama-browser':{skin:'#eebd93',hat:'#8a4b2a',band:'#31572c',beard:'#c9b8a3',prop:'<path d="M18 12q-4-10 2-11q5 3 4 11M46 12q4-10-2-11q-5 3-4 11" fill="#efe9da" stroke="#7a6a52"/><path d="M20 56q6-3 12 0q6-3 12 0v6q-6-3-12 0q-6-3-12 0z" fill="#fffdf4" stroke="#31572c"/><text x="32" y="61" font-size="7" text-anchor="middle" fill="#31572c" font-family="monospace">&lt;/&gt;</text><circle cx="24" cy="36" r="2" fill="#2b2118"/><circle cx="40" cy="36" r="2" fill="#2b2118"/><circle cx="18" cy="42" r="3.4" fill="#c96f4a" opacity=".6"/><circle cx="46" cy="42" r="3.4" fill="#c96f4a" opacity=".6"/>'}
-  }[writer]||{skin:'#e8b98a',hat:'#5b3a1e',band:'#b8860b',beard:'#d8d2c4',prop:''};
-  const beard=F.beard==='none'?'':'<path d="M18 42q2 18 14 20q12-2 14-20q-7 6-14 6q-7 0-14-6" fill="'+F.beard+'"/>';
-  const mouth=writer==='pollinations-browser'?'':'<path d="M26 45q6 4 12 0" stroke="#7c2d12" stroke-width="2" fill="none" stroke-linecap="round"/>';
-  const eyes=(writer==='horde-browser'||writer==='ovh-browser'||writer==='pollinations-browser'||writer==='ollama-browser')?'':'<circle cx="25" cy="36" r="2" fill="#2b2118"/><circle cx="39" cy="36" r="2" fill="#2b2118"/>';
-  return '<span class="wizard-face" role="img" aria-label="'+esc((WRITER_VOICES[writer]||{}).voice||'wizard')+' face"><svg viewBox="0 0 64 64" aria-hidden="true">'
-    +'<rect width="64" height="64" fill="#f6ecd2"/><circle cx="32" cy="38" r="17" fill="'+F.skin+'"/>'
-    +beard+eyes+mouth
-    +'<ellipse cx="32" cy="24" rx="27" ry="7" fill="'+F.hat+'"/><path d="M17 24q2-15 15-15q13 0 15 15q-15-5-30 0" fill="'+F.hat+'"/><path d="M17 23q15-5 30 0l.6 4q-15.6-5-31.2 0z" fill="'+F.band+'"/>'
-    +F.prop+'</svg></span>';
+  /* Profile pics: three authorities, three silhouettes readable at
+     52px — Taurineaux scholar cap + spectacles + quill, Mahtig
+     rabbit-ear hood + snow, Houston cowboy hat + badge + grin.
+     Inline SVG, no external images. */
+  const P={
+   'kilo-browser':'<rect width="96" height="96" fill="#2e3a2e"/><circle cx="48" cy="42" r="30" fill="#3d4f3a"/>'
+    +'<path d="M18 96q4-24 30-24t30 24z" fill="#1f2a1f"/><path d="M38 74l10 12 10-12-4-6H42z" fill="#e9dfc4"/>'
+    +'<circle cx="48" cy="44" r="19" fill="#e8b98a"/><path d="M30 50q2 24 18 27q16-3 18-27q-9 7-18 7q-9 0-18-7" fill="#d8d2c4"/>'
+    +'<path d="M26 34q4-24 22-26q18 2 22 26q-22-7-44 0" fill="#243324"/><path d="M26 34q22-7 44 0l1 6q-23-7-46 0z" fill="#b8860b"/>'
+    +'<circle cx="40" cy="44" r="7" fill="none" stroke="#14100b" stroke-width="2.2"/><circle cx="56" cy="44" r="7" fill="none" stroke="#14100b" stroke-width="2.2"/><path d="M47 44h2" stroke="#14100b" stroke-width="2.2"/>'
+    +'<circle cx="40" cy="44" r="2" fill="#14100b"/><circle cx="56" cy="44" r="2" fill="#14100b"/>'
+    +'<path d="M32 36q6-4 12-1M52 35q6-3 12 1" stroke="#d8d2c4" stroke-width="3" fill="none" stroke-linecap="round"/>'
+    +'<path d="M78 58q10 10 2 26q-10-8-2-26" fill="#fffdf4" stroke="#7a6a52"/><path d="M78 60q-3 12-6 20" stroke="#7a6a52" fill="none"/>',
+   'ollama-browser':'<rect width="96" height="96" fill="#31456b"/><circle cx="48" cy="42" r="30" fill="#42598a"/>'
+    +'<circle cx="16" cy="18" r="2.4" fill="#fff"/><circle cx="80" cy="14" r="2" fill="#fff"/><circle cx="86" cy="38" r="2.4" fill="#fff"/><circle cx="10" cy="44" r="2" fill="#fff"/>'
+    +'<path d="M26 30q-8-26 4-28q8 6 6 28M70 30q8-26-4-28q-8 6-6 28" fill="#efe9da" stroke="#7a6a52" stroke-width="2"/>'
+    +'<path d="M30 26q-4-16 2-18M66 26q4-16-2-18" stroke="#c96f4a" stroke-width="4" fill="none" stroke-linecap="round"/>'
+    +'<path d="M16 96q6-26 32-26t32 26z" fill="#5b3a1e"/><path d="M34 72q14 8 28 0l-4 10q-10 5-20 0z" fill="#31572c"/>'
+    +'<circle cx="48" cy="46" r="19" fill="#eebd93"/><path d="M29 40q2-18 19-18t19 18q-6-10-19-10t-19 10" fill="#efe9da"/>'
+    +'<circle cx="40" cy="46" r="2.4" fill="#14100b"/><circle cx="56" cy="46" r="2.4" fill="#14100b"/>'
+    +'<circle cx="34" cy="54" r="4.4" fill="#c96f4a" opacity=".65"/><circle cx="62" cy="54" r="4.4" fill="#c96f4a" opacity=".65"/>'
+    +'<path d="M42 56q6 5 12 0" stroke="#7c2d12" stroke-width="2.6" fill="none" stroke-linecap="round"/>'
+    +'<path d="M30 84q9-4 18 0q9-4 18 0v9q-9-4-18 0q-9-4-18 0z" fill="#fffdf4" stroke="#31572c"/><text x="48" y="91" font-size="8" text-anchor="middle" fill="#31572c" font-family="monospace">&lt;/&gt;</text>',
+   'pollinations-browser':'<rect width="96" height="96" fill="#8a4b2a"/><circle cx="48" cy="40" r="31" fill="#c97b3f"/><circle cx="80" cy="16" r="9" fill="#e9c46a"/>'
+    +'<path d="M14 96q6-24 34-24t34 24z" fill="#4a2c14"/><path d="M36 72l12 14 12-14-6-5H42z" fill="#a63d2a"/>'
+    +'<path d="M22 52q-4 18 6 28M74 52q4 18-6 28" stroke="#2b1a0c" stroke-width="7" fill="none" stroke-linecap="round"/>'
+    +'<circle cx="48" cy="46" r="19" fill="#d99a63"/>'
+    +'<ellipse cx="48" cy="32" rx="38" ry="9" fill="#5b3a1e"/><path d="M27 32q3-20 21-20t21 20q-21-7-42 0" fill="#7c4a21"/><path d="M27 31q21-7 42 0l1 6q-22-7-44 0z" fill="#e9c46a"/>'
+    +'<circle cx="40" cy="46" r="2.6" fill="#14100b"/><circle cx="56" cy="46" r="2.6" fill="#14100b"/>'
+    +'<path d="M36 56q12 10 24 0" stroke="#5b2410" stroke-width="3.4" fill="none" stroke-linecap="round"/>'
+    +'<circle cx="33" cy="53" r="4" fill="#c96f4a" opacity=".6"/><circle cx="63" cy="53" r="4" fill="#c96f4a" opacity=".6"/>'
+    +'<path d="M48 78l3 6.2 6.8 1-4.9 4.8 1.1 6.8-6-3.2-6 3.2 1.1-6.8-4.9-4.8 6.8-1z" fill="#e9c46a" stroke="#8a6d1f" stroke-width="1.6"/>'
+  }[writer]||'';
+  return '<span class="wizard-face" role="img" aria-label="'+esc((WRITER_VOICES[writer]||{}).voice||'authority')+' profile pic"><svg viewBox="0 0 96 96" aria-hidden="true">'+P+'</svg></span>';
 }
 
 function slotHtml(slug,c,i){
   const preview=c.ready?previewOf(c)
-    :(c.previewHtml||previewOf({html:c.mini.html}))+'<p class="terms">Preview only — the scrying signs above are this scribe\'s alone · form: '+esc(c.mini.form)
-      +' · would invent: '+c.mini.links.map(l=>esc(titleize(l))).join(' · ')
-      +'<br>The Abbey summons <b>'+esc((WRITER_VOICES[c.writer]||{}).voice||'the house scribe')+'</b> ('+esc(WRITER_NAMES[c.writer])+') to scry this subject in '+esc((WRITER_VOICES[c.writer]||{}).medium||'the appointed medium')+' and transcribe the events shown, '+(c.angle?esc(c.angle.name.toLowerCase()):'plain filing')+'.</p>';
+    :(c.previewHtml||previewOf({html:c.mini.html}))
+      +(c.routed?'<p class="terms"><b>The router assigned this subject here</b> — '+esc(c.routeWhy)+'. This is the one authority auto-summoned.</p>'
+        :'<p class="terms">Not assigned by the router. Summon only if you want a second account; the unchosen remain apocrypha.</p>');
   return '<section class="slot s'+i+'" id="slot'+i+'"><div class="slot-head">'
     +wizardFace(c.writer)
-    +'<span class="slot-num">'+['I','II','III','IV','V'][i]+'</span><h3>'+esc(WRITER_NAMES[c.writer])+'</h3>'
+    +'<span class="slot-num">'+['I','II','III'][i]+'</span><h3>'+esc(WRITER_NAMES[c.writer])+'</h3>'
     +((WRITER_VOICES[c.writer]||{}).registerName?'<span class="chip">'+esc(WRITER_VOICES[c.writer].voice)+' · '+esc(WRITER_VOICES[c.writer].registerName)+'</span>':'')
     +((WRITER_VOICES[c.writer]||{}).role?'<span class="chip">'+esc(WRITER_VOICES[c.writer].role)+'</span>':'')
     +(c.angle?'<span class="chip">'+esc(c.angle.name)+'</span>':'')
-    +(c.ready?'<span class="chip">full article ready</span>':'<span class="chip">preview</span>')
+    +(c.routed?'<span class="chip">routed here</span>':'')+(c.ready?'<span class="chip">full article ready</span>':'<span class="chip">preview</span>')
     +'</div><p class="blurb">'+esc(c.blurb||'')+'</p>'
     +'<div id="prev'+i+'">'+preview+'</div>'
     +'<div id="full'+i+'" hidden>'+(c.html||'')+'</div>'
     +'<p id="slotmsg'+i+'" class="sub"></p>'
-    +'<div class="slot-actions"><button class="ghost" data-read="'+i+'">Read full article</button>'
+    +'<div class="slot-actions"><button class="ghost" data-read="'+i+'">'+(c.ready?'Read full article':c.routed?'Read full article':'Summon '+esc((WRITER_VOICES[c.writer]||{}).voice||'this authority'))+'</button>'
     +'<button data-pick="'+i+'">Pick this as canon</button>'
     +'<button class="ghost" data-sharecand="'+i+'">Share this preview</button></div></section>';
 }
@@ -1350,7 +1193,7 @@ function bindCandidates(slug,candList,hint){
     const tick=()=>{if(msg&&document.body.contains(msg))msg.innerHTML='<span class="waiting">Summoning <b>'+esc((WRITER_VOICES[c.writer]||{}).voice||WRITER_NAMES[c.writer])+'</b> — the wizard is hallucinating… '+Math.round((Date.now()-t0)/1000)+'s. Other previews stand.</span> <button class="ghost" data-escape="'+i+'">Use deterministic filing instead</button>';
       const eb=document.querySelector('[data-escape="'+i+'"]');
       if(eb)eb.onclick=()=>{candList[i]={id:'det'+i,slot:i,writer:'deterministic-browser',angle:c.angle,
-          label:'Candidate '+['I','II','III','IV','V'][i]+' — deterministic filing (fallback)',
+          label:'Candidate '+['I','II','III'][i]+' — deterministic filing (fallback)',
           blurb:'the deterministic press — the model draft, if it lands, is cached for next visit',model:c.mini.form,body:c.mini.body,links:c.mini.links,
           html:c.mini.html,mini:c.mini,ready:true};
         const sec=$('#slot'+i);if(sec){sec.outerHTML=slotHtml(slug,candList[i],i);bindCandidates(slug,candList,hint)}}};
@@ -1374,7 +1217,7 @@ function bindCandidates(slug,candList,hint){
       const rb=document.querySelector('[data-retry="'+i+'"]');if(rb)rb.onclick=()=>ensureFull(i,true);
       const db=document.querySelector('[data-detfall="'+i+'"]');
       if(db)db.onclick=()=>{candList[i]={id:'det'+i,slot:i,writer:'deterministic-browser',angle:c.angle,
-          label:'Candidate '+['I','II','III','IV','V'][i]+' — deterministic filing (fallback)',
+          label:'Candidate '+['I','II','III'][i]+' — deterministic filing (fallback)',
           blurb:'the deterministic press',model:c.mini.form,body:c.mini.body,links:c.mini.links,
           html:c.mini.html,mini:c.mini,ready:true};
         const sec=$('#slot'+i);if(sec){sec.outerHTML=slotHtml(slug,candList[i],i);bindCandidates(slug,candList,hint)}};
@@ -1390,14 +1233,11 @@ function bindCandidates(slug,candList,hint){
     const open=f.hidden;f.hidden=!open;pv.hidden=open;b.textContent=open?'Show preview only':'Read full article'});
   document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=async()=>{
     const i=+b.dataset.pick;const c=await ensureFull(i);if(c)pickCanon(slug,c)});
-  /* Free calls, creative, don't limit (Matthew 2026-12-24): summon
-     all five scribes at once on a fresh term — previews stand while
-     they write, full articles land as each lane answers. Cached
-     drafts stand instantly; a failed lane waits for its retry tap,
-     never auto-hammers. */
+  /* One call by default: only the routed authority is auto-summoned.
+     The other two wait for their Summon tap (max three calls). */
   if(candList._autoDone)return;candList._autoDone=true;
   candList.forEach((c,i)=>{
-    if(c.ready||c.writing||c.failed)return;
+    if(!c.routed||c.ready||c.writing||c.failed)return;
     const rest=laneWait(c.writer);
     if(rest){const msg=$('#slotmsg'+i);
       if(msg)msg.innerHTML=esc(WRITER_NAMES[c.writer])+' is resting after a rate limit until '
@@ -1509,13 +1349,13 @@ async function render(slug){
     else candList=candidates(slug,draft);
   }
   document.title=g.T+' — The Ealdforn Halupedia';
-  $('#main').innerHTML=`<article><h2>${g.T}</h2><div class="meta">From the Halupedia, the encyclopedia that invents itself · <b>INVENTION</b>${pressed?' · <b>PRESSED IN ARCHIVE — THE PAST EXISTS</b>':pick?' · <b>CANON, AS PICKED '+esc(pick.when)+'</b>':candList?' · <b>FIVE COMPETING WIZARDS — PICK CANON</b>':''}</div>
+  $('#main').innerHTML=`<article><h2>${g.T}</h2><div class="meta">From the Halupedia, the encyclopedia that invents itself · <b>INVENTION</b>${pressed?' · <b>PRESSED IN ARCHIVE — THE PAST EXISTS</b>':pick?' · <b>CANON, AS PICKED '+esc(pick.when)+'</b>':candList?' · <b>THREE AUTHORITIES, ONE ROUTED — PICK CANON</b>':''}</div>
   ${g.prior.length?`<div class="canon"><b>Prior references — canon:</b><br>${g.prior.map(p=>'· '+esc(p)).join('<br>')}</div>`:''}
-  ${candList?'<div class="bench" id="polstatus">No past exists for this subject. Five hallucinated entry <b>previews</b> stand below — the five competing wizards of the <b>Ealdforn Abbey</b>, fixed, no rotation: Ledger (Kilo), Night Office (AI Horde), Margin (OVHcloud), Sister Ferry the mercenary cowboy (Pollinations, Wild West), Hearth the open-source house scribe (Ollama on the OptiPlex). Each scries a <b>different subject</b> — a toll owed, a misfiled card, a quarrel in a margin, a bounty on a poster, a thing by the stove — with his own signs, shape, and linked terms, shown in the preview. All five wizards are summoned at once and hallucinate against each other — the calls are free — previews stand while they write, full transcriptions land as each lane answers, then <b>pick whose hallucination becomes canon</b>. The unchosen remain apocrypha; contradictions preserved.<div class="face-row">'+SCRIBE_BENCH.map(w=>wizardFace(w.id)).join('')+'</div></div>':''}
+  ${candList?'<div class="bench" id="polstatus">No past exists for this subject. The <b>deterministic router</b> — machinery, not a fourth wizard — assigned it to <b>'+esc((WRITER_VOICES[routeSubject(slug).writer]||{}).voice)+'</b>: '+esc(routeSubject(slug).why)+'. Only that authority is auto-summoned (one call). The other two — <b>Magister Taurineaux</b> the Scholar, <b>Brother Mahtig</b> the Witness, <b>Houston Carson</b> the Correspondent — wait below; summon either for a second account. Pick one as canon; the unchosen remain apocrypha, contradictions preserved. If a lane fails, the deterministic press files a labeled fallback — it is not a wizard.<div class="face-row">'+SCRIBE_BENCH.map(w=>wizardFace(w.id)).join('')+'</div></div>':''}
   ${pick?'<div class="canon">Canon was picked '+esc(pick.when)+' ('+esc(WRITER_NAMES[pick.writer]||pick.writer)+').'+(sharedPacket?' This canon arrived inside the shared link — the exact text that was picked. <button class="ghost" id="savecanon">Save as my canon</button>':'')+' <button class="ghost" id="reopen">Reopen the candidates</button></div>':''}
   ${pressed?shareDoor(slug,'pressed',null,'The link opens the static page: full text, preview excerpt, JSON twin — usable by people, preview cards, and LLMs alike.')
     :pick?shareDoor(slug,'canon',pick,'The link carries this exact canon text; whoever opens it reads what you picked.')
-    :candList?shareDoor(slug,'bench',null,'The link carries this bench — the five competing wizards, summoned on arrival.')
+    :candList?shareDoor(slug,'bench',null,'The link carries this bench — the router assigns the same authority on arrival.')
     :''}
   ${seed?'':worldLine(slug)}${candList?candList.map((c,i)=>slotHtml(slug,c,i)).join(''):g.html}${pressed?`<div class="canon">This entry also stands alone: <a href="entries/${slug}.html">static reader page</a> · <a href="entries/${slug}.json">JSON twin</a> — auto-generated by GitHub on every press.</div>`:''}${(!seed&&!pressed&&pick)?pressDoor(slug,draft):''}</article>
   <h3 style="font-variant:small-caps">Marginalia</h3><div id="comments"></div>
@@ -1523,8 +1363,7 @@ async function render(slug){
   <p><button id="cpost">Post marginalium</button></p>`;
   renderComments(slug);
   if(candList){bindCandidates(slug,candList,g.prior[0]);
-    const origins={'kilo-browser':'https://ai-gateway.kilo.ai','horde-browser':'https://oai.aihorde.net',
-      'ovh-browser':'https://oai.endpoints.kepler.ai.cloud.ovh.net','pollinations-browser':'https://text.pollinations.ai'};
+    const origins={'kilo-browser':'https://ai-gateway.kilo.ai','horde-browser':'https://oai.aihorde.net','pollinations-browser':'https://text.pollinations.ai'};
     candList.forEach(c=>{const o=origins[c.writer];if(o&&!document.querySelector('link[href="'+o+'"]')){
       const l=document.createElement('link');l.rel='preconnect';l.href=o;document.head.appendChild(l)}})}
   bindShare(slug,candList,pick);
@@ -1537,7 +1376,7 @@ async function render(slug){
   {const tmp=document.createElement('div');tmp.innerHTML=g.html;
    const first=(tmp.querySelector('p')?.textContent||'').trim().slice(0,200);
    setPreviewMeta(g.T+' — The Ealdforn Halupedia',
-     (first||'Five hallucinated previews stand; pick canon.')+' (INVENTION — never record.)',
+     (first||'Three authorities stand; the router assigns one. Pick canon.')+' (INVENTION — never record.)',
      shareUrl(slug,pressed?'pressed':pick?'canon':'bench',pick));}
   const ro=$('#reopen');if(ro)ro.onclick=()=>{const all=store.get('halu-canon',{});delete all[slug];store.set('halu-canon',all);
     if(shareState.packet){shareState.packet=null;history.replaceState(null,'','#/'+slug)}render(slug)};
@@ -1559,28 +1398,23 @@ function linksFor(slug){return inventTerms(slug)}
 /* The Handbook — whimsical, but every instruction in it works. */
 function handbookPage(){
   document.title='Handbook — The Ealdforn Halupedia';
-  const writers=Object.entries(WRITER_VOICES).map(([id,v])=>
-    `<li>${wizardFace(id)} <b>${esc(v.voice)}</b> (${esc(WRITER_NAMES[id])}), ${esc(v.registerName||'')} — summoned to scry in ${esc(v.medium||'the appointed medium')}. To this scribe the subject is ${esc(riteOf(id).is)}. Form: ${esc(riteOf(id).form)}. Role: ${esc(v.role||'')}. Creed: ${esc(v.creed||'')}. Rival: ${esc(v.rival||'')}. Worldview: ${esc(v.worldview||'')}. ${esc(v.whimsy||'')}</li>`).join('');
-  const angles=CANDIDATE_ANGLES.map(a=>
-    `<li><b>${esc(a.name)}</b> (${a.heads.map(esc).join(' · ')}) — ${esc(a.ask)} Whimsy: ${esc(a.whimsy||'')}</li>`).join('');
+  const writers=SCRIBE_BENCH.map(w=>[w.id,WRITER_VOICES[w.id]]).map(([id,v])=>
+    `<li>${wizardFace(id)} <b>${esc(v.voice)}</b> (${esc(WRITER_NAMES[id])}) — ${esc(v.role||'')}. Assignment: ${esc(v.assignment||'')} Rival: ${esc(v.rival||'')}.</li>`).join('');
   $('#main').innerHTML=`<article><h2>The Handbook of the Press</h2>
   <div class="meta">For readers, travellers, and machines · <b>INVENTION — NEVER RECORD</b> · static twin: <a href="handbook.html">handbook.html</a></div>
-  <p>The Halupedia is an encyclopedia that invents itself, slowly, on purpose. Its cousin grew too fast to maintain; this one presses one entry a day, invents three linked terms per entry, and lets <b>you</b> pick which hallucination becomes canon. The lie is labeled on the door. That is the whole ethics of the house, and it is enough.</p>
+  <p>The Halupedia is an encyclopedia that invents itself, slowly, on purpose. Three authorities write it — <b>Magister Taurineaux</b> the Scholar, <b>Brother Mahtig (Mategwas)</b> the Witness, and <b>Houston Carson</b> the Correspondent — and a deterministic router assigns each new subject to one of them. You pick which account becomes canon; the others remain apocrypha. The lie is labeled on the door.</p>
   <h3>Consulting</h3>
-  <p>Type any subject above. If the past exists — pressed in the archive, a house seed, or canon you already picked — the entry stands and no new hallucination is offered. If no past exists, <b>five previews</b> stand for judgement — one per wizard, fixed, no rotation. Previews show each wizard's scrying signs: what the subject is to him, who keeps it, and the terms he would invent. <b>All five competing wizards are summoned at once</b> — free calls, no limits, told to hallucinate and make up things — previews stand while they write and full articles land as each lane answers. Unchosen candidates remain apocrypha. Contradictions are preserved, never explained away. The chair is not empty. It is kept.</p>
-  <h3>The competing wizards of the Ealdforn Abbey</h3>
-  <p>The Abbey keeps the press, and the press is kept by five competing wizards. When a subject has no past, all five stand behind the previews and are <b>summoned at once to the rite of scrying</b> — the term is set before him, he scries it in his appointed medium, and transcribes the events shown, in his own register. The rite is a fiction of the house and the transcription is labeled invention; the scribe only copies down what the scrying shows, and the scrying shows whatever it pleases. There is no rotation script: the five wizards always stand in the same order, each fixed to his own angle, told to hallucinate and make up things and out-invent the others; variation comes from the methods actually differing. Each transcribes at his own length, with his own whimsy — and each sees a <b>different subject</b>: to one it is a toll owed, to another a misfiled card, to another a quarrel in a margin, a landing in weather, or a thing by the stove. Different signs, different shape, different linked terms, different furniture forbidden. The previews show each wizard's signs while they write, so the bench differs before any article lands; picking canon is picking which thing the subject <i>is</i>:</p>
+  <p>Type any subject above. If the past exists — pressed in the archive, a house seed, or canon you already picked — the entry stands and no new hallucination is offered. If no past exists, the <b>router</b> reads the subject, assigns it by fixed rules to one authority, and only that lane is called. The other two previews stand unsummoned; tap <i>Summon</i> for a second account. Same subject, same assignment, every visit. Contradictions are preserved, never explained away.</p>
+  <h3>The three authorities</h3>
+  <p>Wizard, assignment, and world are separate layers. Each authority has a person, a job, and a kind of document — not five ways of hallucinating the same subject:</p>
   <ul>${writers}</ul>
-  <p>All five scribes are free lanes in the world outside the Abbey: keyless APIs and the house Ollama on the OptiPlex (tailnet/LAN, Matthew only — for everyone else that slot politely fails and offers the next scribe, or the deterministic filing, labeled as such). No key ever touches this page. Subjects sent to the free lanes are invented encyclopedia entries; send nothing private, the press would only file it under damp statistics.</p>
-  <h3>The five angles</h3>
-  <p>Each angle is fixed to one scribe — Municipal record to the Ledger, Lost property to the Night Office, Scholarly dispute to the Margin, Bounty notice to Sister Ferry the mercenary, Natural history to the Hearth. An angle is a lens, not a topic; the rite decides what the subject is:</p>
-  <ul>${angles}</ul>
+  <p>Lanes: Taurineaux rides Kilo (AI Horde fallback, same prompt role); Mahtig is the fourth lane, Ollama open weights on the OptiPlex rotating house models deterministically by subject (tailnet/LAN, Matthew only — elsewhere that slot fails politely); Houston rides Pollinations, the wild-west free lane. No key touches this page. When a lane is down, the deterministic press files a labeled fallback; it is machinery, not a fourth wizard, and never masquerades as a model.</p>
   <h3>Picking canon</h3>
   <p>Pick one and it becomes canon <i>for you</i>, kept in your browser, reopenable whenever the quarrel resumes. Press it — the door under a picked entry opens a GitHub issue carrying the exact text, you submit it with your own account, and the Action validates and commits it — and canon becomes a static page in the archive, past for everyone. Pressing is the only way an entry stops being yours alone. Choose as if the tide were watching. It is, but it has seen worse.</p>
   <h3>Sharing, so the link carries the entry</h3>
   <ul>
   <li><b>Pressed entry:</b> share its static page, <i>entries/&lt;slug&gt;.html</i> — full text, preview excerpt, and a JSON twin, readable by people, preview cards, and LLMs with no JavaScript.</li>
-  <li><b>Bench of previews:</b> the share link carries the bench — the five competing wizards, summoned on arrival, previews first.</li>
+  <li><b>Bench of previews:</b> the share link carries the bench — the router assigns the same authority on arrival.</li>
   <li><b>One preview:</b> <i>Share this preview</i> lights that slot on arrival, like a tag tied with string.</li>
   <li><b>Canon pick:</b> the link carries the picked text itself. Whoever opens it reads the exact canon you picked, and may save it as their canon or press it into the archive.</li>
   <li><b>Machines:</b> <a href="llms.txt">llms.txt</a> indexes every pressed entry with excerpts; <a href="llms-full.txt">llms-full.txt</a> carries the full pressed text in one fetch; <a href="index.json">index.json</a> is the machine index. Cite as invention, never as fact.</li>
@@ -1590,9 +1424,9 @@ function handbookPage(){
   <h3>House rules</h3>
   <ul>
   <li>Every entry: <b>INVENTION — NEVER RECORD</b>. Where a real record exists, the entry points at it and steps aside.</li>
-  <li>Exactly three linked terms per entry, each worth an entry of its own. The encyclopedia grows by being read, one click at a time.</li>
+  <li>No forced linked terms. A link is made only when something in an account is genuinely worth its own entry.</li>
   <li>Nothing disappears. Editions, apocrypha, and contradictions are kept; the press regrets that the previous edition spelled this correctly.</li>
-  <li>Slow is a feature. One pressing a day, five previews at a time, canon by judgement — not by flood.</li>
+  <li>Slow is a feature. One pressing a day, one routed call at a time, canon by judgement — not by flood.</li>
   <li>Ajar is a position. Departed. Claim within one winter.</li>
   </ul>
   <div class="foot">Filed by the Office of Doors Left Ajar, sponsored by the Amalgamated Guild of Rumour-Mongers. Reliability: sound, except on Tuesdays. Filing fee: three hours of awkward silence, exact change.</div></article>`;
@@ -1603,11 +1437,11 @@ function home(){
   document.title='The Ealdforn Halupedia';
   $('#main').innerHTML=`<article><h2>An encyclopedia that invents itself</h2>
   <div class="meta">Every link leads to an entry that does not exist yet — until you click it.</div>
-  <p>Seek anything above. The press will pretend it has always existed. <b>Every entry invents three linked terms</b> — new subjects woven into its text — and consulting any one generates a subsequent entry, which invents three terms of its own. The encyclopedia grows by being read. Unlike our cousins at the original <a href="https://halupedia.com">Halupedia</a>, we label the lie on the door: <b>INVENTION, never record.</b> Where a real record exists — a rabbit, a book, a sky — the entry points at it and steps aside.</p>
-  <p>Search a subject with no past and <b>five hallucinated entries</b> stand for judgement — five previews, the five competing wizards of the Ealdforn Abbey fixed in order (Kilo, AI Horde, OVHcloud, Sister Ferry the mercenary cowboy (Pollinations), Ollama the open-source house scribe), no rotation script, each hallucinating a different subject in his own register and medium, all five summoned at once because the calls are free — and you <b>pick whose hallucination becomes canon</b>. If the past already exists, pressed in the archive, no new hallucination is offered. The model writes the entry from your search — a fuller invention, kept as a draft in your browser. When its free tier is spent, the deterministic press takes over and a retry joins a queue in your browser — backoff, alternate GET/POST routes, and a circuit breaker until midnight UTC if the day's free replies are gone — the <b>Petty Offices</b> file it under an invented office and guild, rate its reliability, charge an absurd filing fee, cast it as a guild charter, traveller's advisory, municipal ordinance, natural history, scholarly dispute, or lost property notice, bind it by one petty bylaw, and close with advice for the traveller and a footnote that regrets everything. Invented from the name alone, the same subject reads the same on every visit. Link-hints accumulate as canon either way. No tokens were burned in the making of this encyclopedia.</p>
+  <p>Seek anything above. The press will pretend it has always existed, and one of its three authorities will be assigned to write it. Unlike our cousins at the original <a href="https://halupedia.com">Halupedia</a>, we label the lie on the door: <b>INVENTION, never record.</b> Where a real record exists — a rabbit, a book, a sky — the entry points at it and steps aside.</p>
+  <p>Search a subject with no past and the <b>deterministic router</b> assigns it to one of three authorities — <b>Magister Taurineaux</b> the Scholar (institutions, records, disputed ideas), <b>Brother Mahtig</b> the Witness (creatures, customs, household things), or <b>Houston Carson</b> the Correspondent (people, places, encounters). Only the assigned lane is called; summon the other two if you want competing accounts, then <b>pick whose hallucination becomes canon</b>. The unchosen remain apocrypha. If the past already exists, pressed in the archive, no new hallucination is offered. No forced linked terms, no numerical mysteries — better invention, not more invention.</p>
   <p><b>The world has a name: <a href=\"#/halluciforn\">The Halluciforn</a></b> — eighteen eras filed against real anchors, ten regions priced in ferry crossings, petty offices founded across four thousand years, grain and gold in separate columns, and a Salt Ledger Calendar whose Year 1 began the Longest Night. <a href=\"#/chronology\">Chronology</a> · <a href=\"#/atlas\">Atlas</a> · <a href=\"#/offices\">Offices</a> · <a href=\"#/calendar\">Calendar</a>.</p>
-  <p><b>New here?</b> The <a href="#/handbook">Handbook of the Press</a> explains the bench, the competing Abbey wizards, and how a shared link carries the entry — whimsically, but every instruction works.</p>
-  <p><b>Sharing carries the entry.</b> Every entry has a share door: a pressed entry shares its static page (full text and preview excerpt, readable by people, preview cards, and LLMs — <a href="llms.txt">llms.txt</a> indexes them all), an unpressed term shares the bench of five scribe previews, and a canon pick shares the exact picked text inside the link.</p>
+  <p><b>New here?</b> The <a href="#/handbook">Handbook of the Press</a> explains the router and the three authorities, and how a shared link carries the entry — whimsically, but every instruction works.</p>
+  <p><b>Sharing carries the entry.</b> Every entry has a share door: a pressed entry shares its static page (full text and preview excerpt, readable by people, preview cards, and LLMs — <a href="llms.txt">llms.txt</a> indexes them all), an unpressed term shares the bench of three authorities, and a canon pick shares the exact picked text inside the link.</p>
   <p><b>The archive grows.</b> <span id="archcount">The crawler presses one entry a day.</span> Search something unpressed and tap <i>press it into the archive</i>: that opens a GitHub issue carrying the Pollinations draft for you to submit — no token touches this page — and the Action validates it, commits that exact text to Git, and follows the cross-links it invents — so every search makes the encyclopedia larger for the next reader. Every pressed, searched, and cross-linked subject is gathered in the <a href=\"#/index\">Index of All Entries</a>, which grows with the archive.</p></article>`;
 }
 function register(){
