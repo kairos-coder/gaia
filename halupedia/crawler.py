@@ -667,11 +667,80 @@ def generate_v2(slug, origin, hint=None, salt=0):
         "hints": [hint] if hint else [], "links": links, "body": body,
     }
 
-def deterministic_entry(slug, origin, hint=None):
-    """The press's deterministic writer: v2 unless HALUPEDIA_GEN=1."""
-    if os.environ.get("HALUPEDIA_GEN") == "1":
+
+# Deterministic v3 (2026-12-25 swarm): authority-shaped filing.
+# Shaped like the assignment it stands in for, stamped as machinery,
+# never as the authority. No forced linked terms, no numbers, no
+# Petty Offices filing line. Pools JSON byte-identical to index.html
+# V3_POOLS; parity_test.py holds both sides to it. v1/v2 frozen.
+#V3-POOLS-BEGIN
+V3_POOLS = json.loads(r'''{"detail": ["a chair left facing the wall", "salt kept in a blue cup by the door", "a key that fits no lock in the house", "wet footprints that stop at the stove", "a bell wrapped in cloth so it cannot ring", "bread left out for whoever comes back", "a name written in pencil, then rubbed half away", "a coat hung up still warm from somebody else", "a window left open through the coldest night", "a cup set down full and never drunk from", "a road sign turned to face the field", "a ledger kept open to a blank page", "a spoon bent at an angle nobody will explain", "a hat left on the fence post through three rains", "a map with the middle folded away", "a stone kept warm by the hearth for no stated reason", "a thread tied around the door handle", "a picture turned to face the wall on Sundays"], "dispatch": {"incident": ["Then {T} did the thing nobody had warned me about, or everybody had, in words I had taken for decoration.", "It was not dramatic. That is what I keep coming back to. {T} simply went on being itself, at me, until I understood.", "I made my decision standing there with {detail} in plain sight, and I would make it again, which is not the same as it being right.", "Something had to give, and it was my errand: I came to fetch an answer and left carrying a better question.", "The encounter lasted no longer than it needed to. {T} is economical that way, and so, afterward, was I.", "I will not dress it up. What happened with {T} happened, and the witnesses who laughed stopped laughing first.", "There is a point in every job where the story stops being about the subject and starts being about whether you flinch. I did not flinch. Much.", "When it was over, nothing had been captured, killed, or explained, and somehow the job was done.", "What settled it was small: {detail}, exactly where the talk said it would be, saying nothing.", "{T} did not perform, threaten, or vanish. It persisted, and persistence turned out to be the whole encounter.", "I understood then that the job was not to solve {T} but to witness it without flinching or embroidering.", "The moment passed the way a held breath passes, and the ordinary world came back slightly rearranged."], "reckon": ["So here is the reckoning: {T} is real the way a reputation is real, and arguing otherwise is a parlor game.", "I came back with no trophy and a story I will be telling at other men's tables, which out here counts as payment.", "If you go after {T}, go honest and go light, and leave {detail} exactly where you found it.", "The town wanted a verdict. I gave them an account instead, and the account is the truer of the two.", "My name is on this dispatch and I stand by it, including the parts that make me look like the fool of the piece.", "That is the job done. {T} remains, I remain, and neither of us is quite what the wanted notice promised.", "I rode out looking for work and found {T} instead, which is how the best jobs have always found me.", "Let the next rider do better. I have written what I saw, and I did not stay for the moral.", "File this under jobs done honestly and questions left standing, which is most of my ledger.", "If {T} wanted a champion it chose poorly; if it wanted a witness, it chose well enough.", "I will take supper, a dry floor, and the road tomorrow. The rest belongs to whoever rides next.", "That is my account, signed in full, with nothing added for colour and nothing left out for comfort."], "ride": ["I rode out meaning to settle it before dinner, which is how most of my education has started.", "The way there was ordinary until it wasn't, and the change came quiet, the way weather changes its mind.", "People along the road had opinions about {T} and no two of them matched, which told me I was getting close.", "I found {detail} before I found anything else, and I will admit it slowed my hand on the reins.", "There was a moment where turning back was the sensible play, and I have never once taken it in time.", "Whatever {T} is, it does not hide; it simply declines to be where the argument says it should be.", "I asked my questions and got answers that were true in the way a locked door is true: solid, and no help.", "The country around {T} looks like anywhere else, which is the most suspicious thing about it.", "By the time I got there the light was doing that thing it does when a place wants to be remembered wrong.", "I did the job the way you do any job out there: slowly, watching, and ready to be wrong in public.", "The road gave me time to think, which is usually where my plans go to be improved past usefulness.", "Every farmhouse had a version of {T} and a reason the last rider had got it wrong.", "I kept my hat on and my opinions loose, a combination that has carried me through worse country.", "Somewhere past the last fence the story stopped being gossip and started being directions."], "wanted": ["Wanted: somebody willing to go and look at {T} in person, instead of arguing about it from a warm room.", "Wanted: a rider, a witness, or at least a fool with good boots, to settle what {T} actually is out there.", "Wanted: one honest account of {T}, from somebody who stood where it happens and stayed through the awkward part.", "Wanted: a man or woman who can be trusted to report {T} plainly, even when plainly makes them look foolish.", "Wanted: somebody to take the job nobody in town will take, which is to go see about {T} and come back talking.", "Wanted: a correspondent for {T}, pay in supper and reputation, danger mostly to dignity.", "Wanted: whoever keeps leaving {detail} to come forward and explain themselves, or at least be seen doing it.", "Wanted: a volunteer to ride out after {T} before the story hardens into whatever the loudest man says it is.", "Wanted: somebody who will write down {T} as found, not as the town wishes it had been found.", "Wanted: a steady hand and an honest tongue for the matter of {T}, references checked by reputation only.", "Wanted: one volunteer to go and see, so the rest can stop inventing from their chairs.", "Wanted: a rider who can tell the difference between a mystery and a man avoiding a question, re: {T}."]}, "scholium": {"close": ["The disagreement stands. The margin keeps both readings, and {detail} keeps its own counsel.", "No ruling is entered. {T} remains filed under dispute, which may be the most accurate shelf in the building.", "The schools part without agreement, each claiming {T}, neither able to say what would settle it.", "Let the objection stand beside the claim. That, for {T}, is as close to a conclusion as honesty allows.", "The entry closes without a verdict, the way a door closes without a slam.", "Both readings are preserved. The archive is richer for the quarrel and poorer for every attempt to end it.", "So {T} stands: classified twice, explained neither time, and none the worse for it.", "The margin rests. The subject, characteristically, does not."], "first": ["The first school treats {T} as a matter of {root} and nothing else, and points to {detail} as proof the thing was always handled that way.", "One reading makes {T} an institution wearing the clothes of a custom; its strength is that it explains why nobody can say when it started.", "The older commentators file {T} under practice rather than belief, because people kept doing it long after they stopped agreeing why.", "A respectable line of argument holds that {T} is a name for a gap — the place where a procedure should be and is not.", "The classification party notes that {T} behaves like a record: it accumulates, it contradicts itself, and it outlives its makers.", "Some scholars insist {T} began as a correction in somebody else's margin and only later acquired a life of its own.", "The literalists take {T} at face value and are rewarded with a tidy account that explains everything except the interesting parts.", "One school reads {T} backwards, from what people do about it now to what it must have meant, and the fit is better than it should be.", "The functionalists ask what {T} does and refuse every other question, which gives their account its clean, narrow strength.", "An older stratum of commentary treats {T} as a survival, a leftover practice whose original reason has been mislaid.", "The textual school builds its case on the name itself, arguing the {root} element was there before the rest accreted.", "Pragmatists note that {T} works, after a fashion, and that working things rarely wait for permission from theory."], "object": ["The objection is that this reading cannot explain {detail}, and has learned to step around it without looking down.", "Against this, the margin notes that {T} shows up precisely where the classification says it should not, and refuses to be embarrassed.", "The weakness is plain: the argument needs {T} to stay one kind of thing, and {T} has never once obliged.", "Critics reply that the evidence is mostly other commentators, citing each other in a circle with good manners.", "The rival school calls this tidy history and asks who tidied it, and what was swept under {detail}.", "What the first position cannot digest is the ordinary use of {T} by people who have never heard of either school.", "The objection, at its strongest, is simple: a definition that excludes the common case is a definition of something else.", "Later hands add that both schools describe {T} from the desk, and the desk is the one place it never sits still.", "The reply writes itself: a survival that still functions is not a survival but a going concern.", "Skeptics observe that the name proves the name, and that {detail} has outlasted three editions of the argument.", "The counter-reading asks why, if {T} is settled, every generation feels obliged to settle it again.", "What troubles the margin most is the ease of it: {T} fits the theory the way water fits a borrowed cup."], "open": ["The dispute is not whether {T} belongs in the archive, but what kind of thing the archive has taken in.", "Every account of {T} begins by classifying it, and every classification quietly decides the argument in advance.", "Ask what {T} is and the margin fills faster than the page, which is itself a kind of evidence.", "{T} resists the catalogue in a specific way: each heading it fits under changes what the heading means.", "The name {T} is stable. Almost nothing attached to the name has survived two commentators in a row.", "To define {T} is to take a side, and the sides were drawn before anyone admitted there was a quarrel.", "{T} is a small subject with an outsized apparatus of disagreement, most of it older than the subject itself.", "The first thing to say about {T} is that the record disagrees with itself, and the disagreement is the record.", "The literature on {T} is thin and the footnotes are fat, a ratio that tells its own story.", "{T} entered the archive under one heading and has been quietly emigrating ever since.", "Nobody disputes that {T} matters; the dispute is over what sort of mattering that is.", "To catalogue {T} at all was a decision, and like most decisions here it is still being appealed."]}, "witness": {"behave": ["It behaves the way shy things behave: steady when unobserved, altered the moment it is pointed at.", "Left alone, {t} keeps its own rhythm and asks nothing; fussed over, it becomes the whole evening.", "Whatever {t} is doing when you arrive, it was doing before you arrived, and it does not perform for company.", "It returns to the same places and the same hours, faithful as a chore nobody remembers assigning.", "The {root} part of it is the part people trust; the rest they treat the way you treat a dog that knows something.", "It is gentle with routine and hard on explanation, which may be why the household keeps both.", "Some days {t} is barely there at all, and those are the days people talk about it most.", "It minds the cold less than people do, and the dark not at all, and that settles most arguments about it.", "It is patient in a way that makes people patient back, which the household counts as a blessing.", "Disturbed, {t} withdraws without drama and returns without apology, on its own schedule.", "The {root} side of it shows in hard weather; the rest of the year it is mostly a presence.", "It seems to prefer being accommodated to being understood, and rewards the first more than the second."], "close": ["That is what is witnessed. What {t} is, underneath the witnessing, nobody here claims to know.", "The account ends where the household's knowledge ends, which is further than it sounds and not as far as you'd like.", "Leave the unanswered part unanswered. {T} has kept this long without our help.", "So it is recorded, plainly, by people who live alongside it and have stopped needing it explained.", "That is the whole of the witnessing, and it is enough to live by.", "What remains unknown about {t} is left in peace, the way you leave a sleeping house.", "The record ends at the doorstep, where it began.", "So the household keeps it, and it keeps the household, and neither explains the arrangement."], "encountered": ["You meet {t} the way you meet weather in a house: not all at once, but by what it has already changed.", "{T} is mostly encountered at the edges of ordinary work, where people stop pretending not to notice it.", "Ask around and nobody describes {t} the same way twice, though everybody knows where it tends to turn up.", "It is a household sort of mystery, {t}: close enough to touch, and somehow never quite in the room.", "{T} keeps to the hours when the house is settling, and is gone from wherever you go looking for it directly.", "People notice {t} by its leavings first — {detail} — and only later agree on what they saw.", "In winter especially, {t} is part of the furniture of the day, remarked on the way frost on the inside of a window is remarked on.", "{T} does not announce itself. It accumulates, the way a path appears where feet keep choosing the same ground.", "{T} turns up where work pauses: thresholds, landings, the minute before somebody speaks.", "You do not go to {t}; it is simply there when the house goes quiet enough to notice.", "Neighbours mention {t} the way they mention a draught, as a fact of the building rather than an event.", "It keeps company with ordinary things and is easily missed by anyone looking for wonders."], "people": ["What people do is simple: they leave room for it, the way you leave a chair where the light falls.", "Households make their peace with {t} by small arrangements — {detail} is the usual sign the peace is holding.", "Nobody feeds it and nobody chases it off; the custom is to nod at {t} and get on with supper.", "Children are told not to ask {t} questions after dark, and mostly they obey, and mostly it works.", "The old advice is to carry on as if {t} were ordinary, because treating it as ordinary is what keeps it so.", "When it turns up, people set an extra place or leave a door ajar, and afterwards nobody can say whose idea it was.", "Folks here will tell you what {t} does and where it goes, and then stop, because the rest is not theirs to finish.", "The practical rule is older than any explanation: do not move {detail}, and do not ask why it is there.", "The custom is to mention {t} once, plainly, and then let the conversation move on around it.", "Old people here leave {detail} where it is and teach the young ones to do the same without saying why.", "When strangers ask, the answer is short and kind and closes the subject like a gate.", "Nobody makes a ceremony of {t}, which may be exactly the ceremony it requires."]}}''')
+#V3-POOLS-END
+V3_SHAPES = {
+    "kilo": ("scholium", "Scholium", "Magister Taurineaux"),
+    "horde": ("scholium", "Scholium", "Magister Taurineaux"),
+    "kilo-browser": ("scholium", "Scholium", "Magister Taurineaux"),
+    "horde-browser": ("scholium", "Scholium", "Magister Taurineaux"),
+    "ollama": ("witness", "Witness account", "Brother Mahtig"),
+    "ollama-browser": ("witness", "Witness account", "Brother Mahtig"),
+    "pollinations": ("dispatch", "Wanted notice and dispatch", "Houston Carson"),
+    "pollinations-browser": ("dispatch", "Wanted notice and dispatch", "Houston Carson"),
+}
+
+def generate_v3(slug, origin, hint=None, writer=None):
+    shape, form, voice = V3_SHAPES.get(writer or route_subject(slug),
+                                       V3_SHAPES["pollinations"])
+    title = titleize2(slug)
+    toks = [w for w in slug.split("-") if w]
+    root = next((w for w in reversed(toks) if w.isalpha() and len(w) > 2),
+                toks[-1] if toks else slug)
+    t = "the " + (title[4:].lower() if title.startswith("The ") else title.lower())
+    r = rng(hash_slug(slug + "-v3-" + shape))
+    detail = V3_POOLS["detail"][int(r() * len(V3_POOLS["detail"]))]
+    slots = {"T": title, "t": t, "root": root, "detail": detail}
+    def draw(pool, n):
+        idx = list(range(len(pool)))
+        for i in range(len(idx) - 1, 0, -1):
+            j = int(r() * (i + 1))
+            idx[i], idx[j] = idx[j], idx[i]
+        return [_fill1(pool[i], slots) for i in idx[:n]]
+    P = V3_POOLS[shape]
+    stamp = (f"Deterministic filing \u2014 shaped as the {form} assignment. "
+             f"Not {voice}; no model wrote this.")
+    if shape == "scholium":
+        body = [stamp, " ".join(draw(P["open"], 2)),
+                "## The first position\n" + " ".join(draw(P["first"], 3)),
+                "## The objection\n" + " ".join(draw(P["object"], 3)),
+                draw(P["close"], 1)[0]]
+    elif shape == "witness":
+        body = [stamp,
+                "## What is encountered\n" + " ".join(
+                    draw(P["encountered"], 2) + draw(P["behave"], 1)),
+                "## What people do\n" + " ".join(draw(P["people"], 3)),
+                draw(P["close"], 1)[0]]
+    else:
+        body = [stamp, "## Wanted\n" + " ".join(draw(P["wanted"], 2)),
+                "## The ride\n" + " ".join(draw(P["ride"], 5)),
+                "## The reckoning\n" + " ".join(
+                    draw(P["incident"], 2) + draw(P["reckon"], 3))]
+    return {
+        "slug": slug, "title": title,
+        "label": "INVENTION \u2014 NEVER RECORD",
+        "origin": origin, "writer": "deterministic-v3", "gen": 3,
+        "model": "deterministic-v3", "form": form,
+        "pressed": date.today().isoformat(),
+        "hints": [hint] if hint else [], "links": [], "body": body,
+    }
+
+def deterministic_entry(slug, origin, hint=None, writer=None):
+    """The press's deterministic writer: v3 authority-shaped filing
+    for the routed assignment; HALUPEDIA_GEN=1/2 replay frozen v1/v2."""
+    gen = os.environ.get("HALUPEDIA_GEN")
+    if gen == "1":
         return generate(slug, origin, hint)
-    return generate_v2(slug, origin, hint)
+    if gen == "2":
+        return generate_v2(slug, origin, hint)
+    return generate_v3(slug, origin, hint, writer=writer)
 
 # --- Pollinations: free LLM writing, deterministic fallback ---------------
 # Classic API: GET https://text.pollinations.ai/{prompt}?system=..&seed=..
@@ -750,28 +819,63 @@ ROUTER_RULES = [
     ("kilo", {"office","ledger","archive","index","catalog","law",
      "court","tax","toll","debt","guild","school","doctrine","theory",
      "dispute","gloss","margin","footnote","calendar","departure",
-     "departures","registry","bureau","ministry","charter","ordinance",
-     "record","records","system","machine","engine","press","library",
+     "registry","bureau","ministry","charter","ordinance",
+     "record","system","machine","engine","press","library",
      "museum","abbey","monastery","council","senate","empire",
-     "kingdom","republic"}),
+     "kingdom","republic","cathedral","church","temple","game","rule"}),
     ("ollama", {"rabbit","hare","fox","owl","wolf","bear","deer",
-     "bird","fish","animal","creature","beast","god","goddess",
-     "spirit","ghost","witch","saint","rite","ritual","custom",
-     "feast","winter","snow","hearth","stove","kitchen","house",
-     "home","garden","tree","flower","herb","moon","sky","star",
-     "tide","river","lake","sea","shore","island","forest",
-     "mountain","valley","village","well","door","chair","coin",
+     "bird","fish","animal","creature","beast","cat","dog","horse",
+     "woodpecker","god","goddess","spirit","ghost","witch","saint",
+     "rite","ritual","custom","feast","winter","snow","thunder","rain",
+     "hearth","stove","kitchen","house","home","garden","tree","flower",
+     "herb","moon","sky","star","tide","river","lake","sea","shore",
+     "island","forest","mountain","valley","well","door","chair","coin",
      "key","bell","lamp","candle","bread","salt","honey","milk",
-     "egg"}),
+     "egg","gate","staircase","wedding","funeral"}),
+    ("pollinations", {"harbor","town","village","road","ferry","keeper",
+     "market","lighthouse","bridge","trail","camp"}),
 ]
+ROUTER_WHY = {
+    "kilo": "an institution, record, system, or disputed idea \u2014 the Scholar\u2019s desk",
+    "ollama": "a creature, custom, rite, or household thing \u2014 the Witness\u2019s round",
+    "pollinations": "a person, place, or encounter to go looking for \u2014 the Correspondent\u2019s job",
+}
 
-def route_subject(slug):
-    """Deterministic router: same subject, same authority."""
-    parts = slug.split("-")
-    for writer, words in ROUTER_RULES:
-        if any(w in words for w in parts):
-            return writer
-    return "pollinations"
+def _fold_token(w):
+    # Router v2 plural-folding, mirrors index.html foldToken exactly.
+    if len(w) > 3 and w.endswith("ies"):
+        return w[:-3] + "y"
+    if re.search(r"(sses|xes|zes|ches|shes)$", w):
+        return w[:-2]
+    if len(w) > 2 and w.endswith("s") and not w.endswith("ss"):
+        return w[:-1]
+    return w
+
+def route_subject(slug, with_why=False):
+    """Deterministic router v2: same subject, same authority.
+    Whole-token match after plural-folding; count, then head word,
+    then rule order; honest fallback. Vectors in index.html."""
+    parts = [w for w in slug.split("-") if w]
+    folded = [_fold_token(w) for w in parts]
+    hits = []
+    for order, (writer, words) in enumerate(ROUTER_RULES):
+        matched = []
+        for i, w in enumerate(folded):
+            if w == "law" and i > 0 and parts[i - 1] == "in":
+                continue  # mother-in-law is not a court
+            if w in words and parts[i] not in matched:
+                matched.append(parts[i])
+        if matched:
+            hits.append((writer, words, matched, order))
+    if not hits:
+        why = "no rule claimed it \u2014 the Correspondent takes what nobody claimed"
+        return ("pollinations", why) if with_why else "pollinations"
+    of_at = parts.index("of") if "of" in parts else -1
+    head = _fold_token(parts[of_at - 1] if of_at > 0 else parts[-1])
+    hits.sort(key=lambda h: (-len(h[2]), head not in h[1], h[3]))
+    writer, _words, matched, _order = hits[0]
+    why = f"\u201c{matched[0]}\u201d \u2014 {ROUTER_WHY[writer]}"
+    return (writer, why) if with_why else writer
 
 def angle_for(slug, writer):
     return (WRITER_VOICES[writer][5],)
@@ -1185,7 +1289,7 @@ def upgrade_deterministic(count, delay=46, attempts=2, use_ollama=False):
     count. Circuit breaker stops the pass on a day-limit."""
     archive = load_archive()
     cands = [(e.get('pressed', ''), slug) for slug, e in archive['entries'].items()
-             if e.get('writer', 'deterministic') in ('deterministic', 'deterministic-v2')]
+             if e.get('writer', 'deterministic') in ('deterministic', 'deterministic-v2', 'deterministic-v3')]
     cands.sort()
     done = 0
     for _, slug in cands:
@@ -1196,9 +1300,18 @@ def upgrade_deterministic(count, delay=46, attempts=2, use_ollama=False):
             continue
         old = json.loads(jf.read_text())
         hint = (old.get('hints') or [None])[0]
-        entry = (ollama_entry(slug, old.get('origin', 'crawl'), hint)
-                 if use_ollama else None)
-        if entry is None:
+        # Router-respecting upgrade (2026-12-25): only the assigned
+        # authority rewrites a deterministic entry. Mahtig subjects
+        # wait for an Ollama pass instead of being upgraded by
+        # Houston by default.
+        routed = route_subject(slug)
+        if routed == 'ollama':
+            if not use_ollama:
+                continue
+            entry = ollama_entry(slug, old.get('origin', 'crawl'), hint)
+        elif routed == 'kilo':
+            entry = kilo_entry(slug, old.get('origin', 'crawl'), hint)
+        else:
             entry = pollinations_entry(slug, old.get('origin', 'crawl'), hint,
                                        delay=delay, attempts=attempts)
         if entry is None:
@@ -1257,19 +1370,33 @@ def excerpt_of(entry, limit=220):
         text = text[:limit].rsplit(" ", 1)[0] + "…"
     return text
 
+WRITER_LINES = {
+    "kilo": "Magister Taurineaux (Kilo AI Gateway)",
+    "kilo-browser": "Magister Taurineaux (Kilo AI Gateway)",
+    "horde": "Magister Taurineaux (AI Horde)",
+    "horde-browser": "Magister Taurineaux (AI Horde)",
+    "ollama": "Brother Mahtig (Ollama, the house model on the OptiPlex)",
+    "ollama-browser": "Brother Mahtig (Ollama, the house model on the OptiPlex)",
+    "pollinations": "Houston Carson (Pollinations, the free model)",
+    "pollinations-browser": "Houston Carson (Pollinations, the free model)",
+    "deterministic": "the deterministic press",
+    "deterministic-v2": "the deterministic press",
+    "deterministic-v3": "the deterministic press",
+    "deterministic-browser": "the deterministic press",
+}
+
 def writer_line(entry):
+    """Honest byline for every writer value. Unknown writers print
+    raw — never collapsed to the deterministic press (a model entry
+    must not masquerade as fallback machinery, or vice versa)."""
     w = str(entry.get('writer', ''))
+    line = WRITER_LINES.get(w, w or 'the deterministic press')
     if entry.get('scribe'):
-        if w.startswith('pollinations'):
-            return f"{entry['scribe']} (Pollinations, the free model)"
-        if w == 'ollama':
-            return f"{entry['scribe']} (Ollama, the house model on the OptiPlex)"
-        return entry['scribe']
-    if w == 'ollama':
-        return f"Ollama ({entry.get('model', 'house model')}) on the OptiPlex"
-    if w.startswith('pollinations'):
-        return 'Pollinations, the free model'
-    return 'the deterministic press'
+        lane = line[line.index('(') + 1:-1] if '(' in line else line
+        return f"{entry['scribe']} ({lane})"
+    if w.startswith('ollama') and entry.get('model'):
+        return f"{line} \u2014 {entry['model']}"
+    return line
 
 def world_meta_line(entry):
     w = entry.get('world')
@@ -1762,12 +1889,8 @@ def issue_draft_entry(issue_body, slug, origin, hint=None):
             l = slugify(str(raw))
             if l != slug and l not in links:
                 links.append(l)
-        links = links[:3]
-        for l in invent_terms(slug):
-            if len(links) >= 3:
-                break
-            if l not in links:
-                links.append(l)
+        links = links[:3]  # no forced linked terms: only what the
+        # account itself named (2026-12-25 simplification law)
         return {
             "slug": slug, "title": titleize(slug),
             "label": "INVENTION — NEVER RECORD",
@@ -1798,7 +1921,8 @@ def press(archive, slug, origin, hint=None, use_pollinations=True, delay=46, att
         elif routed == "kilo" and use_pollinations:
             entry = kilo_entry(slug, origin, hint)
     if entry is None:
-        entry = deterministic_entry(slug, origin, hint)
+        entry = deterministic_entry(slug, origin, hint,
+                                    writer=route_subject(slug))
     if 'world' not in entry:
         parent = None; parent_region = None
         inbound = [x for x, e in archive['entries'].items() if slug in e.get('links', [])]
@@ -1820,6 +1944,11 @@ def press(archive, slug, origin, hint=None, use_pollinations=True, delay=46, att
     return entry
 
 def retrofit_terms():
+    """RETIRED 2026-12-25: forced three-linked-terms law repealed.
+    Kept only as a guard so the flag cannot rewrite the archive."""
+    print("retrofit-terms is retired: no forced linked terms. "
+          "Pressed entries stand as pressed.")
+    return 0
     """Bring every pressed entry under the three-linked-terms law:
     links become the three terms the entry invents, and a Doors left
     ajar paragraph names them in the text if they are not already
