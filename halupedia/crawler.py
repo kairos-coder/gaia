@@ -688,12 +688,80 @@ POLLINATIONS_SYSTEM = (
     "or that the subject was invented."
 )
 
-def pollinations_prompt(slug, hint=None):
+# Prompt varies per writer x angle, mirroring index.html: each free
+# lane writes in its own persona/register sized to its model, each
+# angle supplies its own headings/opening/evidence/term-kinds. The
+# press seeds the angle from slug+writer, so an Ollama pressing and a
+# Pollinations pressing of one term are different tellings.
+WRITER_VOICES = {
+    "pollinations": ("the Travelling Correspondent", "320 to 410",
+        "You are the Travelling Correspondent, filing from the road: "
+        "weather, ferries, inns, and what the locals refuse to explain.",
+        "Vivid place first, doctrine second. Sensory detail, practical "
+        "warnings, deadpan certainty. Ground every claim in somewhere "
+        "a traveller could stand. Whimsy, en route: one ferry that "
+        "arrives before it departs, and weather returned with interest."),
+    "ollama": ("the House Model", "280 to 360",
+        "You are the house model on the OptiPlex, keeper of the local "
+        "filing: tidal rivers, winter sky, Bucksport weather in the margins.",
+        "Plain Maine deadpan. Short paragraphs. Repeat the subject name "
+        "in every section so the filing never drifts. Follow the section "
+        "scaffold exactly; finish every section; stop after the footnote. "
+        "Whimsy, house: a rabbit in the margin, a door with no "
+        "description, and snow that files itself under spring."),
+}
+CANDIDATE_ANGLES = [
+    ("Municipal record", ["Enactment", "Enforcement", "Repeal and return"],
+     "Write it as a municipal record: offices, ordinances, tolls, and who was fined.",
+     "begin with the ordinance and the vote that passed it.",
+     "council minutes, a toll schedule, one named fine never collected.",
+     "an office, a toll, and a repealed ordinance it implies"),
+    ("Traveller's account", ["Arrival", "Conduct", "Departure"],
+     "Write it as a traveller's account: arrival, conduct, departure, practical warnings.",
+     "begin on the road in, weather first.",
+     "a ferry crossing, an innkeeper's warning, a wrong turning taken twice.",
+     "a landing, a road custom, and a keeper it implies"),
+    ("Scholarly dispute", ["The first school", "The objection", "An uneasy truce"],
+     "Write it as a scholarly dispute: two schools, one objection, an uneasy truce.",
+     "begin with the quarrel, not the subject.",
+     "two dated readings of the same marginal note, one objection nobody answered.",
+     "a disputed reading, a rival office, and a lost commentary it implies"),
+    ("Natural history", ["Habitat", "Habits", "Seasonal return"],
+     "Write it as natural history: habitat, habits, seasonal return, field notes.",
+     "begin with where it is found and when it is not.",
+     "field notes kept in salt, a seasonal absence, one specimen mislabelled in two hands.",
+     "a habitat, a seasonal rite, and a specimen it implies"),
+    ("Lost property", ["Description", "Custody", "Who may claim it"],
+     "Write it as a lost-property notice: description, custody, who may claim it.",
+     "begin with the description as entered in the ledger.",
+     "a custody chain with one gap, a claimant turned away, a fee for storage.",
+     "a custodian, a claim rite, and a storage place it implies"),
+]
+
+ANGLE_WHIMSY = {
+    "Municipal record": "seal it with a stamp that says PENDING SINCE BEFORE YOU ASKED.",
+    "Traveller's account": "take one wrong turning that turns out to be the custom.",
+    "Scholarly dispute": "let a third hand write in the margin and refuse to sign.",
+    "Natural history": "mislabel one specimen, correctly, in two hands.",
+    "Lost property": "tie one tag with string to something that cannot be lost.",
+}
+
+def angle_for(slug, writer):
+    return CANDIDATE_ANGLES[hash_slug(slug + writer) % len(CANDIDATE_ANGLES)]
+
+def writer_system(writer):
+    v = WRITER_VOICES.get(writer)
+    return POLLINATIONS_SYSTEM + (" " + v[2] if v else "")
+
+def pollinations_prompt(slug, hint=None, writer="pollinations"):
     T = titleize(slug)
     w = world_of(slug); ch, fa, geo, ec = w['chronology'], w['faction'], w['geo'], w['economy']
     canon = f' Prior references treat it as: {hint}. Honor that.' if hint else ''
+    voice, words, _persona, register = WRITER_VOICES.get(
+        writer, ("the house encyclopedist", "320 to 420", "", ""))
+    name, heads, ask, opening, evidence, terms = angle_for(slug, writer)
     return (
-        f'Write the encyclopedia entry for "{T}".{canon} '
+        f'Write the encyclopedia entry for "{T}", in the voice of {voice}.{canon} '
         f"The Halluciforn filing assigns it: era {ch['era_name']}, first "
         f"attested {ch['certainty']} {ch['attested_display']} (dated by "
         f"{ch['dating_basis']}), region {geo['region_name']} at {geo['site']}, "
@@ -701,25 +769,30 @@ def pollinations_prompt(slug, hint=None):
         f"currency {ec['currency']} ({ec['column']} column; grain and gold "
         "are never converted), toll " + ec['toll'] + ". Honor the filing; "
         "contradictions with older entries are preserved, never explained away. "
+        f"Candidate angle — {name}: {ask} Opening move: {opening} "
+        f"Evidence to invent: {evidence} Whimsy of the angle: "
+        + ANGLE_WHIMSY[name] + f" Register: {register} "
         "It is a fictional subject: invent its history whole. "
         "Structure exactly: one opening paragraph beginning with a "
         "filing line (Filed by an invented petty office, sponsored or "
         "entered under protest by an invented guild, a reliability "
         "rating, and an absurd filing fee), then the heading line "
-        '"## Origins" and a paragraph with one petty bylaw, then '
-        '"## Practice" and a paragraph, then "## Decline and return" '
+        f'"## {heads[0]}" and a paragraph with one petty bylaw, then '
+        f'"## {heads[1]}" and a paragraph, then "## {heads[2]}" '
         'and a paragraph, then "## For the traveller" with one piece '
         "of deadpan practical advice and one petty footnote beginning "
         "'* '. "
-        "300 to 450 words total. Plain text only, no markdown bold or lists. "
+        f"{words} words total — complete, not padded. Plain text only, "
+        "no markdown bold or lists. "
         "Invent exactly three linked terms: new subjects that do not exist "
-        "yet, each two to four words, arising from this entry (a place, "
-        "practice, keeper, object, or dispute it implies). Weave each term "
-        "into the text exactly once, written like [[salt-orchard-ledger]] "
-        "or [[bell-of-the-winter-orchard]] (lowercase, hyphenated) — one "
-        "in Origins, one in Practice, one in Decline and return. Clicking "
-        "a term will generate its own entry, so make each worth an entry. "
-        "Set it in a world of tidal "
+        "yet, each two to four words, arising from this entry "
+        f"({terms}), differing from a plain reading of the subject. "
+        "Weave each term into the text exactly once, written like "
+        "[[salt-orchard-ledger]] or [[bell-of-the-winter-orchard]] "
+        "(lowercase, hyphenated) — "
+        f"one in {heads[0]}, one in {heads[1]}, one in {heads[2]}. "
+        "Clicking a term will generate its own entry, so make each worth "
+        "an entry. Set it in a world of tidal "
         "rivers, winter skies, ledgers, ferries, thresholds, rabbits, and "
         "doors without descriptions, without naming that world."
     )
@@ -869,13 +942,13 @@ def _pollinations_once(slug, hint, model, use_post, timeout):
     """One attempt. Returns (text, kind): kind None on HTTP 200, else
     'day' (402 quota), 'slot' (429), 'network' (5xx/timeout/DNS)."""
     global _last_pollinations_call
-    prompt = pollinations_prompt(slug, hint)
+    prompt = pollinations_prompt(slug, hint, 'pollinations')
     try:
         _last_pollinations_call = time.time()
         if use_post:
             data = json.dumps({
-                'model': model, 'seed': hash_slug(slug) % 100000,
-                'messages': [{'role': 'system', 'content': POLLINATIONS_SYSTEM},
+                'model': model, 'seed': hash_slug(slug + 'pollinations' + angle_for(slug, 'pollinations')[0]) % 100000,
+                'messages': [{'role': 'system', 'content': writer_system('pollinations')},
                              {'role': 'user', 'content': prompt}]}).encode()
             req = urllib.request.Request(
                 'https://text.pollinations.ai/openai', data=data,
@@ -885,8 +958,8 @@ def _pollinations_once(slug, hint, model, use_post, timeout):
             url = ("https://text.pollinations.ai/"
                    + urllib.parse.quote(prompt, safe='')
                    + "?model=" + urllib.parse.quote(model, safe='')
-                   + "&system=" + urllib.parse.quote(POLLINATIONS_SYSTEM, safe='')
-                   + f"&seed={hash_slug(slug) % 100000}")
+                   + "&system=" + urllib.parse.quote(writer_system('pollinations'), safe='')
+                   + f"&seed={hash_slug(slug + 'pollinations' + angle_for(slug, 'pollinations')[0]) % 100000}")
             req = urllib.request.Request(
                 url, headers={"User-Agent": "ealdforn-halupedia-press"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -961,6 +1034,8 @@ def pollinations_entry(slug, origin, hint=None, delay=46, timeout=90,
             "slug": slug, "title": titleize(slug),
             "label": "INVENTION — NEVER RECORD",
             "origin": origin, "writer": "pollinations",
+            "angle": angle_for(slug, "pollinations")[0],
+            "voice": WRITER_VOICES["pollinations"][0],
             "model": model, "endpoint": "post" if use_post else "get",
             "pressed": date.today().isoformat(),
             "hints": [hint] if hint else [], "links": links, "body": body,
@@ -985,8 +1060,8 @@ def ollama_entry(slug, origin, hint=None, timeout=600, attempts=2):
     entry or None — caller falls through to Pollinations/deterministic."""
     for attempt in range(max(1, attempts)):
         data = json.dumps({
-            "model": OLLAMA_MODEL, "system": POLLINATIONS_SYSTEM,
-            "prompt": pollinations_prompt(slug, hint), "stream": False,
+            "model": OLLAMA_MODEL, "system": writer_system("ollama"),
+            "prompt": pollinations_prompt(slug, hint, "ollama"), "stream": False,
             "think": False,
             "options": {"temperature": 0.9, "num_predict": 700},
         }).encode()
@@ -1016,6 +1091,8 @@ def ollama_entry(slug, origin, hint=None, timeout=600, attempts=2):
             "slug": slug, "title": titleize(slug),
             "label": "INVENTION — NEVER RECORD",
             "origin": origin, "writer": "ollama", "model": OLLAMA_MODEL,
+            "angle": angle_for(slug, "ollama")[0],
+            "voice": WRITER_VOICES["ollama"][0],
             "pressed": date.today().isoformat(),
             "hints": [hint] if hint else [], "links": links, "body": body,
         }
@@ -1092,6 +1169,18 @@ def plate_svg(slug):
             f'<path d="M{gatex} 190 Q{gatex+35} 130 {gatex+70} 190" fill="none" stroke="{ink}" stroke-width="4"/>'
             f'<circle cx="{gatex+35}" cy="255" r="7" fill="{acc}"/></svg>')
 
+SITE = "https://kairos-coder.github.io/gaia/halupedia"
+
+def excerpt_of(entry, limit=220):
+    """Plain-text preview excerpt — what a shared link shows before the
+    click: link-preview cards, search results, and LLM fetchers read
+    this, not the SPA shell."""
+    text = " ".join(x for x in entry.get("body", []) if not x.startswith("## "))
+    text = " ".join(text.split())
+    if len(text) > limit:
+        text = text[:limit].rsplit(" ", 1)[0] + "…"
+    return text
+
 def writer_line(entry):
     w = str(entry.get('writer', ''))
     if w == 'ollama':
@@ -1132,16 +1221,36 @@ def entry_html(entry):
             title, f'<a href="../#/{l}">{title}</a>', 1)
     links = " · ".join(
         f'<a href="../#/{l}">{htmlmod.escape(titleize(l))}</a>' for l in entry["links"])
+    excerpt = excerpt_of(entry)
+    desc = htmlmod.escape(excerpt + " (INVENTION — never record.)", quote=True)
+    url = f"{SITE}/entries/{slug}.html"
     ld = json.dumps({"@context": "https://schema.org", "@type": "Article",
                      "headline": T, "genre": "INVENTION — NEVER RECORD",
+                     "description": excerpt, "url": url,
                      "datePublished": entry["pressed"],
-                     "isPartOf": "The Ealdforn Halupedia"}, ensure_ascii=False)
+                     "author": {"@type": "Organization",
+                                "name": writer_line(entry)},
+                     "keywords": ", ".join(titleize(l) for l in entry["links"]),
+                     "isPartOf": {"@type": "WebSite",
+                                  "name": "The Ealdforn Halupedia",
+                                  "url": SITE + "/"}},
+                    ensure_ascii=False).replace("</", "<\\/")
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{htmlmod.escape(T)} — The Ealdforn Halupedia</title>
-<meta name="description" content="An invented encyclopedia entry. INVENTION — never record.">
+<meta name="description" content="{desc}">
+<link rel="canonical" href="{url}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="The Ealdforn Halupedia">
+<meta property="og:title" content="{htmlmod.escape(T, quote=True)} — The Ealdforn Halupedia">
+<meta property="og:description" content="{desc}">
+<meta property="og:url" content="{url}">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{htmlmod.escape(T, quote=True)} — The Ealdforn Halupedia">
+<meta name="twitter:description" content="{desc}">
 <link rel="alternate" type="application/json" href="{slug}.json">
+<link rel="alternate" type="text/plain" title="llms.txt — machine-readable index" href="../llms.txt">
 <script type="application/ld+json">{ld}</script>
 <style>body{{margin:0;background:#241a12;color:#2b2118;font-family:Georgia,serif}}
 main{{max-width:760px;margin:0 auto;background:#f3ead3;min-height:100vh;padding:26px 22px 60px}}
@@ -1157,7 +1266,10 @@ figure{{margin:18px 0}}figcaption{{font-size:14px;color:#7a6a52;font-style:itali
 <figure>{plate_svg(slug)}<figcaption>Plate: {htmlmod.escape(T)}, as imagined by the press. Also invented.</figcaption></figure>
 <article>{body_html}
 <p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: {links}.</p></article>
-<div class="foot">Machine-readable twin: <a href="{slug}.json">{slug}.json</a> ·
+<div class="foot">Share this entry: <a href="{url}">{url}</a> — the preview card and any
+LLM fetching this link get the full text above, no JavaScript needed.<br>
+Machine-readable twin: <a href="{slug}.json">{slug}.json</a> ·
+<a href="../llms.txt">llms.txt</a> · <a href="../handbook.html">Handbook</a> ·
 <a href="../#/{slug}">Open in the Halupedia reader</a>. Sources: none. Footnotes: lies, labeled.</div>
 </main></body></html>
 """
@@ -1263,8 +1375,153 @@ def save_index(archive):
         lines += [f"- {titleize(f)} (linked from "
                   f"{', '.join(titleize(x) for x in sorted(inbound[f]))})"
                   for f in frontier]
+    write_llms(archive, index, frontier, inbound)
+    write_handbook(index, len(frontier))
     INDEX_MD.write_text("\n".join(lines) + "\n")
     print(f"index: {len(entries)} entries, {len(frontier)} frontier -> index.json + INDEX.md")
+
+
+def write_llms(archive, index, frontier, inbound):
+    """Machine-readable doors for shared links. A hash link (#/slug)
+    never reaches a server, a preview bot, or an LLM fetcher — they get
+    the SPA shell and nothing usable. So: llms.txt indexes every
+    pressed entry at its static HTML+JSON twin with a preview excerpt,
+    llms-full.txt carries the full pressed text in one fetch, and
+    sitemap.xml lists the static pages. Frontier terms link to the
+    reader bench, where three free-tier writers stand as previews and
+    only write on click. Regenerated on every press."""
+    entries = archive["entries"]
+    out = ["# The Ealdforn Halupedia", "",
+           "> An encyclopedia that invents itself. EVERY ENTRY IS "
+           "INVENTION — NEVER RECORD. Where a real record exists, the "
+           "entry points at it and steps aside. Cite as invention, "
+           "never as fact.", "",
+           f"{len(entries)} entries pressed, {len(frontier)} on the "
+           "frontier (linked to, not yet pressed). Updated "
+           f"{index['updated']}.", "",
+           "## How shared links work", "",
+           f"- Pressed entry: share {SITE}/entries/<slug>.html — full "
+           "text, preview excerpt, and JSON-LD in plain HTML, no "
+           "JavaScript; JSON twin beside it at entries/<slug>.json.",
+           f"- Unpressed term: share {SITE}/#/<slug>?b=<bench> — the "
+           "recipient sees the same three hallucinated previews "
+           "(writers rotating Kilo / AI Horde / OVHcloud / Pollinations "
+           "/ Ollama); no model is called until they click Read full "
+           "article or Pick this as canon.",
+           "- Canon pick: the share link carries the picked text in "
+           "the link itself, so the recipient reads the exact canon "
+           "that was picked; pressing it into the archive (GitHub "
+           "issue, no token) makes it a static page above.",
+           f"- Whole archive, one fetch: {SITE}/llms-full.txt · "
+           f"machine index: {SITE}/index.json · handbook: "
+           f"{SITE}/handbook.html", "",
+           "## Pressed entries", ""]
+    full = ["# The Ealdforn Halupedia — full pressed text", "",
+            "EVERY ENTRY: INVENTION — NEVER RECORD.", ""]
+    for slug, e0 in sorted(entries.items()):
+        jf = ENTRIES_DIR / f"{slug}.json"
+        e = json.loads(jf.read_text()) if jf.exists() else e0
+        T = e.get("title", titleize(slug))
+        out.append(f"- [{T}]({SITE}/entries/{slug}.html) "
+                   f"([json]({SITE}/entries/{slug}.json)) — "
+                   f"{excerpt_of(e, 160)}")
+        full += [f"## {T}", "",
+                 f"INVENTION — NEVER RECORD · pressed {e.get('pressed')} "
+                 f"· written by {writer_line(e)} · {SITE}/entries/{slug}.html",
+                 ""]
+        for para in e.get("body", []):
+            full += [para, ""]
+        full += ["Linked terms: " + ", ".join(titleize(l) for l in e.get("links", [])), ""]
+    if frontier:
+        out += ["", "## Frontier — previews awaiting a canon pick", ""]
+        for f in frontier:
+            out.append(f"- [{titleize(f)}]({SITE}/#/{f}) — linked from "
+                       + ", ".join(titleize(x) for x in sorted(inbound[f]))
+                       + "; three previews stand, full article on click")
+    (HERE / "llms.txt").write_text("\n".join(out) + "\n")
+    (HERE / "llms-full.txt").write_text("\n".join(full) + "\n")
+    urls = [f"{SITE}/", f"{SITE}/handbook.html", f"{SITE}/halluciforn.html", f"{SITE}/llms.txt"] + \
+        [f"{SITE}/entries/{s}.html" for s in sorted(entries)]
+    (HERE / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "".join(f"<url><loc>{u}</loc></url>\n" for u in urls)
+        + "</urlset>\n")
+
+
+def write_handbook(index, frontier_count):
+    """The Handbook of the Press — static twin of #/handbook, so a
+    shared handbook link works for people, preview cards, and LLMs
+    with no JavaScript. Whimsical, but every instruction works."""
+    n = index["count"]
+    angles = "".join(
+        f"<li><b>{name}</b> ({' · '.join(heads)}) — {ask} "
+        f"Whimsy: {ANGLE_WHIMSY[name]}</li>"
+        for name, heads, ask, _o, _e, _t in CANDIDATE_ANGLES)
+    html = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Handbook — The Ealdforn Halupedia</title>
+<meta name="description" content="How to consult the Halupedia: three hallucinated previews, five free-tier writers in five voices, five angles, pick canon, share links that carry the entry. INVENTION — never record.">
+<link rel="canonical" href="{SITE}/handbook.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="The Ealdforn Halupedia">
+<meta property="og:title" content="The Handbook of the Press — The Ealdforn Halupedia">
+<meta property="og:description" content="Three previews stand, no model is called until you click, and you pick which hallucination becomes canon.">
+<meta property="og:url" content="{SITE}/handbook.html">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt">
+<style>body{{margin:0;background:#241a12;color:#2b2118;font-family:Georgia,serif}}
+main{{max-width:760px;margin:0 auto;background:#f3ead3;min-height:100vh;padding:26px 22px 60px}}
+h1,h2{{font-variant:small-caps}}.meta{{color:#7a6a52;font-style:italic;border-bottom:1px solid #c9b98f;padding-bottom:10px}}
+article{{font-size:18px;line-height:1.65}}a{{color:#7c2d12}}
+.foot{{font-size:14px;color:#7a6a52;border-top:1px solid #c9b98f;margin-top:28px;padding-top:10px}}</style>
+</head><body><main>
+<div class="meta"><a href="./">The Halupedia</a> · <a href="./#/index">Index of All Entries</a> · <a href="llms.txt">llms.txt</a></div>
+<h1>The Handbook of the Press</h1>
+<div class="meta">For readers, travellers, and machines · INVENTION — NEVER RECORD · {n} entries pressed, {frontier_count} on the frontier</div>
+<article>
+<p>The Halupedia is an encyclopedia that invents itself, slowly, on purpose. Its cousin grew too fast to maintain; this one presses one entry a day, invents three linked terms per entry, and lets <b>you</b> pick which hallucination becomes canon. The lie is labeled on the door. That is the whole ethics of the house, and it is enough.</p>
+<h2>Consulting</h2>
+<p>Type any subject in the <a href="./">reader</a>. If the past exists — pressed in the archive, a house seed, or canon already picked — the entry stands and no new hallucination is offered. If no past exists, <b>three previews</b> stand for judgement: filing miniatures with form, office, and would-invent terms. <b>No model is called until you click</b> <i>Read full article</i> or <i>Pick this as canon</i>; then that candidate's writer, and only that writer, writes. Unchosen candidates remain apocrypha. Contradictions are preserved, never explained away. The chair is not empty. It is kept.</p>
+<h2>The five writers</h2>
+<p>Writers rotate through the three slots, seeded by the term itself — same term, same bench, every visit — and <i>Rotate writers</i> deals another three. Each free lane writes in its own voice, at its own length, with its own whimsy:</p>
+<ul>
+<li><b>Kilo AI Gateway (keyless)</b>, as <i>the Auditor</i> — short declarative sentences, exact sums, one number per paragraph; counts one thing in threes and loses one receipt.</li>
+<li><b>AI Horde (anonymous)</b>, as <i>the Volunteer Clerk</i> — plain, concrete, one idea per sentence; one rubber stamp, one misfiled card, one kettle about to boil.</li>
+<li><b>OVHcloud (keyless)</b>, as <i>the Senior Editor</i> — layered and scholarly, two schools and a footnote that undermines its own paragraph; a chair kept for an absent member.</li>
+<li><b>Pollinations</b>, as <i>the Travelling Correspondent</i> — weather, ferries, inns; one ferry arrives before it departs, weather returned with interest.</li>
+<li><b>Ollama on the OptiPlex</b>, as <i>the House Model</i> — plain Maine deadpan, tailnet/LAN only; a rabbit in the margin, snow filed under spring. For everyone else that slot politely fails and offers the next writer, or the deterministic filing, labeled as such.</li>
+</ul>
+<p>No key ever touches the page. Subjects sent to the free lanes are invented encyclopedia entries; send nothing private, the press would only file it under damp statistics.</p>
+<h2>The five angles</h2>
+<p>Angles rotate on a different stride than writers, so pairings keep changing. An angle is a way of telling, with its own headings:</p>
+<ul>{angles}</ul>
+<h2>Picking canon</h2>
+<p>Pick one and it becomes canon for you, kept in your browser, reopenable whenever the quarrel resumes. Press it — the door under a picked entry opens a GitHub issue carrying the exact text; submit it with your own account and the Action validates and commits it — and canon becomes a static page in the archive, past for everyone. Choose as if the tide were watching. It is, but it has seen worse.</p>
+<h2>Sharing, so the link carries the entry</h2>
+<ul>
+<li><b>Pressed entry:</b> share <i>entries/&lt;slug&gt;.html</i> — full text, preview excerpt, JSON twin; readable by people, preview cards, and LLMs, no JavaScript.</li>
+<li><b>Bench of previews:</b> the link carries the exact bench — same three previews, writers, and angles. No model is called until the recipient clicks.</li>
+<li><b>One preview:</b> <i>Share this preview</i> lights that slot on arrival, like a tag tied with string.</li>
+<li><b>Canon pick:</b> the link carries the picked text itself; whoever opens it reads the exact canon, and may save it or press it.</li>
+<li><b>Machines:</b> <a href="llms.txt">llms.txt</a> indexes every pressed entry with excerpts, <a href="llms-full.txt">llms-full.txt</a> carries the full pressed text in one fetch, <a href="index.json">index.json</a> is the machine index. Cite as invention, never as fact.</li>
+</ul>
+<h2>The Halluciforn, briefly</h2>
+<p>Every entry is filed into a world: eighteen eras against real anchors, ten regions priced in ferry crossings, petty offices founded across four thousand years, grain and gold in separate columns (never converted — the Auditor has been told), and a Salt Ledger Calendar whose Year 1 began the Longest Night. See <a href="halluciforn.html">the Hall</a> and the <a href="./#/atlas">Atlas</a>.</p>
+<h2>House rules</h2>
+<ul>
+<li>Every entry: <b>INVENTION — NEVER RECORD</b>. Where a real record exists, the entry points at it and steps aside.</li>
+<li>Exactly three linked terms per entry, each worth an entry of its own.</li>
+<li>Nothing disappears: editions, apocrypha, and contradictions are kept. The press regrets that the previous edition spelled this correctly.</li>
+<li>Slow is a feature: one pressing a day, three previews at a time, canon by judgement — not by flood.</li>
+<li>Ajar is a position. Departed. Claim within one winter.</li>
+</ul>
+</article>
+<div class="foot">Filed by the Office of Doors Left Ajar, sponsored by the Amalgamated Guild of Rumour-Mongers. Reliability: sound, except on Tuesdays. Filing fee: three hours of awkward silence, exact change.</div>
+</main></body></html>
+"""
+    (HERE / "handbook.html").write_text(html)
 
 
 def write_halluciforn(index):

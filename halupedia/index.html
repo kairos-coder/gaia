@@ -3,6 +3,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Ealdforn Halupedia — an encyclopedia that invents itself</title>
 <meta name="description" content="Every link leads to an entry that does not exist yet. Click, and the press invents it — labeled INVENTION, never record.">
+<link rel="canonical" href="https://kairos-coder.github.io/gaia/halupedia/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="The Ealdforn Halupedia">
+<meta property="og:title" content="The Ealdforn Halupedia — an encyclopedia that invents itself">
+<meta property="og:description" content="Type a term, three hallucinated entry previews stand, pick which becomes canon. INVENTION, never record.">
+<meta property="og:url" content="https://kairos-coder.github.io/gaia/halupedia/">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="text/plain" title="llms.txt — machine-readable index of every pressed entry" href="llms.txt">
+<link rel="alternate" type="application/json" title="Index of All Entries" href="index.json">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"The Ealdforn Halupedia","url":"https://kairos-coder.github.io/gaia/halupedia/","description":"An encyclopedia that invents itself. Every entry INVENTION, never record. Pressed entries stand as static pages under entries/<slug>.html with JSON twins; llms.txt indexes them all for machines.","genre":"INVENTION — NEVER RECORD"}</script>
 <style>
 :root{--paper:#f3ead3;--paper2:#eadfc2;--ink:#2b2118;--mut:#7a6a52;--acc:#7c2d12;--gold:#b8860b;--line:#c9b98f}
 *{box-sizing:border-box}body{margin:0;background:#241a12;color:var(--ink);font-family:Georgia,'Times New Roman',serif}
@@ -87,6 +97,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <button id="rand" class="ghost">Random entry</button>
 <button id="reg" class="ghost">Index of All Entries</button>
 <button id="hall" class="ghost">The Halluciforn</button>
+<button id="hand" class="ghost">Handbook</button>
 <button id="pol" class="ghost" title="Pollinations free model writes searched entries; deterministic press is the fallback">Pollinations: on</button>
 </nav>
 <div class="seeds" id="seeds"></div>
@@ -583,7 +594,42 @@ function generateEntry(slug,salt){
    submits it with their own account and the Action commits it; no token
    is ever exposed in the browser. crawler.py mirrors this contract. */
 const POL_SYSTEM="You are the house encyclopedist of the Ealdforn Halupedia, an invented encyclopedia. Everything you write is fiction and will be labeled INVENTION - NEVER RECORD. Write deadpan, in the register of a 19th-century scholarly encyclopedia that is completely certain about things that never happened. Never claim anything is real, never cite real sources, never break character, never mention that you are an AI or that the subject was invented.";
-const polPrompt=(slug,hint)=>{const w=worldOf(slug),ch=w.chronology;return `Write the encyclopedia entry for "${titleize(slug)}".${hint?` Prior references treat it as: ${hint}. Honor that.`:''} The Halluciforn filing assigns it: era ${ch.era_name}, first attested ${ch.certainty} ${ch.attested_display} (dated by ${ch.dating_basis}), region ${w.geo.region_name} at ${w.geo.site}, filed by ${w.faction.office_name} ${w.faction.stance_name} ${w.faction.guild_name}, currency ${w.economy.currency} (${w.economy.column} column; grain and gold are never converted), toll ${w.economy.toll}. Honor the filing; contradictions preserved, never explained away. It is a fictional subject: invent its history whole. Structure exactly: one opening paragraph beginning with a filing line (Filed by an invented petty office, sponsored or entered under protest by an invented guild, a reliability rating, and an absurd filing fee), then the heading line "## Origins" and a paragraph with one petty bylaw, then "## Practice" and a paragraph, then "## Decline and return" and a paragraph, then "## For the traveller" with one piece of deadpan practical advice and one petty footnote beginning "* ". 320 to 420 words total — complete, not padded. Plain text only, no markdown bold or lists. Invent exactly three linked terms: new subjects that do not exist yet, each two to four words, arising from this entry (a place, practice, keeper, object, or dispute it implies). Weave each term into the text exactly once, written like [[salt-orchard-ledger]] or [[bell-of-the-winter-orchard]] (lowercase, hyphenated) — one in Origins, one in Practice, one in Decline and return. Clicking a term will generate its own entry, so make each worth an entry. Set it in a world of tidal rivers, winter skies, ledgers, ferries, thresholds, rabbits, and doors without descriptions, without naming that world.`};
+/* Prompt varies per writer x angle. The three candidates must not read
+   like one model in three hats: each free lane writes in its own
+   persona/register, sized to its model (small volunteer/house models
+   get a stricter scaffold and shorter target; the 70B lane gets the
+   layered contradictions), and each angle supplies its own headings,
+   opening move, evidence, and linked-term kinds. Same filing, same
+   three-term law, same INVENTION label — different tellings, which is
+   the point of picking canon. */
+const WRITER_VOICES={
+ 'kilo-browser':{voice:'the Auditor',words:'330 to 420',whimsy:'Whimsy, audited: count one thing in threes, charge one fee in an impossible currency, and let a receipt be lost exactly once.',
+  persona:'You are the Auditor of the petty offices: precise, dry, fond of tolls, dates, fees, and cross-references that settle nothing.',
+  register:'Short declarative sentences. Exact sums, exact years, no lyrical drift. Every paragraph carries one number.',
+  guard:'Do not use lists or tables; keep the audit in prose.'},
+ 'horde-browser':{voice:'the Volunteer Clerk',words:'260 to 340',whimsy:'Whimsy, stamped: one rubber stamp, one misfiled card, and one kettle that is always just about to boil.',
+  persona:'You are a volunteer clerk copying the entry by lamplight: plain, concrete, a little earnest.',
+  register:'Simple sentences, concrete nouns, one idea per sentence. Name people, places, and objects; avoid nested clauses and abstraction.',
+  guard:'Follow the section scaffold exactly. Short paragraphs. If unsure, invent something small and specific rather than something grand.'},
+ 'ovh-browser':{voice:'the Senior Editor',words:'380 to 460',whimsy:'Whimsy, senior: one footnote that politely contradicts its own paragraph, and a chair kept for an absent member.',
+  persona:'You are the Senior Editor, who has read every contradictory filing and believes all of them.',
+  register:'Layered, scholarly, quietly absurd: two schools, a marginal objection, a footnote that undermines the paragraph above it.',
+  guard:'Let one contradiction stand unresolved and say so plainly.'},
+ 'pollinations-browser':{voice:'the Travelling Correspondent',words:'320 to 410',whimsy:'Whimsy, en route: one ferry that arrives before it departs, and weather returned with interest.',
+  persona:'You are the Travelling Correspondent, filing from the road: weather, ferries, inns, and what the locals refuse to explain.',
+  register:'Vivid place first, doctrine second. Sensory detail, practical warnings, deadpan certainty.',
+  guard:'Ground every claim in somewhere a traveller could stand.'},
+ 'ollama-browser':{voice:'the House Model',words:'280 to 360',whimsy:'Whimsy, house: a rabbit in the margin, a door with no description, and snow that files itself under spring.',
+  persona:'You are the house model on the OptiPlex, keeper of the local filing: tidal rivers, winter sky, Bucksport weather in the margins.',
+  register:'Plain Maine deadpan. Short paragraphs. Repeat the subject name in every section so the filing never drifts.',
+  guard:'Follow the section scaffold exactly; finish every section; stop after the footnote.'}};
+const polSystem=writer=>POL_SYSTEM+' '+((WRITER_VOICES[writer]||{}).persona||'');
+const polPrompt=(slug,hint,opts)=>{
+  opts=opts||{};const w=worldOf(slug),ch=w.chronology;
+  const v=WRITER_VOICES[opts.writer]||{voice:'the house encyclopedist',words:'320 to 420',register:'',guard:''};
+  const a=opts.angle||null;
+  const heads=a?a.heads:['Origins','Practice','Decline and return'];
+  return `Write the encyclopedia entry for "${titleize(slug)}", in the voice of ${v.voice}.${hint?` Prior references treat it as: ${hint}. Honor that.`:''} The Halluciforn filing assigns it: era ${ch.era_name}, first attested ${ch.certainty} ${ch.attested_display} (dated by ${ch.dating_basis}), region ${w.geo.region_name} at ${w.geo.site}, filed by ${w.faction.office_name} ${w.faction.stance_name} ${w.faction.guild_name}, currency ${w.economy.currency} (${w.economy.column} column; grain and gold are never converted), toll ${w.economy.toll}. Honor the filing; contradictions preserved, never explained away.${opts.form?` File it as a ${opts.form}, reliability and fee as in the preview filing, under a different petty office than the other candidates would use.`:''}${a?` Candidate angle — ${a.name}: ${a.ask} Opening move: ${a.opening} Evidence to invent: ${a.evidence} Whimsy of the angle: ${a.whimsy||''}`:''} Register: ${v.register} ${v.whimsy||''} ${v.guard} It is a fictional subject: invent its history whole. Structure exactly: one opening paragraph beginning with a filing line (Filed by an invented petty office, sponsored or entered under protest by an invented guild, a reliability rating, and an absurd filing fee), then the heading line "## ${heads[0]}" and a paragraph with one petty bylaw, then "## ${heads[1]}" and a paragraph, then "## ${heads[2]}" and a paragraph, then "## For the traveller" with one piece of deadpan practical advice and one petty footnote beginning "* ". ${v.words} words total — complete, not padded. Plain text only, no markdown bold or lists. Invent exactly three linked terms: new subjects that do not exist yet, each two to four words, arising from this entry${a?` (${a.terms})`:' (a place, practice, keeper, object, or dispute it implies)'}, differing from a plain reading of the subject. Weave each term into the text exactly once, written like [[salt-orchard-ledger]] or [[bell-of-the-winter-orchard]] (lowercase, hyphenated) — one in ${heads[0]}, one in ${heads[1]}, one in ${heads[2]}. Clicking a term will generate its own entry, so make each worth an entry. Set it in a world of tidal rivers, winter skies, ledgers, ferries, thresholds, rabbits, and doors without descriptions, without naming that world.`};
 function parsePollinations(text,slug){
   if(!text)return null;
   text=text.trim();
@@ -728,7 +774,7 @@ const OLLAMA_ENDPOINTS=[
  'http://192.168.1.52:11434',
  'http://127.0.0.1:11434'];
 const OLLAMA_MODEL='llama3.2:3b';
-async function fetchOllama(slug,hint){
+async function fetchOllama(slug,hint,opts){
   let lastErr=null;
   for(const base of OLLAMA_ENDPOINTS){
     try{
@@ -739,16 +785,16 @@ async function fetchOllama(slug,hint){
       try{
         const r=await fetch(base+'/api/generate',{method:'POST',signal:ctl.signal,
           headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({model:OLLAMA_MODEL,system:POL_SYSTEM,
-            prompt:polPrompt(slug,hint),stream:false,think:false,
-            options:{temperature:0.82,num_predict:620}})});
+          body:JSON.stringify({model:OLLAMA_MODEL,system:polSystem('ollama-browser'),
+            prompt:polPrompt(slug,hint,{...opts,writer:'ollama-browser'}),stream:false,think:false,
+            options:{temperature:Math.max(0.6,Math.min(1.05,0.82+((opts&&opts.angle&&opts.angle.temp)||0))),num_predict:620}})});
         if(!r.ok)throw new Error('ollama HTTP '+r.status);
         const j=await r.json();
         const text=(j.response||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim();
         const draft=parsePollinations(text,slug)||salvagePollinations(text,slug);
         if(!draft)throw new Error('ollama reply unusable');
         const all=store.get('halu-pollinations',{});
-        all[slug]={...draft,writer:'ollama-browser',model:OLLAMA_MODEL,endpoint:base,
+        all[slug]={...draft,writer:'ollama-browser',model:OLLAMA_MODEL,endpoint:base,angle:opts&&opts.angle?opts.angle.name:null,form:opts&&opts.form||null,voice:WRITER_VOICES['ollama-browser'].voice,
           when:new Date().toISOString().slice(0,10),at:Date.now()};
         const keys=Object.keys(all).sort((a,b)=>(all[a].at||0)-(all[b].at||0));
         while(keys.length>40)delete all[keys.shift()];
@@ -789,7 +835,7 @@ const KEYLESS_PROVIDERS=[
   model:null,modelsUrl:'https://oai.aihorde.net/v1/models',
   prefer:['koboldcpp/Llama-3.2-3B-Instruct','koboldcpp/gemma-4-E4B-it','koboldcpp/L3-8B-Stheno-v3.4-Q4_K_M'],
   headers:{'Authorization':'Bearer 0000000000'},timeout:180000,max:900,temp:0.8}];
-async function fetchKeyless(prov,slug,hint){
+async function fetchKeyless(prov,slug,hint,opts){
   let model=prov.model;
   if(!model){
     const mr=await fetch(prov.modelsUrl,{headers:prov.headers});
@@ -805,15 +851,15 @@ async function fetchKeyless(prov,slug,hint){
   try{
     const r=await fetch(prov.url,{method:'POST',signal:ctl.signal,
       headers:{'Content-Type':'application/json',...prov.headers},
-      body:JSON.stringify({model,max_tokens:prov.max,temperature:prov.temp||0.85,
-        messages:[{role:'system',content:POL_SYSTEM},{role:'user',content:polPrompt(slug,hint)}]})});
+      body:JSON.stringify({model,max_tokens:prov.max,temperature:Math.max(0.6,Math.min(1.1,(prov.temp||0.85)+((opts&&opts.angle&&opts.angle.temp)||0))),
+        messages:[{role:'system',content:polSystem(prov.id)},{role:'user',content:polPrompt(slug,hint,{...opts,writer:prov.id})}]})});
     if(!r.ok)throw new Error(prov.name+' HTTP '+r.status);
     const j=await r.json();
     const text=(j.choices?.[0]?.message?.content||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim();
     const draft=parsePollinations(text,slug)||salvagePollinations(text,slug);
     if(!draft)throw new Error(prov.name+' reply unusable');
     const all=store.get('halu-pollinations',{});
-    all[slug]={...draft,writer:prov.id,model:j.model||model,endpoint:prov.url,
+    all[slug]={...draft,writer:prov.id,model:j.model||model,endpoint:prov.url,angle:opts&&opts.angle?opts.angle.name:null,form:opts&&opts.form||null,voice:(WRITER_VOICES[prov.id]||{}).voice||null,
       when:new Date().toISOString().slice(0,10),at:Date.now()};
     const keys=Object.keys(all).sort((a,b)=>(all[a].at||0)-(all[b].at||0));
     while(keys.length>40)delete all[keys.shift()];
@@ -825,7 +871,7 @@ const WRITER_NAMES={'ollama-browser':'Ollama on the OptiPlex','ovh-browser':'OVH
  'kilo-browser':'Kilo AI Gateway (keyless)','horde-browser':'AI Horde (anonymous)',
  'pollinations-browser':'Pollinations','deterministic-browser':'the deterministic press (chosen)'};
 
-async function fetchPollinations(slug,hint,attempt){
+async function fetchPollinations(slug,hint,attempt,opts){
   const model=polModels()[0];
   const usePost=(attempt||0)%2===1; /* queued retries alternate GET/POST */
   const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),60000);
@@ -835,10 +881,10 @@ async function fetchPollinations(slug,hint,attempt){
     if(usePost){
       r=await fetch('https://text.pollinations.ai/openai',{method:'POST',signal:ctl.signal,
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({model,messages:[{role:'system',content:POL_SYSTEM},{role:'user',content:polPrompt(slug,hint)}],seed:hash(slug+(hint||''))%100000})});
+        body:JSON.stringify({model,messages:[{role:'system',content:polSystem('pollinations-browser')},{role:'user',content:polPrompt(slug,hint,{...opts,writer:'pollinations-browser'})}],seed:hash(slug+'pollinations-browser'+((opts&&opts.angle&&opts.angle.name)||'')+(hint||''))%100000})});
     }else{
-      const url='https://text.pollinations.ai/'+encodeURIComponent(polPrompt(slug,hint))
-        +'?model='+encodeURIComponent(model)+'&system='+encodeURIComponent(POL_SYSTEM)+'&seed='+(hash(slug+(hint||''))%100000);
+      const url='https://text.pollinations.ai/'+encodeURIComponent(polPrompt(slug,hint,{...opts,writer:'pollinations-browser'}))
+        +'?model='+encodeURIComponent(model)+'&system='+encodeURIComponent(polSystem('pollinations-browser'))+'&seed='+(hash(slug+'pollinations-browser'+((opts&&opts.angle&&opts.angle.name)||'')+(hint||''))%100000);
       r=await fetch(url,{signal:ctl.signal});
     }
     const raw=await r.text();
@@ -850,7 +896,7 @@ async function fetchPollinations(slug,hint,attempt){
     const draft=parsePollinations(text,slug)||salvagePollinations(text,slug);
     if(!draft){const e=new Error('unusable reply');e.kind='unusable';throw e}
     const all=store.get('halu-pollinations',{});
-    all[slug]={...draft,writer:'pollinations-browser',model,endpoint:usePost?'post':'get',when:new Date().toISOString().slice(0,10),at:Date.now()};
+    all[slug]={...draft,writer:'pollinations-browser',model,endpoint:usePost?'post':'get',angle:opts&&opts.angle?opts.angle.name:null,form:opts&&opts.form||null,voice:WRITER_VOICES['pollinations-browser'].voice,when:new Date().toISOString().slice(0,10),at:Date.now()};
     const keys=Object.keys(all).sort((a,b)=>(all[a].at||0)-(all[b].at||0));
     while(keys.length>40)delete all[keys.shift()]; /* draft cache cap, oldest out */
     store.set('halu-pollinations',all);storeCand(slug,all[slug]);
@@ -894,14 +940,14 @@ function draftHtml(slug,draft){
     if(p.startsWith('## ')){const[h,...rest]=p.split('\n');return `<h3>${esc(h.slice(3))}</h3><p>${esc(rest.join(' '))}</p>`}
     return `<p>${esc(p)}</p>`}).join('');
   return linkifyTerms(paras,draft.links)+`<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: ${draft.links.map(link).join(' · ')}.</p>
-  <div class="foot">Written by ${esc(WRITER_NAMES[draft.writer]||'Pollinations')} (${esc(draft.model||'openai-fast')})${draft.salvaged?', salvaged from a partial reply':''}, from your search — a browser draft, kept in this browser. Press it below and this exact text enters the archive. Sources: none. Footnotes: lies, labeled.</div>`;
+  <div class="foot">Written by ${esc(WRITER_NAMES[draft.writer]||'Pollinations')} (${esc(draft.model||'openai-fast')})${draft.voice?' as '+esc(draft.voice):''}${draft.angle?', '+esc(draft.angle.toLowerCase()):''}${draft.salvaged?', salvaged from a partial reply':''}, from your search — a browser draft, kept in this browser. Press it below and this exact text enters the archive. Sources: none. Footnotes: lies, labeled.</div>`;
 }
 function pressDoor(slug,draft){
   const title=encodeURIComponent('halupedia: '+titleize(slug));
   let issue='Press "'+titleize(slug)+'" into the Halupedia archive. The crawler will write it (Pollinations, deterministic fallback), label it INVENTION, and follow its links.';
   if(draft){
     const packet={protocol:'HALUPEDIA-POLLINATIONS-1',slug,title:titleize(slug),
-      writer:draft.writer||'pollinations-browser',model:draft.model||null,label:'INVENTION — NEVER RECORD',
+      writer:draft.writer||'pollinations-browser',model:draft.model||null,angle:draft.angle||null,voice:draft.voice||null,label:'INVENTION — NEVER RECORD',
       links:draft.links,body:draft.body};
     issue='Press "'+titleize(slug)+'" into the Halupedia archive. The draft below was written by '+(WRITER_NAMES[draft.writer]||'Pollinations')+' in the reader\'s browser; the Action validates it and commits this exact text, labeled INVENTION, then follows its cross-links.\n\n```json\n'
       +JSON.stringify(packet,null,1)+'\n```';
@@ -966,15 +1012,37 @@ const WRITER_ROTATION=[
  {id:'ovh-browser',blurb:'OVHcloud AI Endpoints, anonymous lane'},
  {id:'pollinations-browser',blurb:'Pollinations, the classic free model'},
  {id:'ollama-browser',blurb:'Ollama on the OptiPlex, tailnet/LAN only — Matthew only'}];
-const rotationShift=slug=>(store.get('halu-rotation',{}))[slug]||0;
+let shareState={bench:null,slot:null,packet:null,slug:null};
+const rotationShift=slug=>(shareState.bench!=null&&shareState.slug===slug)
+  ?shareState.bench:((store.get('halu-rotation',{}))[slug]||0);
 /* Five candidate angles, rotated on a different stride than the writers
    so writer+angle pairings keep changing across terms and rotations. */
 const CANDIDATE_ANGLES=[
- {name:'Municipal record',ask:'Write it as a municipal record: offices, ordinances, tolls, and who was fined.'},
- {name:"Traveller's account",ask:'Write it as a traveller\'s account: arrival, conduct, departure, practical warnings.'},
- {name:'Scholarly dispute',ask:'Write it as a scholarly dispute: two schools, one objection, an uneasy truce.'},
- {name:'Natural history',ask:'Write it as natural history: habitat, habits, seasonal return, field notes.'},
- {name:'Lost property',ask:'Write it as a lost-property notice: description, custody, who may claim it.'}];
+ {name:'Municipal record',heads:['Enactment','Enforcement','Repeal and return'],temp:-0.05,
+  ask:'Write it as a municipal record: offices, ordinances, tolls, and who was fined.',
+  opening:'begin with the ordinance and the vote that passed it.',
+  evidence:'council minutes, a toll schedule, one named fine never collected.',
+  terms:'an office, a toll, and a repealed ordinance it implies',whimsy:'seal it with a stamp that says PENDING SINCE BEFORE YOU ASKED.'},
+ {name:"Traveller's account",heads:['Arrival','Conduct','Departure'],temp:0.05,
+  ask:'Write it as a traveller\'s account: arrival, conduct, departure, practical warnings.',
+  opening:'begin on the road in, weather first.',
+  evidence:'a ferry crossing, an innkeeper\'s warning, a wrong turning taken twice.',
+  terms:'a landing, a road custom, and a keeper it implies',whimsy:'take one wrong turning that turns out to be the custom.'},
+ {name:'Scholarly dispute',heads:['The first school','The objection','An uneasy truce'],temp:0,
+  ask:'Write it as a scholarly dispute: two schools, one objection, an uneasy truce.',
+  opening:'begin with the quarrel, not the subject.',
+  evidence:'two dated readings of the same marginal note, one objection nobody answered.',
+  terms:'a disputed reading, a rival office, and a lost commentary it implies',whimsy:'let a third hand write in the margin and refuse to sign.'},
+ {name:'Natural history',heads:['Habitat','Habits','Seasonal return'],temp:0.08,
+  ask:'Write it as natural history: habitat, habits, seasonal return, field notes.',
+  opening:'begin with where it is found and when it is not.',
+  evidence:'field notes kept in salt, a seasonal absence, one specimen mislabelled in two hands.',
+  terms:'a habitat, a seasonal rite, and a specimen it implies',whimsy:'mislabel one specimen, correctly, in two hands.'},
+ {name:'Lost property',heads:['Description','Custody','Who may claim it'],temp:0.03,
+  ask:'Write it as a lost-property notice: description, custody, who may claim it.',
+  opening:'begin with the description as entered in the ledger.',
+  evidence:'a custody chain with one gap, a claimant turned away, a fee for storage.',
+  terms:'a custodian, a claim rite, and a storage place it implies',whimsy:'tie one tag with string to something that cannot be lost.'}];
 function candidates(slug,draft){
   const cached=candDrafts(slug);
   const off=(hash(slug)+rotationShift(slug))%WRITER_ROTATION.length;
@@ -997,16 +1065,17 @@ function candidates(slug,draft){
       html:have?draftHtml(slug,have):null,mini,ready:!!have};
   });
 }
-async function fetchWriterById(writer,slug,hint){
-  if(writer==='ollama-browser')return fetchOllama(slug,hint);
-  if(writer==='pollinations-browser')return fetchPollinations(slug,hint,0);
-  const prov=KEYLESS_PROVIDERS.find(p=>p.id===writer);
-  if(!prov)throw new Error('unknown writer '+writer);
-  return fetchKeyless(prov,slug,hint);
+async function fetchWriterById(cand,slug,hint){
+  const opts={writer:cand.writer,angle:cand.angle,form:cand.mini&&cand.mini.form};
+  if(cand.writer==='ollama-browser')return fetchOllama(slug,hint,opts);
+  if(cand.writer==='pollinations-browser')return fetchPollinations(slug,hint,0,opts);
+  const prov=KEYLESS_PROVIDERS.find(p=>p.id===cand.writer);
+  if(!prov)throw new Error('unknown writer '+cand.writer);
+  return fetchKeyless(prov,slug,hint,opts);
 }
 function pickCanon(slug,cand){
   const all=store.get('halu-canon',{});
-  all[slug]={id:cand.id,writer:cand.writer,model:cand.model,body:cand.body,links:cand.links,
+  all[slug]={id:cand.id,writer:cand.writer,model:cand.model,body:cand.body,links:cand.links,angle:cand.angle?cand.angle.name:null,voice:cand.voice||(WRITER_VOICES[cand.writer]||{}).voice||null,
     when:new Date().toISOString().slice(0,10)};
   store.set('halu-canon',all);render(slug);
 }
@@ -1014,7 +1083,7 @@ function slotHtml(slug,c,i){
   const preview=c.ready?previewOf(c)
     :previewOf({html:c.mini.html})+'<p class="terms">Preview filing only · form: '+esc(c.mini.form)
       +' · would invent: '+c.mini.links.map(l=>esc(titleize(l))).join(' · ')
-      +'<br>The full article is written by <b>'+esc(WRITER_NAMES[c.writer])+'</b> when you click. No model has been called yet.</p>';
+      +'<br>The full article is written by <b>'+esc(WRITER_NAMES[c.writer])+'</b> as '+esc((WRITER_VOICES[c.writer]||{}).voice||'the house encyclopedist')+', '+(c.angle?esc(c.angle.name.toLowerCase()):'plain filing')+', when you click. No model has been called yet.</p>';
   return '<section class="slot s'+i+'" id="slot'+i+'"><div class="slot-head">'
     +'<span class="slot-num">'+['I','II','III'][i]+'</span><h3>'+esc(WRITER_NAMES[c.writer])+'</h3>'
     +(c.angle?'<span class="chip">'+esc(c.angle.name)+'</span>':'')
@@ -1024,10 +1093,11 @@ function slotHtml(slug,c,i){
     +'<div id="full'+i+'" hidden>'+(c.html||'')+'</div>'
     +'<p id="slotmsg'+i+'" class="sub"></p>'
     +'<div class="slot-actions"><button class="ghost" data-read="'+i+'">Read full article</button>'
-    +'<button data-pick="'+i+'">Pick this as canon</button></div></section>';
+    +'<button data-pick="'+i+'">Pick this as canon</button>'
+    +'<button class="ghost" data-sharecand="'+i+'">Share this preview</button></div></section>';
 }
 function bindCandidates(slug,candList,hint){
-  const angle=c=>' Candidate angle: '+(c.angle?c.angle.ask:'')+' File it as a '+c.mini.form+', reliability and fee as in the preview filing; a different office than the other candidates would use. Make its three linked terms differ from a plain reading of the subject.';
+
   async function ensureFull(i){
     const c=candList[i];
     if(c.ready)return c;
@@ -1042,10 +1112,10 @@ function bindCandidates(slug,candList,hint){
     tick();const ticker=setInterval(tick,1000);
     document.querySelectorAll('#slot'+i+' .slot-actions button').forEach(b=>b.disabled=true);
     try{
-      const draft=await fetchWriterById(c.writer,slug,(hint||'')+angle(c));
+      const draft=await fetchWriterById(c,slug,hint);
       clearInterval(ticker);
       if(candList[i]!==c)return c; /* reader escaped to deterministic; draft is cached */
-      c.model=draft.model;c.body=draft.body;c.links=draft.links;
+      c.model=draft.model;c.body=draft.body;c.links=draft.links;c.voice=draft.voice;c.form=draft.form;
       c.html=draftHtml(slug,draft);c.ready=true;
       const sec=$('#slot'+i);if(sec){sec.outerHTML=slotHtml(slug,c,i);bindCandidates(slug,candList,hint)}
       return c;
@@ -1063,7 +1133,7 @@ function bindCandidates(slug,candList,hint){
       if(nb)nb.onclick=()=>{c.writer=next.id;c.blurb=next.blurb;c.id=next.id+'-'+i;
         c.label='Candidate '+['I','II','III'][i]+' — '+WRITER_NAMES[next.id];
         const have=candDrafts(slug)[next.id];
-        if(have){c.model=have.model;c.body=have.body;c.links=have.links;c.html=draftHtml(slug,have);c.ready=true}
+        if(have){c.model=have.model;c.body=have.body;c.links=have.links;c.voice=have.voice;c.html=draftHtml(slug,have);c.ready=true}
         const sec=$('#slot'+i);if(sec){sec.outerHTML=slotHtml(slug,c,i);bindCandidates(slug,candList,hint)}};
       const db=document.querySelector('[data-detfall="'+i+'"]');
       if(db)db.onclick=()=>{candList[i]={id:'det'+i,slot:i,writer:'deterministic-browser',angle:c.angle,
@@ -1096,6 +1166,69 @@ function previewOf(c){
   return (filing?'<div class="canon">'+esc(filing)+'</div>':'')+'<p>'+esc(text)+'</p>';
 }
 
+
+/* Shared links that carry usable info.
+   A bare #/slug hash never reaches a server, a preview bot, or an LLM
+   fetcher, and the bench rotation / canon pick lived only in this
+   browser's localStorage — a recipient saw a different bench and no
+   canon. So the share link carries the state:
+   - pressed entry  -> entries/<slug>.html (full static text + excerpt
+     preview card + JSON twin; machines need no JavaScript)
+   - bench          -> #/<slug>?b=<rotation> (same three previews,
+     same writers/angles; free-tier LLMs write only on their click)
+   - one candidate  -> ?b=<rotation>&c=<slot> (bench, that slot lit)
+   - canon pick     -> #/<slug>?p=<packet> (the picked text itself,
+     base64url in the link; recipient reads the exact canon, can save
+     it as their canon or press it into the archive as a static page) */
+const b64u=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)))
+  .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u=s=>new TextDecoder().decode(Uint8Array.from(
+  atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)));
+function shareBase(){return location.origin+location.pathname.replace(/index\.html$/,'')}
+function shareUrl(slug,kind,cand){
+  const base=shareBase();
+  if(kind==='pressed')return base+'entries/'+slug+'.html';
+  if(kind==='canon'&&cand){
+    const packet={v:1,w:cand.writer,m:cand.model||null,l:cand.links||[],a:cand.angle&&cand.angle.name?cand.angle.name:(cand.angle||null),voice:cand.voice||null,
+      when:cand.when||new Date().toISOString().slice(0,10),body:cand.body||null};
+    let enc=b64u(JSON.stringify(packet));
+    if(enc.length>3400){packet.body=null;
+      packet.x=(cand.body||[]).join(' ').slice(0,420);enc=b64u(JSON.stringify(packet))}
+    return base+'#/'+slug+'?p='+enc;
+  }
+  let u=base+'#/'+slug+'?b='+rotationShift(slug);
+  if(kind==='candidate'&&cand)u+='&c='+cand.slot;
+  return u;
+}
+async function copyShare(url,btn){
+  const done=()=>{if(btn){const o=btn.textContent;btn.textContent='Link copied — it carries the entry';setTimeout(()=>btn.textContent=o,2600)}};
+  if(navigator.share){try{await navigator.share({url});return}catch(e){if(e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(url);done()}
+  catch(e){const ta=document.createElement('textarea');ta.value=url;document.body.appendChild(ta);
+    ta.select();try{document.execCommand('copy');done()}catch(_){prompt('Copy the share link:',url)}ta.remove()}
+}
+function shareDoor(slug,kind,cand,note){
+  return '<div class="canon"><button class="ghost" data-share="'+kind+'">Share this '+
+    (kind==='pressed'?'entry':kind==='canon'?'canon':'bench of previews')+'</button> '+
+    '<span class="sub">'+note+'</span></div>';
+}
+function bindShare(slug,candList,pick){
+  document.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>{
+    const kind=b.dataset.share;
+    copyShare(shareUrl(slug,kind,kind==='canon'?pick:null),b)});
+  document.querySelectorAll('[data-sharecand]').forEach(b=>b.onclick=()=>{
+    const c=candList&&candList[+b.dataset.sharecand];
+    if(c)copyShare(shareUrl(slug,'candidate',c),b)});
+}
+function setPreviewMeta(title,desc,url){
+  document.title=title;
+  const set=(sel,attr,val)=>{const el=document.querySelector(sel);if(el)el.setAttribute(attr,val)};
+  set('meta[name="description"]','content',desc);
+  set('meta[property="og:title"]','content',title);
+  set('meta[property="og:description"]','content',desc);
+  set('meta[property="og:url"]','content',url);
+}
+
 async function render(slug){
   slug=slugify(slug);
   const reg=store.get('halu-register',[]); if(!reg.includes(slug)){reg.push(slug);store.set('halu-register',reg)}
@@ -1103,20 +1236,31 @@ async function render(slug){
   const seed=SEEDS[slug];
   let g=seed?{T:seed.t,prior:[],html:seed.body+`<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: ${inventTerms(slug).map(link).join(' · ')}.</p>`+'<div class="foot">Seed entry of the house. Still invention — the record lives elsewhere and is linked where it exists.</div>'}:generateEntry(slug);
   let pressed=false,draft=null;
-  if(!seed){
-    try{const r=await fetch('entries/'+slug+'.json');if(r.ok){const e=await r.json();g={T:e.title,prior:e.hints||[],html:pressedHtml(e)};pressed=true}}catch(e){}
-  }
-  let candList=null,pick=null;
+  try{const r=await fetch('entries/'+slug+'.json');
+    if(r.ok){const e=await r.json();pressed=true;
+      if(!seed)g={T:e.title,prior:e.hints||[],html:pressedHtml(e)}}}catch(e){}
+  let candList=null,pick=null,sharedPacket=null;
   if(!seed&&!pressed){
     draft=polDraft(slug);pick=canonPick(slug);
-    if(pick){g={T:titleize(slug),prior:g.prior,html:draftHtml(slug,pick)};draft=pick}
+    if(shareState.packet&&shareState.slug===slug&&shareState.packet.body){
+      sharedPacket={writer:shareState.packet.w,model:shareState.packet.m,angle:shareState.packet.a||null,voice:shareState.packet.voice||null,
+        links:shareState.packet.l||[],body:shareState.packet.body,
+        when:shareState.packet.when||''};
+      pick=sharedPacket;draft=sharedPacket;
+      g={T:titleize(slug),prior:g.prior,html:draftHtml(slug,pick)};
+    }
+    else if(pick){g={T:titleize(slug),prior:g.prior,html:draftHtml(slug,pick)};draft=pick}
     else candList=candidates(slug,draft);
   }
   document.title=g.T+' — The Ealdforn Halupedia';
   $('#main').innerHTML=`<article><h2>${g.T}</h2><div class="meta">From the Halupedia, the encyclopedia that invents itself · <b>INVENTION</b>${pressed?' · <b>PRESSED IN ARCHIVE — THE PAST EXISTS</b>':pick?' · <b>CANON, AS PICKED '+esc(pick.when)+'</b>':candList?' · <b>THREE CANDIDATES — PICK CANON</b>':''}</div>
   ${g.prior.length?`<div class="canon"><b>Prior references — canon:</b><br>${g.prior.map(p=>'· '+esc(p)).join('<br>')}</div>`:''}
   ${candList?'<div class="bench" id="polstatus">No past exists for this subject. Three hallucinated entry <b>previews</b> stand below, their writers rotating through Kilo, AI Horde, OVHcloud, Pollinations, and Ollama on the OptiPlex. No model is called until you click — read one in full, then <b>pick one as canon</b>. The unchosen remain apocrypha; contradictions preserved. <button class="ghost" id="rotatewriters">Rotate writers</button></div>':''}
-  ${pick?'<div class="canon">Canon was picked '+esc(pick.when)+' ('+esc(WRITER_NAMES[pick.writer]||pick.writer)+'). <button class="ghost" id="reopen">Reopen the candidates</button></div>':''}
+  ${pick?'<div class="canon">Canon was picked '+esc(pick.when)+' ('+esc(WRITER_NAMES[pick.writer]||pick.writer)+').'+(sharedPacket?' This canon arrived inside the shared link — the exact text that was picked. <button class="ghost" id="savecanon">Save as my canon</button>':'')+' <button class="ghost" id="reopen">Reopen the candidates</button></div>':''}
+  ${pressed?shareDoor(slug,'pressed',null,'The link opens the static page: full text, preview excerpt, JSON twin — usable by people, preview cards, and LLMs alike.')
+    :pick?shareDoor(slug,'canon',pick,'The link carries this exact canon text; whoever opens it reads what you picked.')
+    :candList?shareDoor(slug,'bench',null,'The link carries this exact bench — same three previews and writers. No model is called until they click.')
+    :''}
   ${seed?'':worldLine(slug)}${candList?candList.map((c,i)=>slotHtml(slug,c,i)).join(''):g.html}${pressed?`<div class="canon">This entry also stands alone: <a href="entries/${slug}.html">static reader page</a> · <a href="entries/${slug}.json">JSON twin</a> — auto-generated by GitHub on every press.</div>`:''}${(!seed&&!pressed&&pick)?pressDoor(slug,draft):''}</article>
   <h3 style="font-variant:small-caps">Marginalia</h3><div id="comments"></div>
   <textarea id="ctext" rows="3" placeholder="Leave a note in the margin. Your name will be hallucinated."></textarea>
@@ -1127,7 +1271,20 @@ async function render(slug){
       'ovh-browser':'https://oai.endpoints.kepler.ai.cloud.ovh.net','pollinations-browser':'https://text.pollinations.ai'};
     candList.forEach(c=>{const o=origins[c.writer];if(o&&!document.querySelector('link[href="'+o+'"]')){
       const l=document.createElement('link');l.rel='preconnect';l.href=o;document.head.appendChild(l)}})}
-  const ro=$('#reopen');if(ro)ro.onclick=()=>{const all=store.get('halu-canon',{});delete all[slug];store.set('halu-canon',all);render(slug)};
+  bindShare(slug,candList,pick);
+  const sc=$('#savecanon');if(sc)sc.onclick=()=>{const all=store.get('halu-canon',{});
+    all[slug]={id:'shared',writer:pick.writer,model:pick.model,body:pick.body,links:pick.links,angle:pick.angle||null,voice:pick.voice||null,when:pick.when};
+    store.set('halu-canon',all);render(slug)};
+  if(candList&&shareState.slot!=null&&shareState.slug===slug){
+    const sec=$('#slot'+shareState.slot);
+    if(sec){sec.style.outline='3px solid var(--gold)';sec.scrollIntoView({block:'center'})}}
+  {const tmp=document.createElement('div');tmp.innerHTML=g.html;
+   const first=(tmp.querySelector('p')?.textContent||'').trim().slice(0,200);
+   setPreviewMeta(g.T+' — The Ealdforn Halupedia',
+     (first||'Three hallucinated previews stand; pick canon.')+' (INVENTION — never record.)',
+     shareUrl(slug,pressed?'pressed':pick?'canon':'bench',pick));}
+  const ro=$('#reopen');if(ro)ro.onclick=()=>{const all=store.get('halu-canon',{});delete all[slug];store.set('halu-canon',all);
+    if(shareState.packet){shareState.packet=null;history.replaceState(null,'','#/'+slug)}render(slug)};
   $('#cpost').onclick=()=>{
     const text=$('#ctext').value.trim(); if(!text)return;
     let me=store.get('halu-me',null);
@@ -1142,6 +1299,50 @@ function renderComments(slug){
   $('#comments').innerHTML=list.length?list.map(c=>`<div class="comment"><b>${c.name}</b> <span style="color:var(--mut);font-size:13px">@${c.user} · ${c.when}</span><br>${c.text.replace(/</g,'&lt;')}</div>`).join(''):'<p class="sub">No marginalia yet. The margin is patient.</p>';
 }
 function linksFor(slug){return inventTerms(slug)}
+
+/* The Handbook — whimsical, but every instruction in it works. */
+function handbookPage(){
+  document.title='Handbook — The Ealdforn Halupedia';
+  const writers=Object.entries(WRITER_VOICES).map(([id,v])=>
+    `<li><b>${esc(WRITER_NAMES[id])}</b>, writing as <i>${esc(v.voice)}</i> — ${esc(v.register)} ${esc(v.whimsy||'')}</li>`).join('');
+  const angles=CANDIDATE_ANGLES.map(a=>
+    `<li><b>${esc(a.name)}</b> (${a.heads.map(esc).join(' · ')}) — ${esc(a.ask)} Whimsy: ${esc(a.whimsy||'')}</li>`).join('');
+  $('#main').innerHTML=`<article><h2>The Handbook of the Press</h2>
+  <div class="meta">For readers, travellers, and machines · <b>INVENTION — NEVER RECORD</b> · static twin: <a href="handbook.html">handbook.html</a></div>
+  <p>The Halupedia is an encyclopedia that invents itself, slowly, on purpose. Its cousin grew too fast to maintain; this one presses one entry a day, invents three linked terms per entry, and lets <b>you</b> pick which hallucination becomes canon. The lie is labeled on the door. That is the whole ethics of the house, and it is enough.</p>
+  <h3>Consulting</h3>
+  <p>Type any subject above. If the past exists — pressed in the archive, a house seed, or canon you already picked — the entry stands and no new hallucination is offered. If no past exists, <b>three previews</b> stand for judgement. Previews are filing miniatures: form, office, would-invent terms. <b>No model is called until you click</b> <i>Read full article</i> or <i>Pick this as canon</i>; then that candidate's writer, and only that writer, writes. Unchosen candidates remain apocrypha. Contradictions are preserved, never explained away. The chair is not empty. It is kept.</p>
+  <h3>The five writers</h3>
+  <p>Writers rotate through the three slots, seeded by the term itself — same term, same bench, every visit — and <i>Rotate writers</i> deals another three. Each writes in its own voice, at its own length, with its own whimsy:</p>
+  <ul>${writers}</ul>
+  <p>All five are free lanes: keyless APIs and the house Ollama on the OptiPlex (tailnet/LAN, Matthew only — for everyone else that slot politely fails and offers the next writer, or the deterministic filing, labeled as such). No key ever touches this page. Subjects sent to the free lanes are invented encyclopedia entries; send nothing private, the press would only file it under damp statistics.</p>
+  <h3>The five angles</h3>
+  <p>Angles rotate on a different stride than writers, so pairings keep changing. An angle is not a topic; it is a way of telling, with its own headings:</p>
+  <ul>${angles}</ul>
+  <h3>Picking canon</h3>
+  <p>Pick one and it becomes canon <i>for you</i>, kept in your browser, reopenable whenever the quarrel resumes. Press it — the door under a picked entry opens a GitHub issue carrying the exact text, you submit it with your own account, and the Action validates and commits it — and canon becomes a static page in the archive, past for everyone. Pressing is the only way an entry stops being yours alone. Choose as if the tide were watching. It is, but it has seen worse.</p>
+  <h3>Sharing, so the link carries the entry</h3>
+  <ul>
+  <li><b>Pressed entry:</b> share its static page, <i>entries/&lt;slug&gt;.html</i> — full text, preview excerpt, and a JSON twin, readable by people, preview cards, and LLMs with no JavaScript.</li>
+  <li><b>Bench of previews:</b> the share link carries the exact bench — same three previews, same writers and angles. No model is called until the recipient clicks.</li>
+  <li><b>One preview:</b> <i>Share this preview</i> lights that slot on arrival, like a tag tied with string.</li>
+  <li><b>Canon pick:</b> the link carries the picked text itself. Whoever opens it reads the exact canon you picked, and may save it as their canon or press it into the archive.</li>
+  <li><b>Machines:</b> <a href="llms.txt">llms.txt</a> indexes every pressed entry with excerpts; <a href="llms-full.txt">llms-full.txt</a> carries the full pressed text in one fetch; <a href="index.json">index.json</a> is the machine index. Cite as invention, never as fact.</li>
+  </ul>
+  <h3>The Halluciforn, briefly</h3>
+  <p>Every entry is filed into a world: eighteen eras against real anchors, ten regions priced in ferry crossings, petty offices founded across four thousand years, grain and gold in separate columns (never converted — the Auditor has been told), and a Salt Ledger Calendar whose Year 1 began the Longest Night. <a href="#/halluciforn">The Hall</a> · <a href="#/atlas">Atlas</a> · <a href="#/chronology">Chronology</a> · <a href="#/offices">Offices</a> · <a href="#/calendar">Calendar</a> · <a href="#/index">Index of All Entries</a>.</p>
+  <h3>House rules</h3>
+  <ul>
+  <li>Every entry: <b>INVENTION — NEVER RECORD</b>. Where a real record exists, the entry points at it and steps aside.</li>
+  <li>Exactly three linked terms per entry, each worth an entry of its own. The encyclopedia grows by being read, one click at a time.</li>
+  <li>Nothing disappears. Editions, apocrypha, and contradictions are kept; the press regrets that the previous edition spelled this correctly.</li>
+  <li>Slow is a feature. One pressing a day, three previews at a time, canon by judgement — not by flood.</li>
+  <li>Ajar is a position. Departed. Claim within one winter.</li>
+  </ul>
+  <div class="foot">Filed by the Office of Doors Left Ajar, sponsored by the Amalgamated Guild of Rumour-Mongers. Reliability: sound, except on Tuesdays. Filing fee: three hours of awkward silence, exact change.</div></article>`;
+  window.scrollTo(0,0);
+}
+
 function home(){
   document.title='The Ealdforn Halupedia';
   $('#main').innerHTML=`<article><h2>An encyclopedia that invents itself</h2>
@@ -1149,6 +1350,8 @@ function home(){
   <p>Seek anything above. The press will pretend it has always existed. <b>Every entry invents three linked terms</b> — new subjects woven into its text — and consulting any one generates a subsequent entry, which invents three terms of its own. The encyclopedia grows by being read. Unlike our cousins at the original <a href="https://halupedia.com">Halupedia</a>, we label the lie on the door: <b>INVENTION, never record.</b> Where a real record exists — a rabbit, a book, a sky — the entry points at it and steps aside.</p>
   <p>Search a subject with no past and <b>three hallucinated entries</b> stand for judgement — three previews whose writers rotate through Kilo, AI Horde, OVHcloud, Pollinations, and Ollama on the OptiPlex — no model called until you click for the full article — and you <b>pick the canon</b>. If the past already exists, pressed in the archive, no new hallucination is offered. The model writes the entry from your search — a fuller invention, kept as a draft in your browser. When its free tier is spent, the deterministic press takes over and a retry joins a queue in your browser — backoff, alternate GET/POST routes, and a circuit breaker until midnight UTC if the day's free replies are gone — the <b>Petty Offices</b> file it under an invented office and guild, rate its reliability, charge an absurd filing fee, cast it as a guild charter, traveller's advisory, municipal ordinance, natural history, scholarly dispute, or lost property notice, bind it by one petty bylaw, and close with advice for the traveller and a footnote that regrets everything. Invented from the name alone, the same subject reads the same on every visit. Link-hints accumulate as canon either way. No tokens were burned in the making of this encyclopedia.</p>
   <p><b>The world has a name: <a href=\"#/halluciforn\">The Halluciforn</a></b> — eighteen eras filed against real anchors, ten regions priced in ferry crossings, petty offices founded across four thousand years, grain and gold in separate columns, and a Salt Ledger Calendar whose Year 1 began the Longest Night. <a href=\"#/chronology\">Chronology</a> · <a href=\"#/atlas\">Atlas</a> · <a href=\"#/offices\">Offices</a> · <a href=\"#/calendar\">Calendar</a>.</p>
+  <p><b>New here?</b> The <a href="#/handbook">Handbook of the Press</a> explains the bench, the writers, and how a shared link carries the entry — whimsically, but every instruction works.</p>
+  <p><b>Sharing carries the entry.</b> Every entry has a share door: a pressed entry shares its static page (full text and preview excerpt, readable by people, preview cards, and LLMs — <a href="llms.txt">llms.txt</a> indexes them all), an unpressed term shares the exact bench of three previews, and a canon pick shares the exact picked text inside the link.</p>
   <p><b>The archive grows.</b> <span id="archcount">The crawler presses one entry a day.</span> Search something unpressed and tap <i>press it into the archive</i>: that opens a GitHub issue carrying the Pollinations draft for you to submit — no token touches this page — and the Action validates it, commits that exact text to Git, and follows the cross-links it invents — so every search makes the encyclopedia larger for the next reader. Every pressed, searched, and cross-linked subject is gathered in the <a href=\"#/index\">Index of All Entries</a>, which grows with the archive.</p></article>`;
 }
 function register(){
@@ -1214,8 +1417,14 @@ $('#go').onclick=go; $('#q').addEventListener('keydown',e=>{if(e.key==='Enter')g
 $('#rand').onclick=()=>{location.hash='#/'+LINKWORDS[Math.floor(Math.random()*LINKWORDS.length)]+'-'+Math.floor(Math.random()*900+100)};
 $('#reg').onclick=()=>{location.hash='#/index'};
 const hallBtn=$('#hall');if(hallBtn)hallBtn.onclick=()=>{location.hash='#/halluciforn'};
+const handBtn=$('#hand');if(handBtn)handBtn.onclick=()=>{location.hash='#/handbook'};
 const polBtn=$('#pol');const polLabel=()=>polBtn.textContent='Pollinations: '+(polOn()?'on':'off');polLabel();
 polBtn.onclick=()=>{store.set('halu-pollinations-on',!polOn());polLabel();route()};
-function route(){const h=location.hash.replace(/^#\/?/,''); if(!h)home(); else if(h==='register'||h==='index')register(); else if(h==='halluciforn'||h==='hall')halluciforn(); else if(h==='chronology')chronologyPage(); else if(h==='atlas')atlasPage(); else if(h==='offices')officesPage(); else if(h==='calendar')calendarPage(); else render(h)}
+function route(){const raw=location.hash.replace(/^#\/?/,'');
+  const [h,qs]=raw.split('?');const q=new URLSearchParams(qs||'');
+  shareState={bench:q.has('b')?parseInt(q.get('b'),10)||0:null,
+    slot:q.has('c')?parseInt(q.get('c'),10):null,packet:null,slug:slugify(h||'')};
+  if(q.has('p')){try{shareState.packet=JSON.parse(unb64u(q.get('p')))}catch(e){shareState.packet=null}}
+  if(!h)home(); else if(h==='register'||h==='index')register(); else if(h==='halluciforn'||h==='hall')halluciforn(); else if(h==='chronology')chronologyPage(); else if(h==='atlas')atlasPage(); else if(h==='offices')officesPage(); else if(h==='calendar')calendarPage(); else if(h==='handbook')handbookPage(); else render(h)}
 addEventListener('hashchange',route); route(); polModels(); polSchedule();
 </script></body></html>
