@@ -16,7 +16,7 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"The Ealdforn Halupedia","url":"https://kairos-coder.github.io/gaia/halupedia/","description":"An encyclopedia that invents itself. Every entry INVENTION, never record. Pressed entries stand as static pages under entries/<slug>.html with JSON twins; llms.txt indexes them all for machines.","genre":"INVENTION — NEVER RECORD"}</script>
 <style>
 :root{--paper:#f3ead3;--paper2:#eadfc2;--ink:#2b2118;--mut:#7a6a52;--acc:#7c2d12;--gold:#b8860b;--line:#c9b98f}
-*{box-sizing:border-box}body{margin:0;background:#141c2e url(mural.jpg?v=1) center/cover no-repeat fixed;color:var(--ink);font-family:Georgia,'Times New Roman',serif}
+*{box-sizing:border-box}body{margin:0;background:#141c2e url(murals/mural-eye.jpg) center/cover no-repeat fixed;color:var(--ink);font-family:Georgia,'Times New Roman',serif}
 body::before{content:"";position:fixed;inset:0;background:radial-gradient(ellipse at 50% 30%,#241a1233,#140d06b8 90%);pointer-events:none;z-index:0}
 .wrap{position:relative;z-index:1;max-width:820px;margin:0 auto;background:linear-gradient(rgba(243,234,211,.965),rgba(234,223,194,.965));min-height:100vh;padding:22px 22px 60px;box-shadow:0 0 60px #000c;border-left:3px double var(--gold);border-right:3px double var(--gold)}
 .tapestry{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;background:#3a2a14;padding:5px;border:2px solid var(--gold);outline:1px solid #2b2118;margin:16px 0 4px}
@@ -25,11 +25,13 @@ body::before{content:"";position:fixed;inset:0;background:radial-gradient(ellips
 .tapestry span{position:absolute;left:0;right:0;bottom:0;padding:14px 4px 4px;font-size:11px;letter-spacing:.05em;text-align:center;color:#f3ead3;background:linear-gradient(transparent,#140d06d9);font-variant:small-caps}
 .tapestry a:hover img{filter:saturate(1.15) brightness(1.06)}
 .tapestry-cap{text-align:center;font-style:italic;color:var(--mut);font-size:13px;margin:4px 0 0}
-.mural{position:relative;margin:16px 0 4px;border:2px solid var(--gold);outline:1px solid #2b2118;line-height:0}
-.mural img{width:100%;height:auto;display:block}
-.mural a{position:absolute;top:33.2%;height:33.1%;width:14.7%}
-.mural a:nth-of-type(1){left:21.5%}.mural a:nth-of-type(2){left:36.2%}.mural a:nth-of-type(3){left:50.9%}.mural a:nth-of-type(4){left:65.6%}
-.mural a:hover{box-shadow:inset 0 0 0 2px var(--gold),inset 0 -30px 30px #140d0666}
+.mural{position:relative;margin:16px 0 4px;border:2px solid var(--gold);outline:1px solid #2b2118;line-height:0;aspect-ratio:1076/604;overflow:hidden;cursor:pointer;background:#141c2e}
+.mural img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity 1.4s ease}
+.mural img.on{opacity:1}
+.mural:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.mural-dots{position:absolute;right:10px;bottom:10px;display:flex;gap:7px;z-index:2}
+.mural-dots button{width:12px;height:12px;padding:0;border-radius:50%;border:1px solid #f3ead3;background:#140d0688;cursor:pointer}
+.mural-dots button.on{background:var(--gold)}
 @media(max-width:560px){body{background-attachment:scroll}.tapestry span{font-size:9px}}
 header{text-align:center;border-bottom:3px double var(--ink);padding-bottom:14px}
 h1{margin:4px 0;font-size:clamp(30px,7vw,52px);letter-spacing:.04em;font-variant:small-caps}
@@ -110,9 +112,32 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <div class="sub">“Comprehensive coverage of topics mainstream encyclopedias overlooked.”</div>
 <div><span class="badge">EVERY ENTRY: INVENTION — NEVER RECORD</span></div>
 </header>
-<div class="mural"><img src="mural.jpg?v=1" alt="Mosaic tapestry mural: sun, moon, owl and hare around Mategwas Harbor, Brother Mahtig, Houston Carson and Magister Taurineaux">
-<a href="#/mategwas-harbor" title="Mategwas Harbor" aria-label="Mategwas Harbor"></a><a href="handbook.html" title="Brother Mahtig" aria-label="Brother Mahtig"></a><a href="handbook.html" title="Houston Carson" aria-label="Houston Carson"></a><a href="handbook.html" title="Magister Taurineaux" aria-label="Magister Taurineaux"></a></div>
-<p class="tapestry-cap">The fables, woven into the mural — tap a tile, it is a door.</p>
+<div class="mural" id="mural" role="button" tabindex="0" aria-label="Mural wall, four mosaic murals in rotation. Activate to turn to the next mural.">
+<img class="on" src="murals/mural-eye.jpg" alt="Mosaic mural: a great eye and a black sun over saints, labyrinths and a sea serpent">
+<img src="murals/mural-beasts.jpg" alt="Mosaic mural: winged hares, a unicorn, dragons and many-eyed sea beasts" loading="lazy">
+<img src="murals/mural-map.jpg" alt="Mosaic mural: a map of invented coasts, floating islands and star compasses" loading="lazy">
+<img src="murals/mural-ruins.jpg" alt="Mosaic mural: temples and ruins among octopuses, armillary spheres and sea dragons" loading="lazy">
+<div class="mural-dots" id="muralDots"></div></div>
+<p class="tapestry-cap" id="muralCap">I. The Eye and the Black Sun — four murals turn on this wall; tap to turn it.</p>
+<script>
+(function(){var names=['I. The Eye and the Black Sun','II. The Beasts','III. The Map of Nowhere Yet','IV. The Ruins and the Sea'];
+var box=document.getElementById('mural'),imgs=box.querySelectorAll('img'),dots=document.getElementById('muralDots'),cap=document.getElementById('muralCap'),i=0,timer=null;
+var reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+names.forEach(function(n,k){var b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Show mural '+n);if(k===0)b.className='on';
+b.addEventListener('click',function(e){e.stopPropagation();show(k);restart()});dots.appendChild(b)});
+function show(k){i=(k+imgs.length)%imgs.length;
+imgs.forEach(function(im,j){im.classList.toggle('on',j===i)});
+dots.querySelectorAll('button').forEach(function(b,j){b.classList.toggle('on',j===i)});
+cap.textContent=names[i]+' — four murals turn on this wall; tap to turn it.';
+document.body.style.backgroundImage='url('+imgs[i].getAttribute('src')+')';}
+function restart(){if(timer)clearInterval(timer);if(reduced)return;
+timer=setInterval(function(){if(!document.hidden)show(i+1)},14000)}
+box.addEventListener('click',function(){show(i+1);restart()});
+box.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();show(i+1);restart()}});
+box.addEventListener('mouseenter',function(){if(timer)clearInterval(timer)});
+box.addEventListener('mouseleave',restart);
+restart();})();
+</script>
 <nav>
 <input id="q" placeholder="Seek any subject. It does not exist. Yet." aria-label="Search the Halupedia">
 <button id="go">Consult</button>

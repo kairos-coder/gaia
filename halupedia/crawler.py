@@ -1548,6 +1548,9 @@ def write_llms(archive, index, frontier, inbound):
         + "</urlset>\n")
 
 
+MURAL_ROTATE = "<script>\n(function(){var m=['murals/mural-eye.jpg','murals/mural-beasts.jpg','murals/mural-map.jpg','murals/mural-ruins.jpg'],i=0;\nm.forEach(function(s){var im=new Image();im.src=s});\nif(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;\nsetInterval(function(){if(document.hidden)return;i=(i+1)%m.length;\ndocument.body.style.backgroundImage='url('+m[i]+')'},14000);})();\n</script>\n"
+
+
 def write_handbook(index, frontier_count):
     """Static twin of #/handbook: three authorities, deterministic
     router, fourth lane Ollama rotating house models."""
@@ -1565,8 +1568,8 @@ def write_handbook(index, frontier_count):
 <meta property="og:url" content="{SITE}/handbook.html">
 <meta name="twitter:card" content="summary">
 <link rel="alternate" type="text/plain" title="llms.txt" href="llms.txt">
-<style>body{{margin:0;background:#241a12;color:#2b2118;font-family:Georgia,serif}}
-main{{max-width:760px;margin:0 auto;background:#f3ead3;min-height:100vh;padding:26px 22px 60px}}
+<style>body{{margin:0;background:#141c2e url(murals/mural-eye.jpg) center/cover no-repeat fixed;color:#2b2118;font-family:Georgia,serif}}
+main{{max-width:760px;margin:0 auto;background:rgba(243,234,211,.965);min-height:100vh;padding:26px 22px 60px}}
 h1,h2{{font-variant:small-caps}}.meta{{color:#7a6a52;font-style:italic;border-bottom:1px solid #c9b98f;padding-bottom:10px}}
 article{{font-size:18px;line-height:1.65}}a{{color:#7c2d12}}
 .foot{{font-size:14px;color:#7a6a52;border-top:1px solid #c9b98f;margin-top:28px;padding-top:10px}}</style>
@@ -1605,6 +1608,7 @@ article{{font-size:18px;line-height:1.65}}a{{color:#7c2d12}}
 <div class="foot">Filed by the Office of Doors Left Ajar. Reliability: sound, except on Tuesdays.</div>
 </main></body></html>
 """
+    html = html.replace("</body>", MURAL_ROTATE + "</body>")
     (HERE / "handbook.html").write_text(html)
 
 def write_halluciforn(index):
