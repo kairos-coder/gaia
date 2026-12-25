@@ -487,6 +487,61 @@ function salvagePollinations(text,slug){
   for(const l of inventTerms(slug)){if(three.length>=3)break;if(!three.includes(l))three.push(l)}
   return {body:body.slice(0,6),links:three,salvaged};
 }
+
+/* Ollama on the OptiPlex — Matthew-only writer. The GitHub page tries
+   the house model first: Tailscale Serve HTTPS (tailnet only, valid
+   cert, so no mixed-content block), then tailnet/LAN HTTP relays
+   (work when the page itself is served over HTTP on the tailnet/LAN,
+   e.g. Clio's Desk mirror), then localhost. Nobody off the tailnet/LAN
+   can reach any of these; Pollinations/deterministic remain fallback. */
+const OLLAMA_ENDPOINTS=[
+ 'https://kairos-coder.tail34f827.ts.net:11435',
+ 'http://100.70.252.92:11434',
+ 'http://192.168.1.52:11434',
+ 'http://127.0.0.1:11434'];
+const OLLAMA_MODEL='llama3.2:3b';
+async function fetchOllama(slug,hint){
+  let lastErr=null;
+  for(const base of OLLAMA_ENDPOINTS){
+    try{
+      const probe=new AbortController();const pt=setTimeout(()=>probe.abort(),4000);
+      const pr=await fetch(base+'/api/tags',{signal:probe.signal});clearTimeout(pt);
+      if(!pr.ok)throw new Error('probe '+pr.status);
+      const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),240000);
+      try{
+        const r=await fetch(base+'/api/generate',{method:'POST',signal:ctl.signal,
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({model:OLLAMA_MODEL,system:POL_SYSTEM,
+            prompt:polPrompt(slug,hint),stream:false,think:false,
+            options:{temperature:0.9,num_predict:700}})});
+        if(!r.ok)throw new Error('ollama HTTP '+r.status);
+        const j=await r.json();
+        const text=(j.response||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim();
+        const draft=parsePollinations(text,slug)||salvagePollinations(text,slug);
+        if(!draft)throw new Error('ollama reply unusable');
+        const all=store.get('halu-pollinations',{});
+        all[slug]={...draft,writer:'ollama-browser',model:OLLAMA_MODEL,endpoint:base,
+          when:new Date().toISOString().slice(0,10),at:Date.now()};
+        const keys=Object.keys(all).sort((a,b)=>(all[a].at||0)-(all[b].at||0));
+        while(keys.length>40)delete all[keys.shift()];
+        store.set('halu-pollinations',all);
+        return all[slug];
+      }finally{clearTimeout(timer)}
+    }catch(e){lastErr=e}
+  }
+  throw lastErr||new Error('ollama unreachable');
+}
+async function askWriter(slug,hint){
+  const box=$('#polstatus');
+  if(box)box.innerHTML='The deterministic press has set this entry. Asking <b>Ollama on the OptiPlex</b> (tailnet/LAN, Matthew only) to write a fuller one — about a minute or two…';
+  try{
+    await fetchOllama(slug,hint);
+    if(location.hash.replace(/^#\/?/,'')===slug)render(slug);
+  }catch(e){
+    if(location.hash.replace(/^#\/?/,'')===slug)askPollinations(slug,hint);
+  }
+}
+
 async function fetchPollinations(slug,hint,attempt){
   const model=polModels()[0];
   const usePost=(attempt||0)%2===1; /* queued retries alternate GET/POST */
@@ -556,16 +611,16 @@ function draftHtml(slug,draft){
     if(p.startsWith('## ')){const[h,...rest]=p.split('\n');return `<h3>${esc(h.slice(3))}</h3><p>${esc(rest.join(' '))}</p>`}
     return `<p>${esc(p)}</p>`}).join('');
   return linkifyTerms(paras,draft.links)+`<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: ${draft.links.map(link).join(' · ')}.</p>
-  <div class="foot">Written by Pollinations (${esc(draft.model||'openai-fast')}${draft.salvaged?', salvaged from a partial reply':''}), the free model, from your search — a browser draft, kept in this browser. Press it below and this exact text enters the archive. Sources: none. Footnotes: lies, labeled.</div>`;
+  <div class="foot">Written by ${draft.writer==='ollama-browser'?'Ollama ('+esc(draft.model||'llama3.2:3b')+') on the OptiPlex, over the tailnet':'Pollinations ('+esc(draft.model||'openai-fast')+'), the free model'}${draft.salvaged?', salvaged from a partial reply':''}, from your search — a browser draft, kept in this browser. Press it below and this exact text enters the archive. Sources: none. Footnotes: lies, labeled.</div>`;
 }
 function pressDoor(slug,draft){
   const title=encodeURIComponent('halupedia: '+titleize(slug));
   let issue='Press "'+titleize(slug)+'" into the Halupedia archive. The crawler will write it (Pollinations, deterministic fallback), label it INVENTION, and follow its links.';
   if(draft){
     const packet={protocol:'HALUPEDIA-POLLINATIONS-1',slug,title:titleize(slug),
-      writer:'pollinations-browser',label:'INVENTION — NEVER RECORD',
+      writer:draft.writer||'pollinations-browser',model:draft.model||null,label:'INVENTION — NEVER RECORD',
       links:draft.links,body:draft.body};
-    issue='Press "'+titleize(slug)+'" into the Halupedia archive. The draft below was written by Pollinations in the reader\'s browser; the Action validates it and commits this exact text, labeled INVENTION, then follows its cross-links.\n\n```json\n'
+    issue='Press "'+titleize(slug)+'" into the Halupedia archive. The draft below was written by '+(draft.writer==='ollama-browser'?'Ollama on the OptiPlex':'Pollinations')+' in the reader\'s browser; the Action validates it and commits this exact text, labeled INVENTION, then follows its cross-links.\n\n```json\n'
       +JSON.stringify(packet,null,1)+'\n```';
   }
   const body=encodeURIComponent(issue);
@@ -629,7 +684,7 @@ async function render(slug){
   <textarea id="ctext" rows="3" placeholder="Leave a note in the margin. Your name will be hallucinated."></textarea>
   <p><button id="cpost">Post marginalium</button></p>`;
   renderComments(slug);
-  if(!seed&&!pressed&&!draft)askPollinations(slug,g.prior[0]);
+  if(!seed&&!pressed&&!draft)askWriter(slug,g.prior[0]);
   $('#cpost').onclick=()=>{
     const text=$('#ctext').value.trim(); if(!text)return;
     let me=store.get('halu-me',null);

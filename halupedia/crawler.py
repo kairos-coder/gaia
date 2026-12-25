@@ -1161,7 +1161,11 @@ def issue_draft_entry(issue_body, slug, origin, hint=None):
         return {
             "slug": slug, "title": titleize(slug),
             "label": "INVENTION — NEVER RECORD",
-            "origin": origin, "writer": "pollinations-browser",
+            "origin": origin,
+            "writer": packet.get('writer') if packet.get('writer') in
+                      ('pollinations-browser', 'ollama-browser')
+                      else "pollinations-browser",
+            "model": packet.get('model'),
             "pressed": date.today().isoformat(),
             "hints": [hint] if hint else [], "links": links, "body": body,
         }
