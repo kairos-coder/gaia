@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Ealdforn Halupedia — an encyclopedia that invents itself</title>
 <meta name="description" content="Every link leads to an entry that does not exist yet. Click, and the press invents it — labeled INVENTION, never record.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%90%87%3C/text%3E%3C/svg%3E">
 <link rel="canonical" href="https://kairos-coder.github.io/gaia/halupedia/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="The Ealdforn Halupedia">
@@ -920,15 +921,34 @@ function salvagePollinations(text,slug,writer){
    (work when the page itself is served over HTTP on the tailnet/LAN,
    e.g. Clio's Desk mirror), then localhost. Nobody off the tailnet/LAN
    can reach any of these; Pollinations/deterministic remain fallback. */
-const OLLAMA_ENDPOINTS=[
- 'https://kairos-coder.tail34f827.ts.net:11435',
- 'http://100.70.252.92:11434',
- 'http://192.168.1.52:11434',
- 'http://127.0.0.1:11434'];
+/* Lane rest: a lane that just failed (OVH 429, Ollama DNS/mixed
+   content) rests in localStorage instead of being re-summoned on
+   every render — the browser logs every failed fetch to the
+   console, so repeat calls are repeat noise. A manual Retry tap
+   always overrides the rest. In-flight calls dedupe per
+   slug+writer so a re-render never doubles a summoning. */
+const laneRest=()=>store.get('halu-lane-rest',{});
+function laneResting(id){const u=laneRest()[id]||0;return u>Date.now()?u:0}
+function laneRestSet(id,ms){const r=laneRest();r[id]=Date.now()+ms;store.set('halu-lane-rest',r)}
+function laneRestClear(id){const r=laneRest();delete r[id];store.set('halu-lane-rest',r)}
+const INFLIGHT={};
+function dedupe(key,fn){if(INFLIGHT[key])return INFLIGHT[key];
+  const pr=fn().finally(()=>{delete INFLIGHT[key]});INFLIGHT[key]=pr;return pr}
+/* On an HTTPS page the browser blocks HTTP endpoints as mixed
+   content before they are even tried — only the Tailscale Serve
+   HTTPS name and loopback (a trustworthy origin) can answer.
+   The tailnet/LAN HTTP relays serve the HTTP mirrors only. */
+const OLLAMA_ENDPOINTS=(location.protocol==='https:'
+ ?['http://127.0.0.1:11434','https://kairos-coder.tail34f827.ts.net:11435']
+ :['http://100.70.252.92:11434','http://192.168.1.52:11434',
+   'http://127.0.0.1:11434','https://kairos-coder.tail34f827.ts.net:11435']);
 const OLLAMA_MODEL='llama3.2:3b';
 async function fetchOllama(slug,hint,opts){
-  let lastErr=null;
-  for(const base of OLLAMA_ENDPOINTS){
+  let lastErr=null;const force=opts&&opts.force;
+  const lastGood=store.get('halu-ollama-endpoint',null);
+  const eps=[...OLLAMA_ENDPOINTS].sort((a,b)=>(b===lastGood)-(a===lastGood));
+  for(const base of eps){
+    if(!force&&laneResting('ollama:'+base))continue;
     try{
       const probe=new AbortController();const pt=setTimeout(()=>probe.abort(),4000);
       const pr=await fetch(base+'/api/tags',{signal:probe.signal});clearTimeout(pt);
@@ -951,11 +971,12 @@ async function fetchOllama(slug,hint,opts){
         const keys=Object.keys(all).sort((a,b)=>(all[a].at||0)-(all[b].at||0));
         while(keys.length>40)delete all[keys.shift()];
         store.set('halu-pollinations',all);storeCand(slug,all[slug]);
+        laneRestClear('ollama:'+base);store.set('halu-ollama-endpoint',base);
         return all[slug];
       }finally{clearTimeout(timer)}
-    }catch(e){lastErr=e}
+    }catch(e){lastErr=e;laneRestSet('ollama:'+base,10*60*1000)}
   }
-  throw lastErr||new Error('ollama unreachable');
+  throw lastErr||new Error('house model out of reach from this browser (resting after a failed probe; Retry overrides)');
 }
 async function askWriter(slug,hint){
   const box=$('#polstatus');
@@ -988,6 +1009,8 @@ const KEYLESS_PROVIDERS=[
   prefer:['koboldcpp/Llama-3.2-3B-Instruct','koboldcpp/gemma-4-E4B-it','koboldcpp/L3-8B-Stheno-v3.4-Q4_K_M'],
   headers:{'Authorization':'Bearer 0000000000'},timeout:300000,temp:0.9,topP:0.95,presence:0.2}];
 async function fetchKeyless(prov,slug,hint,opts){
+  if(!(opts&&opts.force)&&laneResting(prov.id))
+    throw new Error(prov.name+' is resting after a rate limit — Retry overrides');
   let model=prov.model;
   if(!model){
     const mr=await fetch(prov.modelsUrl,{headers:prov.headers});
@@ -1015,7 +1038,9 @@ async function fetchKeyless(prov,slug,hint,opts){
         headers:{'Content-Type':'application/json',...prov.headers},
         body:JSON.stringify(bare)});
     }
-    if(!r.ok)throw new Error(prov.name+' HTTP '+r.status);
+    if(!r.ok){if(r.status===429){const ra=+r.headers.get('retry-after')||90;
+        laneRestSet(prov.id,Math.min(Math.max(ra,30),900)*1000)}
+      throw new Error(prov.name+' HTTP '+r.status+(r.status===429?' (anonymous lane rate-limited; resting, Retry overrides)':''))}
     const j=await r.json();
     const text=(j.choices?.[0]?.message?.content||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim();
     const draft=parsePollinations(text,slug,prov.id)||salvagePollinations(text,slug,prov.id);
@@ -1078,7 +1103,7 @@ function frontierEntries(){
   pressedEntries().forEach(e=>(e.links||[]).forEach(l=>{if(!have.has(l)){(from[l]=from[l]||[]).push(e.slug)}}));
   return Object.keys(from).sort().map(slug=>({slug,title:titleize(slug),linked_from:from[slug]}));
 }
-fetch('index.json').then(r=>r.ok?r.json():Promise.reject()).catch(()=>fetch('archive.json').then(r=>r.ok?r.json():null)).then(a=>{
+const INDEX_READY=fetch('index.json').then(r=>r.ok?r.json():Promise.reject()).catch(()=>fetch('archive.json').then(r=>r.ok?r.json():null)).then(a=>{
   if(a&&a.entries&&Array.isArray(a.entries))INDEX=a; else ARCHIVE=a;
   const n=pressedEntries().length;
   const el=$('#archcount');if(el&&n)el.textContent=n+' entries pressed into the archive so far, and the the crawler presses one entry a day — slow, sustainable growth.';
@@ -1219,13 +1244,15 @@ function candidates(slug,draft){
       html:have?draftHtml(slug,have):null,mini,previewHtml:prev.html,ready:!!have};
   });
 }
-async function fetchWriterById(cand,slug,hint){
-  const opts={writer:cand.writer,angle:cand.angle,form:cand.mini&&cand.mini.form};
-  if(cand.writer==='ollama-browser')return fetchOllama(slug,hint,opts);
-  if(cand.writer==='pollinations-browser')return fetchPollinations(slug,hint,0,opts);
-  const prov=KEYLESS_PROVIDERS.find(p=>p.id===cand.writer);
-  if(!prov)throw new Error('unknown writer '+cand.writer);
-  return fetchKeyless(prov,slug,hint,opts);
+async function fetchWriterById(cand,slug,hint,force){
+  const opts={writer:cand.writer,angle:cand.angle,form:cand.mini&&cand.mini.form,force:!!force};
+  return dedupe(slug+'|'+cand.writer,()=>{
+    if(cand.writer==='ollama-browser')return fetchOllama(slug,hint,opts);
+    if(cand.writer==='pollinations-browser')return fetchPollinations(slug,hint,0,opts);
+    const prov=KEYLESS_PROVIDERS.find(p=>p.id===cand.writer);
+    if(!prov)throw new Error('unknown writer '+cand.writer);
+    return fetchKeyless(prov,slug,hint,opts);
+  });
 }
 function pickCanon(slug,cand){
   const all=store.get('halu-canon',{});
@@ -1253,7 +1280,7 @@ function slotHtml(slug,c,i){
 }
 function bindCandidates(slug,candList,hint){
 
-  async function ensureFull(i){
+  async function ensureFull(i,force){
     const c=candList[i];
     if(c.ready||c.writing)return c;
     c.writing=true;c.failed=false;
@@ -1268,7 +1295,7 @@ function bindCandidates(slug,candList,hint){
     tick();const ticker=setInterval(tick,1000);
     document.querySelectorAll('#slot'+i+' .slot-actions button').forEach(b=>b.disabled=true);
     try{
-      const draft=await fetchWriterById(c,slug,hint);
+      const draft=await fetchWriterById(c,slug,hint,force);
       c.writing=false;clearInterval(ticker);
       if(candList[i]!==c)return c; /* reader escaped to deterministic; draft is cached */
       c.model=draft.model;c.body=draft.body;c.links=draft.links;c.voice=draft.voice;c.form=draft.form;
@@ -1282,7 +1309,7 @@ function bindCandidates(slug,candList,hint){
       if(msg)msg.innerHTML=esc(WRITER_NAMES[c.writer])+' could not write just now ('+esc(e.message||'unreachable')+'). '
         +'<button class="ghost" data-retry="'+i+'">Retry</button> '
         +'<button class="ghost" data-detfall="'+i+'">Deterministic filing instead</button>';
-      const rb=document.querySelector('[data-retry="'+i+'"]');if(rb)rb.onclick=()=>ensureFull(i);
+      const rb=document.querySelector('[data-retry="'+i+'"]');if(rb)rb.onclick=()=>ensureFull(i,true);
       const db=document.querySelector('[data-detfall="'+i+'"]');
       if(db)db.onclick=()=>{candList[i]={id:'det'+i,slot:i,writer:'deterministic-browser',angle:c.angle,
           label:'Candidate '+['I','II','III','IV','V'][i]+' — deterministic filing (fallback)',
@@ -1306,7 +1333,16 @@ function bindCandidates(slug,candList,hint){
      they write, full articles land as each lane answers. Cached
      drafts stand instantly; a failed lane waits for its retry tap,
      never auto-hammers. */
-  candList.forEach((c,i)=>{if(!c.ready&&!c.writing&&!c.failed)ensureFull(i)});
+  candList.forEach((c,i)=>{
+    if(c.ready||c.writing||c.failed)return;
+    const rest=laneResting(c.writer);
+    if(rest){const msg=$('#slotmsg'+i);
+      if(msg)msg.innerHTML=esc(WRITER_NAMES[c.writer])+' is resting after a rate limit until '
+        +new Date(rest).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})
+        +' — the preview stands. <button class="ghost" data-retry="'+i+'">Summon anyway</button>';
+      const rb=document.querySelector('[data-retry="'+i+'"]');if(rb)rb.onclick=()=>ensureFull(i,true);
+      return}
+    ensureFull(i)});
 }
 
 function previewOf(c){
@@ -1387,9 +1423,15 @@ async function render(slug){
   const seed=SEEDS[slug];
   let g=seed?{T:seed.t,prior:[],html:seed.body+`<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: ${inventTerms(slug).map(link).join(' · ')}.</p>`+'<div class="foot">Seed entry of the house. Still invention — the record lives elsewhere and is linked where it exists.</div>'}:generateEntry(slug);
   let pressed=false,draft=null;
-  try{const r=await fetch('entries/'+slug+'.json');
-    if(r.ok){const e=await r.json();pressed=true;
-      if(!seed)g={T:e.title,prior:e.hints||[],html:pressedHtml(e)}}}catch(e){}
+  /* Only pressed slugs have entries/<slug>.json — fetching it for
+     every fresh term was a guaranteed 404 in the console. The
+     index (same origin) is the authority on what stands. */
+  await INDEX_READY.catch(()=>{});
+  if(pressedEntries().some(e=>e.slug===slug)){
+    try{const r=await fetch('entries/'+slug+'.json');
+      if(r.ok){const e=await r.json();pressed=true;
+        if(!seed)g={T:e.title,prior:e.hints||[],html:pressedHtml(e)}}}catch(e){}
+  }
   let candList=null,pick=null,sharedPacket=null;
   if(!seed&&!pressed){
     draft=polDraft(slug);pick=canonPick(slug);
