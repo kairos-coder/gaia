@@ -1415,6 +1415,9 @@ def excerpt_of(entry, limit=220):
 
 def writer_line(entry):
     w = str(entry.get('writer', ''))
+    if entry.get('scribe'):
+        return (f"{entry['scribe']} (Pollinations, the free model)"
+                if w.startswith('pollinations') else entry['scribe'])
     if w == 'ollama':
         return f"Ollama ({entry.get('model', 'house model')}) on the OptiPlex"
     if w.startswith('pollinations'):
@@ -1456,6 +1459,19 @@ def entry_html(entry):
     excerpt = excerpt_of(entry)
     desc = htmlmod.escape(excerpt + " (INVENTION — never record.)", quote=True)
     url = f"{SITE}/entries/{slug}.html"
+    plate = entry.get("plate") or {}
+    plate_url = f"{SITE}/{plate['src']}" if plate.get("src") else ""
+    plate_html = (
+        f'<figure><img src="../{htmlmod.escape(plate["src"], quote=True)}" '
+        f'alt="{htmlmod.escape(plate.get("alt", T), quote=True)}" '
+        f'style="width:100%;height:auto;display:block;border:1px solid #c9b98f">'
+        f'<figcaption>{htmlmod.escape(plate.get("caption", "Plate: " + T + ". Also invented."))}'
+        f'</figcaption></figure>' if plate_url else
+        f'<figure>{plate_svg(slug)}<figcaption>Plate: {htmlmod.escape(T)}, '
+        f'as imagined by the press. Also invented.</figcaption></figure>')
+    og_image = (f'<meta property="og:image" content="{plate_url}">\n'
+                f'<meta name="twitter:image" content="{plate_url}">\n'
+                if plate_url else '')
     ld = json.dumps({"@context": "https://schema.org", "@type": "Article",
                      "headline": T, "genre": "INVENTION — NEVER RECORD",
                      "description": excerpt, "url": url,
@@ -1463,6 +1479,7 @@ def entry_html(entry):
                      "author": {"@type": "Organization",
                                 "name": writer_line(entry)},
                      "keywords": ", ".join(titleize(l) for l in entry["links"]),
+                     **({"image": plate_url} if plate_url else {}),
                      "isPartOf": {"@type": "WebSite",
                                   "name": "The Ealdforn Halupedia",
                                   "url": SITE + "/"}},
@@ -1478,7 +1495,7 @@ def entry_html(entry):
 <meta property="og:title" content="{htmlmod.escape(T, quote=True)} — The Ealdforn Halupedia">
 <meta property="og:description" content="{desc}">
 <meta property="og:url" content="{url}">
-<meta name="twitter:card" content="summary">
+{og_image}<meta name="twitter:card" content="{'summary_large_image' if plate_url else 'summary'}">
 <meta name="twitter:title" content="{htmlmod.escape(T, quote=True)} — The Ealdforn Halupedia">
 <meta name="twitter:description" content="{desc}">
 <link rel="alternate" type="application/json" href="{slug}.json">
@@ -1495,7 +1512,7 @@ figure{{margin:18px 0}}figcaption{{font-size:14px;color:#7a6a52;font-style:itali
 <div class="meta"><a href="../">The Halupedia</a> · <a href="../#/index">Index of All Entries</a></div>
 <h1>{htmlmod.escape(T)}</h1>
 <div class="meta">INVENTION — NEVER RECORD · pressed {entry['pressed']} by the {entry['origin']} crawler · written by {writer_line(entry)}{world_meta_line(entry)}</div>
-<figure>{plate_svg(slug)}<figcaption>Plate: {htmlmod.escape(T)}, as imagined by the press. Also invented.</figcaption></figure>
+{plate_html}
 <article>{body_html}
 <p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: {links}.</p></article>
 <div class="foot">Share this entry: <a href="{url}">{url}</a> — the preview card and any
@@ -1550,6 +1567,7 @@ def save_index(archive):
              "origin": e.get("origin"), "writer": e.get("writer", "deterministic"),
              "pressed": e.get("pressed"),
              "links": e.get("links", []), "world": e.get("world"),
+             **({"plate": e["plate"]} if e.get("plate") else {}),
              "html": f"entries/{slug}.html", "json": f"entries/{slug}.json",
              "inbound": len(inbound.get(slug, []))}
             for slug, e in sorted(entries.items())],
@@ -1951,6 +1969,8 @@ def press(archive, slug, origin, hint=None, use_pollinations=True, delay=46, att
         "title": entry["title"], "origin": origin, "writer": entry["writer"],
         "pressed": entry["pressed"], "links": entry["links"],
         "world": world_summary(entry["world"]),
+        **({"plate": entry["plate"]} if entry.get("plate") else {}),
+        **({"scribe": entry["scribe"]} if entry.get("scribe") else {}),
     }
     print(f"pressed {slug} ({origin}, written by {entry['writer']})"
           f" -> links {', '.join(entry['links'])}")
