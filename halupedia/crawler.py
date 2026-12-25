@@ -8,7 +8,8 @@ a per-run budget. If Pollinations is rate-limited, unreachable, or returns
 something unusable, the entry falls back to the deterministic generator
 (same FNV-1a hash + mulberry32 rng + word pools as the browser press in
 index.html) — the press never stops for want of a model. Each entry records
-its writer ("pollinations" or "deterministic"). Entries land in
+its writer ("pollinations", "ollama", or "deterministic-v2" — the
+frame-grammar press; HALUPEDIA_GEN=1 rolls back to v1). Entries land in
 entries/<slug>.json and the register in archive.json. Everything is
 labeled INVENTION — never record.
 
@@ -399,13 +400,278 @@ def world_of(slug, parent=None, parent_region=None):
             "calendar": attested_date(slug)}
 def world_summary(w):
     ch, fa, geo = w["chronology"], w["faction"], w["geo"]
-    return {"era_id": ch["era_id"], "era_name": ch["era_name"],
+    return {"era_id": ch["era_id"], "era_name": ch["era_name"].removeprefix("The "),
             "attested_year": ch["attested_year"], "attested_display": ch["attested_display"],
             "certainty": ch["certainty"], "region": geo["region"],
             "region_name": geo["region_name"], "x": geo["x"], "y": geo["y"],
             "office": fa["office"], "guild": fa["guild"], "stance": fa["stance"],
             "currency": w["economy"]["currency"], "column": w["economy"]["column"],
             "season": w["calendar"]["season"]}
+
+
+# --- Deterministic v2: weighted frame grammar, era-aware -----------------
+# hardcoded-v2 design (2026-12-24): sentence-type frames recombine per
+# form, selection is integer-weighted by era band / region / office /
+# certainty / column, and the text is written FROM world_of() instead of
+# beside it. New rng streams only (slug+'-v2-<salt>-*'); v1 generate(),
+# invent_terms() and faction_of() replay are frozen, pressed entries are
+# never re-rolled. Tables come from build_tables.py (one canonical
+# source) injected between the markers below; index.html carries the
+# identical blob and a mirrored generateV2(). HALUPEDIA_GEN=1 rolls back
+# unpressed slugs to v1.
+# V2-TABLES-BEGIN
+TABLES_V2 = json.loads(r'''{"forms":[["Guild Charter",["Origins","Practice","Decline and return"],["dispute","aside_maybe"],["practice","bylaw","link"],["decline","return"]],["Traveller's Advisory",["Arrival","Conduct","Departure"],["dispute","aside_maybe"],["bylaw","practice","link"],["decline","return"]],["Municipal Ordinance",["Enactment","Enforcement","Repeal and return"],["dispute","aside_maybe"],["bylaw","link","practice"],["decline","return"]],["Natural History",["Habitat","Habits","Seasonal return"],["aside_maybe","dispute"],["practice","bylaw","link"],["decline","return"]],["Scholarly Dispute",["The claim","The objection","The present truce"],["dispute","aside_maybe"],["practice","bylaw","link"],["decline","return"]],["Lost Property Notice",["Description","Custody","Claim and return"],["dispute","aside_maybe"],["bylaw","link","practice"],["decline","return"]],["Recipe for a Departure",["Ingredients","Method","Serving and return"],["practice","aside_maybe"],["bylaw","link","dispute"],["decline","return"]],["Weather Report",["Conditions","Outlook","Warnings and return"],["aside_maybe","dispute"],["bylaw","practice","link"],["decline","return"]]],"frames":{"attest":[["{T} {v_is} first attested {prep_site}, in the {era_name}. {attest_clause}","",""],["The press first meets {T} {prep_site}, in the {era_name}, and pretends the acquaintance is older. {attest_clause}","",""],["{Fig} is said to have formalized {T} {prep_site}, in the {era_name}, by the practice of {prac}. {attest_clause}","Guild Charter,Scholarly Dispute",""],["Travellers bound for {T} are advised that it {v_is} attested {prep_site}, in the {era_name}, and has received visitors under protest ever since. {attest_clause}","Traveller's Advisory",""],["{T} was enacted, if that is the word, {prep_site}, in the {era_name}, on the motion of {fig}. {attest_clause}","Municipal Ordinance","medieval,caravan-medieval,print-colonial,modern,press"],["{T} {v_is} a shy and largely administrative phenomenon, attested {prep_site}, in the {era_name}. {Fig} kept the earliest field notes. {attest_clause}","Natural History",""],["Few subjects divide the press like {T}, attested {prep_site}, in the {era_name}. {Fig} opened the correspondence with one sentence and eleven footnotes. {attest_clause}","Scholarly Dispute",""],["Lost, or possibly filed: {T}, last attested {prep_site}, in the {era_name}. {Fig} reported it missing in terms that suggested long practice. {attest_clause}","Lost Property Notice",""],["{T} is prepared, when it is prepared at all, {prep_site}, in the {era_name}. {Fig} left the only recipe, on the back of a toll receipt. {attest_clause}","Recipe for a Departure",""],["Conditions at {T}: attested {prep_site}, in the {era_name}, where {fig} kept the barometer and the barometer kept its own counsel. {attest_clause}","Weather Report",""],["No contemporary record survives for {T} {prep_site}, which the editors regard as consistent with its character in the {era_name}. {attest_clause}","","deep,classical"],["The earliest account of {T} comes {prep_site} and calls it already old in the {era_name}, which is either evidence or flattery. {attest_clause}","",""],["{T} enters the record {prep_site} in {month}, in the {era_name}, and immediately disputes the record. {attest_clause}","",""],["{region} file opens on {T} {prep_site}, in the {era_name}, with a bylaw already attached. {attest_clause}","",""],["{Fig} met {T} {prep_site} in the {era_name} and wrote it down twice, differently. {attest_clause}","",""],["At {tide} tide, {prep_site}, {T} {v_is} attested in the {era_name} and charged the filing fee on the spot. {attest_clause}","",""]],"dispute":[["Two schools formed at once: those who held it a {L0} matter, and those who insisted the truth was filed under the {L1}. The quarrel outlived both schools and is preserved as a courtesy.","",""],["The claim holds that {T} is a {L0} matter and always was; the objection holds that the truth was filed under the {L1}, and that the claimants know it.","Scholarly Dispute,Guild Charter",""],["Arrival is straightforward provided one does not arrive: the road passes the {L0}, where the toll is taken, and the {L1}, where it is not, which regulars find more expensive.","Traveller's Advisory",""],["The operative clause concerns the {L0}; the remainder concerns the {L1}, which nobody had mentioned. The minutes record a vote, a recount, and an adjournment for weather.","Municipal Ordinance",""],["Its habitat is the margin between the {L0} and the {L1}, a range shared with damp statistics and returned weather.","Natural History,Weather Report",""],["Description, per the register: one {T}, answering also to the {L0} and, in poor light, to the {L1}.","Lost Property Notice",""],["Take one {L0}, a measure of {prac}, and whatever the {L1} was keeping for a special occasion.","Recipe for a Departure",""],["A front of {prac} is moving in from the {L0}, bringing scattered {L1} and visibility down to one ferry crossing.","Weather Report",""],["The {L0} is cited by one side, the {L1} by the other, and both citations are in the same hand.","",""],["Whether {T} belongs beside the {L0} or under the {L1} is the sort of question the press preserves by never answering it in the same edition twice.","","print-colonial,modern,press"],["The toll book names the {L0}; the margin names the {L1}; the subject, wisely, names neither.","","deep,classical,caravan-medieval"],["Old hands place {T} between the {L0} and the {L1}, and then change the subject to the weather, which is also disputed.","",""],["The {L0} school keeps its evidence {prep_site}; the {L1} school keeps its evidence in the margin, where evidence keeps better.","",""],["In the {era_name} the argument was about the {L0}; by the filing it had become about the {L1}, which is how arguments travel.","",""],["One party cites the {L0} at {tide} tide, the other cites the {L1} at the same tide, and the tide declines to testify.","",""],["The press files the quarrel between the {L0} and the {L1} under {region}, where quarrels are priced in ferry crossings.","",""]],"practice":[["In its mature form, {T} required {prac}.","Guild Charter",""],["Practitioners are known by {prac}, and by their refusal to explain it to visitors.","Traveller's Advisory,Natural History",""],["The practice at the centre of the file is {prac}; {prac_noun} was fined twice and commended once, in the same winter.","",""],["{Fig} is credited with {prac}, though the credit is entered in pencil.","",""],["Conduct on the premises turns on {prac}, which visitors are offered instead of an explanation.","Traveller's Advisory,Municipal Ordinance",""],["Its habits centre on {prac}. Observers who waited for more were given a chair and the long way home.","Natural History",""],["Method: begin with {prac}, slowly, and do not stir after the bells. If the mixture asks questions, answer with a door.","Recipe for a Departure",""],["Outlook: {prac}, settling later. The office describes this as seasonal; the guild describes it as personal.","Weather Report",""],["The claimants cite {prac} and the testimony of everyone who has since moved away.","Scholarly Dispute",""],["Custody is proved, in practice, by {prac}; nobody has yet proved it any other way.","Lost Property Notice",""],["What the subject does, when it does anything, is {prac}. The rest is filing.","","modern,press"],["In the {era_name} the approved form was {prac}, done {prep_site} and witnessed by whoever was standing nearest.","","deep,classical,caravan-medieval"],["At {site_short} the practice is {prac}, done in {month} and denied in every other month.","",""],["The {era_name} form of {prac_noun} required witnesses; the present form requires only a door.","",""],["{Fig} taught {prac} {prep_site}, and charged one true sentence per lesson.","",""],["In {region}, {prac} is less a custom than a toll everyone has agreed to call a custom.","",""]],"bylaw":[["The charter adds one bylaw, underlined twice: {bylaw}.","Guild Charter",""],["Conduct is governed by one bylaw, posted where nobody reads it: {bylaw}.","Traveller's Advisory,Municipal Ordinance",""],["The standing bylaw provides that {bylaw}. Fines are assessed in the currency of the filing fee and never collected from anyone who can name the {L2} without hesitating.","Municipal Ordinance",""],["One consistent behaviour is recorded as a bylaw of the species: {bylaw}.","Natural History",""],["Both parties agree on one bylaw, which is therefore probably the oldest thing here: {bylaw}.","Scholarly Dispute",""],["Custody is governed by the standing bylaw: {bylaw}.","Lost Property Notice",""],["Observe the standing bylaw throughout: {bylaw}.","Recipe for a Departure",""],["The standing bylaw applies in all weathers: {bylaw}.","Weather Report",""],["Posted at {site_short}, in a hand nobody admits to: {bylaw_imp}.","",""],["The bylaw is short enough to memorize and strange enough that nobody does: {bylaw}.","",""],["The office minutes the bylaw without comment: {bylaw}.","","print-colonial,modern,press"],["The old rule, older than the office that keeps it, runs: {bylaw}.","","deep,classical,caravan-medieval"],["The bylaw at {site_short} is the same as everywhere, which is the point of it: {bylaw}.","",""],["In the {era_name} the rule already ran: {bylaw}. The office merely inherited the underline.","",""],["Posted for {month}, renewed without discussion: {bylaw_imp}.","",""],["{region} copy of the bylaw adds nothing and omits less: {bylaw}.","",""]],"link":[["The {L2} is frequently confused with it, and the confusion is, by house rule, never corrected in print.","",""],["The {L2} was offered in exchange and politely refused, the refusal being entered in the second ledger.","Lost Property Notice,Guild Charter",""],["Travellers are warned of the {L2}, which is easier to tell apart than to describe.","Traveller's Advisory,Weather Report",""],["The {L2} may be substituted, but the result will be a different subject and must be filed as such.","Recipe for a Departure",""],["Each side introduces the {L2} as evidence against the other; the editors introduce it as a door.","Scholarly Dispute",""],["Beside the file, in the margin, stands the {L2}, neither claimed nor disowned.","",""],["What the subject leaves behind, when it leaves anything, is the {L2}.","",""],["The {L2} is entered separately, under a name nobody uses aloud, and cross-referenced twice.","","print-colonial,modern,press"],["Old accounts pair it with the {L2} the way winter pairs a road with its drowned twin.","","deep,classical,caravan-medieval"],["Ask after the {L2} and the keeper will point at the subject; ask after the subject and the keeper will point back.","",""],["The {L2} is filed in {region} too, which settles nothing and connects everything.","",""],["Consult the {L2} in {season}; it keeps the subject's spare name.","",""],["Between this file and the {L2} there is one ferry crossing and a long-standing misunderstanding.","",""],["The {L2} returns the subject's calls. The subject does not return the {L2}'s.","",""]],"decline":[["The practice faded when {dec}.","Guild Charter,Natural History",""],["Departure faded from the timetables when {dec}.","Traveller's Advisory",""],["The ordinance was repealed when {dec}, and un-repealed the following spring on a technicality nobody now remembers.","Municipal Ordinance",""],["The population faded when {dec}.","Natural History",""],["Hostilities lapsed when {dec}.","Scholarly Dispute",""],["The notice was withdrawn when {dec}, and re-posted the following morning without comment.","Lost Property Notice",""],["The dish faded from menus when {dec}. Leftovers keep indefinitely and improve in the telling.","Recipe for a Departure",""],["The forecast was discontinued when {dec}.","Weather Report",""],["It thinned, the way a road thins under snow, when {dec}.","",""],["The file goes quiet after {dec}, which the office records as a form of applause.","","modern,press"],["No ending is recorded, only an interruption: {dec}.","","deep,classical"],["What ended it, insofar as it ended, was simple: {dec}.","",""],["It faded {prep_site} when {dec}, and the {era_name} file closes mid-sentence.","",""],["By {month} of the last year anyone recorded, {dec}.","",""],["{region} account ends the way it began, under protest: {dec}.","",""],["What the {era_name} could not keep, {month} let go: {dec}.","",""]],"return":[["It returns, as these things do, whenever someone clicks a link that was not there before — which is to say, now.","",""],["It resumes with the flood tide, and the office reopens the file without admitting it was closed.","",""],["The service resumes when the road does, which is to say when someone walks it in winter.","Traveller's Advisory,Lost Property Notice",""],["It returns seasonally, in {season}, and is gone again before the ink is dry.","Natural History,Weather Report",""],["The truce holds until the next filing, at which point both schools will be notified and neither will reply.","Scholarly Dispute",""],["Claimants are directed to {site_short}. Proof of ownership will not be required. It never is.","Lost Property Notice",""],["Serve at the ferry, to travellers. It returns whenever the second verse is remembered in full.","Recipe for a Departure",""],["Wrap up warm. The archive is draughty, and the subject is back on the premises.","Weather Report",""],["It returns the way a name returns to a margin: quietly, and in a hand nobody recognizes.","",""],["The office has stopped announcing its returns. The chair is simply occupied one morning, and empty the next.","","modern,press"],["It comes back with the river, politely, over one spring, and no one files a complaint.","","deep,classical,caravan-medieval"],["Whoever consults the {L2} next will find this file open on the desk, as if it had been waiting.","",""],["It returns to {site_short} in {month}, and the keeper pretends not to have kept the chair warm.","",""],["In {season} it is back {prep_site}, as if the {era_name} had only stepped out for air.","",""],["The file reopens whenever the {L2} is consulted, which is oftener than the office admits.","",""],["It comes back at {tide} tide, {prep_site}, and is entered as a new arrival out of politeness.","",""],["Whoever walks to {site_short} in {month} will find it there, doing whatever it was doing in the {era_name}.","",""],["It resumes under the {era_name} filing, in a hand that improves with practice.","",""],["The subject returns the way weather returns to {region}: uninvited, documented, and charged exact change.","",""],["Next {season}, the office expects it {prep_site} and has already written the apology.","",""]],"aside":[["Attested on {day} {month}, at {tide} tide; the calendar is invented and the tide is not consulted.","",""],["The toll is {toll}, counted in the {column} column; grain and gold are never converted.","",""],["The ledger is {ledger_form}, and the scarcity that year is entered as {scarcity}.","",""],["{office} claims jurisdiction over {jurisdiction}; the claim is older than the office and younger than the subject.","",""],["The office motto, for what it is worth, runs: {motto}","",""],["The file is kept at {seat}, which is either an address or a warning.","",""],["Currency in the file is the {currency}; exact change is a moral position here, not a convenience.","",""],["In {season} the road {prep_site} is passable; in other seasons it is merely described.","",""],["A note in the margin gives the month as {month} and then, thinking better of it, gives no month at all.","","print-colonial,modern,press"],["The old accounts reckon by tides and winters, and this file reckons the same way out of respect or inertia.","","deep,classical,caravan-medieval"],["The {era_name} anchor is real history, labeled; the subject filed against it is invented, also labeled.","",""],["Route note: {region} is priced in ferry crossings from everywhere, including itself.","",""],["The {currency} column is kept separate at {site_short}; conversions are filed as rumours.","",""],["Season of attestation: {season}. The press does not travel in it, which may explain the filing.","",""]],"contradiction":[["The dating is disputed in the file itself: {basis} gives {attested}, while the margin, in a hand that also corrects {basis}, gives {contra_year}. Neither is struck out.","",""],["Filed under {region}; the guild insists the true site is {contra_site} in {contra_region}, and has walked there to prove it, arriving before it departed.","",""],["The guild protests that {office} was founded in {office_founded}, long after the fact, and therefore cannot have filed anything. The office minutes the protest without comment.","",""],["The ledger counts the toll in the {column} column. The ferry counts it in the {other_column} column. The columns are not converted; the subject is therefore, officially, both prices at once.","",""],["{Fig} is credited with formalizing the practice; so is {fig2}, in a different century, by a different school. Both credits stand.","",""],["The {L2}, introduced above as evidence, is entered in the margin as a toll, a place, or a person, depending on who is asked. The editors have asked. The answers are filed separately.","",""],["One account dates the matter to {attested}; another, bound in the same cover, dates it to {contra_year} and calls the first account a courtesy.","",""],["The site is given as {site} in the text and as {contra_site} in the plate caption. The plate, characteristically, shows neither.","",""],["A second filing, under protest, places the whole affair in {contra_region} and declines to explain the ferry crossings involved.","",""],["The inspector notes that the office motto contradicts the bylaw, and that both are obeyed. The note is filed under the bylaw.","",""],["Two tolls are recorded, {toll} and something else entirely, and the difference is preserved as a local landmark.","",""],["The margin credits {fig2}; the text credits {fig}; the subject, consulted, credits the road.","",""]]},"attest_clauses":{"dated":["The dating rests on {basis} and gives {attested}.","It is dated, firmly and probably wrongly, by {basis} to {attested}.","{basis_cap} pins it to {attested}, and the pin has held.","{basis_cap} gives {attested}, and the press has built a shelf on it."],"circa":["It is attested circa {attested}, on the evidence of {basis}.","Circa {attested} is the press's best guess, sourced to {basis} and defended with a shrug.","The year is given as about {attested}; {basis} is the authority, such as it is.","About {attested}, says {basis}; about is doing heavy work in that sentence."],"attributed":["It is attributed, on the evidence of {basis}, to {attested}.","Attribution to {attested} rests on {basis} and on nobody's oath.","{basis_cap} attributes it to {attested}; the attribution is preserved, not endorsed.","{attested} is the attribution; {basis} is the alibi."],"disputed":["It is attested — disputedly — to {attested}, on the evidence of {basis}.","The date {attested} is disputed, which in this press counts as a form of publication.","{basis_cap} says {attested}; the margin says otherwise, in the same ink.","{attested} stands in the text; the dispute stands in the margin, taller."],"undated-by-design":["The press refuses to date it more closely than the {era_name}, and calls the refusal a method.","It is undated by design; {basis} is cited, and then politely ignored.","No year is entered. The {era_name} is considered address enough.","The {era_name} is the date. The press will not be hurried."]},"filing_clauses":{"contemporary":["The file was opened in {filed}, within living memory of the fact.","Filed in {filed}, while witnesses could still be embarrassed.","The filing, in {filed}, is nearly contemporary, which the office regards as haste.","Filed in {filed}, soon enough that the ink was still an opinion.","The filing in {filed} annoyed living witnesses, which is how the office dates it.","Filed in {filed}, while the fact could still object."],"retroactive":["The file itself was opened in {filed}, {gap} years after the fact, from {basis}.","Filed in {filed}, {gap} years late, the office regards the delay as prompt.","It was filed in {filed}, {gap} years after the fact, by an office founded in {office_founded}.","It reached the archive in {filed}, {gap} years after the fact, smelling of salt and second thoughts.","Filed in {filed}; the {gap}-year delay is entered as a local landmark.","The archive took it in {filed}, {gap} years on, and charged the delay to the margin."],"deep-retroactive":["The file was opened in {filed}, {gap} years after the fact, by an office founded in {office_founded}; the office regards this as prompt.","Filed in {filed} — {gap} years after the fact — under an office founded in {office_founded}. The anachronism is the filing system.","It entered the archive in {filed}, {gap} years late and entirely unembarrassed.","The archive received it in {filed}, {gap} years after the fact, and shelved it beside the future.","Filed in {filed}, {gap} years late, by clerks who treated the {era_name} as a neighbouring parish.","It was filed in {filed}, {gap} years after the fact, under an office that had not been founded when it happened."]},"places_v2":[["the Elk River bottoms","in the Elk River bottoms","the bottoms"],["the orchard ford","at the orchard ford","the ford"],["where the road gives out","where the road gives out","the road's end"],["a tidal shelf off Bucksport","on a tidal shelf off Bucksport","the shelf"],["a lighthouse that lists to port","at a lighthouse that lists to port","the lighthouse"],["the lower ferry landing","at the lower ferry landing","the landing"],["the upper Penobscot","on the upper Penobscot","the upper river"],["a ferry landing below the ice","at a ferry landing below the ice","the landing"],["the falls portage","at the falls portage","the portage"],["the vest pocket of a sagamore","in the vest pocket of a sagamore","the pocket"],["the lint margin","in the lint margin","the margin"],["the warm dark by the coin","in the warm dark by the coin","the warm dark"],["a caravanserai east of Samarkand","at a caravanserai east of Samarkand","the caravanserai"],["the well of exact change","at the well of exact change","the well"],["the apricot shade","in the apricot shade","the shade"],["Londinium in the rain","in Londinium, in the rain","Londinium"],["a mansio on the road to Rome","at a mansio on the road to Rome","the mansio"],["the last milestone","at the last milestone","the milestone"],["a granary town on the floodplain","in a granary town on the floodplain","the granary town"],["the second-ledger levee","on the second-ledger levee","the levee"],["the grain stair","on the grain stair","the stair"],["the Nacre Observatory","at the Nacre Observatory","the observatory"],["the bell-freezing dome","under the bell-freezing dome","the dome"],["the galactic-centre landing","at the galactic-centre landing","the landing"],["the salt flats of a forgotten inland sea","on the salt flats of a forgotten inland sea","the flats"],["the shoreline office","at the shoreline office","the office"],["the white ledger","beside the white ledger","the ledger"],["a stair that arrives before it departs","on a stair that arrives before it departs","the stair"],["the landing of doors ajar","at the landing of doors ajar","the landing"],["the ninth landing","at the ninth landing","the landing"]],"era_bands":[["chronovisor-deep","deep"],["bronze-palaces","deep"],["bronze-collapse","deep"],["iron-thresholds","deep"],["archaic-doors","classical"],["hellenistic-ledgers","classical"],["roman-roads","classical"],["late-antique-ferries","classical"],["silk-road-caravanserai","caravan-medieval"],["viking-winter","caravan-medieval"],["medieval-petty-offices","caravan-medieval"],["plague-and-print","print-colonial"],["colonial-tidewater","print-colonial"],["trail-and-obelisk","modern"],["rabbit-typescript","modern"],["cold-war-sky","modern"],["internet-doors","press"],["press-present","press"]],"figures":[["Bartram Pellbrick-Thwaite",""],["a clerk named only in the margin",""],["Mother Sable of the lower ferry",""],["an unnamed woodpecker of unusual authority",""],["the ninth keeper of the gate",""],["a widow who kept the ledger in salt",""],["Captain Ilex, retired from a navy of one boat",""],["a cartographer who mapped only departures",""],["the ferryman's widow, who kept the toll book",""],["a child who answered every question with a door",""],["a toll-keeper who accepted only true sentences","deep,classical"],["the last scribe of the palace archive","deep"],["a lighthouse keeper who logged weather that had not happened","caravan-medieval,print-colonial,modern"],["an inspector of damp statistics, name withheld by damp","modern,press"],["a typesetter who set the footnote before the text","print-colonial,modern"],["the sagamore's hired girl, who tasted first","modern"],["a caravan master who priced silence by the measure","caravan-medieval"],["a monk who copied the same page every winter, differently","caravan-medieval"],["an astronomer who filed the sky under returned weather","classical,modern,press"],["a ferryman who charged one click and exact change","press,modern"],["the widow of the second ledger, keeper of both columns",""],["a bell-founder who cast one bell too many, on purpose","caravan-medieval,print-colonial"],["a surveyor who mapped the margin and called it the country","print-colonial,modern"],["an old keeper who answered questions with a walk to the river",""]],"practices":[["keeping a second ledger for things that had not happened","the second-ledger keeping"],["reading the sky before the cards, and the cards before the sky","the sky-before-cards reading"],["leaving one chair empty at every council","the empty-chair keeping"],["burying the first draft under the threshold","the threshold burial of drafts"],["counting grain and gold in separate columns, always","the separate-columns counting"],["answering a question with a door instead of a description","the answering-with-a-door"],["ferrying one true sentence a day, no more","the one-true-sentence ferrying"],["writing the footnote first and the text around it","the footnote-first writing"],["tasting nothing that was not offered twice","the twice-offered tasting"],["walking the dispute to the river and back","the river-walk settlement"],["spelling a name correctly exactly once, then never again","the once-correct spelling"],["returning weather to its owner, with interest","the weather-returning"],["keeping the toll book in salt","the salt-ledger keeping"],["arriving by the long way on principle","the long-way arrival"],["leaving the second verse where it was found","the second-verse leaving"],["counting companions on arrival and again on departure","the twice-counting of companions"],["filing the protest with the thing protested","the protest-filing"],["measuring with a wet rope and recording in spirit","the wet-rope measuring"],["offering visitors a door, a chair, or a walk","the door-chair-walk offering"],["sealing opinions in monoliths and walking off","the monolith-sealing of opinions"]],"declines":[["the press ran out of a particular ink","print-colonial,modern,press"],["everyone who knew the second verse moved away",""],["the river took the road, politely, over one spring",""],["it was explained, and explanation is a kind of domestication",""],["the last keeper sealed it in a monolith and walked off",""],["the toll was raised to a name, and nobody would pay",""],["it was photographed, and the photograph was believed instead","modern,press"],["the palace archive burned, and the copyists copied the ashes","deep"],["the ferry stopped running and the timetable kept arriving",""],["the bells froze mid-note and nobody thawed the second one","caravan-medieval,modern"],["the guild voted it a rumour and the rumour outlived the guild",""],["the ledger dissolved, honestly, in the first rain",""],["the road was improved, which is to say straightened past recognition","print-colonial,modern"],["the keeper's chair was sat in, moved, and apologised to, in that order",""],["the typescript was filed under a name nobody uses aloud","modern,press"],["the caravan stopped coming and the well kept exact change anyway","caravan-medieval"],["the tide table apologised once too often and was believed",""],["it was indexed, cross-referenced, and thereby lost","press,modern"]],"ratings":[["Sound, except on Tuesdays",""],["Mostly documented, partly damp",""],["Reliable in fair weather only",""],["Certified by nobody in particular",""],["True in the margin, doubtful in the text","disputed"],["Accurate to within one ferry crossing",""],["Pending since the year of the long frost","undated-by-design"],["Dated firmly, believed loosely","dated"],["Circa, and proud of it","circa"],["Attributed, on evidence the office declines to show","attributed"],["Disputed in the same ink","disputed"],["Exact until the flood",""],["Sound in winter, hearsay in summer",""],["Verified by walking there","dated"]],"fees":[["four pence and a button","gold"],["a coin for the ferry, exact change","gold"],["two names spelled correctly","gold"],["one obol, worn smooth","gold"],["hack-silver to the weight of a rumour","gold"],["a penny and an apology","gold"],["one dried turnip","grain"],["a measure of grain, levelled twice","grain"],["a labour-day, payable in winter","grain"],["a salt-cake and the second verse","grain"],["half a measure and a true story","grain"],["one chair, left empty","grain"],["three hours of awkward silence","neither"],["the second verse, if remembered","neither"],["one true sentence, exact change","neither"],["a page of the second ledger","neither"],["a door left ajar, on purpose","neither"],["the name nobody uses aloud, whispered once","neither"]],"bylaws":[["no practitioner may explain it before breakfast","do not explain it before breakfast",-1],["the empty chair is not to be sat in, moved, or apologised to","do not sit in the empty chair, move it, or apologise to it",-1],["all disputes are settled by walking to the river and back","settle disputes by walking to the river and back",-1],["a door left ajar counts as a decision","count a door left ajar as a decision",-1],["grain and gold are counted in separate columns, always","count grain and gold in separate columns, always",-1],["whoever names it three times must feed it","feed whatever you name three times",-1],["the ledger is kept in salt, so that errors dissolve honestly","keep the ledger in salt, so errors dissolve honestly",-1],["visitors are offered a door, a chair, or a walk — never an explanation","offer visitors a door, a chair, or a walk — never an explanation",-1],["the toll is one true sentence, exact change only","pay the toll in one true sentence, exact change only",-1],["no map may show a road the maker has not walked in winter","show no road you have not walked in winter",-1],["no one may count the companions twice in the same crossing","do not count the companions twice in the same crossing",-1],["the second verse is not to be hummed within earshot of the ferry","do not hum the second verse within earshot of the ferry",-1],["a name spelled correctly is legal tender exactly once","spend a correctly spelled name exactly once",-1],["whoever arrives by the short way must explain the long way","explain the long way if you arrive by the short way",-1],["the ledger is read aloud only in winter, when errors keep","read the ledger aloud only in winter",-1],["no map may show the subject larger than the margin it was found in","draw the subject no larger than its margin",-1],["a protest is filed with the thing protested, never instead of it","file the protest with the thing protested",-1],["the footnote is written first and the text around it","write the footnote first",-1],["the table apologises; the tide does not","let the table apologise; the tide will not",0],["a crossing that moves is filed where it was, and where it is","file a moving crossing twice",0],["timetables are read at slack water only","read timetables at slack water",0],["a door closed in anger counts as two decisions","count a door closed in anger twice",1],["thresholds are swept outward, never in","sweep thresholds outward",1],["no door is described to a visitor who can be shown it","show the door; do not describe it",1],["things that have not happened are entered in pencil","enter unhappened things in pencil",2],["the second ledger is balanced against the first, never with it","balance the ledgers against, never with",2],["an error dissolved in salt is still an error, honestly","let salt dissolve errors honestly",2],["nostalgia filed before the fact is taxed at the ferry","tax early nostalgia at the ferry",3],["no one may miss a thing correctly before it ends","miss nothing correctly before it ends",3],["the vest pocket is searched only by its owner, and then reluctantly","search the vest pocket reluctantly, if at all",3],["measurements taken with a wet rope are exact in spirit","measure with a wet rope; record in spirit",4],["damp statistics are dried before they are believed","dry statistics before believing them",4],["a statistic that drips is filed under weather","file dripping statistics under weather",4],["unverified phenomena are pending, never denied","keep unverified phenomena pending",5],["the parent committee is not to be found on purpose","do not find the parent committee",5],["a phenomenon explained before breakfast is re-filed as weather","re-file explained phenomena as weather",5],["the chair is kept, not empty","keep the chair; do not call it empty",6],["absent members are counted first and excused last","count absent members first",6],["no council sits until the empty chair is acknowledged","acknowledge the empty chair before sitting",6],["weather returned damaged is returned again, with interest","return damaged weather with interest",7],["winter skies are filed by their longest night","file winter skies by the longest night",7],["returned weather is not to be opened indoors","do not open returned weather indoors",7],["departures are claimed within one winter or not at all","claim departures within one winter",8],["a drowned road is still a road, for filing purposes","file drowned roads as roads",8],["unclaimed departures accumulate interest in the margin","let unclaimed departures gather margin interest",8],["overpayment is filed as a rumour","file overpayment as a rumour",9],["exact change is a moral position","bring exact change",9],["the ferry coin is counted once, aloud, and then believed","count the ferry coin once, aloud",9]],"advice":[["If it asks for a receipt, surrender the copy, never the original.","",""],["Carry a spare name. The first one gets wet.","",""],["Do not applaud. It encourages the tide.","",""],["Arrive by the long way; the short way has been under repair since {attested}.","",""],["Bring exact change and an inexact story. Both will be accepted, in that order.","",""],["If the keeper offers tea, accept. If the keeper offers the ledger, decline politely and leave by the door you did not use.","",""],["Count your companions on arrival and again on departure. A difference of one is normal; a difference of two is a story.","",""],["Whatever it is doing when you arrive, it was doing it before you arrived. Do not take credit.","",""],["If the ferry is late, it is not late. You are early for a different crossing.","",""],["Leave the second verse where you found it. It is load-bearing.","",""],["If the keeper knows your name, check which spelling.","",""],["Pay the toll before you ask the price; the order is the price.","",""],["Do not follow the footnotes home. They drift.","",""],["Bring a chair you are prepared to leave empty.","",""],["Ask for the door, not the description. Descriptions are charged by the word.","",""],["If the ledger is kept in salt, do not lick your finger to turn the page.","",""],["Walk the dispute to the river. Most of it will not survive the return trip.","",""],["Spell your name correctly once. Save the occasion for the ferry.","",""],["Consult the tide table, then consult the tide. Believe the second.","tidal-shelf",""],["The shelf is dry at low water and honest at high. Plan accordingly.","tidal-shelf",""],["The portage is shorter than the argument about the portage.","upper-penobscot",""],["Below the ice, knock twice. The landing answers in its own time.","upper-penobscot",""],["Where the road gives out, the bottoms begin. That is the whole direction.","elk-bottoms",""],["The orchard ford is crossable in winter and merely described in spring.","elk-bottoms",""],["Mind the coin. It is warm, and it is counted.","vest-pocket",""],["Lint is not lost property here. It is geography.","vest-pocket",""],["At the well of exact change, silence is priced by the measure.","samarkand-road",""],["The apricot shade is reserved for those who arrived by caravan or by footnote.","samarkand-road",""],["Londinium is wet. The mansio is dry. The road between them is the toll.","roman-roads",""],["Count milestones backward; the last one is the first one, filed late.","roman-roads",""],["Grain is counted here, gold is not. Do not confuse the columns at the levee.","floodplain-granaries",""],["The granary stair is climbed with full hands and descended with exact change.","floodplain-granaries",""],["The dome freezes bells. Bring a note you can spare.","nacre-heights",""],["At the observatory, look up second. The ledger of the sky is kept downstairs.","nacre-heights",""],["Write it in salt. Errors should dissolve honestly.","salt-flats",""],["The shoreline office keeps office hours at a shoreline that left.","salt-flats",""],["The stair arrives before it departs. Mind which landing you are thanked on.","stair-marches",""],["Doors ajar on the marches are decisions. Do not close another traveller's.","stair-marches",""],["Count the bells before you cross; a missing note is a toll unpaid.","","Frost"],["In Frost, the ledger is read aloud. Stay for the errors.","","Frost"],["Ice is a road that has not decided. Walk like a footnote.","","Frost"],["In Thaw, every road is two roads. Take the one that is leaving.","","Thaw"],["Breakup carries the second verse downstream. Do not fish for it.","","Thaw"],["Mud keeps exact records. Watch where you sign.","","Thaw"],["In Long Light, arrive late and be early. The ferry approves.","","Long Light"],["Haytide tolls are paid in labour and shade, in that order.","","Long Light"],["The longest day is filed under departures. Bring a spare name.","","Long Light"],["In Return, the toll book fills itself. Check your page.","","Return"],["Firstfrost is a filing deadline. Ledgerdark is the fine.","","Return"],["Come back by the long way. The short way is being remembered.","","Return"],["If the road gives out, you are most of the way there.","",""],["Leave by the door you did not use. It counts as a decision.","",""],["The keeper's tea is safe. The keeper's ledger is a commitment.","",""],["Bring a true sentence. Spend it last.","",""],["Do not sit in the empty chair, however long the council runs.","",""],["If the bells are frozen, hum the first verse only.","",""],["Ask the ferryman's widow. She keeps the toll book and the truth, separately.","",""],["A name spelled correctly is legal tender exactly once. Choose the crossing.","",""],["If it is doing nothing when you arrive, wait. Nothing is its mature form.","",""],["Count the ferry crossings, then forget the number. Both are required.","",""]],"footnotes":[["The editors regret that the previous edition spelled this correctly.","core"],["The inspector disputes the year, the place, and, on reflection, the subject.","core"],["This footnote was filed late and is therefore true.","core"],["A marginal hand adds: we tried it the other way in {attested}. Once.","core"],["The guild denies everything in this paragraph and confirms the rest twice.","core"],["Measurements were taken with a wet rope and are exact in spirit.","core"],["The previous keeper sealed his opinion in a monolith. It is still in there.","core"],["The toll book for {attested} survives. Every entry is the same sentence.","core"],["A later hand corrects this footnote. The correction is also wrong.","core"],["The inspector disputes the filing fee and has paid it twice.","core"],["A later hand corrects the correction. The press has stopped keeping score.","core"],["Measurements were taken at slack tide and are exact until the flood.","core"],["The contradiction above is preserved at the guild's request and the office's expense.","contra"],["Both datings are entered. The press has stopped choosing between its children.","contra"],["The margin and the text disagree; the binding holds them together out of spite.","contra"],["This dispute is the oldest continuous institution in the file.","contra"],["Neither school has been notified. Both have replied.","contra"],["The columns are not converted. This footnote is counted in neither.","contra"],["{office} declines to comment, at length, in triplicate.","office"],["The office motto is quoted in the text and contradicted in the corridor.","office"],["Filed under protest; the protest is the best-preserved part.","office"],["The office was founded after the fact and has made up for it in stationery.","office"],["Jurisdiction is claimed, exercised, and apologised for, in that order.","office"],["The filing fee was waived, then charged twice, then entered as a rumour.","office"],["The margin was consulted and answered with a door.","core"],["This entry was proofread by the tide, which made corrections.","core"],["The second ledger agrees, which nobody expected.","core"],["A keeper's note: we tried explaining it. Once.","core"],["The plate shows the subject from the long way round.","core"],["Exact change was offered. Exact change was filed as a rumour.","core"],["Both accounts are bound in the same cover, facing away from each other.","contra"],["The dispute is load-bearing. Do not renovate.","contra"],["One school cites the river; the other cites the return trip.","contra"],["The office motto is obeyed here, which is the contradiction.","office"],["Jurisdiction was claimed at {site_short} and exercised everywhere else.","office"],["The protest was filed, stamped, and shelved beside the subject.","office"]],"gloss_roles":[["{frag} — the subject is filed beside it; {filing}","kin to the subject by filing, if not by fact — {frag}; {filing}","where the subject's account opens — {frag}; {filing}","the elder entry the subject is shelved against — {frag}; {filing}","named in the same breath as the subject — {frag}; {filing}","the origin the press assigns when pressed — {frag}; {filing}"],["where the other school files the truth: {frag}; {filing}","the rival filing, kept warm by the guild: {frag}; {filing}","entered against the subject in the second ledger, {frag}; {filing}","the objection, given a door of its own: {frag}; {filing}","filed under protest beside the subject, {frag}; {filing}","the other column's answer, {frag}; {filing}"],["frequently confused with the subject; the confusion is load-bearing: {frag}; {filing}","what the ferry carries when it carries nothing else: {frag}; {filing}","a door the subject leaves ajar on purpose, {frag}; {filing}","the part of the subject that travels without it, {frag}; {filing}","counted in grain, never in gold, whatever the subject claims: {frag}; {filing}","a winter name for a summer thing, {frag}; {filing}"]],"head_frag":[["ledger","kept in salt, errors dissolving honestly"],["ferry","crosses when it crosses"],["threshold","swept outward, never in"],["bell","rung once, in winter"],["archive","shelved against itself"],["stair","arrives before it departs"],["garden","planted in the margin"],["mirror","shows the other column"],["harbor","receives visitors under protest"],["chapel","keeps one chair empty"],["market","prices silence by the measure"],["observatory","files the sky under returned weather"],["road","walked in winter or not at all"],["gate","kept by the ninth keeper"],["tide","the table apologises for it"],["footnote","filed late and therefore true"],["chair","kept, not empty"],["coin","exact change, one click"],["orchard","tasted only when offered twice"],["keeper","the office has not found the parent committee"]],"mod_frag":[["salt","preserved against honest dissolution"],["winter","attested under ice"],["ninth","counted last and excused first"],["hollow","sounds when knocked, answers when left alone"],["gilded","gold column, grain manners"],["drowned","still a road, for filing purposes"],["second","entered in pencil, believed in ink"],["silent","priced by the measure"],["iron","older than the office that keeps it"],["paper","filed before the fact"],["tidal","exact until the flood"],["ashen","copied from the ashes, faithfully"],["velvet","soft enough to be disputed"],["amber","caravan-priced, ferry-delivered"],["crooked","straightened past recognition, then restored"],["lunar","filed by its longest night"]]}''')
+# V2-TABLES-END
+
+def _wpick(r, items, weights):
+    total = sum(weights)
+    x = r() * total
+    acc = 0
+    for item, w in zip(items, weights):
+        acc += w
+        if x < acc:
+            return item
+    return items[-1]
+
+def _csv(s):
+    return [x for x in s.split(",") if x] if s else []
+
+def _fill1(template, slots):
+    """Single-pass substitution; unknown keys stay literal (never crash
+    the press), slot values are never re-substituted."""
+    return re.sub(r"\{(\w+)\}", lambda m: slots.get(m.group(1), m.group(0)),
+                  template)
+
+_PLURAL_HEADS = {"bricks", "doors", "ledgers", "bells", "roads", "gates",
+                 "chairs", "coins", "orchards", "keepers", "ferries",
+                 "thresholds", "archives", "gardens", "mirrors", "harbors",
+                 "chapels", "markets", "observatories", "stairs", "tides",
+                 "footnotes", "winters", "names", "verses", "companions"}
+_SINGULAR_EXCEPT = {"glass", "chaos", "darkness", "stillness", "business",
+                    "press", "atlas", "cosmos"}
+def _is_plural(slug):
+    head = slug.split("-")[-1]
+    if head in _SINGULAR_EXCEPT:
+        return False
+    return head in _PLURAL_HEADS or (head.endswith("s") and len(head) > 3
+                                     and not head.endswith("ss"))
+
+def titleize2(slug):
+    small = {"of", "the", "and", "a", "an", "in", "on", "by"}
+    words = [w for w in slug.split("-") if w]
+    return " ".join(w if (i and w in small) else w[:1].upper() + w[1:]
+                    for i, w in enumerate(words))
+
+def _year_text(y):
+    return fmt_year(y) if y < 1000 else str(y)
+
+def _toll_text(toll):
+    return {"1 ferry crossings": "1 ferry crossing",
+            "0.5 ferry crossings": "half a ferry crossing"}.get(toll, toll)
+
+def generate_v2(slug, origin, hint=None, salt=0):
+    """Deterministic entry, frame-grammar generation. Mirrors
+    generateV2() in index.html draw for draw. salt 0 is the canonical
+    filing (office/guild/stance from faction_of); salt 1/2 are the
+    apocrypha candidates — same world, another office's filing."""
+    T = TABLES_V2
+    w = world_of(slug)
+    ch, fa, geo, ec, cal, fil = (w["chronology"], w["faction"], w["geo"],
+                                 w["economy"], w["calendar"], w["filing"])
+    band = dict(T["era_bands"])[ch["era_id"]]
+    links = invent_terms(slug)  # FROZEN v1 link contract
+    base = slug + "-v2-" + str(salt)
+    r_form = rng(hash_slug(base + "-form"))
+    r_frames = rng(hash_slug(base + "-frames"))
+    r_pools = rng(hash_slug(base + "-pools"))
+    r_contra = rng(hash_slug(base + "-contra"))
+    r_gloss = rng(hash_slug(base + "-gloss"))
+
+    # pools stream, fixed draw order
+    if salt:
+        office_i = int(r_pools() * len(OFFICES))
+        guild_i = int(r_pools() * len(GUILDS))
+        stance_i = int(r_pools() * len(STANCES))
+    else:
+        office_i, guild_i, stance_i = fa["office"], fa["guild"], fa["stance"]
+    office, guild, stance = OFFICES[office_i], GUILDS[guild_i], STANCES[stance_i]
+    rating = _wpick(r_pools, T["ratings"],
+                    [30 if x[1] == ch["certainty"] else 10 for x in T["ratings"]])[0]
+    fee_pool = [x for x in T["fees"] if x[1] == ec["column"]] or T["fees"]
+    fee = fee_pool[int(r_pools() * len(fee_pool))][0]
+    bylaw_rec = _wpick(r_pools, T["bylaws"],
+                       [40 if x[2] == office_i else 10 for x in T["bylaws"]])
+    advice = _wpick(r_pools, T["advice"],
+                    [10 + (24 if x[1] == geo["region"] else 0)
+                     + (18 if x[2] == cal["season"] else 0)
+                     for x in T["advice"]])[0]
+    fig_rec = _wpick(r_pools, T["figures"],
+                     [26 if band in _csv(x[1]) else 10 if not x[1] else 3
+                      for x in T["figures"]])
+    fig2_rec = _wpick(r_pools, T["figures"],
+                      [26 if band in _csv(x[1]) else 10 if not x[1] else 3
+                       for x in T["figures"]])
+    prac_rec = T["practices"][int(r_pools() * len(T["practices"]))]
+    dec_rec = _wpick(r_pools, T["declines"],
+                     [26 if band in _csv(x[1]) else 10 if not x[1] else 3
+                      for x in T["declines"]])
+
+    # form stream: weighted by office / region / era / certainty / stance
+    def form_weight(name):
+        wt = 10
+        if name == "Weather Report":
+            if office_i in (0, 4, 7): wt += 20
+            if geo["region"] in ("tidal-shelf", "nacre-heights"): wt += 10
+        elif name == "Municipal Ordinance":
+            if office_i == 9: wt += 20
+            if band == "caravan-medieval": wt += 10
+        elif name == "Recipe for a Departure":
+            if geo["region"] in ("floodplain-granaries", "vest-pocket"): wt += 20
+        elif name == "Natural History":
+            if geo["region"] in ("elk-bottoms", "salt-flats"): wt += 10
+        elif name == "Lost Property Notice":
+            if office_i == 8: wt += 20
+        elif name == "Scholarly Dispute":
+            if ch["certainty"] == "disputed": wt += 10
+        elif name == "Traveller's Advisory":
+            if stance == "entered under protest by": wt += 10
+        return wt
+    form = _wpick(r_form, T["forms"], [form_weight(f[0]) for f in T["forms"]])
+    form_name, heads, plans = form[0], form[1], form[2:]
+
+    # contradiction stream: 0-2 attributed, unresolved inserts
+    contra_p = {"disputed": 0.8, "undated-by-design": 0.6, "attributed": 0.5,
+                "circa": 0.4, "dated": 0.25}[ch["certainty"]]
+    n_contra = 0
+    if r_contra() < contra_p:
+        n_contra = 1
+        if r_contra() < contra_p / 2:
+            n_contra = 2
+    contra_frames = []
+    pool = list(T["frames"]["contradiction"])
+    for _ in range(n_contra):
+        idx = int(r_contra() * len(pool))
+        contra_frames.append(pool.pop(idx)[0])
+    # contra slots, derived on the same stream
+    era_span = next(e for e in CHRONO_ERAS if e[0] == ch["era_id"])
+    contra_year = era_span[2] + int(r_contra() * (era_span[3] - era_span[2] + 1))
+    if contra_year == 0:
+        contra_year = 1
+    nbrs = ROUTES[geo["region"]]
+    contra_region = nbrs[int(r_contra() * len(nbrs))][0]
+    contra_sites = REGIONS_GEO[contra_region][4]
+    contra_site = contra_sites[int(r_contra() * len(contra_sites))]
+
+    # footnote, weighted by whether a contradiction fired
+    footnote = _wpick(r_pools, T["footnotes"],
+                      [10 + (20 if (x[1] == "contra" and n_contra) else 0)
+                       + (8 if x[1] == "office" else 0)
+                       for x in T["footnotes"]])[0]
+
+    place_rec = next((p for p in T["places_v2"] if p[0] == geo["site"]),
+                     [geo["site"], "at " + geo["site"], geo["site"]])
+    plural = _is_plural(slug)
+    meta = OFFICE_META[office_i]
+    slots = {
+        "T": titleize2(slug), "v_is": "are" if plural else "is",
+        "era_name": ch["era_name"].removeprefix("The "), "attested": _year_text(ch["attested_year"]),
+        "certainty": ch["certainty"], "basis": ch["dating_basis"],
+        "basis_cap": ch["dating_basis"][:1].upper() + ch["dating_basis"][1:],
+        "filed": _year_text(fil["filed_year"]), "gap": f"{fil['gap_years']:,}",
+        "office_founded": _year_text(fil["office_founded"]),
+        "region": geo["region_name"], "site": geo["site"],
+        "prep_site": place_rec[1], "site_short": place_rec[2],
+        "currency": ec["currency"], "column": ec["column"],
+        "other_column": "grain" if ec["column"] == "gold" else "gold",
+        "toll": _toll_text(ec["toll"]), "ledger_form": ec["ledger"],
+        "scarcity": ec["scarcity"], "month": cal["month"],
+        "day": str(cal["day"]), "season": cal["season"], "tide": cal["tide"],
+        "fig": fig_rec[0], "Fig": fig_rec[0][:1].upper() + fig_rec[0][1:],
+        "fig2": fig2_rec[0],
+        "prac": prac_rec[0], "prac_noun": prac_rec[1],
+        "bylaw": bylaw_rec[0], "bylaw_imp": bylaw_rec[1],
+        "dec": dec_rec[0], "office": office, "guild": guild,
+        "stance": stance, "motto": meta["motto"],
+        "jurisdiction": meta["jurisdiction"], "seat": meta["seat"],
+        "contra_year": _year_text(contra_year),
+        "contra_region": REGIONS_GEO[contra_region][0],
+        "contra_site": contra_site,
+        "L0": titleize2(links[0]).removeprefix("The "),
+        "L1": titleize2(links[1]).removeprefix("The "),
+        "L2": titleize2(links[2]).removeprefix("The "),
+    }
+    attest_pool = T["attest_clauses"][ch["certainty"]]
+    slots["attest_clause"] = _fill1(
+        attest_pool[int(r_frames() * len(attest_pool))], slots)
+    filing_pool = T["filing_clauses"][fil["relation"]]
+    slots["filing_clause"] = _fill1(
+        filing_pool[int(r_frames() * len(filing_pool))], slots)
+
+    def frame(stype):
+        rows = T["frames"][stype]
+        weights = []
+        for _text, forms_csv, bands_csv in rows:
+            wt = 10
+            forms, bands = _csv(forms_csv), _csv(bands_csv)
+            if forms:
+                wt += 8 if form_name in forms else -4
+            if bands:
+                wt += 5 if band in bands else -3
+            weights.append(max(1, wt))
+        return _fill1(_wpick(r_frames, rows, weights)[0], slots)
+
+    body = [f"Filed by {office} · {stance} {guild} · Form: {form_name} · "
+            f"Reliability: {rating} · Filing fee: {fee}.",
+            frame("attest") + " " + slots["filing_clause"]]
+    for si, plan in enumerate(plans):
+        sents = []
+        for stype in plan:
+            if stype == "aside_maybe":
+                if r_frames() < 0.55:
+                    sents.append(frame("aside"))
+            else:
+                sents.append(frame(stype))
+        if si == 0 and contra_frames:
+            sents.append(_fill1(contra_frames[0], slots))
+        if si == 2 and len(contra_frames) > 1:
+            sents.insert(0, _fill1(contra_frames[1], slots))
+        body.append(f"## {heads[si]}\n" + " ".join(sents))
+    body.append(f"## For the traveller\n{_fill1(advice, slots)} "
+                f"* {_fill1(footnote, slots)}")
+
+    # marginal gloss: role-aware, composed from the term itself; the
+    # filing miniature is a promise the child's entry keeps (same
+    # world_of), role frames drawn without replacement per role pool.
+    head_frag, mod_frag = dict(T["head_frag"]), dict(T["mod_frag"])
+    gloss_parts = []
+    for i, link_slug in enumerate(links):
+        toks = link_slug.split("-")
+        head = next((t for t in reversed(toks) if t in head_frag), None)
+        mod = next((t for t in toks if t in mod_frag), None)
+        frag = ", ".join(x for x in [mod_frag.get(mod), head_frag.get(head)] if x) \
+            or "entered under a name nobody uses aloud"
+        cw = world_of(link_slug)
+        filing_mini = (f"filed {cw['chronology']['certainty']} "
+                       f"{_year_text(cw['chronology']['attested_year'])}, "
+                       f"{cw['geo']['region_name']}")
+        role_pool = T["gloss_roles"][i]
+        role = role_pool[int(r_gloss() * len(role_pool))]
+        gloss_parts.append(f"{titleize2(link_slug)} — " + _fill1(
+            role, {"frag": frag, "filing": filing_mini}))
+    body.append("## Marginal gloss\n" + "; ".join(gloss_parts) + ".")
+    return {
+        "slug": slug, "title": titleize2(slug),
+        "label": "INVENTION — NEVER RECORD",
+        "origin": origin, "writer": "deterministic-v2", "gen": 2,
+        "pressed": date.today().isoformat(),
+        "hints": [hint] if hint else [], "links": links, "body": body,
+    }
+
+def deterministic_entry(slug, origin, hint=None):
+    """The press's deterministic writer: v2 unless HALUPEDIA_GEN=1."""
+    if os.environ.get("HALUPEDIA_GEN") == "1":
+        return generate(slug, origin, hint)
+    return generate_v2(slug, origin, hint)
 
 # --- Pollinations: free LLM writing, deterministic fallback ---------------
 # Classic API: GET https://text.pollinations.ai/{prompt}?system=..&seed=..
@@ -585,7 +851,7 @@ def salvage_pollinations(text, slug):
         heads = ['Origins', 'Practice', 'Decline and return']
         for i in range(1, min(len(body), 4)):
             body[i] = f"## {heads[i-1]}\n{body[i]}"
-    det = generate(slug, 'salvage')['body']
+    det = deterministic_entry(slug, 'salvage')['body']
     if not body[0].lower().startswith('filed by'):
         body.insert(0, det[0])
     if not any(b.startswith('## For the traveller') for b in body):
@@ -766,7 +1032,7 @@ def upgrade_deterministic(count, delay=46, attempts=2, use_ollama=False):
     count. Circuit breaker stops the pass on a day-limit."""
     archive = load_archive()
     cands = [(e.get('pressed', ''), slug) for slug, e in archive['entries'].items()
-             if e.get('writer', 'deterministic') == 'deterministic']
+             if e.get('writer', 'deterministic') in ('deterministic', 'deterministic-v2')]
     cands.sort()
     done = 0
     for _, slug in cands:
@@ -1182,7 +1448,7 @@ def press(archive, slug, origin, hint=None, use_pollinations=True, delay=46, att
     if entry is None and use_pollinations:
         entry = pollinations_entry(slug, origin, hint, delay=delay, attempts=attempts)
     if entry is None:
-        entry = generate(slug, origin, hint)
+        entry = deterministic_entry(slug, origin, hint)
     if 'world' not in entry:
         parent = None; parent_region = None
         inbound = [x for x, e in archive['entries'].items() if slug in e.get('links', [])]

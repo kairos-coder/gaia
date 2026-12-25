@@ -9,7 +9,8 @@ LLM on Cloudflare; ours asks **Pollinations' free model**
 reader's browser, and falls back to deterministic invention — same entry
 every visit, no tokens burned — when the free tier is spent. Every entry is
 labeled **INVENTION, never record**, and records its writer
-(`pollinations`, `pollinations-browser`, or `deterministic`). Where a real
+(`pollinations`, `pollinations-browser`, `deterministic`, or
+`deterministic-v2`). Where a real
 record exists, the entry points at it and steps aside.
 
 ## The Petty Offices — whimsical entry mechanism
@@ -24,10 +25,27 @@ Ordinance, Natural History, Scholarly Dispute, Lost Property Notice —
 bound by one petty bylaw, and closed with deadpan advice *For the
 traveller* and a petty footnote. Original house mechanism in the
 spirit of guilds, footnotes, petty bureaucracy, and traveller's-guide
-deadpan; no borrowed names, phrases, characters, or text. Pools and
-form templates live in `crawler.py` and `index.html`, injected from one
-source so JS/Python parity cannot drift; the Pollinations prompt and
-the Gateway packet ask model-written entries for the same apparatus.
+deadpan; no borrowed names, phrases, characters, or text. The
+Pollinations prompt and the Gateway packet ask model-written entries
+for the same apparatus.
+
+**Deterministic v2 (2026-12-24)** replaces the one-template-per-paragraph
+press with a weighted frame grammar: 140 sentence-type frames
+(attestation, dispute, practice, bylaw, link, decline, return, aside,
+contradiction) recombine across the eight forms, selection is
+integer-weighted by era band, region, office, certainty, and economy
+column, and the text is written *from* the Halluciforn filing
+(`world_of`) — era, attested year, certainty, site, toll, calendar —
+instead of beside it. Contradictions are generated, attributed, and
+never resolved; linked-term glosses are composed from the term itself
+and its own filing. Pools grew (48 bylaws, 60 advice, 36 footnotes,
+24 figures). Tables have one canonical source, `build_tables.py`,
+which writes `tables.json` and injects the identical blob into
+`crawler.py` and `index.html`; `generate_v2`/`generateV2` are mirrored
+draw for draw (golden-vector parity, 50 slugs × 3 salts). New
+deterministic entries record `writer: deterministic-v2`, `gen: 2`.
+Pressed entries are never re-rolled, `invent_terms` is frozen, and
+`HALUPEDIA_GEN=1` / `?gen=1` rolls unpressed slugs back to v1.
 
 ## Three linked terms
 
@@ -80,8 +98,8 @@ alternating, max 6 attempts, processed on load/online/visible), and a
 402 day-limit trips a circuit breaker until midnight UTC instead of
 hammering a spent quota. Partial replies are salvaged — model
 paragraphs stand, the Petty Offices supply any missing filing line or
-traveller close — before the deterministic press (now eight forms,
-wider pools, a marginal gloss on its three terms) takes over. The
+traveller close, supplied by the v2 press — before the
+deterministic v2 frame grammar takes over. The
 crawler mirrors the ladder, opens its own circuit breaker on a
 day-limit, and the daily run also upgrades the oldest deterministic
 entry to a Pollinations rewrite when quota allows, keeping the old
