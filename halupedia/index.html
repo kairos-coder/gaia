@@ -266,22 +266,41 @@ function chronologyPage(){
   <div class="foot">Machine twin: <a href="chronology.json">chronology.json</a>.</div></article>`;
   window.scrollTo(0,0);
 }
-function atlasPage(){
+function atlasPage(sel,showGhosts){
   document.title='Atlas — The Halluciforn';
+  if(showGhosts===undefined)showGhosts=true;
   const pressed=pressedEntries(),front=frontierEntries();
   const routes=Object.entries(ROUTES).flatMap(([a,ns])=>ns.filter(([b])=>a<b)
-    .map(([b,c])=>`<line x1="${REGIONS_GEO[a][1]}" y1="${REGIONS_GEO[a][2]}" x2="${REGIONS_GEO[b][1]}" y2="${REGIONS_GEO[b][2]}" stroke="#b8860b" stroke-dasharray="4 4"><title>${c} ferry crossings</title></line>`)).join('');
+    .map(([b,c])=>{const mx=(REGIONS_GEO[a][1]+REGIONS_GEO[b][1])/2,my=(REGIONS_GEO[a][2]+REGIONS_GEO[b][2])/2;
+      return `<line x1="${REGIONS_GEO[a][1]}" y1="${REGIONS_GEO[a][2]}" x2="${REGIONS_GEO[b][1]}" y2="${REGIONS_GEO[b][2]}" stroke="#b8860b" stroke-width="2" stroke-dasharray="6 5"><title>${REGIONS_GEO[a][0]} to ${REGIONS_GEO[b][0]}: ${c} ferry crossings</title></line><circle cx="${mx}" cy="${my}" r="13" fill="#fff8e6" stroke="#b8860b"/><text x="${mx}" y="${my+5}" text-anchor="middle" font-size="15" fill="#7c2d12">${c}</text>`})).join('');
   const regions=Object.entries(REGIONS_GEO).map(([id,r])=>{
     const n=pressed.filter(x=>x.world&&x.world.region===id).length;
-    return `<circle cx="${r[1]}" cy="${r[2]}" r="${r[3]}" fill="#eadfc2" stroke="#c9b98f"/><text x="${r[1]}" y="${r[2]-r[3]-6}" text-anchor="middle" font-size="17" fill="#2b2118">${r[0]} (${n})</text>`;
+    return `<g data-region="${id}" style="cursor:pointer"><circle cx="${r[1]}" cy="${r[2]}" r="${r[3]}" fill="${sel===id?'#e8d5a8':'#eadfc2'}" fill-opacity="0.75" stroke="${sel===id?'#7c2d12':'#c9b98f'}" stroke-width="${sel===id?4:2}"><title>${r[0]} — ${n} pressed. Tap to list.</title></circle><text x="${r[1]}" y="${r[2]-r[3]-8}" text-anchor="middle" font-size="19" font-weight="bold" fill="#2b2118" style="paint-order:stroke;stroke:#fff8e6;stroke-width:5">${r[0]}</text><text x="${r[1]}" y="${r[2]-r[3]+14}" text-anchor="middle" font-size="15" fill="#7c2d12" style="paint-order:stroke;stroke:#fff8e6;stroke-width:4">${n} pressed</text></g>`;
   }).join('');
-  const dots=pressed.filter(x=>x.world).map(x=>`<a href="#/${x.slug}"><circle cx="${x.world.x}" cy="${x.world.y}" r="5" fill="#7c2d12"><title>${esc(x.title||titleize(x.slug))} — ${esc(x.world.region_name)}, ${x.world.attested_display}</title></circle></a>`).join('');
-  const ghosts=front.slice(0,249).map(f=>{const g=geoFor(f.slug);
-    return `<a href="#/${f.slug}"><circle cx="${g.x}" cy="${g.y}" r="3" fill="none" stroke="#7a6a52" stroke-dasharray="2 2"><title>${esc(f.title||titleize(f.slug))} — frontier ghost, ${g.region_name}</title></circle></a>`}).join('');
+  const dots=pressed.filter(x=>x.world&&(!sel||x.world.region===sel)).map(x=>`<a href="#/${x.slug}"><circle cx="${x.world.x}" cy="${x.world.y}" r="7" fill="#7c2d12" stroke="#fff8e6" stroke-width="2"><title>${esc(x.title||titleize(x.slug))} — ${esc(x.world.region_name)}, ${x.world.attested_display}</title></circle></a>`).join('');
+  const ghosts=showGhosts?front.map(f=>{const g=geoFor(f.slug);if(sel&&g.region!==sel)return'';
+    return `<a href="#/${f.slug}"><circle cx="${g.x}" cy="${g.y}" r="4" fill="none" stroke="#7a6a52" stroke-width="1.6" stroke-dasharray="2 2"><title>${esc(f.title||titleize(f.slug))} — frontier ghost, ${g.region_name}</title></circle></a>`}).join(''):'';
+  const selList=sel?pressed.filter(x=>x.world&&x.world.region===sel):[];
+  const selGhosts=sel?front.filter(f=>geoFor(f.slug).region===sel):[];
   $('#main').innerHTML=`<article><h2>Atlas of the Halluciforn</h2>
-  <div class="meta">A filing map, not an atlas: Maine east, old roads west, sky north, salt south. Routes priced in ferry crossings. Filled dots pressed, hollow ghosts frontier. <b>INVENTION.</b></div>
-  <svg viewBox="0 0 1000 640" style="width:100%;height:auto;background:#fff8e6;border:1px solid var(--line)" role="img" aria-label="Atlas of the Halluciforn">${routes}${regions}${ghosts}${dots}</svg>
-  <p>${Object.entries(REGIONS_GEO).map(([id,r])=>`<b>${r[0]}</b> — ${pressed.filter(x=>x.world&&x.world.region===id).length} pressed`).join(' · ')}</p></article>`;
+  <div class="meta">A filing map, not an atlas: Maine east, old roads west, sky north, salt south. Dashed routes priced in ferry crossings (numbered). Filled dots pressed, hollow ghosts frontier. <b>Tap a region to list it. INVENTION.</b></div>
+  <p><button class="ghost" id="ghostToggle">${showGhosts?'Hide':'Show'} frontier ghosts (${front.length})</button>${sel?` <button class="ghost" id="atlasAll">Whole map</button>`:''}</p>
+  <svg viewBox="0 0 1000 640" style="width:100%;height:auto;background:linear-gradient(#fdf6dd,#f3e5bd);border:1px solid var(--line);border-radius:8px" role="img" aria-label="Atlas of the Halluciforn">
+  <text x="500" y="34" text-anchor="middle" font-size="20" letter-spacing="6" fill="#7a6a52">THE SKY NORTH</text>
+  <text x="500" y="622" text-anchor="middle" font-size="20" letter-spacing="6" fill="#7a6a52">THE SALT SEA</text>
+  <path d="M760,60 C720,180 790,300 740,430 C710,510 750,560 730,610" fill="none" stroke="#8fb4c7" stroke-width="7" stroke-opacity="0.55"><title>The Penobscot, filed</title></path>
+  <g transform="translate(925,85)"><circle r="34" fill="none" stroke="#7c2d12"/><path d="M0,-32 L8,0 L0,32 L-8,0 Z" fill="#7c2d12"/><path d="M-32,0 L0,-8 L32,0 L0,8 Z" fill="#b8860b"/><text y="-42" text-anchor="middle" font-size="20" font-weight="bold" fill="#7c2d12">N</text></g>
+  <g transform="translate(40,600)"><rect width="120" height="8" fill="#2b2118"/><rect x="120" width="120" height="8" fill="none" stroke="#2b2118"/><text y="-8" font-size="15" fill="#2b2118">0 ——— 1 ——— 2 ferry crossings</text></g>
+  ${routes}${regions}${ghosts}${dots}</svg>
+  ${sel?`<h3>${REGIONS_GEO[sel][0]}</h3><p>${selList.length} pressed · ${selGhosts.length} frontier ghosts. Site of record: ${esc((REGIONS_GEO[sel][4]||[]).join(', '))}.</p>
+  <p>${selList.map(x=>`<a href="#/${x.slug}">${esc(x.title||titleize(x.slug))}</a> <span style="color:var(--mut)">${x.world.attested_display}</span>`).join(' · ')||'Nothing pressed here yet.'}</p>
+  ${selGhosts.length?`<p style="color:var(--mut)">Ghosts: ${selGhosts.slice(0,24).map(f=>`<a href="#/${f.slug}">${esc(f.title||titleize(f.slug))}</a>`).join(' · ')}${selGhosts.length>24?' …':''}</p>`:''}`
+  :`<p>${Object.entries(REGIONS_GEO).map(([id,r])=>`<a href="#/atlas" data-region-link="${id}"><b>${r[0]}</b></a> ${pressed.filter(x=>x.world&&x.world.region===id).length}`).join(' · ')}</p>`}
+  </article>`;
+  document.querySelectorAll('[data-region]').forEach(g=>g.onclick=()=>atlasPage(g.dataset.region,showGhosts));
+  document.querySelectorAll('[data-region-link]').forEach(a=>a.onclick=e=>{e.preventDefault();atlasPage(a.dataset.regionLink,showGhosts)});
+  const gt=$('#ghostToggle');if(gt)gt.onclick=()=>atlasPage(sel,!showGhosts);
+  const aa=$('#atlasAll');if(aa)aa.onclick=()=>atlasPage(null,showGhosts);
   window.scrollTo(0,0);
 }
 function officesPage(){
