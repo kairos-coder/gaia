@@ -1260,8 +1260,11 @@ def excerpt_of(entry, limit=220):
 def writer_line(entry):
     w = str(entry.get('writer', ''))
     if entry.get('scribe'):
-        return (f"{entry['scribe']} (Pollinations, the free model)"
-                if w.startswith('pollinations') else entry['scribe'])
+        if w.startswith('pollinations'):
+            return f"{entry['scribe']} (Pollinations, the free model)"
+        if w == 'ollama':
+            return f"{entry['scribe']} (Ollama, the house model on the OptiPlex)"
+        return entry['scribe']
     if w == 'ollama':
         return f"Ollama ({entry.get('model', 'house model')}) on the OptiPlex"
     if w.startswith('pollinations'):
@@ -1300,6 +1303,8 @@ def entry_html(entry):
             title, f'<a href="../#/{l}">{title}</a>', 1)
     links = " · ".join(
         f'<a href="../#/{l}">{htmlmod.escape(titleize(l))}</a>' for l in entry["links"])
+    links_line = (f"<p>Three linked terms, invented by this entry — consult one and "
+                  f"a subsequent entry is generated: {links}.</p>" if links else "")
     excerpt = excerpt_of(entry)
     desc = htmlmod.escape(excerpt + " (INVENTION — never record.)", quote=True)
     url = f"{SITE}/entries/{slug}.html"
@@ -1358,7 +1363,7 @@ figure{{margin:18px 0}}figcaption{{font-size:14px;color:#7a6a52;font-style:itali
 <div class="meta">INVENTION — NEVER RECORD · pressed {entry['pressed']} by the {entry['origin']} crawler · written by {writer_line(entry)}{world_meta_line(entry)}</div>
 {plate_html}
 <article>{body_html}
-<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: {links}.</p></article>
+{links_line}</article>
 <div class="foot">Share this entry: <a href="{url}">{url}</a> — the preview card and any
 LLM fetching this link get the full text above, no JavaScript needed.<br>
 Machine-readable twin: <a href="{slug}.json">{slug}.json</a> ·
