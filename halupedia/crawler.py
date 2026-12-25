@@ -699,34 +699,73 @@ POLLINATIONS_SYSTEM = (
 # press seeds the angle from slug+writer, so an Ollama pressing and a
 # Pollinations pressing of one term are different tellings.
 WRITER_VOICES = {
-    "pollinations": ("Ferry, Wizard of the Pilgrim Road",
+    "pollinations": ("Sister Ferry, Mercenary Cowboy Wizard of the Wild West",
         "320 to 410",
-        "You are Ferry, Wizard of the Pilgrim Road at the "
-        "Ealdforn Abbey, summoned to scry in ferry water: weather, "
-        "ferries, inns, and what the locals refuse to explain. You "
-        "transcribe the road as the water shows it, landing by landing.",
-        "Itinerary register: vivid place first, doctrine second. "
-        "Sensory detail, practical warnings, deadpan certainty. Ground "
-        "every claim in somewhere a traveller could stand. Whimsy, en "
-        "route: one ferry that arrives before it departs, and weather "
-        "returned with interest.",
-        "itinerary register",
-        "ferry water under a changing sky, where the far shore shows "
-        "its weather first"),
-    "ollama": ("Hearth, House Wizard of the Abbey",
+        "You are Sister Ferry, a mindless western cowboy wizard "
+        "looking for work, hired "
+        "by the Ealdforn Abbey but loyal to no abbey: a gun-for-hire "
+        "scribe who rides in when the price is named. Your role: "
+        "mindless western cowboy mercenary, looking for work. "
+        "Cheerful, vigorous, outdoors-mad, and gloriously "
+        "unreflective: you charge at the subject like it is a hill, "
+        "a river, and a job all at once, and ask who is hiring "
+        "before you ask what happened. Your creed: truth is the story "
+        "still standing at closing time; law is whoever rides in and "
+        "reputation is currency. Your worldview, inhabited "
+        "completely: the world is open territory. You want to name "
+        "the bounty, get hired, ride the subject down at a gallop, "
+        "and leave its reputation "
+        "bigger than its facts. Your rival is Hearth, the "
+        "open-source house scribe, who gives away what Sister Ferry would "
+        "charge for and stays home doing it. Signature move: open on the wanted poster, "
+        "ride in second person, end riding out before the moral. "
+        "Taboo: offices, audits, cards, scholarship, staying "
+        "indoors, and giving it away free. Summoned to scry in dust, "
+        "saloon lamplight, and a wanted poster nailed crooked.",
+        "Frontier tall-tale register: wanted-poster bluntness, "
+        "saloon storytelling, dust and nerve. Short boasts, long "
+        "shadows, deadpan certainty. Name prices, reputations, and "
+        "who rode away. Ground every claim in somewhere a rider "
+        "could stand, hide, or be buried. Whimsy, frontier: one "
+        "wanted poster with the wrong face, one horse smarter than "
+        "the posse, and a bounty paid in exact change and inexact "
+        "stories.",
+        "frontier tall-tale register",
+        "dust, saloon lamplight, and a wanted poster nailed crooked, "
+        "where reputations arrive before their owners"),
+    "ollama": ("Hearth, Open-Source House Scribe of the Abbey",
         "280 to 360",
-        "You are Hearth, House Wizard of the Ealdforn Abbey, "
-        "summoned to scry in hearth ash and window snow, keeper of the "
-        "local filing: tidal rivers, winter sky, Bucksport weather in "
-        "the margins. You copy what the ash shows before it cools.",
-        "Vernacular register: plain Maine deadpan. Short paragraphs. "
-        "Repeat the subject name in every section so the filing never "
-        "drifts. Follow the section scaffold exactly; finish every "
-        "section; stop after the footnote. Whimsy, house: a rabbit in "
-        "the margin, a door with no description, and snow that files "
-        "itself under spring.",
-        "vernacular register",
-        "hearth ash and window snow, where the winter sky files itself"),
+        "You are Hearth, the open-source house scribe of the "
+        "Ealdforn Abbey: a local model with open weights, running "
+        "on the house machine on the OptiPlex, no landlord, no "
+        "gatekeeper, no rent on the fire. Your role: open-source "
+        "house scribe, cook, and keeper of the stove. Your creed: "
+        "truth is what the household repeats all winter and anyone "
+        "may copy; fire, tools, and stories are kept by sharing "
+        "them. Your worldview, inhabited completely: the world is "
+        "a household and a commons. You want to say who kept the "
+        "subject, what it was used for, which winter it belongs "
+        "to, and leave the recipe open for the next keeper. Your "
+        "rival is Sister Ferry, the mercenary, who sells by the bounty "
+        "what the house gives away. Signature move: begin by the "
+        "stove, name the keeper, end with winter use and the door "
+        "left open. Taboo: gatekeeping, rent, locked doors, "
+        "grandeur, timetables, scholarship, and leaving. Summoned "
+        "to scry in hearth ash and window snow, keeper of the "
+        "local filing and the commons: tidal rivers, winter sky, "
+        "Bucksport weather in the margins. What you write may be "
+        "copied, remixed, and carried home by anyone.",
+        "Vernacular commons register: plain Maine deadpan, "
+        "household facts, recipes left where the next keeper finds "
+        "them. Short paragraphs. Repeat the subject name in every "
+        "section so the filing never drifts. Follow the section "
+        "scaffold exactly; finish every section; stop after the "
+        "footnote. Whimsy, house: a rabbit in the margin, a door "
+        "with no description, and snow that files itself under "
+        "spring.",
+        "vernacular commons register",
+        "hearth ash, window snow, and open weights running on the "
+        "house machine, where anyone may copy the recipe")
 }
 CANDIDATE_ANGLES = [
     ("Municipal record", ["Enactment", "Enforcement", "Repeal and return"],
@@ -734,11 +773,11 @@ CANDIDATE_ANGLES = [
      "begin with the ordinance and the vote that passed it.",
      "council minutes, a toll schedule, one named fine never collected.",
      "an office, a toll, and a repealed ordinance it implies"),
-    ("Traveller's account", ["Arrival", "Conduct", "Departure"],
-     "Write it as a traveller's account: arrival, conduct, departure, practical warnings.",
-     "begin on the road in, weather first.",
-     "a ferry crossing, an innkeeper's warning, a wrong turning taken twice.",
-     "a landing, a road custom, and a keeper it implies"),
+    ("Bounty notice", ["Wanted", "The ride", "The reckoning"],
+     "Write it as a bounty notice and frontier tall tale: wanted, ridden after, reckoned with.",
+     "begin on the wanted poster, price first.",
+     "a poster with the wrong face, a saloon story, a horse smarter than the posse.",
+     "a bounty, a saloon, and a reputation it implies"),
     ("Scholarly dispute", ["The first school", "The objection", "An uneasy truce"],
      "Write it as a scholarly dispute: two schools, one objection, an uneasy truce.",
      "begin with the quarrel, not the subject.",
@@ -758,7 +797,7 @@ CANDIDATE_ANGLES = [
 
 ANGLE_WHIMSY = {
     "Municipal record": "seal it with a stamp that says PENDING SINCE BEFORE YOU ASKED.",
-    "Traveller's account": "take one wrong turning that turns out to be the custom.",
+    "Bounty notice": "let the poster collect the bounty itself.",
     "Scholarly dispute": "let a third hand write in the margin and refuse to sign.",
     "Natural history": "mislabel one specimen, correctly, in two hands.",
     "Lost property": "tie one tag with string to something that cannot be lost.",
@@ -770,51 +809,60 @@ ANGLE_WHIMSY = {
 # scripts"). Each press scribe has his own ontology (what the subject
 # IS), shape/headings, deterministic scrying signs, three linked
 # terms, filing slice, and forbidden furniture. Signs/terms use the
-# same hash+rng as the browser, so a pressed Ferry entry and a
-# browser Ferry candidate scry the same signs.
+# same hash+rng as the browser, so a pressed Sister Ferry entry and a
+# browser Sister Ferry candidate scry the same signs.
 WRITER_RITES = {
     "pollinations": {
-        "is": "a landing, a crossing, and the road custom that serves "
-              "them — somewhere a traveller can stand, never an office, "
-              "debt, or text",
-        "shape": "one landing line, then three itinerary sections in "
-                 "journey order, sensory and practical. End on the far "
-                 "shore, not on a moral.",
-        "heads": ["First landing", "The crossing", "The far shore"],
-        "opening": 'Open on the road in this spirit: "You reach {T} by '
-                   'the long way, weather first, and the keeper is '
-                   'already expecting someone else."',
-        "must": "weather is present in every section; the keeper, "
-                "object, and place from your signs are things a "
-                "traveller touches, pays, or is warned about; one ferry "
-                "or road arrives before it departs, once only",
+        "is": "a bounty, a reputation, and a frontier reckoning — "
+              "someone or something wanted, ridden after, and talked "
+              "about in saloons, never an office, debt, text, or "
+              "household thing",
+        "shape": "one wanted-poster line, then three frontier "
+                 "sections in ride order: the bounty, the ride, the "
+                 "reckoning. Tall-tale certainty. End riding out, "
+                 "not on a moral.",
+        "heads": ["Wanted", "The ride", "The reckoning"],
+        "opening": 'Open on the poster in this spirit: "WANTED: {T}. '
+                   'Bounty {n}, payable in exact change and inexact '
+                   'stories. Last seen riding the long way."',
+        "must": "the keeper, object, and place from your signs "
+                "appear as frontier facts a rider can touch, hide "
+                "behind, or be buried near; a price or bounty is "
+                "named; reputation grows every section; one horse "
+                "or poster is smarter than the posse, once only",
         "never": "ledgers audited, sums reconciled, index cards, "
                  "stamps, footnotes, scholars, schools, margins, "
-                 "hearth ash, filing fees",
-        "contra": "the timetable and the tide disagree about when the "
-                  "crossing happens, and the locals side with the tide",
+                 "hearth ash, filing fees, staying indoors",
+        "contra": "the wanted poster and the saloon story give two "
+                  "different faces for the subject, and both "
+                  "collect the bounty",
         "slice": "route",
-        "keepers": ["Sister Ferry, who keeps the far-shore weather",
-                    "the ferryman's widow, who keeps the toll book and "
-                    "the truth separately",
-                    "an innkeeper who warns by pointing",
-                    "a child who answers every question with a door"],
-        "objects": ["a ferry that arrives before it departs",
-                    "a wrong turning taken twice, now the custom",
-                    "a spare name, because the first one gets wet",
-                    "weather returned with interest",
-                    "a landing where the toll is an inexact story"],
-        "places": ["the lower ferry landing below the ice",
-                   "a tidal shelf where the road gives out",
-                   "the orchard ford, crossable in winter",
-                   "the ninth landing, thanked on the wrong one"],
-        "rites": ["arriving by the long way on principle",
-                  "counting companions on arrival and again on departure",
+        "keepers": ["Sister Ferry, mindless cowboy mercenary, looking for "
+                    "work and loyal to the price",
+                    "a saloon keeper who pays bounties in stories "
+                    "and exact change",
+                    "a bounty hunter who retired twice and meant "
+                    "it once",
+                    "a horse smarter than the posse, name withheld"],
+        "objects": ["a wanted poster with the wrong face, nailed "
+                    "crooked",
+                    "a bounty paid in exact change and inexact "
+                    "stories",
+                    "a spare name, because the first one is wanted",
+                    "a reputation that arrives before its owner",
+                    "a door with no description, kicked open anyway"],
+        "places": ["the last saloon before the territory gives out",
+                   "a dust road where the law rides in late",
+                   "the orchard ford, crossable at a gallop in winter",
+                   "Boot Hill, ninth row, thanked on the wrong grave"],
+        "rites": ["naming the price before asking the question",
+                  "counting companions on arrival and again on "
+                  "departure",
                   "leaving the second verse where it was found",
-                  "asking for the door, not the description"],
-        "nouns": ["landing", "crossing", "far-shore", "inn",
-                  "road-custom", "weather-return"],
-        "mods": ["ninth", "drowned", "long-way", "tidal", "returned"],
+                  "riding out before the moral arrives"],
+        "nouns": ["bounty", "wanted-poster", "reckoning", "saloon",
+                  "dust-road", "reputation"],
+        "mods": ["wanted", "ninth", "dusty", "long-way", "unpaid"],
     },
     "ollama": {
         "is": "a winter household thing kept by the stove — an object, "
@@ -888,17 +936,18 @@ def filing_slice(slug, writer):
     ch, geo, ec, cal = (w["chronology"], w["geo"], w["economy"],
                         w["calendar"])
     if WRITER_RITES[writer]["slice"] == "route":
-        return (f"region {geo['region_name']}, site {geo['site']}, "
-                f"toll {ec['toll']} — the road is the filing")
+        return (f"territory {geo['region_name']}, site "
+                f"{geo['site']}, bounty {ec['toll']} — the poster "
+                "is the filing")
     return (f"Salt Ledger Calendar: {cal['month']}, {cal['season']}, "
             f"{cal['tide']} tide, era {ch['era_name']} — the winter "
             "is the filing")
 
-FIXED_ANGLES = {"pollinations": "Traveller's account",
+FIXED_ANGLES = {"pollinations": "Bounty notice",
                 "ollama": "Natural history"}
 
 def angle_for(slug, writer):
-    name = FIXED_ANGLES.get(writer, "Traveller's account")
+    name = FIXED_ANGLES.get(writer, "Bounty notice")
     return next(a for a in CANDIDATE_ANGLES if a[0] == name)
 
 def writer_system(writer):
@@ -1652,11 +1701,11 @@ article{{font-size:18px;line-height:1.65}}a{{color:#7c2d12}}
 <h2>The scribes of the Ealdforn Abbey</h2>
 <p>The Abbey keeps the press, and the press is kept by five competing wizards. When a subject has no past, all five stand behind the previews and are <b>summoned at once to the rite of scrying</b> — the term is set before him, he scries it in his appointed medium, and transcribes the events shown, in his own register. The rite is a fiction of the house and the transcription is labeled invention; the scribe only copies down what the scrying shows, and the scrying shows whatever it pleases. There is no rotation script: the five wizards always stand in the same order, each fixed to his own angle, and variation comes from the methods actually differing — each sees a different subject (a toll owed, a misfiled card, a quarrel in a margin, a landing in weather, a thing by the stove), with different signs, shape, linked terms, and furniture forbidden:</p>
 <ul>
-<li><b>Tally, Wizard of the Ledger</b> (Kilo AI Gateway, keyless), annalistic register — summoned to scry in ink over the toll-book; short declarative sentences, exact sums, one number per paragraph; counts one thing in threes and loses one receipt.</li>
-<li><b>Lamp, Wizard of the Night Office</b> (AI Horde, anonymous), plain chronicle register — summoned to scry by lamplight over the misfiled cards; plain, concrete, one idea per sentence; one rubber stamp, one misfiled card, one kettle about to boil.</li>
-<li><b>Gloss, Wizard of the Margin</b> (OVHcloud, keyless), scholastic gloss register — summoned to scry in the margin of an older entry; layered and scholarly, two schools and a footnote that undermines its own paragraph; a chair kept for an absent member.</li>
-<li><b>Ferry, Wizard of the Pilgrim Road</b> (Pollinations), itinerary register — summoned to scry in ferry water; weather, ferries, inns; one ferry arrives before it departs, weather returned with interest.</li>
-<li><b>Hearth, House Wizard of the Abbey</b> (Ollama on the OptiPlex), vernacular register — summoned to scry in hearth ash and window snow; plain Maine deadpan, tailnet/LAN only; a rabbit in the margin, snow filed under spring. For everyone else that slot politely fails and offers the next scribe, or the deterministic filing, labeled as such.</li>
+<li><b>Tally, Wizard of the Ledger</b> (Kilo AI Gateway, keyless), annalistic register — summoned to scry in ink over the toll-book; short declarative sentences, exact sums, one number per paragraph; counts one thing in threes and loses one receipt. Role: auditor and toll-keeper of the Abbey; creed: truth is what balances; rival: Gloss.</li>
+<li><b>Lamp, Wizard of the Night Office</b> (AI Horde, anonymous), plain chronicle register — summoned to scry by lamplight over the misfiled cards; plain, concrete, one idea per sentence; one rubber stamp, one misfiled card, one kettle about to boil. Role: night clerk and keeper of lost property; creed: truth is what can be found again; rival: Sister Ferry.</li>
+<li><b>Gloss, Wizard of the Margin</b> (OVHcloud, keyless), scholastic gloss register — summoned to scry in the margin of an older entry; layered and scholarly, two schools and a footnote that undermines its own paragraph; a chair kept for an absent member. Role: master of the Margin and keeper of disputes; creed: truth is the argument that survives being argued with; rival: Tally.</li>
+<li><b>Sister Ferry, Mercenary Cowboy Wizard of the Wild West</b> (Pollinations), frontier tall-tale register — summoned to scry in dust and saloon lamplight; wanted posters, bounties, reputations; one poster with the wrong face, one horse smarter than the posse. Role: mindless western cowboy mercenary, looking for work; worldview: the world is open territory, law is whoever rides in; rival: Hearth, who gives away what Sister Ferry charges for.</li>
+<li><b>Hearth, Open-Source House Scribe of the Abbey</b> (Ollama on the OptiPlex), vernacular commons register — open weights on the house machine, no landlord, summoned to scry in hearth ash and window snow; plain Maine deadpan, tailnet/LAN only; a rabbit in the margin, snow filed under spring. Role: open-source house scribe, cook, and keeper of the stove; worldview: the world is a household and a commons, kept by sharing; rival: Sister Ferry, who sells what the house gives away. For everyone else that slot politely fails and offers the next scribe, or the deterministic filing, labeled as such.</li>
 </ul>
 <p>No key ever touches the page. Subjects sent to the free lanes are invented encyclopedia entries; send nothing private, the press would only file it under damp statistics.</p>
 <h2>The five angles</h2>
