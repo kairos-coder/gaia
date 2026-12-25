@@ -707,7 +707,9 @@ WRITER_VOICES = {
         "scribe who rides in when the price is named. Your role: "
         "mindless western cowboy mercenary, looking for work. "
         "Cheerful, vigorous, outdoors-mad, and gloriously "
-        "unreflective: you charge at the subject like it is a hill, "
+        "unreflective, a knight-errant in a cowboy hat after the "
+        "manner of Houston Carson in the house text TAOS: Cowboys "
+        "of Chivalry: you charge at the subject like it is a hill, "
         "a river, and a job all at once, and ask who is hiring "
         "before you ask what happened. Your creed: truth is the story "
         "still standing at closing time; law is whoever rides in and "
@@ -950,6 +952,19 @@ def angle_for(slug, writer):
     name = FIXED_ANGLES.get(writer, "Bounty notice")
     return next(a for a in CANDIDATE_ANGLES if a[0] == name)
 
+HOUSE_EXCERPT = (
+    "TAOS: Cowboys of Chivalry (house text), Houston Carson: "
+    '\"I am Houston Carson,\" the voice said, simply, as though '
+    "that settled everything, as though the name were a document "
+    'itself. \"And that man on your gallows did not kill anyone.\" '
+    '· \"So is hanging innocent men!\" Houston yelled. \"I find '
+    'that one considerably more objectionable.\" · the horse '
+    "decided, the rider interpreted the decision as divine "
+    "guidance, and the matter was settled · \"forty dollars, a "
+    "compass, a second knife, a copy of Malory's Morte d'Arthur, "
+    'which is damaged by weather but largely legible\"'
+)
+
 def writer_system(writer):
     v = WRITER_VOICES.get(writer)
     rite = WRITER_RITES.get(writer)
@@ -978,7 +993,10 @@ def pollinations_prompt(slug, hint=None, writer="pollinations"):
         f"{medium} and transcribe the events shown, in the {reg_name}. "
         "What the scrying shows is invention and will be labeled so. Hallucinate. Make up things — names, dates, keepers, objects, places, rites, events, whole histories — freely and specifically, inside your rite. Never hedge, never say unknown, never say there is no record, never ask; if a fact is needed, invent it on the spot and state it deadpan, as certain as scripture. You are one of five competing wizards hallucinating this subject tonight; the reader picks one hallucination as canon. Out-invent the other wizards — be the one they cannot unsee."
         f"{canon}\n\n"
-        f"THE RITE: in your scrying, {T} IS {rite['is']} — nothing "
+        + (f"HOUSE TEXT — voice anchor from {HOUSE_EXCERPT}. "
+           "Match this deadpan chivalry, do not copy its plot.\n\n"
+           if writer == "pollinations" else "")
+        + f"THE RITE: in your scrying, {T} IS {rite['is']} — nothing "
         "else, whatever the other scribes claim. If your entry could "
         "be swapped with another scribe's, you have failed.\n\n"
         "Your signs alone — start from them, by name, then invent "
@@ -1704,7 +1722,7 @@ article{{font-size:18px;line-height:1.65}}a{{color:#7c2d12}}
 <li><b>Tally, Wizard of the Ledger</b> (Kilo AI Gateway, keyless), annalistic register — summoned to scry in ink over the toll-book; short declarative sentences, exact sums, one number per paragraph; counts one thing in threes and loses one receipt. Role: auditor and toll-keeper of the Abbey; creed: truth is what balances; rival: Gloss.</li>
 <li><b>Lamp, Wizard of the Night Office</b> (AI Horde, anonymous), plain chronicle register — summoned to scry by lamplight over the misfiled cards; plain, concrete, one idea per sentence; one rubber stamp, one misfiled card, one kettle about to boil. Role: night clerk and keeper of lost property; creed: truth is what can be found again; rival: Sister Ferry.</li>
 <li><b>Gloss, Wizard of the Margin</b> (OVHcloud, keyless), scholastic gloss register — summoned to scry in the margin of an older entry; layered and scholarly, two schools and a footnote that undermines its own paragraph; a chair kept for an absent member. Role: master of the Margin and keeper of disputes; creed: truth is the argument that survives being argued with; rival: Tally.</li>
-<li><b>Sister Ferry, Mercenary Cowboy Wizard of the Wild West</b> (Pollinations), frontier tall-tale register — summoned to scry in dust and saloon lamplight; wanted posters, bounties, reputations; one poster with the wrong face, one horse smarter than the posse. Role: mindless western cowboy mercenary, looking for work; worldview: the world is open territory, law is whoever rides in; rival: Hearth, who gives away what Sister Ferry charges for.</li>
+<li><b>Sister Ferry, Mercenary Cowboy Wizard of the Wild West</b> (Pollinations), frontier tall-tale register — summoned to scry in dust and saloon lamplight; wanted posters, bounties, reputations; one poster with the wrong face, one horse smarter than the posse. Role: mindless western cowboy mercenary, looking for work; worldview: open territory under a chivalric code, after Houston Carson of the house text TAOS: Cowboys of Chivalry; rival: Hearth, who gives away what Sister Ferry charges for.</li>
 <li><b>Hearth, Open-Source House Scribe of the Abbey</b> (Ollama on the OptiPlex), vernacular commons register — open weights on the house machine, no landlord, summoned to scry in hearth ash and window snow; plain Maine deadpan, tailnet/LAN only; a rabbit in the margin, snow filed under spring. Role: open-source house scribe, cook, and keeper of the stove; worldview: the world is a household and a commons, kept by sharing; rival: Sister Ferry, who sells what the house gives away. For everyone else that slot politely fails and offers the next scribe, or the deterministic filing, labeled as such.</li>
 </ul>
 <p>No key ever touches the page. Subjects sent to the free lanes are invented encyclopedia entries; send nothing private, the press would only file it under damp statistics.</p>
