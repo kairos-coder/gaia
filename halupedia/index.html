@@ -326,8 +326,8 @@ function inventTerms(slug){
 }
 const link=slug=>`<a href="#/${slug}">${titleize(slug)}</a>`;
 function fill(t,slots){let out=t;for(const k in slots)out=out.split('{'+k+'}').join(slots[k]);return out}
-function generate(slug){
-  const r=rng(hash(slug)), T=titleize(slug);
+function generate(slug,salt){
+  const r=rng(hash(slug+(salt?'::'+salt:''))), T=titleize(slug);
   const place=pick(r,PLACES), era=pick(r,ERAS), fig=pick(r,FIGURES), prac=pick(r,PRACTICES), dec=pick(r,DECLINES);
   const links=inventTerms(slug);
   const hints=store.get('halu-hints',{});
@@ -342,7 +342,12 @@ function generate(slug){
   const glosses=[pick(r,GLOSSES),pick(r,GLOSSES),pick(r,GLOSSES)];
   const slots={T,place,era,fig,Fig:fig[0].toUpperCase()+fig.slice(1),prac,dec,year:String(year),bylaw,L0:link(links[0]),L1:link(links[1]),L2:link(links[2])};
   const [name,heads,opening,s1,s2,s3]=form;
-  return {T,prior,html:`
+  const plain={...slots,L0:titleize(links[0]),L1:titleize(links[1]),L2:titleize(links[2])};
+  const body=[`Filed by ${office} · ${stance} ${guild} · Form: ${name} · Reliability: ${rating} · Filing fee: ${fee}.`,
+    fill(opening,plain),`## ${heads[0]}\n${fill(s1,plain)}`,`## ${heads[1]}\n${fill(s2,plain)}`,
+    `## ${heads[2]}\n${fill(s3,plain)}`,`## For the traveller\n${fill(advice,plain)} * ${fill(footnote,plain)}`,
+    `## Marginal gloss\n${links.map((l,i)=>titleize(l)+' — '+fill(glosses[i],plain)).join('; ')}.`];
+  return {T,prior,body,links,form:name,html:`
   <div class="canon">Filed by ${office} · ${stance} ${guild} · Form: ${name} · Reliability: ${rating} · Filing fee: ${fee}.</div>
   <p>${fill(opening,slots)}</p>
   <h3>${heads[0]}</h3><p>${fill(s1,slots)}</p>
@@ -592,7 +597,7 @@ async function fetchKeyless(prov,slug,hint){
 }
 const WRITER_NAMES={'ollama-browser':'Ollama on the OptiPlex','ovh-browser':'OVHcloud (keyless)',
  'kilo-browser':'Kilo AI Gateway (keyless)','horde-browser':'AI Horde (anonymous)',
- 'pollinations-browser':'Pollinations'};
+ 'pollinations-browser':'Pollinations','deterministic-browser':'the deterministic press (chosen)'};
 
 async function fetchPollinations(slug,hint,attempt){
   const model=polModels()[0];
@@ -713,6 +718,33 @@ async function askPollinations(slug,hint,force,fromQueue){
   }
   const b=$('#polretry');if(b)b.onclick=()=>askPollinations(slug,hint,true);
 }
+
+/* Three hallucinated entries, pick canon — unless the past exists.
+   Pressed archive / house seed / a previous pick = past: no new
+   hallucination is offered. Otherwise three candidates stand:
+   two deterministic filings (different Petty Office forms) and the
+   model draft (Ollama/keyless router/Pollinations). The reader picks
+   one as canon; the unchosen remain as apocrypha, contradictions
+   preserved. The pick presses into Git like any draft. */
+const canonPick=slug=>(store.get('halu-canon',{}))[slug]||null;
+function candidates(slug,draft){
+  const a=generate(slug,0),b=generate(slug,1);
+  const list=[
+   {id:'det0',label:'Candidate I — deterministic filing',writer:'deterministic-browser',model:a.form,body:a.body,links:a.links,html:a.html},
+   {id:'det1',label:'Candidate II — deterministic filing, another office',writer:'deterministic-browser',model:b.form,body:b.body,links:b.links,html:b.html}];
+  if(draft)list.push({id:'model',label:'Candidate III — '+(WRITER_NAMES[draft.writer]||'model')+' draft',
+    writer:draft.writer,model:draft.model,body:draft.body,links:draft.links,html:draftHtml(slug,draft)});
+  else{const c=generate(slug,2);
+    list.push({id:'det2',label:'Candidate III — deterministic filing (model still writing…)',writer:'deterministic-browser',model:c.form,body:c.body,links:c.links,html:c.html,pending:true})}
+  return list;
+}
+function pickCanon(slug,cand){
+  const all=store.get('halu-canon',{});
+  all[slug]={id:cand.id,writer:cand.writer,model:cand.model,body:cand.body,links:cand.links,
+    when:new Date().toISOString().slice(0,10)};
+  store.set('halu-canon',all);render(slug);
+}
+
 async function render(slug){
   slug=slugify(slug);
   const reg=store.get('halu-register',[]); if(!reg.includes(slug)){reg.push(slug);store.set('halu-register',reg)}
@@ -723,20 +755,25 @@ async function render(slug){
   if(!seed){
     try{const r=await fetch('entries/'+slug+'.json');if(r.ok){const e=await r.json();g={T:e.title,prior:e.hints||[],html:pressedHtml(e)};pressed=true}}catch(e){}
   }
+  let candList=null,pick=null;
   if(!seed&&!pressed){
-    draft=polDraft(slug);
-    if(draft)g={T:titleize(slug),prior:g.prior,html:draftHtml(slug,draft)};
+    draft=polDraft(slug);pick=canonPick(slug);
+    if(pick){g={T:titleize(slug),prior:g.prior,html:draftHtml(slug,pick)};draft=pick}
+    else candList=candidates(slug,draft);
   }
   document.title=g.T+' — The Ealdforn Halupedia';
-  $('#main').innerHTML=`<article><h2>${g.T}</h2><div class="meta">From the Halupedia, the encyclopedia that invents itself · <b>INVENTION</b>${pressed?' · <b>PRESSED IN ARCHIVE</b>':draft?' · <b>POLLINATIONS DRAFT</b>':''}</div>
+  $('#main').innerHTML=`<article><h2>${g.T}</h2><div class="meta">From the Halupedia, the encyclopedia that invents itself · <b>INVENTION</b>${pressed?' · <b>PRESSED IN ARCHIVE — THE PAST EXISTS</b>':pick?' · <b>CANON, AS PICKED '+esc(pick.when)+'</b>':candList?' · <b>THREE CANDIDATES — PICK CANON</b>':''}</div>
   ${g.prior.length?`<div class="canon"><b>Prior references — canon:</b><br>${g.prior.map(p=>'· '+esc(p)).join('<br>')}</div>`:''}
-  ${(!seed&&!pressed&&!draft)?'<div class="canon" id="polstatus">The deterministic press has set this entry. Asking Pollinations to write a fuller one…</div>':''}
-  ${seed?'':worldLine(slug)}${g.html}${pressed?`<div class="canon">This entry also stands alone: <a href="entries/${slug}.html">static reader page</a> · <a href="entries/${slug}.json">JSON twin</a> — auto-generated by GitHub on every press.</div>`:''}${(!seed&&!pressed)?pressDoor(slug,draft):''}</article>
+  ${candList?'<div class="canon" id="polstatus">No past exists for this subject. Three hallucinated entries stand below — <b>pick one as canon</b>. The unchosen remain apocrypha; contradictions preserved. A model candidate is being written…</div>':''}
+  ${pick?'<div class="canon">Canon was picked '+esc(pick.when)+' ('+esc(WRITER_NAMES[pick.writer]||pick.writer)+'). <button class="ghost" id="reopen">Reopen the candidates</button></div>':''}
+  ${seed?'':worldLine(slug)}${candList?candList.map((c,i)=>'<section class="canon"><h3>'+esc(c.label)+'</h3>'+c.html+'<p><button data-pick="'+i+'">Pick this as canon</button></p></section>').join(''):g.html}${pressed?`<div class="canon">This entry also stands alone: <a href="entries/${slug}.html">static reader page</a> · <a href="entries/${slug}.json">JSON twin</a> — auto-generated by GitHub on every press.</div>`:''}${(!seed&&!pressed&&pick)?pressDoor(slug,draft):''}</article>
   <h3 style="font-variant:small-caps">Marginalia</h3><div id="comments"></div>
   <textarea id="ctext" rows="3" placeholder="Leave a note in the margin. Your name will be hallucinated."></textarea>
   <p><button id="cpost">Post marginalium</button></p>`;
   renderComments(slug);
-  if(!seed&&!pressed&&!draft)askWriter(slug,g.prior[0]);
+  if(candList){document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>pickCanon(slug,candList[+b.dataset.pick]));
+    if(!draft)askWriter(slug,g.prior[0])}
+  const ro=$('#reopen');if(ro)ro.onclick=()=>{const all=store.get('halu-canon',{});delete all[slug];store.set('halu-canon',all);render(slug)};
   $('#cpost').onclick=()=>{
     const text=$('#ctext').value.trim(); if(!text)return;
     let me=store.get('halu-me',null);
@@ -756,7 +793,7 @@ function home(){
   $('#main').innerHTML=`<article><h2>An encyclopedia that invents itself</h2>
   <div class="meta">Every link leads to an entry that does not exist yet — until you click it.</div>
   <p>Seek anything above. The press will pretend it has always existed. <b>Every entry invents three linked terms</b> — new subjects woven into its text — and consulting any one generates a subsequent entry, which invents three terms of its own. The encyclopedia grows by being read. Unlike our cousins at the original <a href="https://halupedia.com">Halupedia</a>, we label the lie on the door: <b>INVENTION, never record.</b> Where a real record exists — a rabbit, a book, a sky — the entry points at it and steps aside.</p>
-  <p>Search an unpressed subject and <b>Pollinations</b>, the free model, writes the entry from your search — a fuller invention, kept as a draft in your browser. When its free tier is spent, the deterministic press takes over and a retry joins a queue in your browser — backoff, alternate GET/POST routes, and a circuit breaker until midnight UTC if the day's free replies are gone — the <b>Petty Offices</b> file it under an invented office and guild, rate its reliability, charge an absurd filing fee, cast it as a guild charter, traveller's advisory, municipal ordinance, natural history, scholarly dispute, or lost property notice, bind it by one petty bylaw, and close with advice for the traveller and a footnote that regrets everything. Invented from the name alone, the same subject reads the same on every visit. Link-hints accumulate as canon either way. No tokens were burned in the making of this encyclopedia.</p>
+  <p>Search a subject with no past and <b>three hallucinated entries</b> stand for judgement — two deterministic filings and a model draft (Ollama on the OptiPlex, keyless OVH/Kilo/AI Horde, Pollinations last) — and you <b>pick the canon</b>. If the past already exists, pressed in the archive, no new hallucination is offered. The model writes the entry from your search — a fuller invention, kept as a draft in your browser. When its free tier is spent, the deterministic press takes over and a retry joins a queue in your browser — backoff, alternate GET/POST routes, and a circuit breaker until midnight UTC if the day's free replies are gone — the <b>Petty Offices</b> file it under an invented office and guild, rate its reliability, charge an absurd filing fee, cast it as a guild charter, traveller's advisory, municipal ordinance, natural history, scholarly dispute, or lost property notice, bind it by one petty bylaw, and close with advice for the traveller and a footnote that regrets everything. Invented from the name alone, the same subject reads the same on every visit. Link-hints accumulate as canon either way. No tokens were burned in the making of this encyclopedia.</p>
   <p><b>The world has a name: <a href=\"#/halluciforn\">The Halluciforn</a></b> — eighteen eras filed against real anchors, ten regions priced in ferry crossings, petty offices founded across four thousand years, grain and gold in separate columns, and a Salt Ledger Calendar whose Year 1 began the Longest Night. <a href=\"#/chronology\">Chronology</a> · <a href=\"#/atlas\">Atlas</a> · <a href=\"#/offices\">Offices</a> · <a href=\"#/calendar\">Calendar</a>.</p>
   <p><b>The archive grows.</b> <span id="archcount">The crawler presses one entry a day.</span> Search something unpressed and tap <i>press it into the archive</i>: that opens a GitHub issue carrying the Pollinations draft for you to submit — no token touches this page — and the Action validates it, commits that exact text to Git, and follows the cross-links it invents — so every search makes the encyclopedia larger for the next reader. Every pressed, searched, and cross-linked subject is gathered in the <a href=\"#/index\">Index of All Entries</a>, which grows with the archive.</p></article>`;
 }

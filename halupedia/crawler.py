@@ -1164,7 +1164,7 @@ def issue_draft_entry(issue_body, slug, origin, hint=None):
             "origin": origin,
             "writer": packet.get('writer') if packet.get('writer') in
                       ('pollinations-browser', 'ollama-browser', 'ovh-browser',
-                       'kilo-browser', 'horde-browser')
+                       'kilo-browser', 'horde-browser', 'deterministic-browser')
                       else "pollinations-browser",
             "model": packet.get('model'),
             "pressed": date.today().isoformat(),
