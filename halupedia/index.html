@@ -533,14 +533,66 @@ async function fetchOllama(slug,hint){
 }
 async function askWriter(slug,hint){
   const box=$('#polstatus');
-  if(box)box.innerHTML='The deterministic press has set this entry. Asking <b>Ollama on the OptiPlex</b> (tailnet/LAN, Matthew only) to write a fuller one — about a minute or two…';
-  try{
-    await fetchOllama(slug,hint);
-    if(location.hash.replace(/^#\/?/,'')===slug)render(slug);
-  }catch(e){
-    if(location.hash.replace(/^#\/?/,'')===slug)askPollinations(slug,hint);
+  const say=t=>{if(box&&location.hash.replace(/^#\/?/,'')===slug)box.innerHTML=t};
+  say('The deterministic press has set this entry. Asking <b>Ollama on the OptiPlex</b> (tailnet/LAN, Matthew only) to write a fuller one…');
+  try{await fetchOllama(slug,hint);if(location.hash.replace(/^#\/?/,'')===slug)render(slug);return}catch(e){}
+  for(const prov of KEYLESS_PROVIDERS){
+    say('The house model is out of reach. Asking <b>'+prov.name+'</b> (keyless free lane) to write a fuller entry — the deterministic one stands meanwhile…');
+    try{await fetchKeyless(prov,slug,hint);if(location.hash.replace(/^#\/?/,'')===slug)render(slug);return}catch(e){}
   }
+  if(location.hash.replace(/^#\/?/,'')===slug)askPollinations(slug,hint);
 }
+
+
+/* Keyless router (ChatGPT brief, tested 2026-12-24): OpenAI-compatible
+   free lanes, no account, no key in the page, CORS * verified.
+   OVH anonymous 2 req/min/IP/model; Kilo free models ~100-200/hr/IP
+   (Auto Free may route to providers that log prompts — subjects here
+   are invented encyclopedia entries, nothing private is sent);
+   AI Horde anonymous sentinel key, volunteer queue, lowest priority.
+   Order: Ollama (house) -> OVH -> Kilo -> Horde -> Pollinations ->
+   deterministic stands. */
+const KEYLESS_PROVIDERS=[
+ {id:'ovh-browser',name:'OVHcloud AI Endpoints',url:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+  model:'Meta-Llama-3_3-70B-Instruct',headers:{},timeout:90000,max:1100},
+ {id:'kilo-browser',name:'Kilo AI Gateway',url:'https://ai-gateway.kilo.ai/api/v1/chat/completions',
+  model:'kilo-auto/free',headers:{},timeout:180000,max:1800},
+ {id:'horde-browser',name:'AI Horde',url:'https://oai.aihorde.net/v1/chat/completions',
+  model:null,modelsUrl:'https://oai.aihorde.net/v1/models',
+  prefer:['koboldcpp/Llama-3.2-3B-Instruct','koboldcpp/gemma-4-E4B-it','koboldcpp/L3-8B-Stheno-v3.4-Q4_K_M'],
+  headers:{'Authorization':'Bearer 0000000000'},timeout:240000,max:1100}];
+async function fetchKeyless(prov,slug,hint){
+  let model=prov.model;
+  if(!model){
+    const mr=await fetch(prov.modelsUrl,{headers:prov.headers});
+    if(!mr.ok)throw new Error(prov.name+' models '+mr.status);
+    const ids=((await mr.json()).data||[]).map(m=>m.id);
+    model=prov.prefer.find(x=>ids.includes(x))||ids.find(x=>/8B|3B|E4B/i.test(x))||ids[0];
+    if(!model)throw new Error(prov.name+' no workers');
+  }
+  const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),prov.timeout);
+  try{
+    const r=await fetch(prov.url,{method:'POST',signal:ctl.signal,
+      headers:{'Content-Type':'application/json',...prov.headers},
+      body:JSON.stringify({model,max_tokens:prov.max,temperature:0.9,
+        messages:[{role:'system',content:POL_SYSTEM},{role:'user',content:polPrompt(slug,hint)}]})});
+    if(!r.ok)throw new Error(prov.name+' HTTP '+r.status);
+    const j=await r.json();
+    const text=(j.choices?.[0]?.message?.content||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim();
+    const draft=parsePollinations(text,slug)||salvagePollinations(text,slug);
+    if(!draft)throw new Error(prov.name+' reply unusable');
+    const all=store.get('halu-pollinations',{});
+    all[slug]={...draft,writer:prov.id,model:j.model||model,endpoint:prov.url,
+      when:new Date().toISOString().slice(0,10),at:Date.now()};
+    const keys=Object.keys(all).sort((a,b)=>(all[a].at||0)-(all[b].at||0));
+    while(keys.length>40)delete all[keys.shift()];
+    store.set('halu-pollinations',all);
+    return all[slug];
+  }finally{clearTimeout(timer)}
+}
+const WRITER_NAMES={'ollama-browser':'Ollama on the OptiPlex','ovh-browser':'OVHcloud (keyless)',
+ 'kilo-browser':'Kilo AI Gateway (keyless)','horde-browser':'AI Horde (anonymous)',
+ 'pollinations-browser':'Pollinations'};
 
 async function fetchPollinations(slug,hint,attempt){
   const model=polModels()[0];
@@ -611,7 +663,7 @@ function draftHtml(slug,draft){
     if(p.startsWith('## ')){const[h,...rest]=p.split('\n');return `<h3>${esc(h.slice(3))}</h3><p>${esc(rest.join(' '))}</p>`}
     return `<p>${esc(p)}</p>`}).join('');
   return linkifyTerms(paras,draft.links)+`<p>Three linked terms, invented by this entry — consult one and a subsequent entry is generated: ${draft.links.map(link).join(' · ')}.</p>
-  <div class="foot">Written by ${draft.writer==='ollama-browser'?'Ollama ('+esc(draft.model||'llama3.2:3b')+') on the OptiPlex, over the tailnet':'Pollinations ('+esc(draft.model||'openai-fast')+'), the free model'}${draft.salvaged?', salvaged from a partial reply':''}, from your search — a browser draft, kept in this browser. Press it below and this exact text enters the archive. Sources: none. Footnotes: lies, labeled.</div>`;
+  <div class="foot">Written by ${esc(WRITER_NAMES[draft.writer]||'Pollinations')} (${esc(draft.model||'openai-fast')})${draft.salvaged?', salvaged from a partial reply':''}, from your search — a browser draft, kept in this browser. Press it below and this exact text enters the archive. Sources: none. Footnotes: lies, labeled.</div>`;
 }
 function pressDoor(slug,draft){
   const title=encodeURIComponent('halupedia: '+titleize(slug));
@@ -620,7 +672,7 @@ function pressDoor(slug,draft){
     const packet={protocol:'HALUPEDIA-POLLINATIONS-1',slug,title:titleize(slug),
       writer:draft.writer||'pollinations-browser',model:draft.model||null,label:'INVENTION — NEVER RECORD',
       links:draft.links,body:draft.body};
-    issue='Press "'+titleize(slug)+'" into the Halupedia archive. The draft below was written by '+(draft.writer==='ollama-browser'?'Ollama on the OptiPlex':'Pollinations')+' in the reader\'s browser; the Action validates it and commits this exact text, labeled INVENTION, then follows its cross-links.\n\n```json\n'
+    issue='Press "'+titleize(slug)+'" into the Halupedia archive. The draft below was written by '+(WRITER_NAMES[draft.writer]||'Pollinations')+' in the reader\'s browser; the Action validates it and commits this exact text, labeled INVENTION, then follows its cross-links.\n\n```json\n'
       +JSON.stringify(packet,null,1)+'\n```';
   }
   const body=encodeURIComponent(issue);
