@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>God Sim — Risk Map (Slice 1)</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#0d1420;--panel:#16202f;--panel2:#1d2a3d;--ink:#e8e2d0;--mut:#9aa7b8;--gold:#e8b84b;--line:#2c3d55}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Georgia,'Times New Roman',serif}
+#app{display:flex;flex-direction:column;height:100dvh;max-width:900px;margin:0 auto}
+header{padding:6px 12px 5px;background:var(--panel);border-bottom:2px solid var(--gold)}
+h1{margin:0;font-size:19px;letter-spacing:.06em}h1 small{color:var(--mut);font-size:11px;letter-spacing:0}
+#pools{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.pool{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12.5px;white-space:nowrap}
+.pool b{font-size:16px}
+#bar{display:flex;gap:5px;align-items:center;padding:6px 8px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:nowrap;overflow-x:auto}#bar button{padding:8px 9px;white-space:nowrap}
+button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:inherit;font-size:14px;min-height:42px;cursor:pointer}
+button.on{border-color:var(--gold);color:var(--gold)}
+button:disabled{opacity:.38}
+#year{font-size:17px;color:var(--gold);min-width:86px}
+#mapwrap{flex:1;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#14304d,#0a1a2c 75%)}
+svg{width:100%;height:100%;display:block;touch-action:none}
+.terr{stroke:#0d1420;stroke-width:2.2;cursor:pointer}
+.terr.sel{stroke:#fff;stroke-width:3.4}
+.tlabel{fill:#fff;font-size:11px;text-anchor:middle;pointer-events:none;font-family:Georgia,serif}
+.tshare{fill:#ffe9b0;font-size:10px;text-anchor:middle;pointer-events:none}
+#zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+#zoom button{width:44px;height:44px;font-size:20px;padding:0;background:rgba(22,32,47,.9)}
+#legend{position:absolute;left:8px;bottom:8px;background:rgba(13,20,32,.88);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:10.5px;max-width:58%}
+#legend span{display:inline-block;margin:1px 7px 1px 0}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+#sheet{background:var(--panel);border-top:2px solid var(--gold);padding:9px 12px;max-height:33dvh;overflow:auto}
+#sheet h2{margin:0 0 2px;font-size:19px}#sheet .sub{color:var(--mut);font-size:13px;margin-bottom:7px}
+.cell{margin:5px 0;font-size:13.5px}.cell .track{height:9px;background:#0a111c;border-radius:5px;overflow:hidden;margin-top:2px}
+.cell .fill{height:100%}
+.vec{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;font-size:12px;color:var(--mut);margin:7px 0}
+.vec .track{height:6px;background:#0a111c;border-radius:3px;position:relative;margin:2px 0 5px}
+.vec .fill{position:absolute;top:0;height:100%;background:var(--gold);border-radius:3px}
+#acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#acts button{flex:1;min-width:128px}
+#tabs{display:flex;background:var(--panel);border-top:1px solid var(--line)}
+#tabs button{flex:1;border:0;border-radius:0;min-height:50px;background:transparent}
+#tabs button.on{color:var(--gold);box-shadow:inset 0 2px 0 var(--gold)}
+#panel{display:none;background:var(--panel);border-top:2px solid var(--gold);padding:10px 14px;max-height:52dvh;overflow:auto;font-size:14.5px;line-height:1.45}
+#panel h3{margin:8px 0 4px;color:var(--gold)}
+.rel{height:10px;background:#0a111c;border-radius:5px;overflow:hidden;margin:2px 0 9px}.rel div{height:100%;background:linear-gradient(90deg,#b0402e,#e8b84b,#7fae4c)}
+.chron{border-left:3px solid var(--line);padding:3px 0 3px 10px;margin:7px 0}.chron b{color:var(--gold)}
+small.note{color:var(--mut)}
+</style></head><body>
+<div id="app">
+<header><h1>⚖ GOD SIM <small>Risk map · Slice 1 · working title — Matthew names it</small></h1>
+<div id="pools"></div></header>
+<div id="bar">
+<span id="year">Year 1</span>
+<button id="play">▶ Play</button><button id="step">+1 yr</button><button id="speed">×1</button>
+<button data-mode="faith" class="mode on">Faith</button><button data-mode="pop" class="mode">People</button><button data-mode="thought" class="mode">Thoughts</button>
+</div>
+<div id="mapwrap">
+<svg id="map" viewBox="0 0 1000 540" preserveAspectRatio="xMidYMid meet"><g id="world"></g></svg>
+<div id="zoom"><button id="zin">+</button><button id="zout">−</button><button id="zreset">⌂</button></div>
+<div id="legend"></div>
+</div>
+<div id="sheet"></div>
+<div id="panel"></div>
+<nav id="tabs"><button data-tab="map" class="on">🗺 Map</button><button data-tab="gods">✉ Gods</button><button data-tab="chron">📜 Chronicle</button></nav>
+</div>
+<script>
+"use strict";
+/* GOD SIM Slice 1 — Risk-style board. Deterministic sim, seeded.
+   Player: the Trinity (Hare/Fox/Pale Lady). 6 seeded NPC gods are
+   deterministic placeholders for Slice 2 AI invention — labeled as such. */
+const FAITHS=[
+ {id:"trinity",name:"The Trinity",sign:"🐇🦊🕯",color:"#e8b84b",player:true,vec:[-20,-30,-25,-20,10,-10],desc:"Hare of roads, Fox of bargains, Pale Lady at the gate."},
+ {id:"sun",name:"The Sun Court",sign:"☀",color:"#e06a2e",vec:[30,25,55,60,20,35],desc:"Law, noon, and the king who never blinks."},
+ {id:"river",name:"The River Mother",sign:"🌊",color:"#3e8fb0",vec:[-45,-35,-40,-55,-10,-30],desc:"She feeds whoever comes to the bank."},
+ {id:"wolf",name:"The Steppe Wolf",sign:"🐺",color:"#8a93a6",vec:[45,40,-10,-30,-35,55],desc:"The pack eats first. The pack remembers."},
+ {id:"widow",name:"The Sea Widow",sign:"⚓",color:"#4c7a5a",vec:[5,-15,-30,-45,30,15],desc:"She keeps the names of the drowned."},
+ {id:"ember",name:"The Ember Court",sign:"🔥",color:"#b0402e",vec:[55,30,45,25,45,50],desc:"Fire that judges, ash that forgives nothing."},
+ {id:"stone",name:"The Stone Ancestors",sign:"🗿",color:"#9a7b4f",vec:[-5,35,20,-50,55,45],desc:"The grandfathers are still sitting there."},
+];
+const AXES=[["Mercy","Wrath"],["Open","Closed"],["Folk","Priestly"],["Earth","Sky"],["Now","After"],["Us","All"]];
+const R=[
+["alaska","Alaska","tundra",40,70,88,"25,70 95,52 128,72 105,108 48,112 22,92"],
+["canw","Canada West","forest",180,150,92,"128,72 205,58 215,105 168,128 105,108"],
+["cane","Canada East","forest",420,262,98,"205,58 300,66 322,108 262,132 215,105"],
+["usw","Western US","desert",900,128,168,"105,132 168,128 175,205 120,222 92,182"],
+["usc","Central US","steppe",1100,205,172,"168,128 232,136 238,212 175,205"],
+["use","Eastern US","forest",1500,272,168,"232,136 262,132 292,158 278,205 238,212"],
+["neweng","New England","coast",650,310,138,"292,118 330,122 322,158 292,158 282,134"],
+["uss","Southern US","coast",1000,238,232,"175,205 238,212 278,205 272,248 205,258 178,238"],
+["mexico","Mexico","desert",800,168,282,"120,222 175,205 205,258 185,305 138,292 118,252"],
+["centam","Central America","jungle",350,222,322,"185,305 238,300 262,332 228,352 192,334"],
+["andesn","Andes North","mountain",500,252,392,"228,352 292,362 288,422 244,442 226,396"],
+["brazil","Brazil","jungle",1300,332,408,"292,362 378,378 372,442 312,468 288,422"],
+["peru","Peru & Bolivia","mountain",450,272,468,"244,442 288,422 312,468 282,512 248,496"],
+["argentina","Argentina","steppe",700,302,512,"282,512 312,468 338,492 318,532 292,532"],
+["iceland","Iceland","tundra",60,408,72,"388,62 428,58 432,84 396,88"],
+["britain","Britain & Ireland","coast",800,442,112,"424,96 462,92 466,132 438,142 420,122"],
+["scandi","Scandinavia","forest",500,492,78,"466,52 528,48 536,96 492,112 466,92"],
+["iberia","Iberia","coast",600,438,178,"414,158 458,152 462,196 424,202 408,180"],
+["weurope","Western Europe","forest",1400,482,142,"462,112 512,116 510,158 462,162 458,132"],
+["ceurope","Central Europe","forest",1200,532,138,"512,116 562,112 566,156 510,158"],
+["eeurope","Eastern Europe","steppe",1100,588,128,"536,96 622,92 628,142 566,156 562,112"],
+["med","Italy & Greece","coast",900,528,192,"510,158 566,156 578,196 540,222 512,196"],
+["maghreb","Maghreb","desert",600,462,248,"414,222 512,216 516,268 438,278 412,252"],
+["egypt","Egypt & Nile","river",900,548,258,"516,216 578,222 572,292 522,296 516,268"],
+["westaf","West Africa","jungle",1100,452,322,"438,278 512,282 506,352 446,356 428,316"],
+["sahel","Sahel","desert",700,532,322,"512,282 572,292 578,348 506,352"],
+["horn","Ethiopia & Horn","mountain",800,612,332,"572,292 648,302 632,362 578,348"],
+["congo","Congo","jungle",700,512,398,"446,356 506,352 578,348 572,422 492,432 458,398"],
+["eastaf","East Africa","steppe",900,592,402,"578,348 632,362 618,438 572,422"],
+["southaf","Southern Africa","steppe",800,532,478,"492,432 572,422 618,438 592,502 516,508"],
+["madagascar","Madagascar","jungle",300,642,452,"626,412 656,428 646,492 622,478"],
+["anatolia","Anatolia","mountain",800,588,188,"566,156 628,142 648,182 600,208 578,196"],
+["arabia","Arabia","desert",600,622,252,"578,222 648,212 668,272 612,302 572,292"],
+["persia","Persia","desert",700,668,208,"648,182 712,188 706,252 668,272 648,212"],
+["caucasus","Caucasus & Steppe","steppe",600,652,142,"628,92 712,98 712,152 648,182 628,142"],
+["sibw","Siberia West","tundra",250,712,78,"622,52 788,44 792,96 712,98 628,92"],
+["sibe","Siberia East","tundra",180,852,72,"788,44 936,52 922,112 848,118 792,96"],
+["centasia","Central Asia","steppe",550,728,168,"712,98 792,96 798,158 742,188 712,152"],
+["mongolia","Mongolia","steppe",300,812,142,"792,96 868,104 862,162 798,158"],
+["pakaf","Pakistan & Afghan","mountain",900,712,238,"706,252 742,188 798,158 812,222 758,272"],
+["india","India","river",2400,742,308,"758,272 812,222 828,282 782,352 742,322"],
+["chinan","China North","river",2200,838,202,"798,158 862,162 888,212 832,248 812,222"],
+["chinas","China South","jungle",2000,838,282,"812,222 832,248 888,212 892,292 828,282"],
+["korea","Korea & Japan","coast",1100,912,192,"888,162 946,142 962,196 916,232 892,202"],
+["seasia","SE Asia","jungle",1000,828,352,"828,282 892,292 884,368 838,392 812,338"],
+["maritime","Maritime Isles","coast",1100,872,422,"812,392 884,382 928,422 888,462 828,442"],
+["ausw","Australia West","desert",350,828,478,"788,442 862,438 862,512 796,518"],
+["ause","Australia East","coast",700,908,478,"862,438 928,452 922,518 862,512"],
+["newguinea","New Guinea","jungle",250,932,392,"888,368 962,378 958,418 898,418"],
+["nz","New Zealand","coast",200,962,512,"938,492 978,486 984,526 946,532"],
+];
+const ADJ=[["alaska","canw"],["canw","cane"],["canw","usw"],["cane","usc"],["cane","use"],["cane","neweng"],["usw","usc"],["usw","mexico"],["usc","use"],["usc","uss"],["use","neweng"],["use","uss"],["uss","mexico"],["mexico","centam"],["centam","andesn"],["andesn","brazil"],["andesn","peru"],["brazil","peru"],["brazil","argentina"],["peru","argentina"],["iceland","britain"],["iceland","scandi"],["britain","weurope"],["britain","iberia"],["scandi","weurope"],["scandi","ceurope"],["scandi","eeurope"],["iberia","weurope"],["iberia","maghreb"],["weurope","ceurope"],["weurope","med"],["ceurope","eeurope"],["ceurope","med"],["eeurope","med"],["eeurope","anatolia"],["eeurope","caucasus"],["med","anatolia"],["med","maghreb"],["maghreb","egypt"],["maghreb","westaf"],["egypt","sahel"],["egypt","arabia"],["egypt","horn"],["westaf","sahel"],["westaf","congo"],["sahel","horn"],["sahel","congo"],["horn","eastaf"],["congo","eastaf"],["congo","southaf"],["eastaf","southaf"],["eastaf","madagascar"],["southaf","madagascar"],["anatolia","arabia"],["anatolia","caucasus"],["arabia","persia"],["persia","caucasus"],["persia","pakaf"],["caucasus","sibw"],["caucasus","centasia"],["sibw","sibe"],["sibw","centasia"],["sibe","mongolia"],["sibe","korea"],["centasia","mongolia"],["centasia","pakaf"],["mongolia","chinan"],["pakaf","india"],["pakaf","chinan"],["india","chinas"],["india","seasia"],["chinan","chinas"],["chinan","korea"],["chinas","korea"],["chinas","seasia"],["seasia","maritime"],["maritime","newguinea"],["maritime","ausw"],["ausw","ause"],["ause","newguinea"],["ause","nz"],["neweng","britain"],["uss","centam"],["arabia","horn"],["india","maritime"]];
+const HEART={trinity:["neweng"],sun:["egypt","arabia"],river:["india","seasia"],wolf:["caucasus","mongolia","centasia"],widow:["britain","scandi"],ember:["persia","anatolia"],stone:["andesn","peru"]};
+let seed=20261226;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const regions={},adj={};
+R.forEach(r=>{regions[r[0]]={id:r[0],name:r[1],biome:r[2],pop:r[3],lx:r[4],ly:r[5],poly:r[6],cells:{},shrine:0};adj[r[0]]=[]});
+ADJ.forEach(([a,b])=>{adj[a].push(b);adj[b].push(a)});
+function cell(rid,fid,share){const f=FAITHS.find(x=>x.id===fid),rg=regions[rid];
+ const bio={coast:[-15,-20,0,-30,0,-10],desert:[25,25,20,35,25,30],forest:[-10,-5,-25,-35,0,0],jungle:[-20,-25,-35,-45,-15,-20],mountain:[10,30,10,-20,35,35],river:[-30,-20,-20,-40,-5,-15],steppe:[30,25,-5,-25,-25,40],tundra:[15,20,-15,-30,30,25]}[rg.biome];
+ rg.cells[fid]={share,fervor:45+rnd()*35,orth:35+rnd()*40,sat:50+rnd()*30,vec:f.vec.map((v,i)=>clamp(v+bio[i]+(rnd()*24-12),-100,100))};}
+Object.entries(HEART).forEach(([fid,rids])=>rids.forEach(rid=>{cell(rid,fid,58+rnd()*18);
+ adj[rid].forEach(n=>{if(!regions[n].cells[fid])cell(n,fid,14+rnd()*20)})}));
+cell("use","trinity",26);cell("cane","trinity",18);
+let year=1,playing=false,speed=1,mode="faith",sel="neweng",timer=null;
+let pools={hare:60,fox:45,lady:30};
+let rel={};FAITHS.slice(1).forEach(f=>rel[f.id]=45+Math.floor(rnd()*20));
+let chron=[{y:1,t:"The Trinity is named in New England — Hare, Fox, and the Pale Lady at the gate. Six older gods already hold their lands. (Seeded test gods; AI invention is Slice 2.)"}];
+const $=s=>document.querySelector(s),svgNS="http://www.w3.org/2000/svg";
+function dom(rg){let best=null;for(const[fid,c]of Object.entries(rg.cells))if(!best||c.share>best[1].share)best=[fid,c];
+ return best&&best[1].share>=18?best:null}
+function faith(id){return FAITHS.find(f=>f.id===id)}
+function triShare(rg){return rg.cells.trinity?rg.cells.trinity.share:0}
+function render(){
+ $("#year").textContent="Year "+year;
+ $("#pools").innerHTML=[["🐇 Hare",pools.hare],["🦊 Fox",pools.fox],["🕯 Pale Lady",pools.lady]].map(p=>`<div class="pool">${p[0]}<br><b>${Math.floor(p[1])}</b> worship</div>`).join("");
+ const w=$("#world");w.innerHTML="";
+ for(const rg of Object.values(regions)){
+  const d=dom(rg);let fill="#3a4656";
+  if(mode==="faith"&&d)fill=faith(d[0]).color;
+  if(mode==="pop"){const t=clamp(Math.log10(rg.pop)/3.6,0,1);fill=`rgb(${40+t*190},${70+t*110},${60})`}
+  if(mode==="thought"&&d){const v=d[1].vec[0];fill=v<0?`rgb(${90-v},${140-v*.4},110)`:`rgb(${150+v},${90-v*.3},60)`}
+  const p=document.createElementNS(svgNS,"polygon");
+  p.setAttribute("points",rg.poly);p.setAttribute("fill",fill);
+  p.setAttribute("fill-opacity",mode==="faith"&&d?(.45+d[1].share/130):.92);
+  p.setAttribute("class","terr"+(rg.id===sel?" sel":""));p.dataset.id=rg.id;
+  p.addEventListener("click",()=>{sel=rg.id;render()});w.appendChild(p);
+  const t=document.createElementNS(svgNS,"text");t.setAttribute("x",rg.lx);t.setAttribute("y",rg.ly);t.setAttribute("class","tlabel");
+  t.textContent=rg.name;w.appendChild(t);
+  const s=document.createElementNS(svgNS,"text");s.setAttribute("x",rg.lx);s.setAttribute("y",rg.ly+13);s.setAttribute("class","tshare");
+  s.textContent=d?faith(d[0]).sign+" "+Math.round(d[1].share)+"%":"·";w.appendChild(s);
+ }
+ $("#legend").innerHTML=mode==="thought"?"Thoughts: green = Mercy · red = Wrath (dominant faith)":
+  FAITHS.map(f=>`<span><i class="dot" style="background:${f.color}"></i>${f.sign} ${f.name.replace("The ","")}</span>`).join("");
+ sheet();
+}
+function sheet(){
+ const rg=regions[sel],d=dom(rg);
+ const cells=Object.entries(rg.cells).sort((a,b)=>b[1].share-a[1].share);
+ const unaff=Math.max(0,100-cells.reduce((s,c)=>s+c[1].share,0));
+ let h=`<h2>${rg.name}</h2><div class="sub">${rg.biome} · ${Math.round(rg.pop)}k souls · shrines ${"🕯".repeat(rg.shrine)||"none"} · ${d?faith(d[0]).sign+" "+faith(d[0]).name+" holds it":"no god holds it"}</div>`;
+ cells.forEach(([fid,c])=>{h+=`<div class="cell">${faith(fid).sign} <b>${faith(fid).name}</b> ${Math.round(c.share)}% · fervor ${Math.round(c.fervor)} · orthodoxy ${Math.round(c.orth)} · satisfaction ${Math.round(c.sat)}<div class="track"><div class="fill" style="width:${c.share}%;background:${faith(fid).color}"></div></div></div>`});
+ if(unaff>1)h+=`<div class="cell">· Unaffiliated ${Math.round(unaff)}%</div>`;
+ if(d){h+=`<div class="vec">`+AXES.map((a,i)=>{const v=d[1].vec[i];return`<div>${a[0]} ${v<0?"◀":""} ${Math.abs(Math.round(v))} ${v>0?"▶":""} ${a[1]}<div class="track"><div class="fill" style="left:${v<0?50+v/2:50}%;width:${Math.abs(v)/2}%"></div></div></div>`}).join("")+`</div>
+ <small class="note">Mortal matrix: what ${faith(d[0]).name}'s people here actually believe. It drifts every year.</small>`}
+ const near=adj[sel].some(n=>triShare(regions[n])>8)||triShare(rg)>0;
+ h+=`<div id="acts">
+ <button id="a-miss" ${pools.hare<25?"disabled":""}>🐇 Send missionaries<br><small>25 Hare${near?"":" · far shore"}</small></button>
+ <button id="a-shrine" ${pools.fox<40||triShare(rg)<10?"disabled":""}>🦊 Raise shrine<br><small>40 Fox</small></button>
+ <button id="a-sign" ${pools.lady<35?"disabled":""}>🕯 Send a sign<br><small>35 Pale Lady</small></button></div>`;
+ $("#sheet").innerHTML=h;
+ const m=$("#a-miss"),sh=$("#a-shrine"),si=$("#a-sign");
+ if(m)m.onclick=()=>{pools.hare-=25;if(!rg.cells.trinity)cell(sel,"trinity",0);
+   const gain=near?9+rnd()*7:4+rnd()*4;rg.cells.trinity.share=clamp(rg.cells.trinity.share+gain,0,92);
+   rg.cells.trinity.fervor=clamp(rg.cells.trinity.fervor+8,0,100);
+   if(d&&d[0]!=="trinity")rel[d[0]]=clamp(rel[d[0]]-4,0,100);
+   chron.unshift({y:year,t:`Hare-missionaries walk the roads into ${rg.name}.`});render()};
+ if(sh)sh.onclick=()=>{pools.fox-=40;rg.shrine++;rg.cells.trinity.fervor=clamp(rg.cells.trinity.fervor+10,0,100);
+   chron.unshift({y:year,t:`A Fox shrine of bargains rises in ${rg.name}.`});render()};
+ if(si)si.onclick=()=>{pools.lady-=35;if(!rg.cells.trinity)cell(sel,"trinity",0);
+   rg.cells.trinity.share=clamp(rg.cells.trinity.share+6+rnd()*6,0,92);
+   Object.values(rg.cells).forEach(c=>{c.vec[0]=clamp(c.vec[0]+7,-100,100);c.sat=clamp(c.sat-5,0,100)});
+   if(d&&d[0]!=="trinity")rel[d[0]]=clamp(rel[d[0]]-7,0,100);
+   chron.unshift({y:year,t:`A white hare is seen at dawn in ${rg.name}, and nobody laughs.`});render()};
+}
+function tick(){
+ year++;
+ let income=0;
+ for(const rg of Object.values(regions)){
+  rg.pop*=1.004+rnd()*.004;
+  const before=dom(rg);
+  for(const n of adj[rg.id]){const nr=regions[n];
+   for(const[fid,c]of Object.entries(nr.cells)){
+    if(c.share<22)continue;
+    if(!rg.cells[fid])cell(rg.id,fid,0);
+    const mine=rg.cells[fid];
+    const dist=Math.sqrt(c.vec.reduce((s,v,i)=>s+(v-mine.vec[i])**2,0))/6;
+    const pull=(c.share/100)*(c.fervor/100)*Math.max(.15,1-dist/130)*1.5;
+    mine.share=clamp(mine.share+pull*(1-mine.orth/220),0,94);
+   }}
+  const tot=Object.values(rg.cells).reduce((s,c)=>s+c.share,0);
+  if(tot>100)Object.values(rg.cells).forEach(c=>c.share*=100/tot);
+  for(const c of Object.values(rg.cells)){
+   c.fervor=clamp(c.fervor+(c.sat-55)*.02+(rnd()*2-1),5,100);
+   c.sat=clamp(c.sat+(rnd()*3-1.6),5,100);
+   c.vec=c.vec.map(v=>clamp(v+(rnd()*2.4-1.2),-100,100));
+  }
+  const tc=rg.cells.trinity;
+  if(tc)income+=rg.pop*tc.share/100*tc.fervor/100*(1+rg.shrine*.35)/90;
+  const after=dom(rg);
+  if(before&&after&&before[0]!==after[0])
+   chron.unshift({y:year,t:`${rg.name} turns from ${faith(before[0]).name} to ${faith(after[0]).sign} ${faith(after[0]).name}.`});
+  if(!before&&after)chron.unshift({y:year,t:`${faith(after[0]).sign} ${faith(after[0]).name} takes hold in ${rg.name}.`});
+ }
+ pools.hare+=income*.42;pools.fox+=income*.34;pools.lady+=income*.24;
+ if(year%25===0)chron.unshift({y:year,t:`A generation passes. The rituals are not quite what the grandmothers taught.`});
+ render();
+}
+$("#step").onclick=tick;
+$("#play").onclick=e=>{playing=!playing;e.target.textContent=playing?"⏸ Pause":"▶ Play";
+ clearInterval(timer);if(playing)timer=setInterval(tick,1100/speed)};
+$("#speed").onclick=e=>{speed=speed>=4?1:speed*2;e.target.textContent="×"+speed;
+ if(playing){clearInterval(timer);timer=setInterval(tick,1100/speed)}};
+document.querySelectorAll(".mode").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;
+ document.querySelectorAll(".mode").forEach(x=>x.classList.toggle("on",x===b));render()});
+let view={x:0,y:0,k:1};const svg=$("#map");
+function applyView(){$("#world").setAttribute("transform",`translate(${view.x},${view.y}) scale(${view.k})`)}
+$("#zin").onclick=()=>{view.k=clamp(view.k*1.35,1,5);applyView()};
+$("#zout").onclick=()=>{view.k=clamp(view.k/1.35,1,5);if(view.k===1){view.x=view.y=0}applyView()};
+$("#zreset").onclick=()=>{view={x:0,y:0,k:1};applyView()};
+let drag=null;
+svg.addEventListener("pointerdown",e=>drag={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,moved:false});
+svg.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(Math.abs(dx)+Math.abs(dy)>6)drag.moved=true;
+ if(drag.moved&&view.k>1){const r=svg.getBoundingClientRect();view.x=drag.vx+dx*1000/r.width;view.y=drag.vy+dy*540/r.height;applyView()}});
+svg.addEventListener("pointerup",()=>setTimeout(()=>drag=null,0));
+svg.addEventListener("click",e=>{if(drag&&drag.moved){e.stopPropagation();e.preventDefault()}},true);
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
+ document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));
+ const t=b.dataset.tab,p=$("#panel");
+ if(t==="map"){p.style.display="none";$("#sheet").style.display="";return}
+ $("#sheet").style.display="none";p.style.display="block";
+ if(t==="gods"){p.innerHTML="<h3>The other gods</h3><small class='note'>Seeded test gods — Slice 2 invents them by AI from where they are born. Inbox letters are Slice 3.</small>"+
+  FAITHS.slice(1).map(f=>{const lands=Object.values(regions).filter(rg=>{const d=dom(rg);return d&&d[0]===f.id}).map(rg=>rg.name);
+   return`<h3>${f.sign} ${f.name}</h3>${f.desc}<br><small class="note">Holds: ${lands.join(", ")||"nowhere — fading"}</small><br>Relation ${rel[f.id]}/100<div class="rel"><div style="width:${rel[f.id]}%"></div></div>`}).join("")}
+ if(t==="chron"){p.innerHTML="<h3>Chronicle</h3>"+chron.slice(0,60).map(c=>`<div class="chron"><b>Year ${c.y}</b> — ${c.t}</div>`).join("")}
+});
+render();
+</script></body></html>
