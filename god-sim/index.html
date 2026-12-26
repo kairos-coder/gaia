@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>God Sim — Risk Map (Slice 1)</title>
+<title>God Sim — Risk Map (Slice 2: AI gods)</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--bg:#0d1420;--panel:#16202f;--panel2:#1d2a3d;--ink:#e8e2d0;--mut:#9aa7b8;--gold:#e8b84b;--line:#2c3d55}
@@ -47,6 +48,11 @@ body.sheet-open #legend{display:none}
 .rel{height:10px;background:#0a111c;border-radius:5px;overflow:hidden;margin:2px 0 9px}.rel div{height:100%;background:linear-gradient(90deg,#b0402e,#e8b84b,#7fae4c)}
 .chron{border-left:3px solid var(--line);padding:3px 0 3px 10px;margin:7px 0}.chron b{color:var(--gold)}
 small.note{color:var(--mut)}
+#invent{display:none;position:absolute;top:calc(142px + env(safe-area-inset-top));left:8px;z-index:5;background:rgba(22,32,47,.92);border:1px solid var(--gold);border-radius:10px;padding:6px 10px;font-size:12.5px;max-width:78%}
+.godcard{display:block;width:100%;text-align:left;margin:7px 0;line-height:1.4}
+.banner{border:1px dashed var(--gold);border-radius:8px;padding:5px 9px;font-size:12px;color:var(--gold);margin:6px 0}
+blockquote{border-left:3px solid var(--gold);margin:8px 0;padding:2px 0 2px 12px;font-style:italic}
+#panel ul{margin:4px 0 8px;padding-left:20px}
 @media (min-width:760px){#sheet,#panel{left:auto;width:min(430px,92vw)}#legend{max-width:430px}}
 </style></head><body>
 <div id="app">
@@ -55,22 +61,30 @@ small.note{color:var(--mut)}
 <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zreset" aria-label="Whole world">🌍</button></div>
 <div id="legend"></div>
 </div>
-<header><h1>⚖ GOD SIM <small>Risk map · Slice 1 · tap a land</small></h1>
+<header><h1>⚖ GOD SIM <small>Risk map · Slice 2 · gods invented by AI</small></h1>
 <div id="pools"></div></header>
 <div id="bar">
 <span id="year">Year 1</span>
 <button id="play">▶ Play</button><button id="step">+1 yr</button><button id="speed">×1</button>
 <button data-mode="faith" class="mode on">Faith</button><button data-mode="pop" class="mode">People</button><button data-mode="thought" class="mode">Thoughts</button>
 </div>
+<div id="invent"></div>
 <div id="sheet"></div>
 <div id="panel"></div>
 <nav id="tabs"><button data-tab="map" class="on">🗺 Map</button><button data-tab="gods">✉ Gods</button><button data-tab="chron">📜 Chronicle</button></nav>
 </div>
 <script>
 "use strict";
-/* GOD SIM Slice 1 — Risk-style board. Deterministic sim, seeded.
-   Player: the Trinity (Hare/Fox/Pale Lady). 6 seeded NPC gods are
-   deterministic placeholders for Slice 2 AI invention — labeled as such. */
+/* GOD SIM Slice 2 — Risk-style board + AI god invention.
+   Player: the Trinity (Hare/Fox/Pale Lady). The 6 NPC gods start as
+   labeled deterministic filings and are invented by AI from where
+   they are born, via the Halupedia authorities: Taurineaux (Kilo,
+   Horde fallback), Mahtig (Ollama house model, Kilo fallback),
+   Houston Carson (Pollinations, Kilo fallback). Every god credits
+   the writer AND the lane that actually answered. If every lane
+   fails, the deterministic filing stands, labeled — never dressed
+   as a model. Invention is event-only: game start, re-invent tap,
+   or a forgotten god's replacement. No per-tick model calls. */
 const FAITHS=[
  {id:"trinity",name:"The Trinity",sign:"🐇🦊🕯",color:"#e8b84b",player:true,vec:[-20,-30,-25,-20,10,-10],desc:"Hare of roads, Fox of bargains, Pale Lady at the gate."},
  {id:"sun",name:"The Sun Court",sign:"☀",color:"#e06a2e",vec:[30,25,55,60,20,35],desc:"Law, noon, and the king who never blinks."},
@@ -135,6 +149,198 @@ const R=[
 ];
 const ADJ=[["alaska","canw"],["canw","cane"],["canw","usw"],["cane","usc"],["cane","use"],["cane","neweng"],["usw","usc"],["usw","mexico"],["usc","use"],["usc","uss"],["use","neweng"],["use","uss"],["uss","mexico"],["mexico","centam"],["centam","andesn"],["andesn","brazil"],["andesn","peru"],["brazil","peru"],["brazil","argentina"],["peru","argentina"],["iceland","britain"],["iceland","scandi"],["britain","weurope"],["britain","iberia"],["scandi","weurope"],["scandi","ceurope"],["scandi","eeurope"],["iberia","weurope"],["iberia","maghreb"],["weurope","ceurope"],["weurope","med"],["ceurope","eeurope"],["ceurope","med"],["eeurope","med"],["eeurope","anatolia"],["eeurope","caucasus"],["med","anatolia"],["med","maghreb"],["maghreb","egypt"],["maghreb","westaf"],["egypt","sahel"],["egypt","arabia"],["egypt","horn"],["westaf","sahel"],["westaf","congo"],["sahel","horn"],["sahel","congo"],["horn","eastaf"],["congo","eastaf"],["congo","southaf"],["eastaf","southaf"],["eastaf","madagascar"],["southaf","madagascar"],["anatolia","arabia"],["anatolia","caucasus"],["arabia","persia"],["persia","caucasus"],["persia","pakaf"],["caucasus","sibw"],["caucasus","centasia"],["sibw","sibe"],["sibw","centasia"],["sibe","mongolia"],["sibe","korea"],["centasia","mongolia"],["centasia","pakaf"],["mongolia","chinan"],["pakaf","india"],["pakaf","chinan"],["india","chinas"],["india","seasia"],["chinan","chinas"],["chinan","korea"],["chinas","korea"],["chinas","seasia"],["seasia","maritime"],["maritime","newguinea"],["maritime","ausw"],["ausw","ause"],["ause","newguinea"],["ause","nz"],["neweng","britain"],["uss","centam"],["arabia","horn"],["india","maritime"]];
 const HEART={trinity:["neweng"],sun:["egypt","arabia"],river:["india","seasia"],wolf:["caucasus","mongolia","centasia"],widow:["britain","scandi"],ember:["persia","anatolia"],stone:["andesn","peru"]};
+
+/* ---- Slice 2: AI god invention (Halupedia authorities) ---- */
+const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+ set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const NOAI=new URLSearchParams(location.search).has("noai");
+let salt=store.get("godsim-salt",1);
+const TRIGGER={
+ sun:{auth:"taurineaux",kind:"empire, law, and noon judgment in a desert river kingdom",crisis:"a king asked who judges the judges, and the priests had no answer"},
+ river:{auth:"mahtig",kind:"a great river that feeds whoever comes to the bank",crisis:"the flood took the low fields and spared the poor ones"},
+ wolf:{auth:"houston",kind:"horse peoples of the open steppe, pack law and long rides",crisis:"a winter migration crossed three peoples' lands without asking"},
+ widow:{auth:"mahtig",kind:"fishing villages, drowned husbands, and names kept by the shore",crisis:"one storm took a boat from every village on the coast"},
+ ember:{auth:"taurineaux",kind:"fire temples, judgment, and ash on a mountain road",crisis:"the sacred fire went out during a siege and relit itself"},
+ stone:{auth:"mahtig",kind:"ancestors in high stone country, grandfathers who never left",crisis:"an earthquake opened a tomb that was already occupied by the living"}};
+const AUTH={
+ taurineaux:{voice:"Magister Taurineaux",office:"the Scholar",lanes:["kilo","horde"],
+  persona:"You are Magister Taurineaux, the learned authority of the Halupedia: taxonomies, histories, classifications, disputed origins. You invent gods the way scholars reconstruct them — law, doctrine, two schools already arguing about the new god's first tenet. Learned, skeptical, occasionally cutting."},
+ mahtig:{voice:"Brother Mahtig",office:"the Witness",lanes:["ollama","kilo","horde"],
+  persona:"You are Brother Mahtig, called Mategwas, the Witness: customs, creatures, strange encounters, oral traditions. You invent gods the way households keep them — what people actually do, leave on the step, and refuse to explain. Warm, practical, concrete, modest about what you do not understand."},
+ houston:{voice:"Houston Carson",office:"the Correspondent",lanes:["pollinations","kilo","horde"],
+  persona:"You are Houston Carson, frontier correspondent and mercenary cowboy looking for work. You invent gods the way the frontier meets them — a notice nailed up, a ride out to look, a reckoning. Colorful, practical, occasionally unreliable, a knight-errant in a cowboy hat who does not stay for the moral."}};
+function cleanStr(v,max){return String(v==null?"":v).replace(/[<>\u0000-\u001f]/g,"").trim().slice(0,max)}
+function validateGod(j){
+ if(!j||typeof j!=="object")return null;
+ const g={name:cleanStr(j.name,42),sign:cleanStr(j.sign,4).split(/\s/)[0]||"✦",
+  domain:cleanStr(j.domain,90),tenet:cleanStr(j.tenet,220),taboo:cleanStr(j.taboo,220),
+  origin:cleanStr(j.origin,900),greeting:cleanStr(j.greeting,700),
+  want:cleanStr(j.want,160),fear:cleanStr(j.fear,160),
+  rituals:(Array.isArray(j.rituals)?j.rituals:[]).map(r=>cleanStr(r,140)).filter(Boolean).slice(0,3),
+  vec:(Array.isArray(j.vec)?j.vec:[]).slice(0,6).map(v=>Math.max(-100,Math.min(100,Math.round(+v||0))))};
+ if(g.name.length<3||g.origin.length<70||!g.tenet||!g.taboo||g.vec.length<6)return null;
+ while(g.rituals.length<3)g.rituals.push("A rite nobody has named yet");
+ return g}
+function parseGodJSON(text){
+ if(!text)return null;
+ const t=String(text).replace(/<think>[\s\S]*?<\/think>/g,"").replace(/^```[a-z]*\s*/im,"").replace(/\s*```\s*$/,"");
+ const a=t.indexOf("{"),b=t.lastIndexOf("}");
+ if(a<0||b<=a)return null;
+ try{const g=validateGod(JSON.parse(t.slice(a,b+1)));if(g)return g}catch(e){}
+ /* Salvage: reasoning lanes sometimes truncate mid-JSON. Pull the
+    fields that did arrive; core fields must be present. */
+ const grab=k=>{const m=t.match(new RegExp('"'+k+'"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"'));
+   if(!m)return "";try{return JSON.parse('"'+m[1]+'"')}catch(e){return m[1]}};
+ const vecM=t.match(/"vec"\s*:\s*\[([^\]]*)\]/);
+ const ritM=t.match(/"rituals"\s*:\s*\[([\s\S]*?)\]/);
+ const rituals=ritM?[...ritM[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m=>{try{return JSON.parse('"'+m[1]+'"')}catch(e){return m[1]}}):[];
+ return validateGod({name:grab("name"),sign:grab("sign"),domain:grab("domain"),
+  tenet:grab("tenet"),taboo:grab("taboo"),origin:grab("origin"),greeting:grab("greeting"),
+  want:grab("want"),fear:grab("fear"),rituals,
+  vec:vecM?vecM[1].split(",").map(v=>parseFloat(v)):[]})}
+function godPrompt(f,birthIds){
+ const hearts=birthIds.map(id=>regions[id]).filter(Boolean);
+ const place=hearts.map(r=>r.name+" ("+r.biome+", "+Math.round(r.pop)+"k souls)").join("; ");
+ const neigh=[...new Set(birthIds.flatMap(id=>adj[id]||[]))].map(id=>regions[id].name).slice(0,8).join(", ");
+ const others=FAITHS.filter(x=>x.id!==f.id).map(x=>x.name).join(", ");
+ const trig=f.trigger||TRIGGER[f.id]||{kind:"a people in "+place,crisis:"a hard year"};
+ return "A religion is being invented by a people, and their god is born with it. Invent that god.\n"+
+ "PLACE (facts): born in "+place+". Neighboring lands: "+neigh+".\n"+
+ "TRIGGER: "+trig.kind+". The crisis that condensed it: "+trig.crisis+".\n"+
+ "WORLD: other powers already abroad: "+others+". Do not reuse their names or signs. The player is the Trinity (Hare, Fox, Pale Lady at the gate) in New England.\n"+
+ "ASSIGNMENT: invent freely, concrete over abstract, one distinctive memorable detail. This is fiction and will be labeled INVENTION. No real-world religion, no real god's name.\n"+
+ 'Reply with ONLY a JSON object, no markdown, exactly these keys: {"name":"2-4 word god name","sign":"one emoji","domain":"short domain phrase","tenet":"one tenet people actually live by","taboo":"one taboo","origin":"60-90 words: how this place invented this god","greeting":"40-70 words, first person: the god\'s first letter to the Trinity","rituals":["rite name — occasion, offering, who leads","second rite","third rite"],"want":"what the god wants","fear":"what the god fears","vec":[six integers -100..100: Mercy(-)toWrath(+), Open(-)toClosed(+), Folk(-)toPriestly(+), Earth(-)toSky(+), Now(-)toAfter(+), Us(-)toAll(+)]}'}
+const laneRest=()=>store.get("godsim-lane-rest",{});
+function laneResting(id){return (laneRest()[id]||0)>Date.now()}
+function laneRestSet(id,ms){const r=laneRest();r[id]=Date.now()+ms;store.set("godsim-lane-rest",r)}
+async function timedFetch(url,opts,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);
+ try{return await fetch(url,{...opts,signal:c.signal})}finally{clearTimeout(t)}}
+const LANES={
+ kilo:{label:"Kilo AI Gateway",async call(sys,user,sd){
+   const r=await timedFetch("https://ai-gateway.kilo.ai/api/v1/chat/completions",
+    {method:"POST",headers:{"Content-Type":"application/json"},
+     body:JSON.stringify({model:"kilo-auto/free",temperature:.95,top_p:.95,seed:sd,max_tokens:3000,
+      messages:[{role:"system",content:sys},{role:"user",content:user}]})},60000);
+   if(!r.ok)throw new Error("kilo HTTP "+r.status);
+   const j=await r.json();
+   return{text:j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content,model:j.model||"kilo-auto/free"}}},
+ horde:{label:"AI Horde",async call(sys,user,sd){
+   const mr=await timedFetch("https://oai.aihorde.net/v1/models",{headers:{Authorization:"Bearer 0000000000"}},30000);
+   if(!mr.ok)throw new Error("horde models "+mr.status);
+   const prefer=["koboldcpp/Llama-3.2-3B-Instruct","koboldcpp/Qwen3.5-4B","koboldcpp/gemma-4-E4B-it"];
+   const models=((await mr.json()).data||[]).filter(m=>m.id&&(m.x_horde||{}).workers>0)
+     .sort((a,b)=>{const pa=prefer.indexOf(a.id),pb=prefer.indexOf(b.id);
+       if(pa>=0||pb>=0)return (pa<0?99:pa)-(pb<0?99:pb);
+       return ((b.x_horde.workers||0)-(b.x_horde.queued||0)*.3)-((a.x_horde.workers||0)-(a.x_horde.queued||0)*.3)});
+   if(!models.length)throw new Error("horde no workers");
+   const model=models[0].id;
+   const r=await timedFetch("https://oai.aihorde.net/v1/chat/completions",
+    {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer 0000000000"},
+     body:JSON.stringify({model,temperature:.9,top_p:.95,max_tokens:2000,
+      messages:[{role:"system",content:sys},{role:"user",content:user}]})},90000);
+   if(!r.ok)throw new Error("horde HTTP "+r.status);
+   const j=await r.json();
+   return{text:j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content,model:j.model||model}}},
+ pollinations:{label:"Pollinations",async call(sys,user,sd){
+   const r=await timedFetch("https://text.pollinations.ai/openai",
+    {method:"POST",headers:{"Content-Type":"application/json"},
+     body:JSON.stringify({model:"openai-fast",seed:sd,
+      messages:[{role:"system",content:sys},{role:"user",content:user}]})},60000);
+   const raw=await r.text();
+   if(!r.ok)throw new Error("pollinations HTTP "+r.status);
+   let text=raw;try{text=JSON.parse(raw).choices[0].message.content||""}catch(e){}
+   if(/free limit reached|payment required/i.test(text))throw new Error("pollinations free limit");
+   return{text,model:"openai-fast"}}},
+ ollama:{label:"Ollama on the OptiPlex",async call(sys,user,sd){
+   const eps=location.protocol==="https:"
+     ?["http://127.0.0.1:11434","https://kairos-coder.tail34f827.ts.net:11435"]
+     :["http://100.70.252.92:11434","http://192.168.1.52:11434","http://127.0.0.1:11434"];
+   const rotation=["llama3.2:3b","stablelm-zephyr:3b","qwen3:1.7b","qwen2.5:1.5b","gemma3:1b","llama3.2:1b"];
+   let lastErr=null;
+   for(const base of eps){
+    try{
+     const pr=await timedFetch(base+"/api/tags",{},3500);
+     if(!pr.ok)throw new Error("probe "+pr.status);
+     let installed=[];try{installed=((await pr.json()).models||[]).map(m=>m.name)}catch(e){}
+     const pool=rotation.filter(m=>installed.includes(m));
+     const model=pool.length?pool[sd%pool.length]:"llama3.2:3b";
+     const r=await timedFetch(base+"/api/generate",
+      {method:"POST",headers:{"Content-Type":"application/json"},
+       body:JSON.stringify({model,system:sys,prompt:user,stream:false,think:false,
+        options:{temperature:1,top_p:.95,seed:sd,num_predict:2048}})},150000);
+     if(!r.ok)throw new Error("ollama HTTP "+r.status);
+     const j=await r.json();
+     return{text:j.response,model};
+    }catch(e){lastErr=e}}
+   throw lastErr||new Error("ollama out of reach")}}
+};
+const inventing=new Set();let inventDone=0,inventTotal=0,inventActive=0;const inventPending=[];
+function inventStatus(msg){
+ const el=document.querySelector("#invent");if(!el)return;
+ if(!msg){el.style.display="none";el.textContent="";return}
+ el.style.display="block";el.textContent=msg}
+function applyGod(f,g,meta){
+ Object.assign(f,g,{invented:true,laneError:null,writer:meta.writer,lane:meta.lane,model:meta.model,
+  birthplace:meta.birthplace,bornYear:meta.bornYear,desc:g.domain});
+ for(const rg of Object.values(regions)){const c=rg.cells[f.id];
+  if(c)c.vec=c.vec.map((v,i)=>Math.max(-100,Math.min(100,v*.5+g.vec[i]*.5)))}
+ const cache=store.get("godsim-gods-v1",{salt,gods:{}});
+ if(cache.salt!==salt){cache.salt=salt;cache.gods={}}
+ cache.gods[f.id]={...g,writer:meta.writer,lane:meta.lane,model:meta.model,
+  birthplace:meta.birthplace,bornYear:meta.bornYear};
+ store.set("godsim-gods-v1",cache)}
+async function inventGod(f,birthIds,opts){
+ opts=opts||{};
+ if(inventing.has(f.id))return;
+ inventing.add(f.id);
+ const trig=f.trigger||TRIGGER[f.id]||{};
+ const auth=AUTH[trig.auth]||AUTH.mahtig;
+ const birthplace=birthIds.map(id=>regions[id]?regions[id].name:id).join(" & ");
+ inventStatus("✦ Inventing gods… "+inventDone+"/"+inventTotal+" · "+birthplace+" → "+auth.voice);
+ try{
+  if(NOAI)throw new Error("noai");
+  const sys=auth.persona+" Everything you invent is fiction, labeled INVENTION — NEVER RECORD.";
+  const user=godPrompt(f,birthIds);
+  const sd=Math.abs([...(f.id+salt+(opts.fresh?Date.now():""))].reduce((a,c)=>a*31+c.charCodeAt(0)|0,7))%100000;
+  let lastErr=null;
+  for(const laneId of auth.lanes){
+   if(laneId!=="kilo"&&laneResting(laneId)&&!opts.fresh)continue;
+   try{
+    let out=null,g=null;
+    const maxAttempts={kilo:2,horde:1,pollinations:1,ollama:1}[laneId]||1;
+    for(let attempt=0;attempt<maxAttempts&&!g;attempt++){
+     out=await LANES[laneId].call(sys,user,sd+attempt*7919);
+     g=parseGodJSON(out.text)}
+    if(!g)throw new Error(laneId+" reply unusable");
+    if(FAITHS.some(x=>x.id!==f.id&&x.name.toLowerCase()===g.name.toLowerCase()))
+      throw new Error(laneId+" invented a duplicate name");
+    applyGod(f,g,{writer:auth.voice+" ("+auth.office+")",lane:LANES[laneId].label,
+     model:out.model,birthplace,bornYear:year});
+    chron.unshift({y:year,t:"A god is invented in "+birthplace+": "+g.sign+" "+g.name+" — "+g.domain+". (Written by "+auth.voice+" via "+LANES[laneId].label+".)"});
+    return;
+   }catch(e){lastErr=e;
+    if(laneId==="pollinations"||laneId==="ollama")laneRestSet(laneId,6*3600*1000);
+    if(laneId==="horde")laneRestSet(laneId,60*1000)}}
+  throw lastErr||new Error("all lanes down");
+ }catch(e){
+  f.invented=false;f.laneError=String(e&&e.message||e);
+  if(!opts.retried&&!NOAI){
+   chron.unshift({y:year,t:"The god of "+birthplace+" is not yet invented — no model answered ("+f.laneError+"). The authorities will try once more."});
+   setTimeout(()=>queueInvention(f,birthIds,{fresh:true,retried:true}),20000);
+  }else chron.unshift({y:year,t:"The god of "+birthplace+" stands as a deterministic filing — no model answered ("+f.laneError+"). Retry from the Gods tab."});
+ }finally{
+  inventing.delete(f.id);inventDone++;
+  if(inventDone>=inventTotal){inventStatus("");inventDone=0;inventTotal=0}
+  else inventStatus("✦ Inventing gods… "+inventDone+"/"+inventTotal);
+  render();if(panelTab==="gods")showPanel("gods");
+ }}
+function queueInvention(f,birthIds,opts){
+ inventTotal++;inventPending.push([f,birthIds,opts]);pumpInvention()}
+function pumpInvention(){
+ while(inventActive<2&&inventPending.length){
+  const[f,birthIds,opts]=inventPending.shift();inventActive++;
+  inventGod(f,birthIds,opts).catch(()=>{}).finally(()=>{inventActive--;pumpInvention()})}}
 let seed=20261226;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const regions={},adj={};
@@ -143,13 +349,20 @@ ADJ.forEach(([a,b])=>{adj[a].push(b);adj[b].push(a)});
 function cell(rid,fid,share){const f=FAITHS.find(x=>x.id===fid),rg=regions[rid];
  const bio={coast:[-15,-20,0,-30,0,-10],desert:[25,25,20,35,25,30],forest:[-10,-5,-25,-35,0,0],jungle:[-20,-25,-35,-45,-15,-20],mountain:[10,30,10,-20,35,35],river:[-30,-20,-20,-40,-5,-15],steppe:[30,25,-5,-25,-25,40],tundra:[15,20,-15,-30,30,25]}[rg.biome];
  rg.cells[fid]={share,fervor:45+rnd()*35,orth:35+rnd()*40,sat:50+rnd()*30,vec:f.vec.map((v,i)=>clamp(v+bio[i]+(rnd()*24-12),-100,100))};}
+/* Cached invented gods (same salt) stand instantly — no calls burned on reload. */
+(function(){const cache=store.get("godsim-gods-v1",null);
+ if(cache&&cache.salt===salt&&cache.gods)for(const f of FAITHS.slice(1)){
+  const g=cache.gods[f.id];if(g&&validateGod(g))Object.assign(f,validateGod(g),
+   {invented:true,writer:g.writer,lane:g.lane,model:g.model,birthplace:g.birthplace,
+    bornYear:g.bornYear,desc:g.domain})}})();
 Object.entries(HEART).forEach(([fid,rids])=>rids.forEach(rid=>{cell(rid,fid,58+rnd()*18);
  adj[rid].forEach(n=>{if(!regions[n].cells[fid])cell(n,fid,14+rnd()*20)})}));
 cell("use","trinity",26);cell("cane","trinity",18);
 let year=1,playing=false,speed=1,mode="faith",sel="neweng",timer=null,sheetOpen=false;
 let pools={hare:60,fox:45,lady:30};
 let rel={};FAITHS.slice(1).forEach(f=>rel[f.id]=45+Math.floor(rnd()*20));
-let chron=[{y:1,t:"The Trinity is named in New England — Hare, Fox, and the Pale Lady at the gate. Six older gods already hold their lands. (Seeded test gods; AI invention is Slice 2.)"}];
+let panelTab="map",codexId=null;
+let chron=[{y:1,t:"The Trinity is named in New England — Hare, Fox, and the Pale Lady at the gate. Six other peoples are inventing their gods."}];
 const $=s=>document.querySelector(s),svgNS="http://www.w3.org/2000/svg";
 function dom(rg){let best=null;for(const[fid,c]of Object.entries(rg.cells))if(!best||c.share>best[1].share)best=[fid,c];
  return best&&best[1].share>=18?best:null}
@@ -175,7 +388,7 @@ function render(){
   s.textContent=d?faith(d[0]).sign+" "+Math.round(d[1].share)+"%":"·";w.appendChild(s);
  }
  $("#legend").innerHTML=mode==="thought"?"Thoughts: green = Mercy · red = Wrath (dominant faith)":
-  FAITHS.map(f=>`<span><i class="dot" style="background:${f.color}"></i>${f.sign} ${f.name.replace("The ","")}</span>`).join("")+"<br><small class=\"note\">Drag to pan · pinch or + to zoom · 🌍 whole world</small>";
+  FAITHS.map(f=>`<span><i class="dot" style="background:${f.color}"></i>${esc(f.sign)} ${esc(f.name.replace("The ",""))}</span>`).join("")+"<br><small class=\"note\">Drag to pan · pinch or + to zoom · 🌍 whole world</small>";
  if(sheetOpen){$("#sheet").style.display="block";document.body.classList.add("sheet-open");sheet()}
  else{$("#sheet").style.display="none";document.body.classList.remove("sheet-open")}
 }
@@ -183,11 +396,11 @@ function sheet(){
  const rg=regions[sel],d=dom(rg);
  const cells=Object.entries(rg.cells).sort((a,b)=>b[1].share-a[1].share);
  const unaff=Math.max(0,100-cells.reduce((s,c)=>s+c[1].share,0));
- let h=`<button id="sheetclose" aria-label="Close">✕</button><h2>${rg.name}</h2><div class="sub">${rg.biome} · ${Math.round(rg.pop)}k souls · shrines ${"🕯".repeat(rg.shrine)||"none"} · ${d?faith(d[0]).sign+" "+faith(d[0]).name+" holds it":"no god holds it"}</div>`;
- cells.forEach(([fid,c])=>{h+=`<div class="cell">${faith(fid).sign} <b>${faith(fid).name}</b> ${Math.round(c.share)}% · fervor ${Math.round(c.fervor)} · orthodoxy ${Math.round(c.orth)} · satisfaction ${Math.round(c.sat)}<div class="track"><div class="fill" style="width:${c.share}%;background:${faith(fid).color}"></div></div></div>`});
+ let h=`<button id="sheetclose" aria-label="Close">✕</button><h2>${rg.name}</h2><div class="sub">${rg.biome} · ${Math.round(rg.pop)}k souls · shrines ${"🕯".repeat(rg.shrine)||"none"} · ${d?esc(faith(d[0]).sign)+" "+esc(faith(d[0]).name)+" holds it":"no god holds it"}</div>`;
+ cells.forEach(([fid,c])=>{h+=`<div class="cell">${esc(faith(fid).sign)} <b>${esc(faith(fid).name)}</b> ${Math.round(c.share)}% · fervor ${Math.round(c.fervor)} · orthodoxy ${Math.round(c.orth)} · satisfaction ${Math.round(c.sat)}<div class="track"><div class="fill" style="width:${c.share}%;background:${faith(fid).color}"></div></div></div>`});
  if(unaff>1)h+=`<div class="cell">· Unaffiliated ${Math.round(unaff)}%</div>`;
  if(d){h+=`<div class="vec">`+AXES.map((a,i)=>{const v=d[1].vec[i];return`<div>${a[0]} ${v<0?"◀":""} ${Math.abs(Math.round(v))} ${v>0?"▶":""} ${a[1]}<div class="track"><div class="fill" style="left:${v<0?50+v/2:50}%;width:${Math.abs(v)/2}%"></div></div></div>`}).join("")+`</div>
- <small class="note">Mortal matrix: what ${faith(d[0]).name}'s people here actually believe. It drifts every year.</small>`}
+ <small class="note">Mortal matrix: what ${esc(faith(d[0]).name)}'s people here actually believe. It drifts every year.</small>`}
  const near=adj[sel].some(n=>triShare(regions[n])>8)||triShare(rg)>0;
  h+=`<div id="acts">
  <button id="a-miss" ${pools.hare<25?"disabled":""}>🐇 Send missionaries<br><small>25 Hare${near?"":" · far shore"}</small></button>
@@ -239,7 +452,31 @@ function tick(){
   if(!before&&after)chron.unshift({y:year,t:`${faith(after[0]).sign} ${faith(after[0]).name} takes hold in ${rg.name}.`});
  }
  pools.hare+=income*.42;pools.fox+=income*.34;pools.lady+=income*.24;
- if(year%25===0)chron.unshift({y:year,t:`A generation passes. The rituals are not quite what the grandmothers taught.`});
+ if(year%25===0){chron.unshift({y:year,t:`A generation passes. The rituals are not quite what the grandmothers taught.`});
+  /* A forgotten god's slot is re-invented where the unaffiliated are many.
+     Cap stays 6 NPC majors; invention is the event, sim keeps score. */
+  for(const f of FAITHS.slice(1)){
+   if(inventing.has(f.id))continue;
+   const total=Object.values(regions).reduce((s,rg)=>s+(rg.cells[f.id]?rg.cells[f.id].share:0),0);
+   const holds=Object.values(regions).some(rg=>{const d=dom(rg);return d&&d[0]===f.id});
+   if(holds||total>=35)continue;
+   let best=null,bestScore=-1;
+   for(const rg of Object.values(regions)){
+    const unaff=Math.max(0,100-Object.values(rg.cells).reduce((s,c)=>s+c.share,0));
+    const score=unaff*rg.pop;if(score>bestScore){bestScore=score;best=rg}}
+   if(!best)continue;
+   chron.unshift({y:year,t:f.sign+" "+f.name+" is forgotten. The shrines go cold; somewhere else, a people is inventing a god."});
+   const biomeAuth={desert:"taurineaux",river:"mahtig",steppe:"houston",coast:"houston",
+    jungle:"mahtig",forest:"mahtig",mountain:"mahtig",tundra:"houston"}[best.biome]||"mahtig";
+   f.trigger={auth:biomeAuth,kind:"a "+best.biome+" people of "+best.name+" with no god answering",
+    crisis:"the old god was forgotten and the year was hard"};
+   f.invented=false;
+   if(!best.cells[f.id])cell(best.id,f.id,0);
+   best.cells[f.id].share=Math.max(best.cells[f.id].share,38);
+   adj[best.id].forEach(n=>{if(!regions[n].cells[f.id])cell(n,f.id,10)});
+   rel[f.id]=45+Math.floor(rnd()*20);
+   queueInvention(f,[best.id],{fresh:true});
+  }}
  render();
 }
 $("#step").onclick=tick;
@@ -292,15 +529,47 @@ svg.addEventListener("click",e=>{if(drag&&drag.moved){e.stopPropagation();e.prev
 svg.addEventListener("wheel",e=>{e.preventDefault();const r=svg.getBoundingClientRect();
  zoomAt(e.deltaY<0?1.15:1/1.15,(e.clientX-r.left)*1000/r.width,(e.clientY-r.top)*540/r.height)},{passive:false});
 applyView();
-document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
- document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));
- const t=b.dataset.tab,p=$("#panel");
- if(t==="map"){p.style.display="none";sheetOpen=false;render();return}
+function godLands(f){return Object.values(regions).filter(rg=>{const d=dom(rg);return d&&d[0]===f.id}).map(rg=>rg.name)}
+function showPanel(t){
+ panelTab=t;const p=$("#panel");
+ document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x.dataset.tab===t));
+ if(t==="map"){p.style.display="none";sheetOpen=false;codexId=null;render();return}
  sheetOpen=false;$("#sheet").style.display="none";document.body.classList.remove("sheet-open");p.style.display="block";
- if(t==="gods"){p.innerHTML="<h3>The other gods</h3><small class='note'>Seeded test gods — Slice 2 invents them by AI from where they are born. Inbox letters are Slice 3.</small>"+
-  FAITHS.slice(1).map(f=>{const lands=Object.values(regions).filter(rg=>{const d=dom(rg);return d&&d[0]===f.id}).map(rg=>rg.name);
-   return`<h3>${f.sign} ${f.name}</h3>${f.desc}<br><small class="note">Holds: ${lands.join(", ")||"nowhere — fading"}</small><br>Relation ${rel[f.id]}/100<div class="rel"><div style="width:${rel[f.id]}%"></div></div>`}).join("")}
- if(t==="chron"){p.innerHTML="<h3>Chronicle</h3>"+chron.slice(0,60).map(c=>`<div class="chron"><b>Year ${c.y}</b> — ${c.t}</div>`).join("")}
-});
+ if(t==="chron"){p.innerHTML="<h3>Chronicle</h3>"+chron.slice(0,60).map(c=>`<div class="chron"><b>Year ${c.y}</b> — ${esc(c.t)}</div>`).join("");return}
+ if(t!=="gods")return;
+ if(codexId){const f=faith(codexId),lands=godLands(f);
+  p.innerHTML=`<button id="codexback">← All gods</button>
+  <h3>${esc(f.sign)} ${esc(f.name)}</h3>
+  <div class="banner">INVENTION — NEVER RECORD · ${f.invented
+    ?"invented by "+esc(f.writer)+" via "+esc(f.lane)+(f.model?" ("+esc(f.model)+")":"")
+    :"deterministic filing — no model wrote this"+(f.laneError?" ("+esc(f.laneError)+")":"")}</div>
+  <div>${esc(f.domain||f.desc)}</div>
+  <small class="note">Born: ${esc(f.birthplace||(HEART[f.id]||[]).map(id=>regions[id].name).join(" & "))}${f.bornYear?" · Year "+f.bornYear:""} · Holds: ${esc(lands.join(", ")||"nowhere — fading")}</small>
+  ${f.origin?`<p>${esc(f.origin)}</p>`:""}
+  ${f.tenet?`<p><b>Tenet:</b> ${esc(f.tenet)}<br><b>Taboo:</b> ${esc(f.taboo)}</p>`:""}
+  ${f.want?`<p><b>Wants:</b> ${esc(f.want)}<br><b>Fears:</b> ${esc(f.fear)}</p>`:""}
+  ${f.rituals?`<b>Rites of their people</b><ul>${f.rituals.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>`:""}
+  ${f.greeting?`<b>First letter to the Trinity</b><blockquote>${esc(f.greeting)}</blockquote>
+   <small class="note">Inbox replies are Slice 3 — for now, the letter stands.</small>`:""}
+  <br>Relation ${rel[f.id]}/100<div class="rel"><div style="width:${rel[f.id]}%"></div></div>
+  <button id="reinvent" ${inventing.has(f.id)?"disabled":""}>${inventing.has(f.id)?"✦ Inventing…":f.invented?"🎲 Re-invent this god":"✦ Retry invention"}</button>`;
+  $("#codexback").onclick=()=>{codexId=null;showPanel("gods")};
+  const rb=$("#reinvent");if(rb)rb.onclick=()=>{queueInvention(f,HEART[f.id]||["neweng"],{fresh:true});showPanel("gods")};
+  return}
+ p.innerHTML="<h3>The other gods</h3><small class='note'>Invented by AI from where they were born — Taurineaux, Mahtig, and Houston Carson write them; the lane that answered is credited on each codex page. Tap a god. Inbox letters are Slice 3.</small>"+
+  FAITHS.slice(1).map(f=>{const lands=godLands(f);
+   return`<button class="godcard" data-god="${f.id}"><b>${esc(f.sign)} ${esc(f.name)}</b> — ${esc(f.domain||f.desc)}<br>
+   <small class="note">${inventing.has(f.id)?"✦ being invented now…":f.invented?"invented by "+esc(f.writer)+" via "+esc(f.lane):"deterministic filing — no model answered yet"} · Holds: ${esc(lands.join(", ")||"nowhere — fading")}</small><br>
+   Relation ${rel[f.id]}/100<div class="rel"><div style="width:${rel[f.id]}%"></div></div></button>`}).join("")+
+  `<button id="newworld">🌍 New world — fresh map, new gods invented</button>`;
+ p.querySelectorAll("[data-god]").forEach(b=>b.onclick=()=>{codexId=b.dataset.god;showPanel("gods")});
+ $("#newworld").onclick=()=>{if(confirm("Start a new world? The map resets to Year 1 and six new gods are invented.")){
+   salt++;store.set("godsim-salt",salt);store.set("godsim-gods-v1",null);location.reload()}};
+}
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>showPanel(b.dataset.tab));
 render();
+/* Slice 2 kickoff: invent any NPC god not already standing from cache,
+   one at a time so free lanes are never spammed in parallel. */
+FAITHS.slice(1).forEach(f=>{if(!f.invented)queueInvention(f,HEART[f.id]||["neweng"])});
+window.__godsim={FAITHS,regions,rel,queueInvention,inventing,get year(){return year},tick,showPanel};
 </script></body></html>
