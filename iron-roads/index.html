@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Iron Roads — Railroad Tycoon</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--panel:rgba(32,24,16,.94);--panel2:rgba(52,39,24,.95);--ink:#f0e3c8;--mut:#c9b48c;--gold:#e8b84b;--line:#6b5433}
+html,body{margin:0;height:100%;overflow:hidden;background:#1a2e3a;color:var(--ink);font-family:Georgia,'Times New Roman',serif}
+#app{position:fixed;inset:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+header{position:absolute;top:0;left:0;right:0;z-index:5;padding:calc(6px + env(safe-area-inset-top)) 10px 8px;background:linear-gradient(rgba(20,14,8,.94),rgba(20,14,8,.75) 80%,transparent);pointer-events:none}
+h1{margin:0;font-size:19px;letter-spacing:.08em;text-shadow:0 1px 3px #000}h1 small{color:var(--mut);font-size:11px;letter-spacing:0}
+#hud{display:flex;gap:6px;margin-top:6px;pointer-events:auto}
+.hud{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:4px 8px;font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden}
+.hud b{display:block;font-size:15px;color:var(--ink)}
+.hud b.neg{color:#ff8a7a}.hud b.pos{color:#a8d88a}
+#bar{position:absolute;top:calc(96px + env(safe-area-inset-top));left:8px;right:8px;z-index:5;display:flex;gap:5px;align-items:center}
+button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 11px;font:inherit;font-size:14px;min-height:42px;cursor:pointer}
+button.on{border-color:var(--gold);color:var(--gold)}button:disabled{opacity:.38}
+button.big{width:100%;margin-top:7px;background:#5a3d17;border-color:var(--gold);color:#ffe9b0}
+#date{font-size:15px;color:var(--gold);background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 10px;white-space:nowrap}
+#banner{position:absolute;top:calc(146px + env(safe-area-inset-top));left:10px;right:10px;z-index:6;background:rgba(90,61,23,.96);border:1px solid var(--gold);border-radius:11px;padding:10px 12px;font-size:14px;display:none}
+#banner button{min-height:36px;padding:5px 10px;float:right}
+#toast{position:absolute;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:7;background:var(--panel);border:1px solid var(--gold);border-radius:11px;padding:10px 12px;font-size:14px;display:none;pointer-events:none}
+#tabs{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:6;display:flex;gap:5px}
+#tabs button{flex:1;font-size:13px;padding:8px 2px}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:8;background:var(--panel);border-top:2px solid var(--gold);border-radius:16px 16px 0 0;padding:12px 14px calc(70px + env(safe-area-inset-bottom));max-height:54dvh;overflow-y:auto;display:none}
+.sheet h2{margin:0 34px 2px 0;font-size:20px}.sheet h3{margin:14px 0 5px;font-size:14px;color:var(--gold);letter-spacing:.05em}
+.sub{color:var(--mut);font-size:13px}.x{position:absolute;top:8px;right:10px;min-height:38px;padding:4px 12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(107,84,51,.5);font-size:14px}
+.row button{min-height:38px;padding:5px 10px;font-size:13px;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.chip{background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:20px;padding:3px 9px;font-size:12.5px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}.grid button{text-align:left;font-size:13.5px;line-height:1.35}
+small{color:var(--mut)} .gold{color:var(--gold)} .bad{color:#ff8a7a} .good{color:#a8d88a}
+#chron{font-size:13.5px;line-height:1.5}#chron div{padding:4px 0;border-bottom:1px solid rgba(107,84,51,.4)}
+</style></head><body><div id="app">
+<canvas id="cv"></canvas>
+<header><h1>🚂 IRON ROADS <small>railroad tycoon · est. 1850</small></h1>
+<div id="hud">
+<div class="hud">CASH<b id="hCash">—</b></div>
+<div class="hud">NET WORTH<b id="hWorth">—</b></div>
+<div class="hud">DEBT<b id="hDebt">—</b></div>
+<div class="hud">RANK<b id="hRank" style="font-size:12.5px">—</b></div>
+</div></header>
+<div id="bar"><span id="date">Jan 1850</span>
+<button id="playBtn">▶ Play</button><button id="spdBtn">×1</button>
+<button id="zoomBtn">🌍</button><button id="helpBtn">?</button></div>
+<div id="banner"></div><div id="toast"></div>
+<div id="sheet" class="sheet"></div>
+<div id="tabs"><button data-tab="map" class="on">🗺 Map</button><button data-tab="trains">🚂 Trains</button><button data-tab="ledger">📒 Ledger</button><button data-tab="company">🏦 Company</button></div>
+</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), cv=$("cv"), ctx=cv.getContext("2d");
+const CARGO={pass:["👥","Passengers",18],mail:["✉️","Mail",24],lumber:["🪵","Lumber",12],coal:["⛏️","Coal",14],grain:["🌾","Grain",11],cattle:["🐄","Cattle",16],cotton:["🧶","Cotton",15],steel:["🏭","Steel",26],goods:["📦","Goods",22]};
+const CITIES=[
+["Quebec",79,9,5,"lumber","goods grain"],["Montreal",64,11,8,"goods","grain lumber coal"],
+["Halifax",97,20,4,"goods","lumber grain"],["Millinocket",88,17,2,"lumber","goods"],
+["Duluth",7,24,3,"lumber grain","goods steel"],["Toronto",29,23,7,"goods grain","coal lumber"],
+["Saint John",94,33,3,"lumber","goods"],["Bangor",90,29,4,"lumber","goods coal"],
+["Burlington",72,27,3,"lumber","goods"],["Augusta",87,37,3,"lumber","goods coal"],
+["Milwaukee",11,42,6,"grain lumber","goods steel"],["Buffalo",39,37,8,"grain","coal steel lumber"],
+["Rochester",49,35,5,"goods","coal grain"],["Syracuse",57,37,4,"goods","coal"],
+["Albany",70,41,6,"goods","lumber coal"],["Portland",84,43,6,"goods lumber","coal grain"],
+["Concord",78,47,3,"lumber","goods"],["Detroit",23,53,7,"goods","coal steel lumber"],
+["Worcester",79,52,4,"goods","coal lumber"],["Boston",83,56,11,"goods","lumber coal grain"],
+["Springfield",76,58,4,"goods","coal"],["Chicago",9,57,11,"grain cattle","steel goods lumber"],
+["Providence",81,62,5,"goods","coal cotton"],["Hartford",76,64,4,"goods","coal"],
+["Cleveland",31,65,7,"steel","coal grain"],["New Haven",74,70,4,"goods","coal"],
+["Scranton",59,71,4,"coal","goods grain"],["New York",72,78,14,"goods","coal grain lumber steel"],
+["Pittsburgh",43,81,9,"steel coal","grain goods"],["Philadelphia",63,88,10,"steel goods","coal cotton"],
+["Indianapolis",23,83,5,"grain cattle","goods steel"],["Columbus",37,87,5,"grain","goods coal"],
+["Cincinnati",29,92,7,"goods cattle","coal steel"],["Baltimore",61,96,8,"goods","coal grain"],
+["St. Louis",9,95,8,"grain cattle","goods coal"],["Louisville",26,99,5,"goods","coal grain"],
+["Washington",59,102,7,"goods","coal grain"],["Lexington",31,104,3,"cattle","goods"],
+["Norfolk",65,110,4,"cotton","goods coal"],["Richmond",59,114,5,"goods cotton","coal"],
+["Nashville",24,111,5,"cotton cattle","goods"],["Knoxville",37,112,3,"coal","goods grain"],
+["Memphis",16,121,5,"cotton","goods coal"],["Atlanta",35,123,6,"cotton goods","coal steel"],
+["Charleston",53,131,5,"cotton","goods coal"],["Birmingham",30,129,4,"coal steel","grain goods"],
+["Savannah",51,140,4,"cotton","goods"],["New Orleans",19,141,9,"cotton","goods coal grain"],
+["Jacksonville",48,148,3,"lumber cotton","goods"]];
+const LOCOS=[
+{id:"grasshopper",name:"0-4-0 Grasshopper",cost:25000,speed:15,cap:18,up:550,year:1850},
+{id:"american",name:"4-4-0 American",cost:45000,speed:21,cap:26,up:900,year:1850},
+{id:"mogul",name:"2-6-0 Mogul",cost:70000,speed:23,cap:42,up:1250,year:1865},
+{id:"tenwheel",name:"4-6-0 Ten-Wheeler",cost:85000,speed:29,cap:34,up:1450,year:1875}];
+const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+let S=null, sel=-1, buildFrom=-1, playing=false, speed=1, tab="map", locoSel="american";
+let view={kx:3,ky:5,z:1,ox:0,oy:0,moved:false}, W=0,H=0,DPR=1, floats=[];
+const fmt$=n=>{const a=Math.abs(Math.round(n));const s=a>=1e6?"$"+(a/1e6).toFixed(2)+"M":a>=1e3?"$"+Math.round(a/1e3)+"k":"$"+a;return (n<0?"−":"")+s};
+const dist=(a,b)=>Math.hypot(CITIES[a][1]-CITIES[b][1],CITIES[a][2]-CITIES[b][2]);
+function terrain(a,b){const h=(Math.min(a,b)*73+Math.max(a,b)*149)%100;return h<55?1:h<85?1.25:1.55}
+function trackCost(a,b){return Math.round(dist(a,b)*2600*terrain(a,b)/1000)*1000}
+function routeBetween(a,b){return S.routes.find(r=>(r.a===a&&r.b===b)||(r.a===b&&r.b===a))}
+function rivalBetween(a,b){return S.rival.some(r=>(r.a===a&&r.b===b)||(r.a===b&&r.b===a))}
+function estTrip(a,b,cap){let best=0,bk="pass";
+ for(const k in CARGO){const prod=CITIES[a][4].split(" ").includes(k)||k==="pass"||k==="mail";
+  const dem=CITIES[b][5].split(" ").includes(k)||k==="pass"||k==="mail";
+  if(prod&&dem&&CARGO[k][2]>best){best=CARGO[k][2];bk=k}}
+ return {amt:Math.round(cap*best*(0.9+dist(a,b)/40)),cargo:bk};}
+function newGame(){
+ S={cash:300000,debt:0,year:1850,month:0,routes:[],trains:[],rival:[],industries:{},stations:{},
+    pop:CITIES.map(c=>c[3]),stock:CITIES.map(()=>({})),chron:[],revM:0,expM:0,priceMul:1,eventUntil:0,over:false};
+ log("1850 — The Ealdforn & Iron Roads Railroad is chartered. $300k in the bank. Bangor is home turf. Lay track, buy locos, haul freight.");
+ save();}
+function log(t){S.chron.unshift(t);if(S.chron.length>90)S.chron.pop()}
+function save(){try{localStorage.setItem("ironroads1",JSON.stringify(S))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem("ironroads1"));if(s&&s.routes&&s.pop){S=s;return true}}catch(e){}return false}
+function netWorth(){let v=S.cash-S.debt;
+ for(const r of S.routes)v+=r.cost*0.7;
+ for(const t of S.trains)v+=LOCOS.find(l=>l.id===t.loco).cost*0.6;
+ for(const k in S.industries)v+=45000;
+ return Math.round(v)}
+function rank(){const w=netWorth();return w<0?"Broke":w<400000?"Section Boss":w<800000?"Roadmaster":w<1500000?"Superintendent":w<3000000?"Rail Baron":w<6000000?"Tycoon":"👑 Iron King"}
+
+// ---------- sim ----------
+function connected(i){return S.routes.some(r=>r.a===i||r.b===i)}
+function monthTick(){
+ if(S.over)return;
+ S.month++; if(S.month>11){S.month=0;S.year++;yearEvent()}
+ // production into stockpiles
+ CITIES.forEach((c,i)=>{const st=S.stock[i];
+  st.pass=(st.pass||0)+S.pop[i]*14; st.mail=(st.mail||0)+S.pop[i]*5;
+  for(const k of c[4].split(" ")){let amt=S.pop[i]*9; if(S.industries[i])amt*=1.9; st[k]=(st[k]||0)+amt}
+  for(const k in st)st[k]=Math.min(st[k],700);});
+ // expenses
+ let exp=0;
+ for(const t of S.trains)exp+=LOCOS.find(l=>l.id===t.loco).up;
+ for(const r of S.routes)exp+=r.cost*0.0016;
+ exp+=S.debt*0.006; // bond interest
+ if(S.cash<0)exp+=Math.abs(S.cash)*0.02;
+ S.cash-=exp; S.expM=exp;
+ // industry profit
+ let ind=0; for(const k in S.industries)ind+=connected(+k)?2600:700;
+ S.cash+=ind; S.revM+=ind;
+ // city growth where connected
+ CITIES.forEach((c,i)=>{if(connected(i))S.pop[i]=Math.min(30,S.pop[i]*1.004+0.004)});
+ // rival builds
+ if(S.year>=1851&&S.rival.length<42&&Math.random()<0.11)rivalBuild();
+ if(S.cash<-100000&&!S.over){S.over=true;log(S.year+" — BANKRUPT. The creditors take the road.");showCompany(true)}
+ updateHUD(); save();
+ if(tab!=="map")renderPanel();
+}
+function yearEvent(){
+ const ev=[["Boom year! Freight rates up 30%.",1.3],["Panic on Wall Street. Rates down 30%.",0.7],
+  ["Hard winter. Rates up, everyone needs coal.",1.2],["Harvest glut. Grain everywhere, rates soft.",0.85],
+  ["Westward fever! Passenger traffic surges.",1.25],["Steady year on the iron road.",1]];
+ const e=ev[Math.floor(Math.random()*ev.length)];
+ S.priceMul=e[1]; log(S.year+" — "+e[0]);
+ const unlock=LOCOS.find(l=>l.year===S.year);
+ if(unlock)log(S.year+" — New locomotive available: "+unlock.name+" ("+fmt$(unlock.cost)+").");
+ toast(S.year+" — "+e[0]);
+}
+function rivalBuild(){
+ const big=CITIES.map((c,i)=>i).filter(i=>S.pop[i]>=5);
+ for(let tries=0;tries<24;tries++){
+  const a=big[Math.floor(Math.random()*big.length)], b=big[Math.floor(Math.random()*big.length)];
+  if(a===b||dist(a,b)>42||dist(a,b)<9)continue;
+  if(rivalBetween(a,b))continue;
+  S.rival.push({a,b});
+  const msg="⚔️ Rival Boston & Albany lays track "+CITIES[a][0]+" ↔ "+CITIES[b][0]+(routeBetween(a,b)?" — head-to-head with YOUR line! Rates halved there.":".");
+  log(S.year+" — "+msg); toast(msg); return;
+ }
+}
+function arrive(t){
+ const r=S.routes[t.route]; if(!r)return;
+ const dest=t.dir>0?r.b:r.a, from=t.dir>0?r.a:r.b;
+ const loco=LOCOS.find(l=>l.id===t.loco);
+ // unload what we carried
+ if(t.load&&t.load.units>0){
+  let pay=t.load.units*CARGO[t.load.cargo][2]*(0.9+dist(r.a,r.b)/40)*S.priceMul;
+  pay*=1+0.15*((S.stations[dest]||1)-1);
+  if(rivalBetween(r.a,r.b))pay*=0.55;
+  pay=Math.round(pay); S.cash+=pay; S.revM+=pay; t.earned+=pay;
+  floats.push({x:CITIES[dest][1],y:CITIES[dest][2]-2,txt:"+"+fmt$(pay),life:1});
+ }
+ // load best cargo here that dest wants
+ const st=S.stock[dest]; let best=null,bestVal=0;
+ for(const k in CARGO){
+  const dem=CITIES[from][5].split(" ").includes(k)||k==="pass"||k==="mail";
+  if(!dem)continue;
+  const avail=st[k]||0; if(avail<1)continue;
+  const val=Math.min(avail,loco.cap)*CARGO[k][2];
+  if(val>bestVal){bestVal=val;best=k}}
+ if(best){const units=Math.min(st[best],loco.cap);st[best]-=units;t.load={cargo:best,units}}
+ else t.load={cargo:"pass",units:loco.cap*0.35};
+ t.dir*=-1;
+}
+// ---------- actions ----------
+function buildTrack(a,b){
+ const cost=trackCost(a,b);
+ if(routeBetween(a,b)){toast("Already connected.");return}
+ if(S.cash<cost){toast("Not enough cash ("+fmt$(cost)+"). Issue a bond in 🏦 Company.");return}
+ S.cash-=cost; S.routes.push({a,b,cost});
+ log(S.year+" — Track laid "+CITIES[a][0]+" ↔ "+CITIES[b][0]+" for "+fmt$(cost)+".");
+ buildFrom=-1; hideBanner(); updateHUD(); save();
+ toast("🛤 "+CITIES[a][0]+" ↔ "+CITIES[b][0]+" connected! Now buy a train on this route.");
+ showCity(b);
+}
+function buyTrain(routeIdx){
+ const loco=LOCOS.find(l=>l.id===locoSel);
+ if(S.year<loco.year){toast(loco.name+" arrives in "+loco.year+".");return}
+ if(S.cash<loco.cost){toast("Not enough cash for "+loco.name+" ("+fmt$(loco.cost)+").");return}
+ S.cash-=loco.cost;
+ const n=S.trains.length+1;
+ S.trains.push({route:routeIdx,loco:loco.id,t:0,dir:1,load:null,earned:0,name:"No. "+n});
+ const r=S.routes[routeIdx];
+ log(S.year+" — "+loco.name+" No. "+n+" enters service "+CITIES[r.a][0]+" ↔ "+CITIES[r.b][0]+".");
+ updateHUD(); save(); toast("🚂 "+loco.name+" rolling "+CITIES[r.a][0]+" ↔ "+CITIES[r.b][0]);
+ if(sel>=0)showCity(sel); else if(tab!=="map")renderPanel();
+}
+function issueBond(){S.cash+=100000;S.debt+=100000;log(S.year+" — Issued $100k bond at 7.2%.");updateHUD();save();renderPanel()}
+function repayBond(){if(S.debt<100000||S.cash<100000){toast("Need $100k cash and $100k debt.");return}
+ S.cash-=100000;S.debt-=100000;log(S.year+" — Repaid $100k bond.");updateHUD();save();renderPanel()}
+function upgradeStation(i){const lvl=S.stations[i]||1;if(lvl>=3)return;const cost=lvl*35000;
+ if(S.cash<cost){toast("Station upgrade costs "+fmt$(cost));return}
+ S.cash-=cost;S.stations[i]=lvl+1;log(S.year+" — "+CITIES[i][0]+" station upgraded to level "+(lvl+1)+".");
+ updateHUD();save();showCity(i)}
+function buyIndustry(i){if(S.industries[i])return;const cost=65000;
+ if(S.cash<cost){toast("Industry costs "+fmt$(cost));return}
+ S.cash-=cost;S.industries[i]=1;
+ log(S.year+" — Bought industry in "+CITIES[i][0]+". Production nearly doubles there.");
+ updateHUD();save();showCity(i)}
+
+// ---------- UI ----------
+let toastTimer=null;
+function toast(t){const el=$("toast");el.textContent=t;el.style.display="block";
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display="none",4200)}
+function showBanner(html){const b=$("banner");b.innerHTML=html;b.style.display="block"}
+function hideBanner(){$("banner").style.display="none"}
+function updateHUD(){
+ $("hCash").textContent=fmt$(S.cash);$("hCash").className=S.cash<0?"neg":"pos";
+ $("hWorth").textContent=fmt$(netWorth());$("hDebt").textContent=fmt$(S.debt);
+ $("hRank").textContent=rank();
+ $("date").textContent=MONTHS[S.month]+" "+S.year;
+}
+function closeSheet(){$("sheet").style.display="none";sel=-1;
+ document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab==="map"));tab="map"}
+function openSheet(html){const s=$("sheet");s.innerHTML='<button class="x" onclick="closeSheet()">✕</button>'+html;s.style.display="block";s.scrollTop=0}
+function cargoChips(list){return list.split(" ").map(k=>'<span class="chip">'+CARGO[k][0]+" "+CARGO[k][1]+"</span>").join("")}
+function showCity(i){
+ sel=i;tab="map";
+ document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab==="map"));
+ const c=CITIES[i],lvl=S.stations[i]||1;
+ let h="<h2>"+c[0]+(connected(i)?" 🚉":"")+"</h2><div class=sub>Population "+Math.round(S.pop[i]*10)+"k · station level "+lvl+(S.industries[i]?" · 🏭 your industry":"")+"</div>";
+ h+="<h3>PRODUCES</h3><div class=chips>"+cargoChips(c[4])+'<span class="chip">👥 Passengers</span><span class="chip">✉️ Mail</span></div>';
+ h+="<h3>DEMANDS</h3><div class=chips>"+cargoChips(c[5])+"</div>";
+ const myRoutes=S.routes.map((r,idx)=>({r,idx})).filter(x=>x.r.a===i||x.r.b===i);
+ if(myRoutes.length){h+="<h3>YOUR ROUTES</h3>";
+  for(const {r,idx} of myRoutes){const other=r.a===i?r.b:r.a;
+   const trains=S.trains.filter(t=>t.route===idx).length;
+   const est=estTrip(i,other,LOCOS.find(l=>l.id===locoSel).cap);
+   h+='<div class=row><span>🛤 '+CITIES[other][0]+' <small>'+trains+' train'+(trains===1?"":"s")+' · ~'+fmt$(est.amt)+'/trip '+CARGO[est.cargo][0]+(rivalBetween(r.a,r.b)?' · <span class=bad>rival here!</span>':"")+'</small></span><button onclick="buyTrain('+idx+')">+ 🚂 '+fmt$(LOCOS.find(l=>l.id===locoSel).cost)+'</button></div>'}}
+ h+='<button class=big onclick="startBuild('+i+')">🛤 Build track from '+c[0]+"…</button>";
+ // suggested connections
+ const sug=CITIES.map((cc,j)=>j).filter(j=>j!==i&&!routeBetween(i,j)).sort((a,b)=>dist(i,a)-dist(i,b)).slice(0,6);
+ h+="<h3>NEAREST CONNECTIONS</h3>";
+ for(const j of sug){const est=estTrip(i,j,26);
+  h+='<div class=row><span>'+CITIES[j][0]+' <small>'+Math.round(dist(i,j)*14)+' mi'+(terrain(i,j)>1.4?" ⛰ mountains":terrain(i,j)>1.1?" hills":"")+' · ~'+fmt$(est.amt)+'/trip</small></span><button onclick="buildTrack('+i+","+j+')">Lay track '+fmt$(trackCost(i,j))+"</button></div>"}
+ h+="<h3>CITY</h3><div class=grid>";
+ h+='<button onclick="upgradeStation('+i+')" '+(lvl>=3?"disabled":"")+">🚉 Upgrade station<br><small>"+(lvl>=3?"max level":"+15% revenue · "+fmt$(lvl*35000))+"</small></button>";
+ h+='<button onclick="buyIndustry('+i+')" '+(S.industries[i]?"disabled":"")+">🏭 Buy industry<br><small>"+(S.industries[i]?"owned":"double production · $65k")+"</small></button>";
+ h+="</div>";
+ openSheet(h);
+}
+function startBuild(i){buildFrom=i;closeSheet();
+ showBanner("🛤 Building from <b>"+CITIES[i][0]+"</b> — tap a destination city. <button onclick='cancelBuild()'>Cancel</button>")}
+function cancelBuild(){buildFrom=-1;hideBanner()}
+function confirmBuild(a,b){
+ const est=estTrip(a,b,26),est2=estTrip(b,a,26);
+ openSheet("<h2>🛤 "+CITIES[a][0]+" ↔ "+CITIES[b][0]+"</h2>"+
+ '<div class=row><span>Distance</span><b>'+Math.round(dist(a,b)*14)+' miles'+(terrain(a,b)>1.4?" ⛰ mountain grades":terrain(a,b)>1.1?" · hills":"")+"</b></div>"+
+ '<div class=row><span>Track cost</span><b class=gold>'+fmt$(trackCost(a,b))+"</b></div>"+
+ '<div class=row><span>Cash after</span><b>'+fmt$(S.cash-trackCost(a,b))+"</b></div>"+
+ '<div class=row><span>Est. revenue / trip</span><b class=good>~'+fmt$(est.amt)+" "+CARGO[est.cargo][0]+" / ~"+fmt$(est2.amt)+" "+CARGO[est2.cargo][0]+"</b></div>"+
+ (rivalBetween(a,b)?'<div class=row><span class=bad>⚔️ Rival already runs this line — rates halved</span></div>':"")+
+ '<button class=big onclick="buildTrack('+a+","+b+')">Lay the track — '+fmt$(trackCost(a,b))+"</button>");
+}
+function renderPanel(){
+ if(tab==="trains"){
+  let h="<h2>🚂 Locomotive Shop</h2><div class=sub>Pick a loco, then +🚂 on a route in any city sheet.</div><div class=grid>";
+  for(const l of LOCOS){const locked=S.year<l.year;
+   h+='<button class="'+(locoSel===l.id?"on":"")+'" onclick="locoSel=\''+l.id+'\';renderPanel()" '+(locked?"disabled":"")+">🚂 "+l.name+"<br><small>"+fmt$(l.cost)+" · cap "+l.cap+" · speed "+l.speed+" · upkeep "+fmt$(l.up)+"/mo"+(locked?" · arrives "+l.year:"")+"</small></button>"}
+  h+="</div><h3>YOUR TRAINS ("+S.trains.length+")</h3>";
+  if(!S.trains.length)h+="<div class=sub>No trains yet. Lay track between two cities, then buy one.</div>";
+  for(const t of S.trains){const r=S.routes[t.route];
+   h+='<div class=row><span>🚂 '+t.name+" "+LOCOS.find(l=>l.id===t.loco).name+"<br><small>"+CITIES[r.a][0]+" ↔ "+CITIES[r.b][0]+(t.load?" · hauling "+CARGO[t.load.cargo][0]+" "+CARGO[t.load.cargo][1]:"")+"</small></span><b class=good>"+fmt$(t.earned)+"</b></div>"}
+  openSheet(h);
+ }else if(tab==="ledger"){
+  const profit=S.revM-S.expM;
+  let h="<h2>📒 Ledger — "+MONTHS[S.month]+" "+S.year+"</h2>"+
+  '<div class=row><span>Revenue this month</span><b class=good>'+fmt$(S.revM)+"</b></div>"+
+  '<div class=row><span>Expenses this month</span><b class=bad>−'+fmt$(S.expM)+"</b></div>"+
+  '<div class=row><span>Monthly profit</span><b class="'+(profit>=0?"good":"bad")+'">'+fmt$(profit)+"</b></div>"+
+  '<div class=row><span>Cash</span><b>'+fmt$(S.cash)+"</b></div>"+
+  '<div class=row><span>Debt</span><b>'+fmt$(S.debt)+"</b></div>"+
+  '<div class=row><span>Net worth</span><b class=gold>'+fmt$(netWorth())+" · "+rank()+"</b></div>"+
+  '<div class=row><span>Routes / trains / rival lines</span><b>'+S.routes.length+" / "+S.trains.length+" / "+S.rival.length+"</b></div>"+
+  '<div class=row><span>Freight rates</span><b>'+Math.round(S.priceMul*100)+"%</b></div>"+
+  "<h3>CHRONICLE</h3><div id=chron>"+S.chron.map(c=>"<div>"+c+"</div>").join("")+"</div>";
+  openSheet(h);
+ }else if(tab==="company")showCompany(false);
+}
+function showCompany(over){
+ tab="company";
+ document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab==="company"));
+ let h="<h2>🏦 Ealdforn &amp; Iron Roads</h2><div class=sub>"+(over?"💀 BANKRUPT — the creditors own the road now. Start a new charter below.":"Chartered 1850 · HQ Bangor, Maine · rank: "+rank())+"</div>"+
+ '<div class=row><span>Net worth</span><b class=gold>'+fmt$(netWorth())+"</b></div>"+
+ '<div class=row><span>Cash / debt</span><b>'+fmt$(S.cash)+" / "+fmt$(S.debt)+"</b></div>"+
+ "<h3>BONDS</h3><div class=sub>Borrow $100k at 7.2%/yr to build faster. Interest comes out monthly.</div>"+
+ '<button class=big onclick="issueBond()">Issue $100k bond</button>'+
+ '<button class=big onclick="repayBond()" '+(S.debt<100000?"disabled":"")+'>Repay $100k bond</button>'+
+ "<h3>HOW TO PLAY</h3><div class=sub>1. Tap a city → lay track to a neighbor (match what one produces to what the other demands).<br>2. Buy trains on the route. They haul automatically and pay on arrival.<br>3. Press ▶ Play. Months tick, cargo piles up, cities grow where you run.<br>4. The rival Boston &amp; Albany builds too — beat them to the big cities.<br>5. Upgrade stations, buy industries, mind your debt. Grow net worth, climb the ranks.</div>"+
+ '<button class=big onclick="if(confirm(\'Start a new railroad? This run is lost.\')){newGame();closeSheet();updateHUD();toast(\'New charter, 1850. Bangor awaits.\')}">🌍 New game</button>';
+ openSheet(h);
+}
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
+ tab=b.dataset.tab;
+ document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));
+ if(tab==="map")closeSheet(); else renderPanel();
+});
+$("playBtn").onclick=()=>{playing=!playing;$("playBtn").textContent=playing?"⏸ Pause":"▶ Play";$("playBtn").classList.toggle("on",playing)};
+$("spdBtn").onclick=()=>{speed=speed>=4?1:speed*2;$("spdBtn").textContent="×"+speed};
+$("zoomBtn").onclick=()=>fitView();
+$("helpBtn").onclick=()=>{tab="company";showCompany(false)};
+
+// ---------- map drawing ----------
+function resize(){DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+ cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener("resize",()=>{resize();if(!view.moved)fitView();else draw()});
+function fitView(){view.kx=(W-6)/100;view.ky=(H-6)/152;view.z=1;view.ox=3;view.oy=3;view.moved=false;draw()}
+const X=x=>view.ox+x*view.kx*view.z, Y=y=>view.oy+y*view.ky*view.z;
+function draw(){
+ // ocean
+ const g=ctx.createLinearGradient(0,0,W,H);g.addColorStop(0,"#274b5e");g.addColorStop(1,"#142c3c");
+ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ // land blob (stylized east)
+ ctx.beginPath();
+ const land=[[2,14],[30,4],[62,2],[88,6],[100,14],[99,30],[93,42],[88,52],[85,64],[80,76],[76,90],[72,104],[68,118],[60,132],[56,146],[50,152],[42,150],[30,146],[14,148],[4,140],[2,110],[0,70],[0,34]];
+ land.forEach((p,i)=>i?ctx.lineTo(X(p[0]),Y(p[1])):ctx.moveTo(X(p[0]),Y(p[1])));ctx.closePath();
+ const lg=ctx.createLinearGradient(0,Y(0),0,Y(152));lg.addColorStop(0,"#d9c491");lg.addColorStop(.55,"#cbb37e");lg.addColorStop(1,"#b7a06b");
+ ctx.fillStyle=lg;ctx.fill();ctx.strokeStyle="#8a744a";ctx.lineWidth=1.5;ctx.stroke();
+ // great lakes
+ ctx.fillStyle="#274b5e";
+ for(const [x,y,rx,ry] of [[17,33,8,3.2],[29,41,6,2.8],[41,43,4.4,2.2],[13,47,3.4,5],[33,55,2.6,4.2]]){
+  ctx.beginPath();ctx.ellipse(X(x),Y(y),rx*view.kx*view.z,ry*view.ky*view.z,-.4,0,7);ctx.fill()}
+ // appalachians
+ ctx.strokeStyle="rgba(120,92,55,.55)";ctx.lineWidth=Math.max(2,view.kx*view.z*.8);ctx.lineCap="round";
+ ctx.beginPath();ctx.moveTo(X(66),Y(52));ctx.quadraticCurveTo(X(52),Y(84),X(38),Y(118));ctx.stroke();
+ ctx.beginPath();ctx.moveTo(X(72),Y(48));ctx.quadraticCurveTo(X(58),Y(80),X(44),Y(112));ctx.stroke();
+ // forests north
+ ctx.fillStyle="rgba(74,102,58,.7)";ctx.font=Math.max(8,view.kx*view.z*2.6)+"px serif";ctx.textAlign="center";
+ for(let i=0;i<46;i++){const fx=4+((i*37)%92),fy=4+((i*23)%34);ctx.fillText("▲",X(fx),Y(fy))}
+ // rival track
+ ctx.lineCap="round";
+ for(const r of S.rival){ctx.strokeStyle="rgba(192,57,43,.85)";ctx.lineWidth=2.4;ctx.setLineDash([5,4]);
+  ctx.beginPath();ctx.moveTo(X(CITIES[r.a][1]),Y(CITIES[r.a][2]));ctx.lineTo(X(CITIES[r.b][1]),Y(CITIES[r.b][2]));ctx.stroke()}
+ ctx.setLineDash([]);
+ // your track: ties + rails
+ for(const r of S.routes){
+  const ax=X(CITIES[r.a][1]),ay=Y(CITIES[r.a][2]),bx=X(CITIES[r.b][1]),by=Y(CITIES[r.b][2]);
+  ctx.strokeStyle="#4a3820";ctx.lineWidth=4.6;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+  ctx.strokeStyle="#e8b84b";ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+ }
+ // build preview
+ if(buildFrom>=0){ctx.strokeStyle="rgba(232,184,75,.9)";ctx.lineWidth=2;ctx.setLineDash([6,5]);
+  ctx.beginPath();ctx.arc(X(CITIES[buildFrom][1]),Y(CITIES[buildFrom][2]),13+Math.sin(Date.now()/220)*3,0,7);ctx.stroke();ctx.setLineDash([])}
+ // trains
+ ctx.textAlign="center";ctx.textBaseline="middle";
+ for(const t of S.trains){const r=S.routes[t.route];if(!r)continue;
+  const x=CITIES[r.a][1]+(CITIES[r.b][1]-CITIES[r.a][1])*t.t;
+  const y=CITIES[r.a][2]+(CITIES[r.b][2]-CITIES[r.a][2])*t.t;
+  ctx.fillStyle="#20160c";ctx.beginPath();ctx.arc(X(x),Y(y),8.5,0,7);ctx.fill();
+  ctx.strokeStyle="#e8b84b";ctx.lineWidth=1.4;ctx.stroke();
+  ctx.font="11px serif";ctx.fillText("🚂",X(x),Y(y)+.5);}
+ // cities
+ CITIES.forEach((c,i)=>{
+  const x=X(c[1]),y=Y(c[2]),r=3.4+Math.min(5,S.pop[i]*.42);
+  if(i===sel){ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,r+5,0,7);ctx.stroke()}
+  ctx.fillStyle=connected(i)?"#e8b84b":"#f4ead2";
+  ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  ctx.strokeStyle="#4a3820";ctx.lineWidth=1.4;ctx.stroke();
+  if(S.industries[i]){ctx.font="10px serif";ctx.fillText("🏭",x+r+5,y-r)}
+  const fs=view.z>1.7?11.5:view.z>1.15?10:8.8;
+  ctx.font="bold "+fs+"px Georgia,serif";ctx.textBaseline="middle";
+  ctx.fillStyle="rgba(244,234,210,.92)";
+  const label=c[0];const tw=ctx.measureText(label).width;
+  const lx=c[1]>84?x-r-3-tw/2:x+r+3+tw/2;
+  ctx.shadowColor="rgba(60,44,20,.85)";ctx.shadowBlur=3;
+  ctx.fillText(label,lx,y);ctx.shadowBlur=0;
+ });
+ // floats
+ ctx.font="bold 13px Georgia,serif";
+ for(const f of floats){ctx.globalAlpha=Math.max(0,f.life);
+  ctx.fillStyle="#ffe9b0";ctx.shadowColor="#000";ctx.shadowBlur=4;
+  ctx.fillText(f.txt,X(f.x),Y(f.y)-(1-f.life)*26);ctx.shadowBlur=0;ctx.globalAlpha=1}
+ ctx.textBaseline="alphabetic";
+}
+// ---------- input: pan / pinch / tap ----------
+let pointers=new Map(),dragMoved=0,lastPinch=0;
+cv.addEventListener("pointerdown",e=>{pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});dragMoved=0;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener("pointermove",e=>{
+ if(!pointers.has(e.pointerId))return;
+ const p=pointers.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pointers.size===1){dragMoved+=Math.abs(dx)+Math.abs(dy);if(dragMoved>9)view.moved=true;view.ox+=dx;view.oy+=dy;draw()}
+ else if(pointers.size===2){
+  const pts=[...pointers.values()];const d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+  if(lastPinch>0){const f=d/lastPinch;zoomAt((pts[0].x+pts[1].x)/2,(pts[0].y+pts[1].y)/2,f)}
+  lastPinch=d;dragMoved+=10;}
+});
+function endPointer(e){
+ const wasTap=pointers.size===1&&dragMoved<9;
+ pointers.delete(e.pointerId);if(pointers.size<2)lastPinch=0;
+ if(wasTap)tapMap(e.clientX,e.clientY);
+}
+cv.addEventListener("pointerup",endPointer);
+cv.addEventListener("pointercancel",e=>{pointers.delete(e.pointerId);lastPinch=0});
+cv.addEventListener("wheel",e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,e.deltaY<0?1.12:0.89)},{passive:false});
+function zoomAt(cx,cy,f){const nz=Math.max(.8,Math.min(4.5,view.z*f));const r=nz/view.z;
+ view.ox=cx-(cx-view.ox)*r;view.oy=cy-(cy-view.oy)*r;view.z=nz;view.moved=true;draw()}
+function tapMap(cx,cy){
+ let best=-1,bd=1e9;
+ CITIES.forEach((c,i)=>{const d=Math.hypot(X(c[1])-cx,Y(c[2])-cy);if(d<bd){bd=d;best=i}});
+ if(bd>34){if(buildFrom<0)closeSheet();return}
+ if(buildFrom>=0&&best!==buildFrom){confirmBuild(buildFrom,best);return}
+ showCity(best);
+}
+// ---------- loop ----------
+let lastT=performance.now(),monthAcc=0,revReset=0;
+function loop(now){
+ const dt=Math.min(.05,(now-lastT)/1000);lastT=now;
+ if(playing&&!S.over){
+  monthAcc+=dt*speed;
+  if(monthAcc>1.15){monthAcc=0;S.revM=0;monthTick()}
+  for(const t of S.trains){const r=S.routes[t.route];if(!r)continue;
+   const loco=LOCOS.find(l=>l.id===t.loco);
+   t.t+=t.dir*dt*speed*loco.speed/(dist(r.a,r.b)*9);
+   if(t.t>=1){t.t=1;arrive(t)}else if(t.t<=0){t.t=0;arrive(t)}}
+ }
+ for(const f of floats)f.life-=dt*.55;
+ floats=floats.filter(f=>f.life>0);
+ draw();
+ requestAnimationFrame(loop);
+}
+// ---------- boot ----------
+if(!load())newGame();
+resize();fitView();updateHUD();
+if(!S.routes.length)setTimeout(()=>toast("👋 Tap Bangor (gold coast, top right) → lay track to Portland or Augusta. Then buy a train and press ▶ Play."),600);
+requestAnimationFrame(loop);
+</script></body></html>
