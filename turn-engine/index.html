@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Turn Engine — a Halupedia fork</title>
+<style>
+  :root{--bg:#101014;--panel:#191922;--ink:#ece7da;--dim:#a49d8c;--gold:#c9a45c;--red:#b4553f;--line:#2c2c38}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Georgia,'Times New Roman',serif}
+  main{max-width:680px;margin:0 auto;padding:20px 16px 64px}
+  h1{font-size:26px;margin:8px 0 2px;letter-spacing:.02em}
+  .sub{color:var(--dim);font-size:14px;margin:0 0 4px}
+  .banner{display:inline-block;border:1px solid var(--red);color:#e08a76;border-radius:4px;
+    padding:2px 8px;font-size:12px;letter-spacing:.12em;margin:10px 0 18px}
+  .lanes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:0 0 14px}
+  .lane{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px}
+  .lane b{display:block;font-size:14px}
+  .lane span{color:var(--dim);font-size:12px;display:block}
+  .lane .st{margin-top:6px;font-size:12px;color:var(--gold)}
+  .lane .st.bad{color:#e08a76}.lane .st.ok{color:#9dbb8a}
+  #state{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px}
+  #state .row{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px}
+  #state .row b{color:var(--gold);font-weight:normal}
+  #ledger{margin:10px 0 0;padding-left:18px;font-size:14px;color:var(--dim)}
+  #ledger li{margin:2px 0}
+  .turn{border-top:1px solid var(--line);padding:16px 0 4px}
+  .turn .meta{font-size:12px;letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+  .turn .nudge{color:var(--gold);font-size:14px;font-style:italic;margin:4px 0}
+  .turn .move{color:var(--dim);font-style:italic}
+  .scene{white-space:pre-wrap;margin:8px 0}
+  .houston{border-left:3px solid var(--gold);padding:4px 0 4px 12px;margin:10px 0;white-space:pre-wrap}
+  .houston .who{font-size:12px;letter-spacing:.1em;color:var(--gold);text-transform:uppercase}
+  .down{color:#e08a76;font-size:14px;font-style:italic}
+  #choices{display:flex;flex-direction:column;gap:8px;margin:16px 0}
+  button{background:#23232f;color:var(--ink);border:1px solid var(--line);border-radius:8px;
+    padding:12px 14px;font:15px Georgia,serif;text-align:left;cursor:pointer}
+  button:active{background:#2c2c3a}
+  button:disabled{opacity:.45}
+  #go{background:var(--gold);color:#171410;text-align:center;font-weight:bold;border:none}
+  textarea,input{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);
+    border-radius:8px;padding:12px;font:15px Georgia,serif;margin:8px 0}
+  label{font-size:13px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase}
+  .foot{color:var(--dim);font-size:13px;margin-top:28px;border-top:1px solid var(--line);padding-top:12px}
+  @media(max-width:480px){.lane{padding:8px}.lane b{font-size:13px}.lane span{font-size:11px}h1{font-size:23px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>The Turn Engine</h1>
+  <p class="sub">A Halupedia fork. The lanes stop competing and start cooperating:
+  one keeps the world true, one sets the scene, one walks into it.
+  The deterministic router is the clock — it nudges the world each turn and never writes a word of prose.</p>
+  <span class="banner">INVENTION — NEVER RECORD</span>
+
+  <div class="lanes">
+    <div class="lane"><b>Taurineaux</b><span>World state · Kilo</span><div class="st" id="st-world">waiting</div></div>
+    <div class="lane"><b>Brother Mahtig</b><span>The scene · Ollama, house machine</span><div class="st" id="st-scene">waiting</div></div>
+    <div class="lane"><b>Houston Carson</b><span>The character · Pollinations</span><div class="st" id="st-char">waiting</div></div>
+  </div>
+
+  <div id="state">
+    <div class="row">
+      <span>Turn <b id="s-turn">0</b></span>
+      <span>Hour <b id="s-hour">dawn</b></span>
+      <span>Weather <b id="s-weather">still cold</b></span>
+      <span>Pressure <b id="s-pressure">0</b></span>
+      <span>Place <b id="s-place">—</b></span>
+    </div>
+    <ul id="ledger"><li>The ledger is empty. Nothing is true yet.</li></ul>
+  </div>
+
+  <div id="seedbox">
+    <label for="seed">Where does it start?</label>
+    <input id="seed" value="a snowbound harbor town where a rabbit keeps the lighthouse">
+  </div>
+
+  <div id="log"></div>
+  <div id="choices"></div>
+
+  <label for="move">Your move</label>
+  <textarea id="move" rows="2" placeholder="What do you do? (blank = let the world move on its own)"></textarea>
+  <button id="go">Take the turn</button>
+
+  <p class="foot">How a turn runs: the router nudges hour, weather and pressure by fixed rules.
+  Taurineaux reads the ledger and your move, and writes back only what is now true.
+  Mahtig sets the scene from that ledger. Houston Carson speaks and acts inside it.
+  If a lane is down it says so plainly — no scripted stand-in wears its name.
+  Mahtig answers only when the house machine's door is reachable from where you opened this page.</p>
+</main>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+
+/* ---------- deterministic router: the clock, never a writer ---------- */
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+const HOURS=['dawn','morning','midday','afternoon','dusk','night','deep night'];
+const WEATHERS=['still cold','thin snow','hard wind','clear and bitter','fog off the water','snow easing','a thaw that lies'];
+const NUDGES=[
+  {kind:'arrival',   text:'someone arrives who was not expected', pressure:+1},
+  {kind:'debt',      text:'an old debt is remembered aloud',      pressure:+1},
+  {kind:'rumor',     text:'a rumor moves faster than the truth',  pressure:+1},
+  {kind:'mercy',     text:'a small mercy goes unnoticed by most', pressure:-1},
+  {kind:'loss',      text:'something small is lost and not yet missed', pressure:+1},
+  {kind:'quiet',     text:'nothing presses; the world breathes',  pressure:-1},
+  {kind:'sign',      text:'a sign is seen and argued over',       pressure:0},
+  {kind:'hunger',    text:'hunger makes its own argument',        pressure:+1},
+];
+const world={turn:0,hour:0,weather:WEATHERS[0],pressure:0,place:'—',facts:[],threads:[],seed:''};
+function routerNudge(){
+  const h=hash(world.seed+'|turn|'+world.turn);
+  world.hour=(world.hour+1)%HOURS.length;
+  if(h%3===0)world.weather=WEATHERS[h%WEATHERS.length];
+  const n=NUDGES[h%NUDGES.length];
+  world.pressure=Math.max(-3,Math.min(5,world.pressure+n.pressure));
+  return n;
+}
+
+/* ---------- lanes (same doors Halupedia already uses) ---------- */
+async function laneKilo(system,user){
+  const r=await fetch('https://ai-gateway.kilo.ai/api/v1/chat/completions',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({model:'kilo-auto/free',temperature:0.7,
+      messages:[{role:'system',content:system},{role:'user',content:user}]})});
+  if(!r.ok)throw new Error('Kilo HTTP '+r.status);
+  const j=await r.json();
+  const t=(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content||'')
+    .replace(/<think>[\s\S]*?<\/think>/g,'').trim();
+  if(!t)throw new Error('Kilo returned nothing usable');
+  return t;
+}
+const OLLAMA_ENDPOINTS=(location.protocol==='https:'
+  ?['http://127.0.0.1:11434','https://kairos-coder.tail34f827.ts.net:11435']
+  :['http://100.70.252.92:11434','http://192.168.1.52:11434',
+    'http://127.0.0.1:11434','https://kairos-coder.tail34f827.ts.net:11435']);
+async function laneOllama(system,user){
+  let last=null;
+  for(const base of OLLAMA_ENDPOINTS){
+    try{
+      const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),90000);
+      const r=await fetch(base+'/api/generate',{method:'POST',signal:ctl.signal,
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({model:'llama3.2:3b',system,prompt:user,stream:false,think:false,
+          options:{temperature:1.0,top_p:0.95,num_predict:700}})});
+      clearTimeout(t);
+      if(!r.ok)throw new Error('Ollama HTTP '+r.status);
+      const j=await r.json();const text=(j.response||'').trim();
+      if(!text)throw new Error('Ollama returned nothing usable');
+      return text;
+    }catch(e){last=e}
+  }
+  throw new Error('house machine unreachable from here ('+(last&&last.message||'no door answered')+')');
+}
+async function lanePollinations(system,user){
+  const url='https://text.pollinations.ai/'+encodeURIComponent(user)
+    +'?model=openai&system='+encodeURIComponent(system)
+    +'&seed='+(hash(world.seed+'|houston|'+world.turn)%100000);
+  const r=await fetch(url);
+  const raw=(await r.text()).trim();
+  if(!r.ok)throw new Error('Pollinations HTTP '+r.status);
+  if(!raw||/free limit reached/i.test(raw))throw new Error('Pollinations free limit reached on this network — resets at midnight UTC');
+  return raw;
+}
+
+/* ---------- prompts: one job per lane ---------- */
+const SYS_WORLD='You are Magister Taurineaux, keeper of the ledger in a turn-based invented world. '+
+  'You do not write scenes or dialogue. You decide only what is now TRUE. '+
+  'Reply with ONLY a JSON object, no markdown fences: '+
+  '{"place":"short place name","facts":["up to 3 new or changed facts, each under 15 words"],'+
+  '"threads":["up to 2 open threads, each under 12 words"]}. '+
+  'Keep continuity with the ledger you are given. Invent freely; this is fiction.';
+const SYS_SCENE='You are Brother Mahtig, called Mategwas, the Witness, setting one scene in an invented world. '+
+  'Write 120 to 200 words of plain vernacular prose: where we are, what is encountered, what people do. '+
+  'Honor every fact in the ledger. Do not speak for Houston Carson. Do not resolve the open threads. '+
+  'End with exactly one line: CHOICES: first option | second option | third option';
+const SYS_CHAR='You are Houston Carson, frontier correspondent and mercenary cowboy, a character inside an invented world. '+
+  'A knight-errant in a cowboy hat: innocent men are not hanged on your watch, a name stated plainly is a document, '+
+  'trust your horse, carry Malory in the saddlebag. Reply in first person, 60 to 120 words: what you say and do in this scene. '+
+  'No narration about yourself in third person. No preamble.';
+
+function ledgerText(){
+  return 'Seed: '+world.seed+'\nTurn '+world.turn+', '+HOURS[world.hour]+', weather: '+world.weather+
+    ', pressure '+world.pressure+' (higher = more trouble pressing in)\nPlace: '+world.place+
+    '\nLedger of true facts:\n'+(world.facts.length?world.facts.map(f=>'- '+f).join('\n'):'- (empty)')+
+    '\nOpen threads:\n'+(world.threads.length?world.threads.map(f=>'- '+f).join('\n'):'- (none)');
+}
+function parseWorld(text){
+  const m=text.match(/\{[\s\S]*\}/);if(!m)throw new Error('ledger reply was not JSON');
+  const j=JSON.parse(m[0]);
+  if(j.place)world.place=String(j.place).slice(0,60);
+  (Array.isArray(j.facts)?j.facts:[]).slice(0,3).forEach(f=>{
+    f=String(f).trim();if(f&&!world.facts.includes(f))world.facts.push(f)});
+  if(Array.isArray(j.threads)&&j.threads.length)
+    world.threads=j.threads.slice(0,2).map(t=>String(t).trim()).filter(Boolean);
+  world.facts=world.facts.slice(-12);
+}
+function parseScene(text){
+  const m=text.match(/CHOICES:\s*(.+)$/im);
+  const choices=m?m[1].split('|').map(s=>s.trim()).filter(Boolean).slice(0,3):[];
+  return {prose:text.replace(/CHOICES:[\s\S]*$/im,'').trim(),choices};
+}
+
+/* ---------- the turn ---------- */
+function setSt(id,msg,cls){const e=$(id);e.textContent=msg;e.className='st '+(cls||'')}
+function renderState(){
+  $('s-turn').textContent=world.turn;$('s-hour').textContent=HOURS[world.hour];
+  $('s-weather').textContent=world.weather;$('s-pressure').textContent=world.pressure;
+  $('s-place').textContent=world.place;
+  $('ledger').innerHTML=world.facts.length
+    ?world.facts.map(f=>'<li>'+esc(f)+'</li>').join('')
+      +(world.threads.length?world.threads.map(t=>'<li><i>open: '+esc(t)+'</i></li>').join(''):'')
+    :'<li>The ledger is empty. Nothing is true yet.</li>';
+}
+let busy=false;
+async function takeTurn(move){
+  if(busy)return;busy=true;$('go').disabled=true;$('choices').innerHTML='';
+  if(world.turn===0)world.seed=$('seed').value.trim()||'an unnamed place';
+  world.turn++;
+  const nudge=routerNudge();
+  const box=document.createElement('div');box.className='turn';
+  box.innerHTML='<div class="meta">Turn '+world.turn+' · '+HOURS[world.hour]+' · '+esc(world.weather)+'</div>'+
+    '<div class="nudge">The router nudges: '+esc(nudge.text)+'.</div>'+
+    (move?'<div class="move">You: '+esc(move)+'</div>':'');
+  $('log').appendChild(box);renderState();
+  const ctx=ledgerText()+'\nRouter nudge this turn: '+nudge.text+
+    '\nThe player\'s move: '+(move||'(none — the world moves on its own)');
+
+  /* 1. world state */
+  setSt('st-world','keeping the ledger…');
+  try{
+    parseWorld(await laneKilo(SYS_WORLD,ctx+'\n\nUpdate the ledger for this turn.'));
+    setSt('st-world','ledger kept','ok');
+  }catch(e){
+    setSt('st-world','down: '+e.message,'bad');
+    box.insertAdjacentHTML('beforeend','<p class="down">Taurineaux is down ('+esc(e.message)+
+      '). The ledger stands as it was; no stand-in writes in his name.</p>');
+  }
+  renderState();
+
+  /* 2. scene */
+  setSt('st-scene','setting the scene…');
+  let scene=null;
+  try{
+    scene=parseScene(await laneOllama(SYS_SCENE,ledgerText()+
+      '\nRouter nudge: '+nudge.text+'\nThe player\'s move: '+(move||'(none)')+'\n\nSet the scene.'));
+    setSt('st-scene','scene set','ok');
+    box.insertAdjacentHTML('beforeend','<div class="scene">'+esc(scene.prose)+'</div>');
+  }catch(e){
+    setSt('st-scene','down: '+e.message,'bad');
+    box.insertAdjacentHTML('beforeend','<p class="down">Brother Mahtig is down ('+esc(e.message)+
+      '). No scene is faked for him.</p>');
+  }
+
+  /* 3. character */
+  setSt('st-char','Houston rides in…');
+  try{
+    const line=await lanePollinations(SYS_CHAR,ledgerText()+
+      (scene?'\n\nThe scene:\n'+scene.prose:'\n\nRouter nudge: '+nudge.text)+
+      '\n\nSpeak and act, Houston.');
+    setSt('st-char','spoke','ok');
+    box.insertAdjacentHTML('beforeend','<div class="houston"><div class="who">Houston Carson</div>'+esc(line)+'</div>');
+  }catch(e){
+    setSt('st-char','down: '+e.message,'bad');
+    box.insertAdjacentHTML('beforeend','<p class="down">Houston Carson is down ('+esc(e.message)+
+      '). Nobody else puts words in his mouth.</p>');
+  }
+
+  if(scene&&scene.choices.length){
+    $('choices').innerHTML='';
+    scene.choices.forEach(c=>{
+      const b=document.createElement('button');b.textContent=c;
+      b.onclick=()=>{$('move').value='';takeTurn(c)};
+      $('choices').appendChild(b);
+    });
+  }
+  box.scrollIntoView({behavior:'smooth',block:'start'});
+  busy=false;$('go').disabled=false;
+}
+$('go').onclick=()=>{const m=$('move').value.trim();$('move').value='';takeTurn(m)};
+renderState();
+</script>
+</body>
+</html>
