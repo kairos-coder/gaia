@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mnemosyne — Continuity Kernel</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--panel2:#1c2330;--ink:#e6edf3;--muted:#9aa7b4;--gold:#d4a94e;--line:#2a3444;--ok:#3fb68b;--bad:#e5534b}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{padding:20px 16px 8px;max-width:920px;margin:auto}
+  h1{margin:0;font-size:30px;letter-spacing:.04em} h1 span{color:var(--gold)}
+  .sub{color:var(--muted);margin:4px 0 0}
+  #health{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:14px}
+  #health b{color:var(--ok)} #health.down b{color:var(--bad)}
+  nav{position:sticky;top:0;background:var(--bg);padding:10px 16px;z-index:5}
+  nav .row{max-width:920px;margin:auto;display:flex;gap:8px;flex-wrap:wrap}
+  button,.btn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:10px 16px;font-size:15px;cursor:pointer;text-decoration:none;display:inline-block;min-height:44px}
+  button.active{background:var(--gold);color:#14100a;border-color:var(--gold);font-weight:700}
+  button.primary{background:var(--gold);color:#14100a;border-color:var(--gold);font-weight:700;width:100%}
+  main{max-width:920px;margin:auto;padding:6px 16px 48px}
+  section{display:none} section.on{display:block}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+  .card h3{margin:0 0 6px;font-size:16px} .meta{color:var(--muted);font-size:13px;word-break:break-all}
+  .content{white-space:pre-wrap;word-break:break-word;margin:8px 0}
+  .tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin:2px 4px 2px 0;font-size:12px;color:var(--gold)}
+  input,textarea,select{width:100%;background:#0a0e14;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;margin:4px 0 12px}
+  label{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+  .grid{display:grid;grid-template-columns:1fr;gap:0 14px} @media(min-width:640px){.grid{grid-template-columns:1fr 1fr}}
+  #msg{margin:10px 0;color:var(--gold);min-height:24px}
+  pre{white-space:pre-wrap;word-break:break-word;background:#0a0e14;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px}
+  .clickable{cursor:pointer} .clickable:hover{border-color:var(--gold)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mnemo<span>syne</span></h1>
+  <p class="sub">Continuity Kernel console — Gaia's persistent memory. Local-first, model-independent. Served by the kernel itself; no internet needed.</p>
+  <div id="health">Checking kernel…</div>
+</header>
+<nav><div class="row">
+  <button data-tab="recall" class="active">Recall</button>
+  <button data-tab="preserve">Preserve</button>
+  <button data-tab="chronicle">Chronicle</button>
+  <button data-tab="inspect">Inspect</button>
+</div></nav>
+<main>
+  <div id="msg" role="status"></div>
+
+  <section id="tab-recall" class="on">
+    <label for="q">Search memories</label>
+    <input id="q" type="search" placeholder="continuity, Rome, decision… (empty = latest)">
+    <button class="primary" id="searchBtn">Recall</button>
+    <div id="results"></div>
+  </section>
+
+  <section id="tab-preserve">
+    <div class="card">
+      <label for="agent">Agent ID</label>
+      <input id="agent" value="matthew" maxlength="120">
+      <div class="grid">
+        <div><label for="kind">Kind</label>
+          <select id="kind"><option>observation</option><option>note</option><option>lesson</option><option>decision</option><option>failure</option><option>discovery</option></select></div>
+        <div><label for="source">Source / provenance</label>
+          <input id="source" placeholder="manual, chat, experiment…"></div>
+      </div>
+      <label for="tags">Tags (comma separated)</label>
+      <input id="tags" placeholder="gaia, infrastructure">
+      <label for="content">Memory</label>
+      <textarea id="content" rows="6" placeholder="What should a future intelligence not have to rediscover?"></textarea>
+      <button class="primary" id="saveBtn">Preserve memory</button>
+      <p class="meta">Writes are append-only: each memory creates an immutable event. Corrections are new memories, never silent edits.</p>
+    </div>
+  </section>
+
+  <section id="tab-chronicle">
+    <button class="primary" id="chronBtn">Load latest events</button>
+    <div id="events"></div>
+  </section>
+
+  <section id="tab-inspect">
+    <div class="card"><h3>Kernel</h3><pre id="stats">—</pre>
+      <p><a class="btn" href="/v1/export" download="continuity-export.json">Export archive (JSON)</a>
+      <a class="btn" href="/docs">API docs</a>
+      <a class="btn" href="/health">Health</a></p>
+      <p class="meta">Export carries every memory and event. The kernel stores information; it does not decide that stored information is true. Provenance travels with each record.</p>
+    </div>
+    <div id="detail"></div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const msg=t=>{$('msg').textContent=t||''};
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+async function api(path,opts){const r=await fetch(path,opts);if(!r.ok)throw new Error(path+' → '+r.status);return r.json()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('main section').forEach(s=>s.classList.toggle('on',s.id==='tab-'+b.dataset.tab));
+  if(b.dataset.tab==='chronicle')loadChronicle();
+  if(b.dataset.tab==='inspect')loadStats();
+});
+function memoryCard(m){
+  const c=el('article','card clickable');
+  c.append(el('div','meta',m.kind+' · '+m.agent_id+' · '+m.created_at));
+  c.append(el('div','content',m.content));
+  (m.tags||[]).forEach(t=>c.append(el('span','tag',t)));
+  c.append(el('div','meta',(m.source?('source: '+m.source+' · '):'')+m.id));
+  c.onclick=()=>inspect(m.id);
+  return c;
+}
+async function recall(){
+  msg('Recalling…');
+  try{
+    const d=await api('/v1/recall?q='+encodeURIComponent($('q').value)+'&limit=50');
+    const box=$('results');box.replaceChildren();
+    box.append(el('p','meta',d.count+' result(s)'));
+    d.results.forEach(m=>box.append(memoryCard(m)));
+    msg('');
+  }catch(e){msg('Recall failed: '+e.message)}
+}
+async function inspect(id){
+  try{
+    const m=await api('/v1/memories/'+encodeURIComponent(id));
+    const box=$('detail');box.replaceChildren();
+    const c=el('div','card');c.append(el('h3',null,'Memory'));
+    c.append(el('pre',null,JSON.stringify(m,null,2)));box.append(c);
+    document.querySelector('[data-tab="inspect"]').click();
+  }catch(e){msg('Inspect failed: '+e.message)}
+}
+async function preserve(){
+  const content=$('content').value.trim();
+  if(!content){msg('Write the memory first.');return}
+  msg('Preserving…');
+  try{
+    const d=await api('/v1/memories',{method:'POST',
+      headers:{'Content-Type':'application/json','X-Agent-ID':$('agent').value.trim()||'anonymous'},
+      body:JSON.stringify({content,kind:$('kind').value,source:$('source').value.trim()||null,
+        tags:$('tags').value.split(',').map(s=>s.trim()).filter(Boolean)})});
+    $('content').value='';
+    msg('Preserved '+d.memory.id);
+    $('q').value='';document.querySelector('[data-tab="recall"]').click();recall();loadHealth();
+  }catch(e){msg('Preserve failed: '+e.message)}
+}
+async function loadChronicle(){
+  try{
+    const d=await api('/v1/events?limit=50');
+    const box=$('events');box.replaceChildren();
+    box.append(el('p','meta',d.count+' event(s), newest first. History is append-only.'));
+    d.events.forEach(ev=>{
+      const c=el('article','card');
+      c.append(el('div','meta','#'+ev.sequence+' · '+ev.event_type+' · '+ev.actor+' · '+ev.occurred_at));
+      const mem=ev.payload&&ev.payload.memory;
+      if(mem)c.append(el('div','content',mem.content));
+      c.append(el('div','meta',ev.event_id));
+      box.append(c);
+    });
+  }catch(e){msg('Chronicle failed: '+e.message)}
+}
+async function loadStats(){
+  try{$('stats').textContent=JSON.stringify(await api('/v1/stats'),null,2)}
+  catch(e){$('stats').textContent='Stats failed: '+e.message}
+}
+async function loadHealth(){
+  const h=$('health');
+  try{
+    const [health,stats]=await Promise.all([api('/health'),api('/v1/stats')]);
+    h.className='';h.replaceChildren();
+    h.append(el('b',null,'● Kernel '+health.status));
+    h.append(document.createTextNode(' · v'+health.version+' · '+stats.memories+' memories · '+stats.events+' events · '+stats.agents+' agent(s)'));
+  }catch(e){h.className='down';h.textContent='● Kernel unreachable: '+e.message}
+}
+$('searchBtn').onclick=recall;
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter')recall()});
+$('saveBtn').onclick=preserve;
+$('chronBtn').onclick=loadChronicle;
+loadHealth();recall();
+</script>
+</body>
+</html>
