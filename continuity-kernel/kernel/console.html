@@ -49,6 +49,12 @@
   <section id="tab-recall" class="on">
     <label for="q">Search memories</label>
     <input id="q" type="search" placeholder="continuity, Rome, decision… (empty = latest)">
+    <div class="grid">
+      <div><label for="fAgent">Filter: agent</label><input id="fAgent" placeholder="clio, livia, human…"></div>
+      <div><label for="fStatus">Filter: status</label><select id="fStatus"><option value="all">all versions</option><option value="current">current only</option><option value="superseded">superseded only</option></select></div>
+      <div><label for="fSourceType">Filter: source type</label><select id="fSourceType"><option value="">any</option><option>unknown</option><option>conversation</option><option>document</option><option>webpage</option><option>direct_observation</option><option>human_statement</option><option>agent_inference</option><option>imported_record</option></select></div>
+      <div><label for="fEpistemic">Filter: epistemic status</label><select id="fEpistemic"><option value="">any</option><option>unverified</option><option>reported</option><option>observed</option><option>corroborated</option><option>disputed</option><option>verified</option></select></div>
+    </div>
     <button class="primary" id="searchBtn">Recall</button>
     <div id="results"></div>
   </section>
@@ -56,12 +62,18 @@
   <section id="tab-preserve">
     <div class="card">
       <label for="agent">Agent ID</label>
-      <input id="agent" value="matthew" maxlength="120">
+      <input id="agent" value="human" maxlength="120">
+      <label for="token">Agent token (required to preserve; identity comes from token, not the label above)</label>
+      <input id="token" type="password" autocomplete="off" placeholder="bearer token from data/agent-tokens.json">
       <div class="grid">
         <div><label for="kind">Kind</label>
           <select id="kind"><option>observation</option><option>note</option><option>lesson</option><option>decision</option><option>failure</option><option>discovery</option></select></div>
-        <div><label for="source">Source / provenance</label>
+        <div><label for="source">Source reference</label>
           <input id="source" placeholder="manual, chat, experiment…"></div>
+        <div><label for="sourceType">Source type</label>
+          <select id="sourceType"><option>unknown</option><option>conversation</option><option>document</option><option>webpage</option><option>direct_observation</option><option>human_statement</option><option>agent_inference</option><option>imported_record</option></select></div>
+        <div><label for="epistemic">Epistemic status (recording ≠ verifying)</label>
+          <select id="epistemic"><option>unverified</option><option>reported</option><option>observed</option><option>corroborated</option><option>disputed</option><option>verified</option></select></div>
       </div>
       <label for="tags">Tags (comma separated)</label>
       <input id="tags" placeholder="gaia, infrastructure">
@@ -84,6 +96,7 @@
       <a class="btn" href="/health">Health</a></p>
       <p class="meta">Export carries every memory and event. The kernel stores information; it does not decide that stored information is true. Provenance travels with each record.</p>
     </div>
+    <div class="card"><h3>Integrity</h3><p class="meta">Hash-chained event history. Verification detects edits after the fact; it cannot stop a privileged operator rewriting both stores and recomputing the chain.</p><button id="verifyBtn">Verify event chain</button><pre id="integrity">Not verified yet this session.</pre></div>
     <div id="detail"></div>
   </section>
 </main>
@@ -91,7 +104,7 @@
 const $=id=>document.getElementById(id);
 const msg=t=>{$('msg').textContent=t||''};
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
-async function api(path,opts){const r=await fetch(path,opts);if(!r.ok)throw new Error(path+' → '+r.status);return r.json()}
+async function api(path,opts){const r=await fetch(path,opts);if(!r.ok){let d='';try{d=(await r.json()).detail||''}catch(e){}throw new Error(path+' → '+r.status+(d?(' '+d):''))}return r.json()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
   document.querySelectorAll('main section').forEach(s=>s.classList.toggle('on',s.id==='tab-'+b.dataset.tab));
@@ -100,17 +113,22 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 });
 function memoryCard(m){
   const c=el('article','card clickable');
-  c.append(el('div','meta',m.kind+' · '+m.agent_id+' · '+m.created_at));
+  c.append(el('div','meta',m.kind+' · recorded by '+(m.recorded_by||m.agent_id)+' · '+(m.recorded_at||m.created_at)+(m.status==='superseded'?' · SUPERSEDED':'')));
   c.append(el('div','content',m.content));
   (m.tags||[]).forEach(t=>c.append(el('span','tag',t)));
-  c.append(el('div','meta',(m.source?('source: '+m.source+' · '):'')+m.id));
+  const prov=el('div');[m.source_type,m.epistemic_status,m.is_legacy?'legacy':null].filter(Boolean).forEach(t=>prov.append(el('span','tag',t)));c.append(prov);
+  c.append(el('div','meta',((m.source_reference||m.source)?('source: '+(m.source_reference||m.source)+' · '):'')+m.id));
   c.onclick=()=>inspect(m.id);
   return c;
 }
 async function recall(){
   msg('Recalling…');
   try{
-    const d=await api('/v1/recall?q='+encodeURIComponent($('q').value)+'&limit=50');
+    const params=new URLSearchParams({q:$('q').value,limit:50,status:$('fStatus').value});
+    if($('fAgent').value.trim())params.set('agent',$('fAgent').value.trim());
+    if($('fSourceType').value)params.set('source_type',$('fSourceType').value);
+    if($('fEpistemic').value)params.set('epistemic_status',$('fEpistemic').value);
+    const d=await api('/v1/recall?'+params);
     const box=$('results');box.replaceChildren();
     box.append(el('p','meta',d.count+' result(s)'));
     d.results.forEach(m=>box.append(memoryCard(m)));
@@ -123,6 +141,10 @@ async function inspect(id){
     const box=$('detail');box.replaceChildren();
     const c=el('div','card');c.append(el('h3',null,'Memory'));
     c.append(el('pre',null,JSON.stringify(m,null,2)));box.append(c);
+    const h=await api('/v1/memories/'+encodeURIComponent(id)+'/history');
+    const hc=el('div','card');hc.append(el('h3',null,'Correction history ('+h.count+' version(s), oldest first)'));
+    h.chain.forEach(v=>{hc.append(el('div','meta',v.status+' · recorded by '+v.recorded_by+' · '+v.recorded_at+(v.correction_reason?(' · reason: '+v.correction_reason):'')));hc.append(el('div','content',v.content))});
+    box.append(hc);
     document.querySelector('[data-tab="inspect"]').click();
   }catch(e){msg('Inspect failed: '+e.message)}
 }
@@ -132,8 +154,8 @@ async function preserve(){
   msg('Preserving…');
   try{
     const d=await api('/v1/memories',{method:'POST',
-      headers:{'Content-Type':'application/json','X-Agent-ID':$('agent').value.trim()||'anonymous'},
-      body:JSON.stringify({content,kind:$('kind').value,source:$('source').value.trim()||null,
+      headers:{'Content-Type':'application/json','X-Agent-ID':$('agent').value.trim(),'Authorization':'Bearer '+$('token').value.trim()},
+      body:JSON.stringify({content,kind:$('kind').value,source_reference:$('source').value.trim()||null,source_type:$('sourceType').value,epistemic_status:$('epistemic').value,
         tags:$('tags').value.split(',').map(s=>s.trim()).filter(Boolean)})});
     $('content').value='';
     msg('Preserved '+d.memory.id);
@@ -150,7 +172,7 @@ async function loadChronicle(){
       c.append(el('div','meta','#'+ev.sequence+' · '+ev.event_type+' · '+ev.actor+' · '+ev.occurred_at));
       const mem=ev.payload&&ev.payload.memory;
       if(mem)c.append(el('div','content',mem.content));
-      c.append(el('div','meta',ev.event_id));
+      c.append(el('div','meta',ev.event_id+(ev.event_hash?(' · hash '+ev.event_hash.slice(0,16)+'…'):'')));
       box.append(c);
     });
   }catch(e){msg('Chronicle failed: '+e.message)}
@@ -172,6 +194,7 @@ $('searchBtn').onclick=recall;
 $('q').addEventListener('keydown',e=>{if(e.key==='Enter')recall()});
 $('saveBtn').onclick=preserve;
 $('chronBtn').onclick=loadChronicle;
+$('verifyBtn').onclick=async()=>{try{$('integrity').textContent=JSON.stringify(await api('/v1/integrity/verify'),null,2)}catch(e){$('integrity').textContent='Verify failed: '+e.message}};
 loadHealth();recall();
 </script>
 </body>

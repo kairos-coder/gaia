@@ -84,3 +84,24 @@ SQLite is authoritative. JSONL is a portable mirror regenerated from SQLite on s
 - Each write has a corresponding event.
 - Export includes memories and events.
 - Tests pass on Python 3.11+.
+
+## 9. CK-002 — Identity, Provenance & Integrity (v0.3.0)
+
+- Agents table; initial identities clio, livia, muse, human. Bearer-token
+  authentication for writes, SHA-256 token hashes only, seed tokens in
+  `data/agent-tokens.json` (0600, gitignored). X-Agent-ID is a label;
+  mismatch with the token's agent is rejected as impersonation.
+- Provenance fields recorded_by/at, source_type, source_reference,
+  source_description, epistemic_status. Legacy records: unknown /
+  unverified / is_legacy, original label preserved, never auto-verified.
+- Corrections are append-only new records (supersedes_id + reason);
+  superseded status is derived, originals never mutated; full chain via
+  `/v1/memories/{id}/history`.
+- Events are hash-chained (prev_hash/event_hash over canonical JSON);
+  `/v1/integrity/verify` recomputes and checks the JSONL mirror. Legacy
+  events chained at migration. A privileged operator rewriting both
+  stores and recomputing the chain is out of scope until an external
+  anchor (signed/published chain head) exists.
+- Reads remain unauthenticated behind the loopback bind; per-agent read
+  permissions and Tailnet exposure controls are the next milestone.
+- Migration is idempotent and non-destructive; back up DB + JSONL first.
