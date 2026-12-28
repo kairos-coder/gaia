@@ -1,0 +1,152 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Don Quixote — A Pre-Rendered Sprite RPG · Gaia</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#1a1208;font-family:Georgia,'Times New Roman',serif;color:#f3e5c3}
+#game{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}
+.hud{position:fixed;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;background:linear-gradient(#000a,transparent)}
+h1{font-size:19px;margin:0;letter-spacing:.04em;text-shadow:0 2px 4px #000}h1 small{display:block;font-size:11px;font-weight:normal;font-style:italic;color:#e8cf9a}
+.meters{text-align:right;font-size:12px;text-shadow:0 1px 3px #000}.bar{width:110px;height:8px;background:#0009;border:1px solid #c9a44c;border-radius:4px;margin:2px 0 5px auto;overflow:hidden}.bar i{display:block;height:100%}
+#glory i{background:linear-gradient(90deg,#b8860b,#ffd75e)}#sanity i{background:linear-gradient(90deg,#5b7fa6,#bcd6f5)}
+#party{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;pointer-events:none}
+.port{width:58px;text-align:center;font-size:10px;text-shadow:0 1px 3px #000}.face{width:52px;height:52px;margin:auto;border:2px solid #c9a44c;border-radius:8px;background:radial-gradient(circle at 50% 35%,#e8c39a 0 26%,#7a5a34 27% 45%,#3d2c17 46%);box-shadow:0 3px 8px #000a}
+.face.sancho{background:radial-gradient(circle at 50% 38%,#d9a878 0 30%,#4a3a22 31% 52%,#2c2113 53%)}
+#hint{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));max-width:46vw;font-size:11px;font-style:italic;text-align:right;text-shadow:0 1px 3px #000;pointer-events:none}
+#dlg{position:fixed;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));background:linear-gradient(#2b1d0ef2,#1c1207f2);border:2px solid #c9a44c;border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px #000c;display:none;z-index:5}
+#dlg.on{display:block}#who{color:#ffd75e;font-size:13px;letter-spacing:.08em;text-transform:uppercase}#txt{font-size:16px;line-height:1.45;margin:5px 0 10px}
+.choices{display:flex;flex-wrap:wrap;gap:8px}button{font:inherit;font-size:14px;min-height:48px;padding:10px 14px;border-radius:9px;border:1px solid #c9a44c;background:#4a3312;color:#f3e5c3;cursor:pointer}button:active{background:#7a5518}
+#toast{position:fixed;top:18%;left:50%;transform:translateX(-50%);background:#000c;border:1px solid #ffd75e;color:#ffd75e;padding:10px 16px;border-radius:10px;font-size:15px;display:none;text-align:center;max-width:88vw;z-index:6}
+</style></head><body>
+<div id="game"><canvas id="c"></canvas></div>
+<div class="hud"><h1>DON QUIXOTE<small>La Mancha, 1605 · after Cervantes (public domain)</small></h1>
+<div class="meters">Glory<div class="bar" id="glory"><i style="width:10%"></i></div>Sanity<div class="bar" id="sanity"><i style="width:70%"></i></div></div></div>
+<div id="party"><div class="port"><div class="face"></div>Quixote<br>Knight</div><div class="port"><div class="face sancho"></div>Sancho<br>Squire</div></div>
+<div id="hint">Tap ground to walk.<br>Tap inn, Sancho, or the giant.</div>
+<div id="dlg"><div id="who"></div><div id="txt"></div><div class="choices" id="ch"></div></div>
+<div id="toast"></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');let W,H,DPR;
+function rs(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;x.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',rs);rs();
+const TW=64,TH=32;
+const iso=(gx,gy)=>[W/2+(gx-gy)*TW/2, H*0.16+(gx+gy)*TH/2];
+const uniso=(sx,sy)=>{const a=(sx-W/2)/(TW/2),b=(sy-H*0.16)/(TH/2);return[(a+b)/2,(b-a)/2]};
+let t=0,glory=10,sanity=70,quest=0,charging=0,down=0;
+const hero={gx:4.5,gy:7.5,tx:4.5,ty:7.5,dir:1,walk:0};
+const sancho={gx:3.8,gy:8.2,dir:1,walk:0};
+const spots=[{id:'inn',gx:2.2,gy:2.4,r:1.6},{id:'windmill',gx:8.6,gy:1.8,r:1.7},{id:'sancho',gx:0,gy:0,r:1}];
+let marker=null;
+function toast(s){const e=document.getElementById('toast');e.textContent=s;e.style.display='block';setTimeout(()=>e.style.display='none',2600)}
+function meters(){document.querySelector('#glory i').style.width=glory+'%';document.querySelector('#sanity i').style.width=sanity+'%'}
+function dlg(who,txt,choices){document.getElementById('who').textContent=who;document.getElementById('txt').textContent=txt;const c=document.getElementById('ch');c.innerHTML='';
+ choices.forEach(([label,fn])=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{closeDlg();fn&&fn()};c.appendChild(b)});
+ document.getElementById('dlg').classList.add('on')}
+function closeDlg(){document.getElementById('dlg').classList.remove('on')}
+function shadow(sx,sy,w){x.fillStyle='#0005';x.beginPath();x.ellipse(sx,sy,w,w*0.32,0,0,7);x.fill()}
+function poly(pts,fill){x.fillStyle=fill;x.beginPath();x.moveTo(pts[0][0],pts[0][1]);pts.slice(1).forEach(p=>x.lineTo(p[0],p[1]));x.closePath();x.fill()}
+function grad(sx,sy,r,c1,c2){const g=x.createRadialGradient(sx-r*.3,sy-r*.3,r*.1,sx,sy,r);g.addColorStop(0,c1);g.addColorStop(1,c2);return g}
+function tree(gx,gy,s){const[sx,sy]=iso(gx,gy);shadow(sx,sy,20*s);x.fillStyle='#5a3d1e';x.fillRect(sx-3*s,sy-34*s,6*s,34*s);
+ [[0,-62,30],[-20,-46,22],[20,-46,22],[0,-40,26]].forEach(([dx,dy,r])=>{x.fillStyle=grad(sx+dx*s,sy+dy*s,r*s,'#7fae4c','#33511c');x.beginPath();x.arc(sx+dx*s,sy+dy*s,r*s,0,7);x.fill()})}
+function inn(){const[sx,sy]=iso(2.2,2.4);shadow(sx,sy+8,120);
+ poly([[sx-110,sy-30],[sx,sy-86],[sx,sy+22],[sx-110,sy+78]],'#e6d3a8');
+ poly([[sx,sy-86],[sx+110,sy-30],[sx+110,sy+78],[sx,sy+22]],'#cdb382');
+ poly([[sx-124,sy-34],[sx,sy-118],[sx,sy-86],[sx-110,sy-30]],'#8a3b22');
+ poly([[sx,sy-118],[sx+124,sy-34],[sx+110,sy-30],[sx,sy-86]],'#a84a28');
+ poly([[sx-16,sy+30],[sx+16,sy+14],[sx+16,sy+66],[sx-16,sy+82]],'#4a2c12');
+ [[-72,-6],[-72,34],[52,-2],[52,38]].forEach(([dx,dy])=>{x.fillStyle='#ffd75e';x.fillRect(sx+dx,sy+dy,20,24);x.strokeStyle='#5a3d1e';x.strokeRect(sx+dx,sy+dy,20,24)});
+ x.strokeStyle='#3d2c17';x.lineWidth=4;x.beginPath();x.moveTo(sx+96,sy-18);x.lineTo(sx+96,sy+52);x.stroke();
+ x.fillStyle='#f3e5c3';x.fillRect(sx+70,sy-44,52,30);x.strokeStyle='#7a5518';x.lineWidth=2;x.strokeRect(sx+70,sy-44,52,30);
+ x.fillStyle='#7a2d18';x.font='bold 11px Georgia';x.textAlign='center';x.fillText('VENTA',sx+96,sy-25);}
+function windmill(){const[sx,sy]=iso(8.6,1.8);shadow(sx,sy+10,74);
+ const g=x.createLinearGradient(sx-46,sy,sx+46,sy);g.addColorStop(0,'#b8a888');g.addColorStop(.5,'#f0e4c4');g.addColorStop(1,'#9a8a68');
+ poly([[sx-46,sy+52],[sx-30,sy-118],[sx+30,sy-118],[sx+46,sy+52]],g);
+ poly([[sx-36,sy-114],[sx,sy-152],[sx+36,sy-114]],'#7a3a20');
+ x.fillStyle='#4a2c12';x.fillRect(sx-11,sy+6,22,46);x.fillStyle='#2c3e50';x.fillRect(sx-8,sy-84,16,20);
+ const cx=sx,cy=sy-118,a=t*0.35+(charging?charging*2:0);
+ x.strokeStyle='#5a3d1e';x.lineWidth=5;
+ for(let i=0;i<4;i++){const th=a+i*Math.PI/2,ex=cx+Math.cos(th)*104,ey=cy+Math.sin(th)*104;
+  x.beginPath();x.moveTo(cx,cy);x.lineTo(ex,ey);x.stroke();
+  const px=Math.cos(th+Math.PI/2)*17,py=Math.sin(th+Math.PI/2)*17;
+  poly([[cx+Math.cos(th)*26,cy+Math.sin(th)*26],[ex,ey],[ex+px,ey+py],[cx+Math.cos(th)*26+px,cy+Math.sin(th)*26+py]],'#f6ecd2cc')}
+ x.fillStyle='#3d2c17';x.beginPath();x.arc(cx,cy,9,0,7);x.fill();}
+function horse(sx,sy,dir,walk){shadow(sx,sy,44);x.save();x.translate(sx,sy);x.scale(dir,1);
+ x.translate(0,Math.sin(walk)*2);
+ x.strokeStyle='#6b4a2a';x.lineWidth=6;x.lineCap='round';
+ [[-24],[24],[-16],[16]].forEach(([lx],i)=>{const sw=Math.sin(walk+(i%2)*Math.PI)*9;x.beginPath();x.moveTo(lx,-26);x.lineTo(lx+sw,-2);x.stroke()});
+ x.fillStyle=grad(0,-42,46,'#a97c50','#6b4a2a');x.beginPath();x.ellipse(0,-42,42,19,0,0,7);x.fill();
+ poly([[28,-54],[52,-78],[60,-70],[40,-40]],'#8a6238');
+ x.fillStyle='#5a3d1e';x.beginPath();x.ellipse(56,-72,13,8,.5,0,7);x.fill();
+ x.strokeStyle='#3d2c17';x.lineWidth=5;x.beginPath();x.moveTo(-40,-50);x.quadraticCurveTo(-56,-30,-50,-8);x.stroke();
+ x.fillStyle='#7a2d3a';x.fillRect(-16,-66,32,14);x.restore()}
+function quixote(sx,sy,dir,walk){horse(sx,sy,dir,walk);x.save();x.translate(sx,sy+Math.sin(walk)*2);x.scale(dir,1);
+ x.rotate(charging?0.14:0.03);
+ x.strokeStyle='#8a8f96';x.lineWidth=7;x.lineCap='round';x.beginPath();x.moveTo(-4,-62);x.lineTo(10,-34);x.stroke();
+ poly([[-13,-96],[11,-96],[15,-58],[-9,-58]],grad(0,-78,30,'#d7dde3','#7d858d'));
+ x.fillStyle='#c0392b';x.fillRect(-13,-70,26,6);
+ x.strokeStyle='#9aa2a9';x.lineWidth=6;x.beginPath();x.moveTo(6,-90);x.lineTo(24,-72);x.stroke();
+ x.fillStyle='#e8c39a';x.beginPath();x.arc(2,-108,11,0,7);x.fill();
+ x.fillStyle='#5a4632';x.beginPath();x.ellipse(8,-98,5,9,.3,0,7);x.fill();
+ x.fillStyle=grad(2,-118,18,'#f2d98c','#a8842c');x.beginPath();x.ellipse(2,-117,17,8,0,Math.PI,0);x.fill();x.fillRect(-15,-119,34,4);
+ x.strokeStyle='#7a5518';x.lineWidth=4;x.beginPath();
+ if(charging){x.moveTo(-38,-84);x.lineTo(96,-78)}else{x.moveTo(24,-128);x.lineTo(34,-30)}x.stroke();
+ poly(charging?[[96,-82],[112,-78],[96,-74]]:[[30,-140],[38,-128],[26,-128]],'#d7dde3');
+ x.fillStyle=grad(-18,-80,20,'#c9a44c','#7a5518');x.beginPath();x.ellipse(-18,-78,13,19,0,0,7);x.fill();
+ x.restore()}
+function sanchoSpr(sx,sy,dir,walk){shadow(sx,sy,24);x.save();x.translate(sx,sy);x.scale(dir,1);
+ x.translate(0,-Math.abs(Math.sin(walk))*3);
+ x.strokeStyle='#4a3a22';x.lineWidth=8;x.lineCap='round';
+ [-7,7].forEach((lx,i)=>{x.beginPath();x.moveTo(lx,-26);x.lineTo(lx+Math.sin(walk+i*Math.PI)*8,-2);x.stroke()});
+ x.fillStyle=grad(0,-44,28,'#a67c52','#6e4f2a');x.beginPath();x.ellipse(0,-44,21,24,0,0,7);x.fill();
+ x.fillStyle='#e0aa7a';x.beginPath();x.arc(0,-76,13,0,7);x.fill();
+ x.fillStyle='#3d2c17';x.beginPath();x.ellipse(0,-70,11,8,0,0,Math.PI);x.fill();
+ x.fillStyle='#7a6a3a';x.beginPath();x.ellipse(0,-87,17,6,0,0,7);x.fill();x.fillRect(-10,-99,20,13);
+ x.fillStyle='#8a2d2d';x.fillRect(14,-52,12,18);x.restore()}
+function ground(){const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#d9b878');g.addColorStop(.55,'#c49a52');g.addColorStop(1,'#8a6530');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.fillStyle='#f7d774';x.beginPath();x.arc(W*0.84,H*0.10,34,0,7);x.fill();
+ x.fillStyle='#a87f45';x.beginPath();x.moveTo(0,H*0.30);x.quadraticCurveTo(W*0.3,H*0.16,W*0.55,H*0.28);x.quadraticCurveTo(W*0.8,H*0.18,W,H*0.30);x.lineTo(W,H*0.42);x.lineTo(0,H*0.42);x.fill();
+ for(let gy=0;gy<11;gy++)for(let gx=0;gx<11;gx++){const[sx,sy]=iso(gx,gy);
+  poly([[sx,sy-TH/2],[sx+TW/2,sy],[sx,sy+TH/2],[sx-TW/2,sy]],(gx+gy)%2?'#cfa75e':'#c39a50')}
+ x.strokeStyle='#e8d09a';x.lineWidth=22;x.lineCap='round';x.beginPath();
+ [[2.6,4.2],[4.5,5.2],[6.5,4.4],[8.2,3.2]].forEach(([gx,gy],i)=>{const[sx,sy]=iso(gx,gy);i?x.lineTo(sx,sy):x.moveTo(sx,sy)});x.stroke();
+ x.strokeStyle='#e8c96a';x.lineWidth=2;for(let i=0;i<90;i++){const gx=(i*37%100)/10,gy=(i*53%100)/10,[sx,sy]=iso(gx,gy);
+  x.beginPath();x.moveTo(sx,sy);x.lineTo(sx+3,sy-11);x.moveTo(sx+4,sy);x.lineTo(sx+8,sy-9);x.stroke()}}
+function draw(){t+=1/60;ground();
+ const ents=[{d:4.6,f:inn},{d:10.4,f:windmill}];
+ [[0.6,5.5,1],[9.8,5.8,1.1],[1.2,9.3,.9],[10,9.6,1],[6,0.4,.8]].forEach(([gx,gy,s])=>ents.push({d:gx+gy,f:()=>tree(gx,gy,s)}));
+ ents.push({d:sancho.gx+sancho.gy,f:()=>{const[sx,sy]=iso(sancho.gx,sancho.gy);sanchoSpr(sx,sy,sancho.dir,sancho.walk)}});
+ ents.push({d:hero.gx+hero.gy+.1,f:()=>{const[sx,sy]=iso(hero.gx,hero.gy);quixote(sx,sy,hero.dir,hero.walk)}});
+ ents.sort((a,b)=>a.d-b.d).forEach(e=>e.f());
+ if(marker){const[sx,sy]=iso(marker[0],marker[1]);x.strokeStyle='#ffd75e';x.lineWidth=3;x.beginPath();x.ellipse(sx,sy,14+Math.sin(t*8)*3,7,0,0,7);x.stroke()}
+ if(down>0){x.fillStyle='#0007';x.fillRect(0,0,W,H);x.fillStyle='#f3e5c3';x.font='italic 20px Georgia';x.textAlign='center';x.fillText('…and the knight lay in the dust, undaunted.',W/2,H*0.45)}
+ requestAnimationFrame(draw)}
+setInterval(()=>{if(charging||down>0){if(down>0)down--;return}
+ const dx=hero.tx-hero.gx,dy=hero.ty-hero.gy,d=Math.hypot(dx,dy);
+ if(d>0.06){hero.gx+=dx/d*0.055;hero.gy+=dy/d*0.055;hero.dir=dx-dy>=0?1:-1;hero.walk+=0.35}
+ const sx=hero.gx-0.9,sy=hero.gy+0.7,sdx=sx-sancho.gx,sdy=sy-sancho.gy,sd=Math.hypot(sdx,sdy);
+ if(sd>0.25){sancho.gx+=sdx/sd*0.05;sancho.gy+=sdy/sd*0.05;sancho.dir=sdx-sdy>=0?1:-1;sancho.walk+=0.4}
+},33);
+cv.addEventListener('pointerdown',e=>{const[gx,gy]=uniso(e.clientX,e.clientY);
+ for(const s of spots){const px=s.id==='sancho'?sancho.gx:s.gx,py=s.id==='sancho'?sancho.gy:s.gy;
+  if(Math.hypot(gx-px,gy-py)<s.r){hero.tx=px+(s.id==='windmill'?-1.6:1.2);hero.ty=py+1.1;marker=[hero.tx,hero.ty];
+   setTimeout(()=>interact(s.id),650);return}}
+ hero.tx=Math.max(0,Math.min(10,gx));hero.ty=Math.max(0,Math.min(10,gy));marker=[hero.tx,hero.ty]});
+function interact(id){
+ if(id==='sancho')dlg('Sancho Panza','“Look, your worship — those are not giants, but windmills. What seem to be arms are the sails.”',
+  [['“Thou art not versed in adventures.”',()=>{sanity=Math.max(0,sanity-10);glory=Math.min(100,glory+10);meters();toast('Glory +10 · Sanity −10')}],
+   ['Share the wineskin',()=>{sanity=Math.min(100,sanity+10);meters();toast('Sanity +10')}]]);
+ if(id==='inn')dlg('The Innkeeper','“A castle? Sir, this is a venta. But for a knight so courteous — a room, salt cod, and a vigil over your arms in the yard.”',
+  [['Keep the vigil',()=>{quest=Math.max(quest,1);glory=Math.min(100,glory+15);meters();toast('Knighted by basin. Now: the giants →')}],
+   ['Pay in promises',()=>toast('“Promises again…”')]]);
+ if(id==='windmill'){if(quest<1)dlg('Don Quixote','“Fortune is arranging matters better than we could have shaped them. See there, friend Sancho — thirty or forty hulking giants!”',
+   [['Charge anyway!',charge],['First, the inn vigil',()=>toast('Tap the inn, west.')]]);
+  else dlg('Don Quixote','“Fly not, cowards and caitiffs! It is a single knight who attacks you!”',
+   [['⚔ CHARGE THE GIANT',charge],['Hear Sancho out',()=>interact('sancho')]])}}
+function charge(){charging=1;hero.dir=1;const iv=setInterval(()=>{hero.gx+=0.09;hero.gy-=0.045;hero.walk+=0.5;
+ if(hero.gx>7.6){clearInterval(iv);charging=0;down=90;glory=Math.min(100,glory+30);sanity=Math.max(0,sanity-20);meters();
+  hero.gx=6.4;hero.gy=3.4;hero.tx=hero.gx;hero.ty=hero.gy;
+  setTimeout(()=>dlg('Sancho Panza','“Did I not tell your worship to mind what you were about? They were only windmills.” — “Peace, Sancho. The sage Freston has turned those giants into mills to rob me of the glory.”',
+   [['Rise, undaunted (Glory +30)',()=>toast('Chapter VIII survived. Slice complete — more La Mancha soon.')]]),1600)}},33)}
+meters();draw();
+setTimeout(()=>dlg('Don Quixote','“In a village of La Mancha, whose name I do not care to remember…” Tap the inn for your vigil, then east — the giants await.',
+ [['Begin the sally',null]]),600);
+</script></body></html>
