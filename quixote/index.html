@@ -32,8 +32,8 @@ const TW=64,TH=32;
 const iso=(gx,gy)=>[W/2+(gx-gy)*TW/2, H*0.16+(gx+gy)*TH/2];
 const uniso=(sx,sy)=>{const a=(sx-W/2)/(TW/2),b=(sy-H*0.16)/(TH/2);return[(a+b)/2,(b-a)/2]};
 let t=0,glory=10,sanity=70,quest=0,charging=0,down=0;
-const hero={gx:4.5,gy:7.5,tx:4.5,ty:7.5,dir:1,walk:0};
-const sancho={gx:3.8,gy:8.2,dir:1,walk:0};
+const hero={gx:6,gy:6,tx:6,ty:6,dir:1,walk:0};
+const sancho={gx:5.1,gy:6.9,dir:1,walk:0};
 const spots=[{id:'inn',gx:2.2,gy:2.4,r:1.6},{id:'windmill',gx:8.6,gy:1.8,r:1.7},{id:'sancho',gx:0,gy:0,r:1}];
 let marker=null;
 function toast(s){const e=document.getElementById('toast');e.textContent=s;e.style.display='block';setTimeout(()=>e.style.display='none',2600)}
@@ -110,7 +110,7 @@ function ground(){const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#d9b
  [[2.6,4.2],[4.5,5.2],[6.5,4.4],[8.2,3.2]].forEach(([gx,gy],i)=>{const[sx,sy]=iso(gx,gy);i?x.lineTo(sx,sy):x.moveTo(sx,sy)});x.stroke();
  x.strokeStyle='#e8c96a';x.lineWidth=2;for(let i=0;i<90;i++){const gx=(i*37%100)/10,gy=(i*53%100)/10,[sx,sy]=iso(gx,gy);
   x.beginPath();x.moveTo(sx,sy);x.lineTo(sx+3,sy-11);x.moveTo(sx+4,sy);x.lineTo(sx+8,sy-9);x.stroke()}}
-function draw(){t+=1/60;ground();
+function draw(){t+=1/60;const S=Math.min(1,W/720);x.fillStyle='#c49a52';x.fillRect(0,0,W,H);x.save();x.translate(W/2,H*0.06);x.scale(S,S);x.translate(-W/2,-H*0.06);ground();
  const ents=[{d:4.6,f:inn},{d:10.4,f:windmill}];
  [[0.6,5.5,1],[9.8,5.8,1.1],[1.2,9.3,.9],[10,9.6,1],[6,0.4,.8]].forEach(([gx,gy,s])=>ents.push({d:gx+gy,f:()=>tree(gx,gy,s)}));
  ents.push({d:sancho.gx+sancho.gy,f:()=>{const[sx,sy]=iso(sancho.gx,sancho.gy);sanchoSpr(sx,sy,sancho.dir,sancho.walk)}});
@@ -118,14 +118,14 @@ function draw(){t+=1/60;ground();
  ents.sort((a,b)=>a.d-b.d).forEach(e=>e.f());
  if(marker){const[sx,sy]=iso(marker[0],marker[1]);x.strokeStyle='#ffd75e';x.lineWidth=3;x.beginPath();x.ellipse(sx,sy,14+Math.sin(t*8)*3,7,0,0,7);x.stroke()}
  if(down>0){x.fillStyle='#0007';x.fillRect(0,0,W,H);x.fillStyle='#f3e5c3';x.font='italic 20px Georgia';x.textAlign='center';x.fillText('…and the knight lay in the dust, undaunted.',W/2,H*0.45)}
- requestAnimationFrame(draw)}
+ x.restore();requestAnimationFrame(draw)}
 setInterval(()=>{if(charging||down>0){if(down>0)down--;return}
  const dx=hero.tx-hero.gx,dy=hero.ty-hero.gy,d=Math.hypot(dx,dy);
  if(d>0.06){hero.gx+=dx/d*0.055;hero.gy+=dy/d*0.055;hero.dir=dx-dy>=0?1:-1;hero.walk+=0.35}
  const sx=hero.gx-0.9,sy=hero.gy+0.7,sdx=sx-sancho.gx,sdy=sy-sancho.gy,sd=Math.hypot(sdx,sdy);
  if(sd>0.25){sancho.gx+=sdx/sd*0.05;sancho.gy+=sdy/sd*0.05;sancho.dir=sdx-sdy>=0?1:-1;sancho.walk+=0.4}
 },33);
-cv.addEventListener('pointerdown',e=>{const[gx,gy]=uniso(e.clientX,e.clientY);
+cv.addEventListener('pointerdown',e=>{const S=Math.min(1,W/720);const[gx,gy]=uniso(W/2+(e.clientX-W/2)/S,H*0.06+(e.clientY-H*0.06)/S);
  for(const s of spots){const px=s.id==='sancho'?sancho.gx:s.gx,py=s.id==='sancho'?sancho.gy:s.gy;
   if(Math.hypot(gx-px,gy-py)<s.r){hero.tx=px+(s.id==='windmill'?-1.6:1.2);hero.ty=py+1.1;marker=[hero.tx,hero.ty];
    setTimeout(()=>interact(s.id),650);return}}
