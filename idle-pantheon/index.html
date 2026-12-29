@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Idle Pantheon — Gaia</title>
+<meta name="description" content="Raise shrines, win the favor of six Olympians, work miracles, and ascend. An idle game of faith, favor and essence.">
+<meta property="og:title" content="Idle Pantheon">
+<meta property="og:description" content="Faith. Favor. Essence. Six gods are listening.">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--gold:#e8c15a;--gold2:#b8862e;--ink:#f3ead2;--dim:#b9ab8a;--panel:rgba(24,20,38,.88);--panel2:rgba(38,32,58,.92);--line:rgba(232,193,90,.35);--good:#8fd98a}
+html,body{margin:0;padding:0;height:100%}
+body{font-family:Georgia,'Times New Roman',serif;color:var(--ink);background:#141126;overflow:hidden}
+#sky{position:fixed;inset:0;background:linear-gradient(180deg,#1b1740 0%,#3a2a63 34%,#7a4a6e 58%,#c97b4a 78%,#e8a558 100%)}
+#sky:before{content:"";position:absolute;inset:0;background:
+ radial-gradient(2px 2px at 12% 14%,#fff8,transparent),radial-gradient(1.5px 1.5px at 32% 8%,#fff7,transparent),
+ radial-gradient(2px 2px at 58% 18%,#fff6,transparent),radial-gradient(1.5px 1.5px at 78% 10%,#fff8,transparent),
+ radial-gradient(2px 2px at 90% 24%,#fff5,transparent),radial-gradient(1.5px 1.5px at 45% 26%,#fff5,transparent)}
+#mount{position:fixed;left:0;right:0;bottom:0;height:46vh;pointer-events:none;background:
+ linear-gradient(160deg,transparent 55%,rgba(20,16,40,.55) 56%),
+ linear-gradient(200deg,transparent 60%,rgba(16,12,34,.7) 61%),
+ linear-gradient(180deg,transparent 62%,rgba(12,10,28,.92) 63%)}
+#app{position:relative;height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
+header{padding:calc(8px + env(safe-area-inset-top)) 12px 6px;text-align:center}
+h1{margin:0;font-size:26px;letter-spacing:3px;color:var(--gold);text-shadow:0 2px 12px #000a;font-variant:small-caps}
+#age{font-size:12px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;margin-top:1px}
+#res{display:flex;gap:8px;padding:6px 12px}
+.res{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 4px;text-align:center;backdrop-filter:blur(4px)}
+.res b{display:block;font-size:19px;color:#fff;line-height:1.1}
+.res span{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold)}
+.res small{display:block;font-size:10px;color:var(--dim)}
+#objective{margin:0 12px;padding:6px 10px;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;font-size:13px;text-align:center;color:var(--ink)}
+#altarwrap{position:relative;text-align:center;padding:10px 0 2px;flex:0 0 auto}
+#altar{position:relative;width:148px;height:148px;margin:0 auto;border-radius:50%;border:3px solid var(--gold);
+ background:radial-gradient(circle at 50% 62%,#ffd98a 0%,#e8842e 34%,#8a3a1e 58%,#2a1a3a 78%);
+ box-shadow:0 0 44px #e8842e88,0 10px 30px #000a,inset 0 -14px 28px #0009;cursor:pointer;user-select:none;touch-action:manipulation}
+#altar:active{transform:scale(.96)}
+#flame{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font-size:62px;filter:drop-shadow(0 0 14px #ffb347);animation:flick 1.6s ease-in-out infinite;pointer-events:none}
+@keyframes flick{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-54%) scale(1.07) rotate(-2deg)}}
+#altarlabel{margin-top:6px;font-size:13px;color:var(--ink);text-shadow:0 1px 6px #000}
+#buffs{min-height:20px;font-size:12px;color:var(--good);text-align:center}
+.float{position:absolute;font-weight:bold;color:#ffe9a8;text-shadow:0 2px 6px #000;pointer-events:none;animation:rise 1s ease-out forwards;font-size:17px;z-index:5}
+@keyframes rise{to{transform:translateY(-74px);opacity:0}}
+main{flex:1;overflow-y:auto;padding:6px 12px 12px;scrollbar-width:thin}
+.panel{display:none}.panel.on{display:block}
+.card{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;margin:8px 0;backdrop-filter:blur(4px)}
+.card.locked{opacity:.55}
+.medallion{flex:0 0 54px;width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:27px;border:2px solid var(--gold);box-shadow:inset 0 -8px 14px #0008,0 4px 10px #0007}
+.card .grow{flex:1;min-width:0}
+.card h3{margin:0;font-size:16px;color:#fff}
+.card p{margin:2px 0;font-size:12.5px;color:var(--dim);line-height:1.35}
+.card .meta{font-size:12px;color:var(--gold)}
+.btn{flex:0 0 auto;min-height:48px;min-width:86px;padding:8px 10px;border-radius:12px;border:1px solid var(--gold2);
+ background:linear-gradient(180deg,#f0cd72,#c99a35);color:#2a1c05;font-family:inherit;font-weight:bold;font-size:13px;cursor:pointer;touch-action:manipulation}
+.btn small{display:block;font-weight:normal;font-size:11px}
+.btn:disabled{background:linear-gradient(180deg,#5a5470,#3d3852);color:#a99fc0;border-color:#555;cursor:default}
+.btn.ghost{background:rgba(0,0,0,.35);color:var(--gold);border-color:var(--line)}
+.btnrow{display:flex;flex-direction:column;gap:6px}
+h2{font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--gold);margin:16px 2px 2px}
+#chronicle{font-size:13px;color:var(--dim);line-height:1.5;background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+#chronicle div{margin:3px 0}
+nav{display:flex;background:rgba(14,11,28,.96);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;min-height:56px;background:none;border:none;color:var(--dim);font-family:inherit;font-size:12px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;touch-action:manipulation}
+nav button.on{color:var(--gold);box-shadow:inset 0 2px 0 var(--gold)}
+nav button b{display:block;font-size:18px;line-height:1.1}
+#modal{position:fixed;inset:0;background:rgba(6,4,16,.78);display:none;align-items:center;justify-content:center;z-index:20;padding:18px}
+#modal.on{display:flex}
+#modalbox{background:var(--panel2);border:1px solid var(--gold);border-radius:16px;padding:20px;max-width:420px;width:100%;text-align:center;box-shadow:0 20px 60px #000}
+#modalbox h2{margin-top:0}
+#modalbox p{color:var(--ink);line-height:1.5;font-size:15px}
+#modalbox textarea{width:100%;height:80px;background:#141126;color:var(--ink);border:1px solid var(--line);border-radius:8px;font-size:11px}
+#toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%) translateY(20px);background:rgba(10,8,24,.94);border:1px solid var(--gold);color:var(--ink);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.3s;z-index:30;max-width:90vw;text-align:center;pointer-events:none}
+#toast.on{opacity:1;transform:translateX(-50%)}
+@media(min-width:700px){h1{font-size:32px}#altar{width:170px;height:170px}}
+</style>
+</head>
+<body>
+<div id="sky"></div><div id="mount"></div>
+<div id="app">
+ <header><h1>Idle Pantheon</h1><div id="age">Age of Mortals</div></header>
+ <div id="res">
+  <div class="res"><span>Faith</span><b id="r-faith">0</b><small id="r-faith-rate">0 /s</small></div>
+  <div class="res"><span>Favor</span><b id="r-favor">0</b><small id="r-favor-rate">0 /min</small></div>
+  <div class="res"><span>Essence</span><b id="r-essence">0</b><small id="r-essence-mult">×1 production</small></div>
+ </div>
+ <div id="objective">Tap the altar. Raise a shrine. The gods are listening.</div>
+ <div id="altarwrap">
+  <div id="altar" role="button" aria-label="Offer at the altar"><div id="flame">🔥</div></div>
+  <div id="altarlabel">Offer at the altar</div>
+  <div id="buffs"></div>
+ </div>
+ <main id="main">
+  <section class="panel on" id="panel-pantheon"><h2>The Six</h2><div id="gods"></div>
+   <h2>Chronicle</h2><div id="chronicle"></div></section>
+  <section class="panel" id="panel-shrines"><h2>Shrines &amp; Temples</h2><div id="shrines"></div></section>
+  <section class="panel" id="panel-upgrades"><h2>Upgrades</h2><div id="upgrades"></div>
+   <h2>Edicts of Essence</h2><div id="edicts"></div></section>
+  <section class="panel" id="panel-ascend"><h2>Ascension</h2><div id="ascendbox"></div>
+   <h2>Save</h2><div class="card"><div class="grow"><h3>Your legend, kept</h3>
+   <p>Autosaves on this device. Export a code to carry it to the APK later.</p></div>
+   <div class="btnrow"><button class="btn ghost" id="btn-export">Export</button>
+   <button class="btn ghost" id="btn-import">Import</button>
+   <button class="btn ghost" id="btn-reset">Reset</button></div></div>
+   <p style="font-size:12px;color:var(--dim);text-align:center">Idle Pantheon v1 · Gaia · browser first, Capacitor APK next</p>
+  </section>
+ </main>
+ <nav>
+  <button data-tab="pantheon" class="on"><b>🏛</b>Pantheon</button>
+  <button data-tab="shrines"><b>🕯</b>Shrines</button>
+  <button data-tab="upgrades"><b>✦</b>Upgrades</button>
+  <button data-tab="ascend"><b>☀</b>Ascend</button>
+ </nav>
+</div>
+<div id="modal"><div id="modalbox"></div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const GODS=[
+ {id:"hestia",name:"Hestia",icon:"🔥",color:"radial-gradient(circle at 50% 35%,#ffb347,#8a3a1e)",domain:"Hearth & Home",unlock:100,bonus:.25,favorRate:.02,
+  line:"First offering at every fire. She asks little and keeps the house standing.",
+  miracle:{name:"Warm Hearth",cost:8,cd:180,desc:"×2 all production for 60s"}},
+ {id:"demeter",name:"Demeter",icon:"🌾",color:"radial-gradient(circle at 50% 35%,#d8c95a,#5a6e1e)",domain:"Harvest",unlock:1000,bonus:.5,favorRate:.02,
+  line:"She counts every grain the village brings her, and remembers who withheld.",
+  miracle:{name:"Great Harvest",cost:12,cd:300,desc:"Instant Faith: 15 min of production"}},
+ {id:"hermes",name:"Hermes",icon:"🪽",color:"radial-gradient(circle at 50% 35%,#9ad8e8,#2e5a7a)",domain:"Roads & Bargains",unlock:10000,bonus:.75,favorRate:.03,
+  line:"Every road shrine is a coin in his pocket and a rumor in his ear.",
+  miracle:{name:"Swift Roads",cost:16,cd:300,desc:"×3 all production for 45s"}},
+ {id:"athena",name:"Athena",icon:"🦉",color:"radial-gradient(circle at 50% 35%,#c8c8e8,#3a3a6e)",domain:"Wisdom & Craft",unlock:75000,bonus:1,favorRate:.03,
+  line:"She does not bless the loudest prayer. She blesses the prepared one.",
+  miracle:{name:"Clear Sight",cost:20,cd:420,desc:"+25 Favor and 10 min of Faith"}},
+ {id:"apollo",name:"Apollo",icon:"☀️",color:"radial-gradient(circle at 50% 35%,#ffe98a,#b8862e)",domain:"Sun & Prophecy",unlock:500000,bonus:1.5,favorRate:.04,
+  line:"His oracle speaks in riddles; his sunlight does not.",
+  miracle:{name:"Solar Flare",cost:30,cd:480,desc:"×5 all production for 30s"}},
+ {id:"zeus",name:"Zeus",icon:"⚡",color:"radial-gradient(circle at 50% 35%,#e8e8ff,#4a3a8a)",domain:"Sky & Oaths",unlock:5000000,bonus:2,favorRate:.05,
+  line:"The last seat filled is the first name spoken. Oaths bind here.",
+  miracle:{name:"Thunderclap",cost:45,cd:600,desc:"Instant Faith: 30 min of production +20 Favor"}},
+];
+const SHRINES=[
+ {id:"hearth",name:"Hearth Shrine",icon:"🕯",base:15,rate:.2,desc:"A tended flame in every home."},
+ {id:"grove",name:"Olive Grove",icon:"🫒",base:100,rate:1,desc:"First oil pressed for the altar."},
+ {id:"road",name:"Road Shrine",icon:"🪨",base:1100,rate:8,desc:"Travelers leave coins and news."},
+ {id:"library",name:"Temple Library",icon:"📜",base:12000,rate:47,desc:"Prayers, recorded and answered in order."},
+ {id:"sun",name:"Sun Temple",icon:"🏛",base:130000,rate:260,desc:"Marble that catches dawn first."},
+ {id:"oracle",name:"Oracle Terrace",icon:"🔮",base:1400000,rate:1400,desc:"Pilgrims queue before sunrise."},
+ {id:"sky",name:"Sky Altar",icon:"⛰",base:20000000,rate:7800,desc:"Offerings carried to the cloud line."},
+];
+const UPGRADES=[
+ {id:"hands",name:"Calloused Hands",cost:200,cur:"faith",desc:"Altar offerings ×2",apply:"click2"},
+ {id:"incense",name:"Sweet Incense",cost:1500,cur:"faith",desc:"All production +50%",apply:"prod1.5"},
+ {id:"choir",name:"Temple Choir",cost:12000,cur:"faith",desc:"All production ×2",apply:"prod2"},
+ {id:"pilgrims",name:"Pilgrim Roads",cost:30,cur:"favor",desc:"Favor gain ×2",apply:"favor2"},
+ {id:"bronze",name:"Bronze Votives",cost:150000,cur:"faith",desc:"Altar offerings ×3, and offerings gain +2% of production/s",apply:"click3"},
+ {id:"festivals",name:"Great Festivals",cost:60,cur:"favor",desc:"All production ×2",apply:"prod2b"},
+ {id:"marble",name:"Marble Everywhere",cost:2500000,cur:"faith",desc:"All production ×2",apply:"prod2c"},
+ {id:"mysteries",name:"The Mysteries",cost:120,cur:"favor",desc:"Miracles cost half Favor",apply:"miracleHalf"},
+];
+const EDICTS=[
+ {id:"flame",name:"Eternal Flame",cost:3,desc:"Offline gains: 75% rate, 12h cap (was 50%, 8h)"},
+ {id:"roads",name:"Golden Roads",cost:5,desc:"All production +50%, forever"},
+ {id:"oracle",name:"Oracle's Ear",cost:8,desc:"Miracle cooldowns halved, forever"},
+];
+const AGES=[{at:0,name:"Age of Mortals",mult:1},{at:100000,name:"Heroic Age",mult:1.5},{at:5000000,name:"Divine Age",mult:2.5}];
+const SAVE_KEY="idle-pantheon-v1";
+function fresh(){return{v:1,faith:0,favor:5,essence:0,essenceTotal:0,totalRun:0,totalAll:0,ascensions:0,
+ shrines:{},gods:{},upgrades:{},edicts:{},miracleReady:{},buffs:[],chronicle:["A single flame is lit. Somewhere above, heads turn."],lastSeen:Date.now()};}
+let S=fresh();
+try{const raw=localStorage.getItem(SAVE_KEY);if(raw){const p=JSON.parse(raw);if(p&&p.v===1)S=Object.assign(fresh(),p);}}catch(e){}
+function save(){S.lastSeen=Date.now();try{localStorage.setItem(SAVE_KEY,JSON.stringify(S));}catch(e){}}
+function fmt(n){if(!isFinite(n))return"∞";if(n<1000)return (Math.floor(n*10)/10).toString().replace(/\.0$/,"");
+ const u=["K","M","B","T","Qa","Qi","Sx"];let i=-1;while(n>=1000&&i<u.length-1){n/=1000;i++;}
+ return (n>=100?n.toFixed(0):n>=10?n.toFixed(1):n.toFixed(2))+u[i];}
+function age(){let a=AGES[0];for(const x of AGES)if(S.totalAll>=x.at)a=x;return a;}
+function godState(id){return S.gods[id]||{unlocked:false,devotion:0};}
+function buffMult(){const now=Date.now();S.buffs=S.buffs.filter(b=>b.until>now);
+ return S.buffs.reduce((m,b)=>m*b.mult,1);}
+function prodMult(){let m=age().mult*(1+S.essenceTotal*.10);
+ for(const g of GODS){const st=godState(g.id);if(st.unlocked)m*=1+g.bonus*(1+st.devotion*.5);}
+ if(S.upgrades.incense)m*=1.5;if(S.upgrades.choir)m*=2;if(S.upgrades.festivals)m*=2;if(S.upgrades.marble)m*=2;
+ if(S.edicts.roads)m*=1.5;return m*buffMult();}
+function baseProd(){return SHRINES.reduce((t,s)=>t+(S.shrines[s.id]||0)*s.rate,0);}
+function prod(){return baseProd()*prodMult();}
+function favorRate(){let r=0;for(const g of GODS){const st=godState(g.id);
+ if(st.unlocked)r+=g.favorRate*(1+st.devotion*.25);}if(S.upgrades.pilgrims)r*=2;return r;}
+function clickValue(){let v=1;if(S.upgrades.hands)v*=2;if(S.upgrades.bronze)v*=3;
+ v*=1+S.essenceTotal*.10;if(S.upgrades.bronze)v+=prod()*.02;return v;}
+function shrineCost(s){return Math.ceil(s.base*Math.pow(1.15,S.shrines[s.id]||0));}
+function devotionCost(g){const d=godState(g.id).devotion;return Math.ceil(10*Math.pow(1.8,d));}
+function miracleCost(g){return Math.ceil(g.miracle.cost*(S.upgrades.mysteries?.5:1));}
+function miracleCd(g){return g.miracle.cd*(S.edicts.oracle?.5:1);}
+function prestigeGain(){return Math.floor(Math.sqrt(S.totalRun/5000));}
+function chronicle(t){S.chronicle.unshift(t);S.chronicle=S.chronicle.slice(0,30);renderChronicle();}
+let toastTimer;function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("on");
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("on"),2600);}
+function gainFaith(n){S.faith+=n;S.totalRun+=n;S.totalAll+=n;}
+
+/* ---------- build cards once, update in place ---------- */
+function buildGods(){$("#gods").innerHTML=GODS.map(g=>`
+ <div class="card locked" id="god-${g.id}">
+  <div class="medallion" style="background:${g.color}">${g.icon}</div>
+  <div class="grow"><h3>${g.name} <span class="meta">· ${g.domain}</span></h3><p>${g.line}</p>
+  <div class="meta" data-role="meta"></div></div>
+  <div class="btnrow">
+   <button class="btn" data-act="unlock" data-id="${g.id}"></button>
+   <button class="btn ghost" data-act="devotion" data-id="${g.id}" style="display:none"></button>
+   <button class="btn ghost" data-act="miracle" data-id="${g.id}" style="display:none"></button>
+  </div></div>`).join("");}
+function buildShrines(){$("#shrines").innerHTML=SHRINES.map(s=>`
+ <div class="card" id="shrine-${s.id}"><div class="medallion" style="background:radial-gradient(circle at 50% 35%,#6e5a9e,#241a44)">${s.icon}</div>
+  <div class="grow"><h3>${s.name} <span class="meta" data-role="count"></span></h3><p>${s.desc}</p>
+  <div class="meta" data-role="meta"></div></div>
+  <button class="btn" data-act="shrine" data-id="${s.id}"></button></div>`).join("");}
+function buildUpgrades(){$("#upgrades").innerHTML=UPGRADES.map(u=>`
+ <div class="card" id="up-${u.id}"><div class="medallion" style="background:radial-gradient(circle at 50% 35%,#e8c15a,#7a5510)">✦</div>
+  <div class="grow"><h3>${u.name}</h3><p>${u.desc}</p></div>
+  <button class="btn" data-act="upgrade" data-id="${u.id}"></button></div>`).join("");
+ $("#edicts").innerHTML=EDICTS.map(e=>`
+ <div class="card" id="ed-${e.id}"><div class="medallion" style="background:radial-gradient(circle at 50% 35%,#fff2c8,#b8862e)">☀</div>
+  <div class="grow"><h3>${e.name}</h3><p>${e.desc}</p></div>
+  <button class="btn" data-act="edict" data-id="${e.id}"></button></div>`).join("");}
+function buildAscend(){$("#ascendbox").innerHTML=`
+ <div class="card"><div class="medallion" style="background:radial-gradient(circle at 50% 35%,#fff2c8,#b8862e)">☀</div>
+  <div class="grow"><h3>Ascend the Pantheon</h3>
+  <p>Let this age burn down to essence. Faith, shrines, gods and upgrades reset;
+  Essence, Edicts and the Chronicle remain. Each Essence ever earned: +10% production, forever.</p>
+  <div class="meta" id="ascend-meta"></div></div>
+  <button class="btn" data-act="ascend" id="btn-ascend"></button></div>`;}
+function renderChronicle(){$("#chronicle").innerHTML=S.chronicle.map(c=>`<div>· ${c}</div>`).join("");}
+
+function update(){
+ const p=prod(),fr=favorRate();
+ $("#r-faith").textContent=fmt(S.faith);
+ $("#r-faith-rate").textContent=fmt(p)+" Faith/s";
+ $("#r-favor").textContent=fmt(S.favor);
+ $("#r-favor-rate").textContent=fmt(fr*60)+" Favor/min";
+ $("#r-essence").textContent=fmt(S.essence);
+ $("#r-essence-mult").textContent="×"+(1+S.essenceTotal*.10).toFixed(2)+" production";
+ $("#age").textContent=age().name+(S.ascensions?` · Ascension ${S.ascensions}`:"");
+ $("#altarlabel").textContent=`Offer at the altar · +${fmt(clickValue())} Faith`;
+ const now=Date.now();const active=S.buffs.filter(b=>b.until>now);
+ $("#buffs").textContent=active.map(b=>`${b.label} ×${b.mult} (${Math.ceil((b.until-now)/1000)}s)`).join("  ·  ");
+ // objective
+ const nextGod=GODS.find(g=>!godState(g.id).unlocked);
+ const gain=prestigeGain();
+ $("#objective").textContent=
+  gain>=1&&S.totalRun>25000?`Ascension would yield ${gain} Essence. The age is ripe.`:
+  nextGod?`Next seat: ${nextGod.name} — ${fmt(nextGod.unlock)} Faith to invoke.`:
+  "All six seats filled. Ascend, and begin the age again stronger.";
+ // gods
+ for(const g of GODS){const st=godState(g.id),card=$("#god-"+g.id);if(!card)continue;
+  card.classList.toggle("locked",!st.unlocked);
+  const meta=card.querySelector('[data-role=meta]');
+  const bU=card.querySelector('[data-act=unlock]'),bD=card.querySelector('[data-act=devotion]'),bM=card.querySelector('[data-act=miracle]');
+  if(!st.unlocked){meta.textContent=`Invoke: +${Math.round(g.bonus*100)}% production · ${fmt(g.favorRate*60)} Favor/min`;
+   bU.style.display="";bD.style.display="none";bM.style.display="none";
+   bU.innerHTML=`Invoke<small>${fmt(g.unlock)} Faith</small>`;bU.disabled=S.faith<g.unlock;}
+  else{meta.textContent=`Devotion ${st.devotion} · +${Math.round(g.bonus*(1+st.devotion*.5)*100)}% production · ${fmt(g.favorRate*(1+st.devotion*.25)*60)} Favor/min`;
+   bU.style.display="none";bD.style.display="";bM.style.display="";
+   const dc=devotionCost(g);bD.innerHTML=`Devotion<small>${dc} Favor</small>`;bD.disabled=S.favor<dc;
+   const ready=(S.miracleReady[g.id]||0)<=now,mc=miracleCost(g);
+   bM.innerHTML=ready?`${g.miracle.name}<small>${mc} Favor · ${g.miracle.desc}</small>`
+    :`${g.miracle.name}<small>${Math.ceil(((S.miracleReady[g.id]||0)-now)/1000)}s</small>`;
+   bM.disabled=!ready||S.favor<mc;}}
+ // shrines
+ for(const s of SHRINES){const card=$("#shrine-"+s.id);if(!card)continue;const n=S.shrines[s.id]||0,c=shrineCost(s);
+  card.querySelector('[data-role=count]').textContent=n?`× ${n}`:"";
+  card.querySelector('[data-role=meta]').textContent=`${fmt(s.rate*prodMult())} Faith/s each${n?` · ${fmt(n*s.rate*prodMult())}/s total`:""}`;
+  const b=card.querySelector("button");b.innerHTML=`Build<small>${fmt(c)} Faith</small>`;b.disabled=S.faith<c;}
+ // upgrades / edicts
+ for(const u of UPGRADES){const card=$("#up-"+u.id);if(!card)continue;const b=card.querySelector("button");
+  if(S.upgrades[u.id]){b.textContent="Kept";b.disabled=true;card.classList.add("locked");}
+  else{b.innerHTML=`Take<small>${fmt(u.cost)} ${u.cur==="faith"?"Faith":"Favor"}</small>`;
+   b.disabled=(u.cur==="faith"?S.faith:S.favor)<u.cost;}}
+ for(const e of EDICTS){const card=$("#ed-"+e.id);if(!card)continue;const b=card.querySelector("button");
+  if(S.edicts[e.id]){b.textContent="Decreed";b.disabled=true;card.classList.add("locked");}
+  else{b.innerHTML=`Decree<small>${e.cost} Essence</small>`;b.disabled=S.essence<e.cost;}}
+ // ascend
+ const am=$("#ascend-meta"),ab=$("#btn-ascend");
+ if(am){am.textContent=`This age: ${fmt(S.totalRun)} Faith offered · Ascending now yields ${gain} Essence`;
+  ab.innerHTML=`Ascend<small>+${gain} Essence</small>`;ab.disabled=gain<1;}
+}
+
+/* ---------- actions ---------- */
+function doMiracle(g){const p=Math.max(prod(),1);
+ switch(g.id){
+  case "hestia":S.buffs.push({mult:2,until:Date.now()+60000,label:"Warm Hearth"});break;
+  case "demeter":gainFaith(p*900);break;
+  case "hermes":S.buffs.push({mult:3,until:Date.now()+45000,label:"Swift Roads"});break;
+  case "athena":S.favor+=25;gainFaith(p*600);break;
+  case "apollo":S.buffs.push({mult:5,until:Date.now()+30000,label:"Solar Flare"});break;
+  case "zeus":gainFaith(p*1800);S.favor+=20;break;}
+ chronicle(`${g.name} answers: ${g.miracle.name}.`);toast(`${g.icon} ${g.miracle.name}`);}
+document.addEventListener("click",e=>{
+ const b=e.target.closest("[data-act]");if(!b||b.disabled)return;
+ const act=b.dataset.act,id=b.dataset.id;
+ if(act==="shrine"){const s=SHRINES.find(x=>x.id===id),c=shrineCost(s);
+  if(S.faith>=c){S.faith-=c;S.shrines[id]=(S.shrines[id]||0)+1;
+   if(S.shrines[id]===1)chronicle(`The first ${s.name} is raised.`);}}
+ else if(act==="unlock"){const g=GODS.find(x=>x.id===id);
+  if(S.faith>=g.unlock){S.faith-=g.unlock;S.gods[id]={unlocked:true,devotion:0};
+   chronicle(`${g.name} takes the seat of ${g.domain}.`);toast(`${g.icon} ${g.name} has come`);}}
+ else if(act==="devotion"){const g=GODS.find(x=>x.id===id),c=devotionCost(g);
+  if(S.favor>=c){S.favor-=c;S.gods[id].devotion++;
+   chronicle(`Devotion to ${g.name} deepens (${S.gods[id].devotion}).`);}}
+ else if(act==="miracle"){const g=GODS.find(x=>x.id===id),c=miracleCost(g);
+  if(S.favor>=c&&(S.miracleReady[id]||0)<=Date.now()){S.favor-=c;
+   S.miracleReady[id]=Date.now()+miracleCd(g)*1000;doMiracle(g);}}
+ else if(act==="upgrade"){const u=UPGRADES.find(x=>x.id===id);
+  const bal=u.cur==="faith"?"faith":"favor";
+  if(S[bal]>=u.cost){S[bal]-=u.cost;S.upgrades[id]=true;chronicle(`${u.name} — ${u.desc}.`);}}
+ else if(act==="edict"){const ed=EDICTS.find(x=>x.id===id);
+  if(S.essence>=ed.cost){S.essence-=ed.cost;S.edicts[id]=true;chronicle(`Edict decreed: ${ed.name}.`);}}
+ else if(act==="ascend"){const gain=prestigeGain();if(gain>=1)confirmAscend(gain);return;}
+ save();update();
+});
+$("#altar").addEventListener("click",e=>{
+ const v=clickValue();gainFaith(v);
+ const f=document.createElement("div");f.className="float";f.textContent="+"+fmt(v);
+ const wrap=$("#altarwrap").getBoundingClientRect();
+ f.style.left=((e.clientX||wrap.left+wrap.width/2)-wrap.left-14)+"px";
+ f.style.top=((e.clientY||wrap.top+70)-wrap.top-10)+"px";
+ $("#altarwrap").appendChild(f);setTimeout(()=>f.remove(),1000);update();});
+document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{
+ document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+ document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("on",p.id==="panel-"+b.dataset.tab));
+ $("#main").scrollTop=0;update();}));
+
+/* ---------- modal / save tools ---------- */
+function modal(html){$("#modalbox").innerHTML=html;$("#modal").classList.add("on");}
+function closeModal(){$("#modal").classList.remove("on");}
+$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal();});
+function confirmAscend(gain){modal(`<h2>Ascend?</h2>
+ <p>This age ends. You keep <b>${gain} Essence</b>, your Edicts and the Chronicle.<br>
+ Faith, shrines, gods, devotion and upgrades begin again — faster.</p>
+ <button class="btn" id="m-yes" style="margin:6px">Ascend · +${gain} Essence</button>
+ <button class="btn ghost" id="m-no" style="margin:6px">Not yet</button>`);
+ $("#m-no").onclick=closeModal;
+ $("#m-yes").onclick=()=>{S.essence+=gain;S.essenceTotal+=gain;S.ascensions++;
+  const keep={essence:S.essence,essenceTotal:S.essenceTotal,edicts:S.edicts,totalAll:S.totalAll,
+   ascensions:S.ascensions,chronicle:S.chronicle};
+  S=Object.assign(fresh(),keep);
+  chronicle(`Ascension ${S.ascensions}. The flame is relit, and it remembers.`);
+  closeModal();save();update();toast("☀ A new age dawns");};}
+$("#btn-export").addEventListener("click",()=>{
+ const code=btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+ modal(`<h2>Export save</h2><p>Copy this code somewhere safe.</p>
+ <textarea readonly onclick="this.select()">${code}</textarea>
+ <p><button class="btn" onclick="document.querySelector('#modal').classList.remove('on')">Done</button></p>`);});
+$("#btn-import").addEventListener("click",()=>{
+ modal(`<h2>Import save</h2><p>Paste a save code. This replaces the current legend.</p>
+ <textarea id="imp"></textarea>
+ <p><button class="btn" id="m-imp">Import</button>
+ <button class="btn ghost" onclick="document.querySelector('#modal').classList.remove('on')">Cancel</button></p>`);
+ $("#m-imp").onclick=()=>{try{const p=JSON.parse(decodeURIComponent(escape(atob($("#imp").value.trim()))));
+   if(p.v!==1)throw 0;S=Object.assign(fresh(),p);save();closeModal();renderChronicle();update();
+   toast("Legend restored");}catch(e){toast("That code did not parse");}};});
+$("#btn-reset").addEventListener("click",()=>{
+ modal(`<h2>Forget this legend?</h2><p>Everything resets — Essence and Edicts too. No undo.</p>
+ <button class="btn" id="m-reset" style="margin:6px">Reset all</button>
+ <button class="btn ghost" onclick="document.querySelector('#modal').classList.remove('on')" style="margin:6px">Keep it</button>`);
+ $("#m-reset").onclick=()=>{S=fresh();save();closeModal();renderChronicle();update();toast("A single flame is lit");};});
+
+/* ---------- offline + loop ---------- */
+function offlineGains(){
+ const elapsed=(Date.now()-(S.lastSeen||Date.now()))/1000;
+ if(elapsed<120)return;
+ const cap=(S.edicts.flame?12:8)*3600,rate=S.edicts.flame?.75:.5;
+ const t=Math.min(elapsed,cap),p=prod(),fr=favorRate();
+ const faithGain=p*t*rate,favorGain=fr*t*rate;
+ if(faithGain<1&&favorGain<1)return;
+ gainFaith(faithGain);S.favor+=favorGain;
+ const hrs=(elapsed/3600).toFixed(1);
+ modal(`<h2>While you were away</h2>
+ <p>The shrines kept their hours for <b>${hrs}h</b>${elapsed>cap?` (counted up to the ${cap/3600}h cap)`:""}
+ at ${Math.round(rate*100)}%.</p>
+ <p style="font-size:19px">+${fmt(faithGain)} Faith<br>+${fmt(favorGain)} Favor</p>
+ <button class="btn" onclick="document.querySelector('#modal').classList.remove('on')">Receive</button>`);
+ chronicle(`The village kept the fires for ${hrs}h. +${fmt(faithGain)} Faith.`);}
+buildGods();buildShrines();buildUpgrades();buildAscend();renderChronicle();
+offlineGains();update();
+let lastTick=Date.now();
+setInterval(()=>{const now=Date.now(),dt=Math.min((now-lastTick)/1000,5);lastTick=now;
+ gainFaith(prod()*dt);S.favor+=favorRate()*dt;update();},200);
+setInterval(save,5000);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)save();});
+window.addEventListener("beforeunload",save);
+window.__pantheon={get S(){return S},prod,favorRate,clickValue,prestigeGain,save};
+</script>
+</body>
+</html>
