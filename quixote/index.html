@@ -17,27 +17,55 @@ h1{font-size:19px;margin:0;letter-spacing:.04em;text-shadow:0 2px 4px #000}h1 sm
 #dlg.on{display:block}#who{color:#ffd75e;font-size:13px;letter-spacing:.08em;text-transform:uppercase}#txt{font-size:16px;line-height:1.45;margin:5px 0 10px}
 .choices{display:flex;flex-wrap:wrap;gap:8px}button{font:inherit;font-size:14px;min-height:48px;padding:10px 14px;border-radius:9px;border:1px solid #c9a44c;background:#4a3312;color:#f3e5c3;cursor:pointer}button:active{background:#7a5518}
 #toast{position:fixed;top:18%;left:50%;transform:translateX(-50%);background:#000c;border:1px solid #ffd75e;color:#ffd75e;padding:10px 16px;border-radius:10px;font-size:15px;display:none;text-align:center;max-width:88vw;z-index:6}
+#obj{color:#ffd75e;font-style:normal}
+#mapBtn{position:fixed;right:10px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:7;min-height:48px;background:#2b1d0ee8}
+#map{position:fixed;inset:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));z-index:9;display:none;background:linear-gradient(#e8d5a8,#d9bd8a);color:#3a2410;border:3px solid #7a5518;border-radius:14px;padding:14px;box-shadow:0 12px 40px #000c}
+#map.on{display:block}#map h2{margin:0;text-align:center;letter-spacing:.22em;font-size:22px}
+#mapSub{text-align:center;font-style:italic;font-size:13px;margin:2px 0 8px}
+#mapBox{position:relative;height:calc(100% - 118px);border:1px solid #a8842c;border-radius:10px;background:radial-gradient(circle at 50% 40%,#f0dfb2,#dec493)}
+.mapDot{position:absolute;transform:translate(-50%,-50%);min-height:40px;padding:4px 6px;font-size:10.5px;line-height:1.15;background:#f6ecd2e8;color:#3a2410;border:1.5px solid #7a5518;border-radius:9px;white-space:nowrap}
+.mapDot b{display:block;font-size:13px}
+#mapClose{display:block;margin:10px auto 0;background:#4a3312}
 </style></head><body>
 <div id="game"><canvas id="c"></canvas></div>
-<div class="hud"><h1>DON QUIXOTE<small>La Mancha, 1605 · after Cervantes (public domain)</small></h1>
+<div class="hud"><h1>DON QUIXOTE<small>La Mancha, 1605 · after Cervantes (public domain)</small><small id="obj">⚔ Ride east to the venta inn</small></h1>
 <div class="meters">Glory<div class="bar" id="glory"><i style="width:10%"></i></div>Sanity<div class="bar" id="sanity"><i style="width:70%"></i></div></div></div>
 <div id="party"><div class="port"><div class="face"></div>Quixote<br>Knight</div><div class="port"><div class="face sancho"></div>Sancho<br>Squire</div></div>
-<div id="hint">Tap ground to walk.<br>Tap inn, Sancho, or the giant.</div>
+<div id="hint">Tap ground to ride.<br>Tap a place, or open the map.</div>
+<button id="mapBtn">🗺 MAP</button>
+<div id="map"><h2>LA MANCHA</h2><div id="mapSub">Tap a place — Rocinante knows the road.</div><div id="mapBox"></div><button id="mapClose">Close map</button></div>
 <div id="dlg"><div id="who"></div><div id="txt"></div><div class="choices" id="ch"></div></div>
 <div id="toast"></div>
 <script>
+
 const cv=document.getElementById('c'),x=cv.getContext('2d');let W,H,DPR;
-function rs(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;x.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',rs);rs();
-const TW=64,TH=32;
-const iso=(gx,gy)=>[W/2-42+(gx-gy)*TW/2, H*0.24+(gx+gy)*TH/2];
-const uniso=(sx,sy)=>{const a=(sx-(W/2-42))/(TW/2),b=(sy-H*0.24)/(TH/2);return[(a+b)/2,(b-a)/2]};
-let t=0,glory=10,sanity=70,quest=0,charging=0,down=0;
-const hero={gx:6,gy:6,tx:6,ty:6,dir:1,walk:0};
-const sancho={gx:5.1,gy:6.9,dir:1,walk:0};
-const spots=[{id:'inn',gx:2.2,gy:2.4,r:1.6},{id:'windmill',gx:8.6,gy:1.8,r:1.7},{id:'sancho',gx:0,gy:0,r:1}];
-let marker=null;
-function toast(s){const e=document.getElementById('toast');e.textContent=s;e.style.display='block';setTimeout(()=>e.style.display='none',2600)}
+function rs(){DPR=Math.min(devicePixelRatio||1,1.75);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;x.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',rs);rs();
+const TW=64,TH=32,WORLD=46;
+let t=0,glory=10,sanity=70,quest=0,charging=0,down=0,sheepScatter=0,pending=null,marker=null,locName='';
+const hero={gx:12.3,gy:28,tx:12.3,ty:28,dir:1,walk:0};
+const sancho={gx:11.4,gy:28.8,dir:1,walk:0};
+const cam={gx:hero.gx,gy:hero.gy};
+const iso=(gx,gy)=>[W/2+((gx-cam.gx)-(gy-cam.gy))*TW/2,H*0.52+((gx-cam.gx)+(gy-cam.gy))*TH/2];
+const uniso=(sx,sy)=>{const a=(sx-W/2)/(TW/2),b=(sy-H*0.52)/(TH/2);return[cam.gx+(a+b)/2,cam.gy+(b-a)/2]};
+const PLACES=[
+ {id:'village',icon:'🏠',name:'Argamasilla',sub:'home village',gx:7,gy:35,r:3.4},
+ {id:'inn',icon:'🍷',name:'Venta Inn',sub:'the vigil',gx:14,gy:26,r:2.6},
+ {id:'puerto',icon:'🏘',name:'Puerto Lápice',sub:'crossroads town',gx:20,gy:31,r:3.2},
+ {id:'mambrino',icon:'🪖',name:'Mambrino Road',sub:'a barber passes',gx:23,gy:22,r:2.2},
+ {id:'windmill',icon:'⚔',name:'Windmill Hill',sub:'thirty giants',gx:26,gy:14,r:2.8},
+ {id:'sheep',icon:'🐑',name:'Sheep Plain',sub:'two armies',gx:30,gy:27,r:3.4},
+ {id:'sierra',icon:'⛰',name:'Sierra Morena',sub:'penance & Cardenio',gx:7,gy:9,r:3.6},
+ {id:'river',icon:'🌊',name:'Fulling Mills',sub:'the dreadful noise',gx:36,gy:18,r:3},
+ {id:'toboso',icon:'🌹',name:'El Toboso',sub:'Dulcinea',gx:36,gy:35,r:3.4},
+ {id:'castle',icon:'🏰',name:'Ducal Castle',sub:'Barataria',gx:40,gy:8,r:3.2}];
+const ROADS=[[[7,35],[10.5,30],[14,26],[17,28.5],[20,31],[25,29.5],[30,27],[33,31],[36,35]],
+ [[14,26],[18.5,24],[23,22],[24.5,18],[26,14],[31,15.5],[36,18],[38.5,13],[40,8]],
+ [[7,35],[6,26],[6.5,17],[7,9]],[[20,31],[21.5,26.5],[23,22]],[[7,9],[14,12],[20,13],[26,14]]];
+const visited=new Set();
+function toast(s){const e=document.getElementById('toast');e.textContent=s;e.style.display='block';clearTimeout(toast._h);toast._h=setTimeout(()=>e.style.display='none',2800)}
 function meters(){document.querySelector('#glory i').style.width=glory+'%';document.querySelector('#sanity i').style.width=sanity+'%'}
+function fx(g,s,msg){glory=Math.max(0,Math.min(100,glory+g));sanity=Math.max(0,Math.min(100,sanity+s));meters();if(msg)toast(msg)}
+function objective(s){document.getElementById('obj').textContent='⚔ '+s}
 function dlg(who,txt,choices){document.getElementById('who').textContent=who;document.getElementById('txt').textContent=txt;const c=document.getElementById('ch');c.innerHTML='';
  choices.forEach(([label,fn])=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{closeDlg();fn&&fn()};c.appendChild(b)});
  document.getElementById('dlg').classList.add('on')}
@@ -54,8 +82,8 @@ function tree(gx,gy,s){const[sx,sy]=iso(gx,gy);shadow(sx,sy,26*s);
  x.lineWidth=5*s;[[-24,-58],[22,-60],[0,-70],[-12,-66],[14,-68]].forEach(([dx,dy])=>{x.beginPath();x.moveTo(sx,sy-38*s);x.quadraticCurveTo(sx+dx*.5*s,sy-50*s,sx+dx*s,sy+dy*s);x.stroke()});
  const blobs=[[0,-78,34],[-28,-62,25],[28,-64,26],[-14,-52,23],[16,-50,22],[0,-62,29]];
  blobs.forEach(([dx,dy,r],i)=>{ell(sx+dx*s,sy+dy*s,r*s,r*.78*s,grad(sx+dx*s,sy+dy*s,r*s,i%2?'#8fae57':'#7c9c4a','#2f4a1c'))});
- for(let i=0;i<30;i++){const a=R(gx*91+gy*57+i)*6.28,d=R(i*3+gx)*34*s;ell(sx+Math.cos(a)*d,sy-64*s+Math.sin(a)*d*.62,2.4*s,1.6*s,i%5?'#a9c46e':'#6e8a44')}
- for(let i=0;i<10;i++)ell(sx+(R(i+gx*7)-.5)*56*s,sy-(48+R(i*2+gy)*34)*s,2*s,2.6*s,'#45452a')}
+ for(let i=0;i<12;i++){const a=R(gx*91+gy*57+i)*6.28,d=R(i*3+gx)*34*s;ell(sx+Math.cos(a)*d,sy-64*s+Math.sin(a)*d*.62,2.4*s,1.6*s,i%5?'#a9c46e':'#6e8a44')}
+ for(let i=0;i<5;i++)ell(sx+(R(i+gx*7)-.5)*56*s,sy-(48+R(i*2+gy)*34)*s,2*s,2.6*s,'#45452a')}
 function roofTiles(pts,base,dark){poly(pts,base);x.save();x.beginPath();x.moveTo(pts[0][0],pts[0][1]);pts.slice(1).forEach(p=>x.lineTo(p[0],p[1]));x.closePath();x.clip();
  x.strokeStyle=dark;x.lineWidth=1.6;const minY=Math.min(...pts.map(p=>p[1])),maxY=Math.max(...pts.map(p=>p[1])),minX=Math.min(...pts.map(p=>p[0])),maxX=Math.max(...pts.map(p=>p[0]));
  for(let yy=minY+6;yy<maxY+8;yy+=9){x.beginPath();for(let xx=minX;xx<maxX;xx+=13){x.arc(xx+6,yy,6.5,0,Math.PI)}x.stroke()}
@@ -64,7 +92,7 @@ function roofTiles(pts,base,dark){poly(pts,base);x.save();x.beginPath();x.moveTo
 function barrel(sx,sy,s){shadow(sx,sy,15*s);ell(sx,sy-22*s,13*s,5*s,'#9a6c3c');x.fillStyle=grad(sx,sy-12*s,18*s,'#b5854e','#6e4a24');x.beginPath();x.moveTo(sx-13*s,sy-22*s);x.quadraticCurveTo(sx-17*s,sy-10*s,sx-12*s,sy);x.lineTo(sx+12*s,sy);x.quadraticCurveTo(sx+17*s,sy-10*s,sx+13*s,sy-22*s);x.fill();
  x.strokeStyle='#3d2c17';x.lineWidth=2*s;[-19,-11,-3].forEach(dy=>{x.beginPath();x.ellipse(sx,sy+dy*s,14.5*s,4*s,0,0,Math.PI);x.stroke()});
  x.strokeStyle='#7a551866';x.lineWidth=1.4*s;[-8,0,8].forEach(dx=>ln(sx+dx*s,sy-22*s,sx+dx*s,sy,'#7a551866',1.4*s))}
-function inn(){const[sx,sy]=iso(2.2,2.4);shadow(sx,sy+14,138);
+function inn(){const[sx,sy]=iso(14,26);shadow(sx,sy+14,138);
  // walls with warm plaster gradient + stone base
  let g=x.createLinearGradient(sx-110,sy-80,sx,sy+80);g.addColorStop(0,'#f2e2ba');g.addColorStop(1,'#d9bd8a');
  poly([[sx-110,sy-30],[sx,sy-86],[sx,sy+22],[sx-110,sy+78]],g);
@@ -120,7 +148,7 @@ function inn(){const[sx,sy]=iso(2.2,2.4);shadow(sx,sy+14,138);
  // fence foreground
  x.strokeStyle='#6b4a2a';x.lineWidth=3.4;ln(sx-150,sy+96,sx-34,sy+128,'#6b4a2a',3.4);ln(sx-150,sy+108,sx-34,sy+140,'#6b4a2a',3);
  for(let i=0;i<5;i++){const px=sx-150+i*29,py=sy+96+i*8;ln(px,py-14,px,py+16,'#5a3d1e',4.5)}}
-function windmill(){const[sx,sy]=iso(8.6,1.8);shadow(sx,sy+16,92);
+function windmill(){const[sx,sy]=iso(26,14);shadow(sx,sy+16,92);
  const g=x.createLinearGradient(sx-48,sy,sx+48,sy);g.addColorStop(0,'#8f7f62');g.addColorStop(.38,'#e9dcba');g.addColorStop(.62,'#f4ead0');g.addColorStop(1,'#93835f');
  poly([[sx-48,sy+56],[sx-31,sy-118],[sx+31,sy-118],[sx+48,sy+56]],g);
  x.save();x.beginPath();x.moveTo(sx-48,sy+56);x.lineTo(sx-31,sy-118);x.lineTo(sx+31,sy-118);x.lineTo(sx+48,sy+56);x.closePath();x.clip();
@@ -246,113 +274,284 @@ function sanchoSpr(sx,sy,dir,walk){shadow(sx,sy,27);x.save();x.translate(sx,sy);
 function cloud(sx,sy,s,a){x.fillStyle='rgba(255,250,238,'+a+')';
  [[0,0,46],[-38,8,32],[38,9,34],[-14,-13,30],[18,-11,27]].forEach(([dx,dy,r])=>ell(sx+dx*s,sy+dy*s,r*s,r*.42*s,'rgba(255,250,238,'+a+')'));
  ell(sx,sy+13*s,52*s,13*s,'rgba(210,190,160,'+(a*.55)+')')}
-function ground(){
- // sky handled in draw(); distant sierra + far windmills
- const sunX=W*0.84,sunY=H*0.10;
- const sg=x.createRadialGradient(sunX,sunY,4,sunX,sunY,150);
- sg.addColorStop(0,'rgba(255,244,190,.95)');sg.addColorStop(.25,'rgba(255,220,130,.55)');sg.addColorStop(1,'rgba(255,220,130,0)');
- x.fillStyle=sg;x.fillRect(sunX-160,sunY-160,320,320);
- ell(sunX,sunY,30,30,'#fff3c4');ell(sunX,sunY,24,24,'#ffe98a');
- cloud(((t*7)%(W+420))-210,H*0.09,1,.85);cloud(W-((t*5+300)%(W+460))+230,H*0.17,.72,.7);cloud(((t*4+520)%(W+380))-190,H*0.05,.55,.6);
- // birds
+
+function house(gx,gy,s,wall,roof,label){const[sx,sy]=iso(gx,gy);shadow(sx,sy+8*s,62*s);
+ let g=x.createLinearGradient(sx-52*s,sy-40*s,sx,sy+40*s);g.addColorStop(0,wall);g.addColorStop(1,'#b8945e');
+ poly([[sx-52*s,sy-14*s],[sx,sy-42*s],[sx,sy+12*s],[sx-52*s,sy+40*s]],g);
+ g=x.createLinearGradient(sx,sy-40*s,sx+52*s,sy+40*s);g.addColorStop(0,'#e2c491');g.addColorStop(1,'#9a7a4a');
+ poly([[sx,sy-42*s],[sx+52*s,sy-14*s],[sx+52*s,sy+40*s],[sx,sy+12*s]],g);
+ roofTiles([[sx-60*s,sy-16*s],[sx,sy-62*s],[sx,sy-42*s],[sx-52*s,sy-14*s]],roof,'#5e2a16');
+ roofTiles([[sx,sy-62*s],[sx+60*s,sy-16*s],[sx+52*s,sy-14*s],[sx,sy-42*s]],roof,'#5e2a16');
+ x.fillStyle='#3a2410';x.fillRect(sx-8*s,sy+8*s,16*s,31*s);
+ x.fillStyle='#ffe9a8';x.fillRect(sx-36*s,sy+2*s,13*s,15*s);x.fillRect(sx+24*s,sy+2*s,13*s,15*s);
+ x.strokeStyle='#5a3d1e';x.lineWidth=2*s;x.strokeRect(sx-36*s,sy+2*s,13*s,15*s);x.strokeRect(sx+24*s,sy+2*s,13*s,15*s);
+ if(label){x.fillStyle='#f6ecd2';x.fillRect(sx-30*s,sy-12*s,60*s,14*s);x.strokeStyle='#7a5518';x.strokeRect(sx-30*s,sy-12*s,60*s,14*s);
+  x.fillStyle='#7a2d18';x.font='bold '+(9*s)+'px Georgia';x.textAlign='center';x.fillText(label,sx,sy-1*s)}}
+function church(gx,gy){const[sx,sy]=iso(gx,gy);shadow(sx,sy+10,80);
+ house(gx,gy,1.15,'#e8dcc0','#7a4a5e');
+ x.fillStyle='#d9c9a2';x.fillRect(sx+34,sy-118,34,128);x.strokeStyle='#8a7658';x.lineWidth=2;x.strokeRect(sx+34,sy-118,34,128);
+ x.fillStyle='#2c3e50';x.fillRect(sx+44,sy-104,14,24);x.fillStyle='#ffe9a8';x.fillRect(sx+47,sy-100,8,16);
+ poly([[sx+30,sy-118],[sx+51,sy-148],[sx+72,sy-118]],'#5e3a4a');
+ ln(sx+51,sy-162,sx+51,sy-146,'#c9a44c',3.4);ln(sx+44,sy-156,sx+58,sy-156,'#c9a44c',3)}
+function castle(gx,gy){const[sx,sy]=iso(gx,gy);shadow(sx,sy+18,150);
+ x.fillStyle='#a89a80';x.fillRect(sx-86,sy-70,172,104);
+ x.fillStyle='#8f8268';x.fillRect(sx+20,sy-70,66,104);
+ x.strokeStyle='#6b5f48';x.lineWidth=1.6;
+ for(let yy=sy-58;yy<sy+30;yy+=15)ln(sx-86,yy,sx+86,yy,'#6b5f4877',1.6);
+ for(let i=0;i<9;i++){x.fillStyle='#b8ab90';x.fillRect(sx-86+i*20,sy-84,13,16)}
+ [[-104,-128],[72,-128],[-18,-158]].forEach(([dx,top],i)=>{
+  const g=x.createLinearGradient(sx+dx,sy,sx+dx+44,sy);g.addColorStop(0,'#8f8268');g.addColorStop(.5,'#cfc2a4');g.addColorStop(1,'#7d7057');
+  x.fillStyle=g;x.fillRect(sx+dx,sy+top,44,sy+34-(sy+top));
+  for(let k=0;k<3;k++){x.fillStyle='#b8ab90';x.fillRect(sx+dx+k*16,sy+top-13,11,14)}
+  poly([[sx+dx-5,sy+top-12],[sx+dx+22,sy+top-52],[sx+dx+49,sy+top-12]],i===1?'#7a2d3a':'#5e4a6e');
+  const fl=Math.sin(t*6+i*2)*4;poly([[sx+dx+22,sy+top-52],[sx+dx+48,sy+top-46+fl],[sx+dx+22,sy+top-39]],'#c9a44c');
+  x.fillStyle='#ffe9a8';x.fillRect(sx+dx+16,sy+top+26,12,18)});
+ x.fillStyle='#2c1c0c';x.beginPath();x.moveTo(sx-17,sy+34);x.lineTo(sx-17,sy-6);x.quadraticCurveTo(sx,sy-22,sx+17,sy-6);x.lineTo(sx+17,sy+34);x.closePath();x.fill();
+ x.strokeStyle='#57452c';x.lineWidth=3;x.beginPath();x.moveTo(sx-86,sy+34);x.lineTo(sx+86,sy+34);x.stroke()}
+function mountain(gx,gy,s,seed){const[sx,sy]=iso(gx,gy);shadow(sx,sy+6,80*s);
+ poly([[sx-86*s,sy+8*s],[sx-18*s,sy-118*s],[sx+30*s,sy+8*s]],'#7d7057');
+ poly([[sx-18*s,sy-118*s],[sx+66*s,sy-72*s],[sx+92*s,sy+8*s],[sx+30*s,sy+8*s]],'#5f5540');
+ poly([[sx-86*s,sy+8*s],[sx-44*s,sy-62*s],[sx-18*s,sy-118*s],[sx-2*s,sy-40*s],[sx+8*s,sy+8*s]],'#94866a');
+ poly([[sx-34*s,sy-92*s],[sx-18*s,sy-118*s],[sx-3*s,sy-90*s],[sx-12*s,sy-80*s],[sx-20*s,sy-88*s],[sx-27*s,sy-79*s]],'#f4ead0');
+ for(let i=0;i<16;i++){const px=sx+(R(seed+i*7)-.5)*130*s,py=sy-R(i*11+seed)*70*s;
+  poly([[px-7*s,py],[px,py-20*s],[px+7*s,py]],i%2?'#3d5230':'#2f4426')}}
+function millMini(gx,gy,s,ph){const[sx,sy]=iso(gx,gy);shadow(sx,sy+8*s,48*s);
+ const g=x.createLinearGradient(sx-26*s,sy,sx+26*s,sy);g.addColorStop(0,'#9a8a6a');g.addColorStop(.5,'#f0e2c0');g.addColorStop(1,'#8a7a5c');
+ poly([[sx-26*s,sy+30*s],[sx-17*s,sy-64*s],[sx+17*s,sy-64*s],[sx+26*s,sy+30*s]],g);
+ roofTiles([[sx-22*s,sy-60*s],[sx,sy-86*s],[sx+22*s,sy-60*s]],'#8a4526','#5e2a16');
+ x.fillStyle='#3a2410';x.fillRect(sx-6*s,sy+8*s,12*s,22*s);
+ const cx=sx,cy=sy-66*s,a=t*0.35+ph;
+ for(let i=0;i<4;i++){const th=a+i*Math.PI/2,ex=cx+Math.cos(th)*58*s,ey=cy+Math.sin(th)*58*s;
+  const px=Math.cos(th+Math.PI/2)*11*s,py=Math.sin(th+Math.PI/2)*11*s;
+  poly([[cx,cy],[ex,ey],[ex+px,ey+py]],'#e8dcbc');ln(cx,cy,ex,ey,'#4c3418',3.4*s)}
+ ell(cx,cy,6*s,6*s,'#5a4632')}
+function sheepOne(sx,sy,s,seed){const bob=Math.sin(t*2+seed*9)*1.4,sc=sheepScatter>0?Math.sin(seed*40)*sheepScatter*0.5:0;
+ x.save();x.translate(sx+sc,sy+bob*.3);x.scale(s,s);
+ x.strokeStyle='#5a4632';x.lineWidth=2.6;ln(-9,-8,-9,0,'#5a4632',2.6);ln(8,-8,8,0,'#5a4632',2.6);
+ for(let i=0;i<9;i++)ell(-13+(i%5)*7,-16-((i/5)|0)*8,8,7,i%2?'#f6f0dc':'#e6dcc2');
+ ell(17,-13+bob,6,5,'#4c3a26');ell(21,-15+bob,2.6,2,'#33220e');ell(15,-18+bob,3,2,'#6b5138',.5);
+ x.restore()}
+function flock(){for(let i=0;i<20;i++){const gx=28.2+R(i*13)*4.2,gy=24.6+R(i*17)*4.6;const[sx,sy]=iso(gx,gy);
+ if(sx>-70&&sx<W+70&&sy>-70&&sy<H+70)sheepOne(sx,sy,.85+R(i*3)*.4,i)}}
+function barber(){const[sx,sy]=iso(23.7,21.2);shadow(sx,sy,22);
+ x.save();x.translate(sx,sy);x.lineCap='round';
+ x.strokeStyle='#453521';x.lineWidth=8;ln(-6,-24,-8,-2,'#453521',8);ln(6,-24,9,-2,'#453521',8);
+ ell(0,-40,18,21,grad(-5,-50,25,'#9a7a52','#5f4a2c'));
+ x.fillStyle='#7a2d3a';x.fillRect(-15,-34,30,6);
+ x.strokeStyle='#8a6a42';x.lineWidth=7;ln(-14,-54,-24,-38,'#8a6a42',7);ln(14,-54,23,-42,'#8a6a42',7);
+ ell(0,-68,11.5,12,'#e0aa7a');x.fillStyle='#33220e';x.beginPath();x.arc(0,-62,8,0,Math.PI);x.fill();
+ ell(0,-79,17,7,grad(-5,-84,18,'#fff3c4','#a8842c'));x.fillStyle='#c9a44c';x.fillRect(-17,-81,34,4);
+ ell(-6,-82,7,2.6,'#ffffffcc',-.25);
+ x.strokeStyle='#6e4a24';x.lineWidth=3.4;ln(23,-42,30,-4,'#6e4a24',3.4);
+ x.restore()}
+function waterwheel(){const[sx,sy]=iso(37.4,16.6);shadow(sx,sy+14,56);
+ house(38.2,15.4,.85,'#e2c491','#6e4a3a','FULLING');
+ x.save();x.translate(sx,sy-16);x.strokeStyle='#5a3d1e';x.lineWidth=6;
+ x.beginPath();x.arc(0,0,34,0,7);x.stroke();x.lineWidth=4;x.beginPath();x.arc(0,0,22,0,7);x.stroke();
+ for(let i=0;i<8;i++){const a=t*0.9+i*Math.PI/4;ln(0,0,Math.cos(a)*34,Math.sin(a)*34,'#6e4a24',4.4);
+  x.save();x.translate(Math.cos(a)*34,Math.sin(a)*34);x.rotate(a);x.fillStyle='#8a6238';x.fillRect(-4,-11,8,22);x.restore()}
+ ell(0,0,7,7,'#33220e');x.restore();
+ for(let i=0;i<12;i++)ell(sx-38+R(i*7)*76,sy+22+Math.sin(t*3+i)*3,5,2.4,'#cfe4f2aa')}
+function signpost(gx,gy,txt){const[sx,sy]=iso(gx,gy);ln(sx,sy,sx,sy-46,'#4c3418',4.4);
+ x.save();x.translate(sx,sy-46);x.rotate(-.04);x.fillStyle='#8a6238';x.fillRect(-4,-9,64,17);
+ poly([[60,-9],[72,0],[60,8]],'#8a6238');x.fillStyle='#f6ecd2';x.font='bold 9.5px Georgia';x.textAlign='left';x.fillText(txt,2,3);x.restore()}
+const TREES=[];for(let i=0;i<110;i++){const gx=1+R(i*31)*44,gy=1+R(i*47)*44;
+ if(PLACES.some(p=>Math.hypot(gx-p.gx,gy-p.gy)<4.6))continue;TREES.push([gx,gy,.5+R(i*7)*.45])}
+
+function skyGround(){
+ const bg=x.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#7fb0d4');bg.addColorStop(.3,'#c9c493');bg.addColorStop(.52,'#e3c07e');bg.addColorStop(1,'#8a6530');
+ x.fillStyle=bg;x.fillRect(0,0,W,H);
+ const sunX=W*0.84,sunY=H*0.09,sg=x.createRadialGradient(sunX,sunY,4,sunX,sunY,150);
+ sg.addColorStop(0,'rgba(255,244,190,.95)');sg.addColorStop(.25,'rgba(255,220,130,.5)');sg.addColorStop(1,'rgba(255,220,130,0)');
+ x.fillStyle=sg;x.fillRect(sunX-160,sunY-160,320,320);ell(sunX,sunY,25,25,'#ffe98a');
+ cloud(((t*7)%(W+420))-210,H*0.08,1,.85);cloud(W-((t*5+300)%(W+460))+230,H*0.16,.72,.7);cloud(((t*4+520)%(W+380))-190,H*0.045,.55,.6);
  x.strokeStyle='#4a3a28aa';x.lineWidth=2;
- for(let i=0;i<5;i++){const bx=((t*(14+i*2)+i*170)%(W+160))-80,by=H*0.12+Math.sin(t*2+i)*8+i*13,f=Math.sin(t*9+i*2)*4;
+ for(let i=0;i<5;i++){const bx=((t*(14+i*2)+i*170)%(W+160))-80,by=H*0.11+Math.sin(t*2+i)*8+i*13,f=Math.sin(t*9+i*2)*4;
   x.beginPath();x.moveTo(bx-8,by+f);x.quadraticCurveTo(bx-3,by-3,bx,by);x.quadraticCurveTo(bx+3,by-3,bx+8,by+f);x.stroke()}
- // layered hills
- poly([[-500,H*0.34],[-80,H*0.20],[W*0.28,H*0.30],[W*0.52,H*0.19],[W*0.78,H*0.29],[W+500,H*0.21],[W+500,H*0.44],[-500,H*0.44]],'#b08a58');
- poly([[-500,H*0.38],[W*0.12,H*0.26],[W*0.42,H*0.35],[W*0.66,H*0.25],[W+500,H*0.34],[W+500,H*0.46],[-500,H*0.46]],'#9a7440');
- for(let i=0;i<90;i++)ell(R(i*7)*W,H*0.24+R(i*11)*H*0.17,3+R(i)*7,2+R(i*3)*3,'#7d5c2e55');
- // far windmill silhouettes on ridge
- [[W*0.16,H*0.265,.5],[W*0.60,H*0.245,.38]].forEach(([mx,my,ms],mi)=>{
-  x.fillStyle='#8a6f4a99';poly([[mx-13*ms*2,my],[mx-8*ms*2,my-52*ms*2],[mx+8*ms*2,my-52*ms*2],[mx+13*ms*2,my]],'#8a6f4a99');
-  poly([[mx-11*ms*2,my-50*ms*2],[mx,my-66*ms*2],[mx+11*ms*2,my-50*ms*2]],'#7a5f3e99');
-  const a=t*.3+mi*1.4;x.strokeStyle='#7a5f3e99';x.lineWidth=3*ms*2;
-  for(let k=0;k<4;k++){const th=a+k*Math.PI/2;ln(mx,my-54*ms*2,mx+Math.cos(th)*42*ms*2,my-54*ms*2+Math.sin(th)*42*ms*2,'#7a5f3e99',3*ms*2)}});
- // patchwork fields
- for(let gy=0;gy<25;gy++)for(let gx=0;gx<25;gx++){const[sx,sy]=iso(gx,gy);
-  const zone=(gx<3&&gy>6)?0:(gx>7&&gy>6)?1:(gx>6&&gy<3)?2:(gx<3&&gy<3)?3:4;
-  const pals=[['#8fa653','#86a04e'],['#d3ac5c','#caa356'],['#c39c58','#bd9554'],['#b09a5c','#aa9258'],['#c8a25c','#c19a56']];
-  const base=pals[zone][(gx+gy)%2];
-  const tg=x.createLinearGradient(sx,sy-TH/2,sx,sy+TH/2);tg.addColorStop(0,base);tg.addColorStop(1,zone===0?'#6e8a3e':'#a87f42');
-  poly([[sx,sy-TH/2],[sx+TW/2,sy],[sx,sy+TH/2],[sx-TW/2,sy]],tg);
-  x.strokeStyle='#8a653033';x.lineWidth=1;x.beginPath();x.moveTo(sx,sy-TH/2);x.lineTo(sx+TW/2,sy);x.lineTo(sx,sy+TH/2);x.lineTo(sx-TW/2,sy);x.closePath();x.stroke();
-  if(zone===1||zone===2){x.strokeStyle='#a8842c66';x.lineWidth=1.4;
-   for(let k=-2;k<3;k++)ln(sx-TW/2+6,sy+k*5,sx+TW/2-6,sy+k*5-4,'#a8842c55',1.4)}
-  if(zone===0){x.strokeStyle='#5d7a3444';for(let k=0;k<4;k++)ln(sx-22+k*13,sy+8,sx-16+k*13,sy-8,'#5d7a3455',1.6)}
-  for(let i=0;i<3;i++)ell(sx+(R(gx*31+gy*17+i)-.5)*46,sy+(R(i*7+gx)-.5)*20,2.2,1.2,i%3?'#8a653044':'#ffe9a855')}
- // dirt road: layered, ruts, stones, edge grass
- const road=[[1.8,4.8],[3.4,5.4],[5.2,5.0],[6.8,4.1],[8.3,3.1]];
- const roadPath=w=>{x.lineWidth=w;x.beginPath();road.forEach(([gx,gy],i)=>{const[sx,sy]=iso(gx,gy);i?x.lineTo(sx,sy):x.moveTo(sx,sy)});x.stroke()};
+ poly([[-60,H*0.3],[W*0.2,H*0.2],[W*0.48,H*0.29],[W*0.74,H*0.19],[W+60,H*0.28],[W+60,H*0.4],[-60,H*0.4]],'#b08a58aa');
+ // visible tiles
+ const cs=[uniso(-90,-90),uniso(W+90,-90),uniso(-90,H+90),uniso(W+90,H+90)];
+ const gx0=Math.max(0,Math.floor(Math.min(...cs.map(c=>c[0])))-1),gx1=Math.min(WORLD,Math.ceil(Math.max(...cs.map(c=>c[0])))+1);
+ const gy0=Math.max(0,Math.floor(Math.min(...cs.map(c=>c[1])))-1),gy1=Math.min(WORLD,Math.ceil(Math.max(...cs.map(c=>c[1])))+1);
+ for(let gy=gy0;gy<=gy1;gy++)for(let gx=gx0;gx<=gx1;gx++){const[sx,sy]=iso(gx,gy);if(sx<-70||sx>W+70||sy<-50||sy>H+50)continue;
+  let pal;
+  if(gx<15&&gy<17)pal=['#8a8464','#7d7858'];                       // sierra foothills
+  else if(gx>29&&gy>28)pal=['#7d8a4e','#748244'];                  // toboso vines/olive
+  else if(gx>26&&gy>21&&gx<35&&gy<33)pal=['#cbb877','#c2ad6c'];    // sheep plain
+  else if((gx>>2)%2===(gy>>2)%2)pal=['#c8a25c','#c19a56'];
+  else pal=['#a8a653','#9c9c4e'];
+  poly([[sx,sy-TH/2],[sx+TW/2,sy],[sx,sy+TH/2],[sx-TW/2,sy]],pal[(gx+gy)%2]);
+  const h=R(gx*131+gy*57);
+  if(h>.68){x.strokeStyle=h>.8?'#d9ae54':'#7d9847';x.lineWidth=1.7;
+   for(let k=0;k<4;k++){const px=sx+(R(gx*7+gy+k)-.5)*40,py=sy+(R(gy*11+k)-.5)*16,sw=Math.sin(t*1.8+px*.03)*2.4;
+    x.beginPath();x.moveTo(px,py);x.quadraticCurveTo(px+sw*.4,py-8,px+sw,py-13-R(k+gx)*7);x.stroke();
+    if(h>.8)ell(px+sw,py-15,2.4,5,'#eccd7c',sw*.05)}}
+  if(h>.93){ell(sx+8,sy-6,3,3,'#c0392b');ell(sx+8,sy-6,1.2,1.2,'#33220e')}
+  if(gx<15&&gy<17&&h>.7)ell(sx-9,sy-1,6+R(gx)*5,3.6,'#8a8070')}
+ // river
+ const river=[[33,2],[36,10],[37.5,17],[36,25],[39,33],[43,42]];
  x.lineCap='round';x.lineJoin='round';
- x.strokeStyle='#9a7440';roadPath(34);x.strokeStyle='#c8a468';roadPath(27);x.strokeStyle='#dec08a';roadPath(19);
- x.setLineDash([13,17]);x.strokeStyle='#a8845a';x.lineWidth=2.6;
- x.save();x.translate(0,-6);roadPath(2.6);x.restore();x.save();x.translate(0,6);roadPath(2.6);x.restore();x.setLineDash([]);
- for(let i=0;i<46;i++){const f=R(i*13),seg=Math.min(3,f*4|0),lf=f*4-seg;
-  const gx=road[seg][0]+(road[seg+1][0]-road[seg][0])*lf,gy=road[seg][1]+(road[seg+1][1]-road[seg][1])*lf;
-  const[sx,sy]=iso(gx,gy);ell(sx+(R(i*7)-.5)*22,sy+(R(i*11)-.5)*12,2.6+R(i)*2.6,1.7,'#9a8668')}
- // drifting cloud shadows
- for(let i=0;i<3;i++){const cx=((t*(9+i*3)+i*330)%(W+480))-240;ell(cx,H*(0.48+i*0.17),150,34,'rgba(90,64,28,.13)')}
- // wheat foreground right + left, swaying
- x.lineCap='round';
- for(let i=0;i<230;i++){const side=i<145?1:0;
-  const gx=side?7.6+R(i*7)*2.7:0.2+R(i*7)*2.2,gy=side?6.4+R(i*11)*5.6:7.8+R(i*11)*4.4;
-  const[sx,sy]=iso(gx,gy),sw=Math.sin(t*1.8+sx*.03+i)*3,h=17+R(i*3)*15;
-  x.strokeStyle=i%3?'#d9ae54':'#c49a42';x.lineWidth=1.8;
-  x.beginPath();x.moveTo(sx,sy);x.quadraticCurveTo(sx+sw*.4,sy-h*.6,sx+sw,sy-h);x.stroke();
-  ell(sx+sw,sy-h,2.6,5.5,i%3?'#eccd7c':'#dcb45e',sw*.06)}
- // grass tufts, poppies, rocks
- for(let i=0;i<110;i++){const gx=R(i*17)*14.5,gy=R(i*23)*14.5,[sx,sy]=iso(gx,gy);
-  x.strokeStyle=i%4?'#7d9847':'#97ad55';x.lineWidth=1.7;
-  for(let k=-1;k<2;k++){x.beginPath();x.moveTo(sx+k*3,sy);x.quadraticCurveTo(sx+k*4,sy-6,sx+k*5+Math.sin(t*2+i)*1.6,sy-10-R(i+k)*5);x.stroke()}
-  if(i%9===0){ell(sx+5,sy-9,3,3,'#c0392b');ell(sx+5,sy-9,1.2,1.2,'#33220e')}
-  if(i%13===0)ell(sx-7,sy-1,5+R(i)*4,3,'#9a8668')}
- // dust motes in the light
- for(let i=0;i<34;i++){const dx=(R(i*7)*W+t*(6+R(i)*9))%(W+30)-15,dy=H*0.3+R(i*11)*H*0.62+Math.sin(t+i)*7;
-  ell(dx,dy,1.7,1.7,'rgba(255,236,180,.4)')}}
+ [[44,'#7a9a6a'],[34,'#4a7a9a'],[24,'#6a9ab8']].forEach(([w,col])=>{x.strokeStyle=col;x.lineWidth=w;x.beginPath();
+  river.forEach(([gx,gy],i)=>{const[sx,sy]=iso(gx,gy);i?x.lineTo(sx,sy):x.moveTo(sx,sy)});x.stroke()});
+ x.strokeStyle='#cfe4f2aa';x.lineWidth=2.4;x.setLineDash([16,26]);x.lineDashOffset=-t*36;x.beginPath();
+ river.forEach(([gx,gy],i)=>{const[sx,sy]=iso(gx,gy);i?x.lineTo(sx,sy):x.moveTo(sx,sy)});x.stroke();x.setLineDash([]);
+ // roads
+ ROADS.forEach(road=>{[[30,'#9a7440'],[23,'#c8a468'],[16,'#dec08a']].forEach(([w,col])=>{
+  x.strokeStyle=col;x.lineWidth=w;x.beginPath();
+  road.forEach(([gx,gy],i)=>{const[sx,sy]=iso(gx,gy);i?x.lineTo(sx,sy):x.moveTo(sx,sy)});x.stroke()});
+  x.setLineDash([12,16]);x.strokeStyle='#a8845a';x.lineWidth=2.4;x.beginPath();
+  road.forEach(([gx,gy],i)=>{const[sx,sy]=iso(gx,gy);i?x.lineTo(sx,sy):x.moveTo(sx,sy)});x.stroke();x.setLineDash([])});
+ // bridge over river on castle road
+ const[bx,by]=iso(38.5,13);x.save();x.translate(bx,by);x.rotate(.5);
+ x.fillStyle='#8a6238';x.fillRect(-52,-13,104,26);x.strokeStyle='#5a3d1e';x.lineWidth=2.4;x.strokeRect(-52,-13,104,26);
+ for(let i=-4;i<5;i++)ln(i*12,-13,i*12,13,'#5a3d1e',2);ln(-52,-18,52,-18,'#6e4a24',4);ln(-52,18,52,18,'#6e4a24',4);x.restore();
+ for(let i=0;i<3;i++){const cx=((t*(9+i*3)+i*330)%(W+480))-240;ell(cx,H*(0.45+i*0.18),150,34,'rgba(90,64,28,.12)')}
+ for(let i=0;i<26;i++){const dx=(R(i*7)*W+t*(6+R(i)*9))%(W+30)-15,dy=H*0.28+R(i*11)*H*0.64+Math.sin(t+i)*7;
+  ell(dx,dy,1.7,1.7,'rgba(255,236,180,.38)')}}
 function atmosphere(){
  const vg=x.createRadialGradient(W/2,H*0.46,Math.min(W,H)*0.42,W/2,H*0.5,Math.max(W,H)*0.78);
- vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(38,20,4,.42)');
+ vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(38,20,4,.4)');
  x.fillStyle=vg;x.fillRect(0,0,W,H);
- const warm=x.createLinearGradient(0,0,0,H);warm.addColorStop(0,'rgba(255,214,130,.10)');warm.addColorStop(.6,'rgba(255,190,90,0)');warm.addColorStop(1,'rgba(90,50,10,.14)');
+ const warm=x.createLinearGradient(0,0,0,H);warm.addColorStop(0,'rgba(255,214,130,.1)');warm.addColorStop(.6,'rgba(255,190,90,0)');warm.addColorStop(1,'rgba(90,50,10,.13)');
  x.fillStyle=warm;x.fillRect(0,0,W,H)}
-function draw(){t+=1/60;const S=Math.min(1.05,W/460);const bg=x.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#7fb0d4');bg.addColorStop(.34,'#c9c493');bg.addColorStop(.55,'#e3c07e');bg.addColorStop(1,'#8a6530');x.fillStyle=bg;x.fillRect(0,0,W,H);x.save();x.translate(W/2,H*0.06);x.scale(S,S);x.translate(-W/2,-H*0.06);ground();
- const ents=[{d:4.6,f:inn},{d:10.4,f:windmill}];
- [[0.6,5.5,1],[9.8,5.8,1.1],[1.2,9.3,.9],[10,9.6,1],[6,0.4,.8]].forEach(([gx,gy,s])=>ents.push({d:gx+gy,f:()=>tree(gx,gy,s)}));
+let lastFrame=0;function draw(ts){requestAnimationFrame(draw);if(ts&&ts-lastFrame<32)return;lastFrame=ts||0;t+=1/30;
+ cam.gx+=(hero.gx-cam.gx)*0.06;cam.gy+=(hero.gy-cam.gy)*0.06;
+ skyGround();
+ const ents=[];
+ const add=(gx,gy,f)=>{const[sx,sy]=iso(gx,gy);if(sx>-260&&sx<W+260&&sy>-340&&sy<H+200)ents.push({d:gx+gy,f})};
+ TREES.forEach(([gx,gy,s])=>add(gx,gy,()=>tree(gx,gy,s)));
+ // Argamasilla village
+ add(5.6,33.6,()=>house(5.6,33.6,1,'#f2e2ba','#a34a28','QUIXANO'));
+ add(8.6,33.4,()=>house(8.6,33.4,.9,'#e8d0a0','#8a4526'));
+ add(5.8,36.6,()=>house(5.8,36.6,.9,'#ecd8ae','#a34a28'));
+ add(8.8,36.8,()=>church(8.8,36.8));
+ add(14,26,inn);
+ // Puerto Lapice
+ add(18.6,29.6,()=>house(18.6,29.6,.95,'#f2e2ba','#a34a28','MESÓN'));
+ add(21.6,29.8,()=>house(21.6,29.8,.9,'#e8d0a0','#7a4a5e'));
+ add(19,32.8,()=>house(19,32.8,.85,'#ecd8ae','#8a4526'));
+ add(21.8,32.6,()=>house(21.8,32.6,.85,'#e2c491','#a34a28','VINO'));
+ // El Toboso
+ add(34.6,33.6,()=>house(34.6,33.6,.95,'#f6ecd2','#7a2d3a','DULCINEA'));
+ add(37.8,33.8,()=>house(37.8,33.8,.9,'#e8d0a0','#a34a28'));
+ add(34.8,36.8,()=>church(34.8,36.8));
+ add(37.6,37,()=>house(37.6,37,.85,'#ecd8ae','#8a4526'));
+ add(26,14,windmill);
+ add(23.4,11.4,()=>millMini(23.4,11.4,.9,1.2));
+ add(28.8,16.8,()=>millMini(28.8,16.8,.8,2.6));
+ add(24.8,10.2,()=>millMini(24.8,10.2,.65,4));
+ add(4.5,6.5,()=>mountain(4.5,6.5,1.15,3));
+ add(9.5,5.8,()=>mountain(9.5,5.8,.95,17));
+ add(6.8,11.5,()=>mountain(6.8,11.5,.8,29));
+ add(40,8,()=>castle(40,8));
+ add(30,27,flock);
+ add(23.7,21.2,barber);
+ add(37.4,16.6,waterwheel);
+ add(16.9,27.9,()=>signpost(16.9,27.9,'GIANTS →'));
+ add(21.2,24.6,()=>signpost(21.2,24.6,'TOBOSO →'));
+ add(8.2,28,()=>signpost(8.2,28,'SIERRA ↑'));
  ents.push({d:sancho.gx+sancho.gy,f:()=>{const[sx,sy]=iso(sancho.gx,sancho.gy);sanchoSpr(sx,sy,sancho.dir,sancho.walk)}});
  ents.push({d:hero.gx+hero.gy+.1,f:()=>{const[sx,sy]=iso(hero.gx,hero.gy);quixote(sx,sy,hero.dir,hero.walk)}});
  ents.sort((a,b)=>a.d-b.d).forEach(e=>e.f());
  if(marker){const[sx,sy]=iso(marker[0],marker[1]);x.strokeStyle='#ffd75e';x.lineWidth=3;x.beginPath();x.ellipse(sx,sy,14+Math.sin(t*8)*3,7,0,0,7);x.stroke()}
  atmosphere();
  if(down>0){x.fillStyle='#0007';x.fillRect(0,0,W,H);x.fillStyle='#f3e5c3';x.font='italic 20px Georgia';x.textAlign='center';x.fillText('…and the knight lay in the dust, undaunted.',W/2,H*0.45)}
- x.restore();requestAnimationFrame(draw)}
-setInterval(()=>{if(charging||down>0){if(down>0)down--;return}
+ }
+
+function goPlace(p){pending=p.id;hero.tx=p.gx+(p.id==='windmill'?-2:1.6);hero.ty=p.gy+1.4;marker=[hero.tx,hero.ty];
+ toast(p.icon+' Riding to '+p.name+'…')}
+setInterval(()=>{if(down>0){down--;return}
+ if(sheepScatter>0)sheepScatter=Math.max(0,sheepScatter-1);
+ if(charging){const tgt=charging==='mill'?[26,14]:[30,27];
+  const dx=tgt[0]-hero.gx,dy=tgt[1]-hero.gy,d=Math.hypot(dx,dy);
+  hero.gx+=dx/d*0.14;hero.gy+=dy/d*0.14;hero.dir=dx-dy>=0?1:-1;hero.walk+=0.5;
+  if(d<1.5){const was=charging;charging=0;down=80;
+   hero.gx=tgt[0]-1.8;hero.gy=tgt[1]+1.6;hero.tx=hero.gx;hero.ty=hero.gy;
+   if(was==='sheep')sheepScatter=160;
+   setTimeout(()=>was==='mill'?millAfter():sheepAfter(),1500)}return}
  const dx=hero.tx-hero.gx,dy=hero.ty-hero.gy,d=Math.hypot(dx,dy);
- if(d>0.06){hero.gx+=dx/d*0.055;hero.gy+=dy/d*0.055;hero.dir=dx-dy>=0?1:-1;hero.walk+=0.35}
+ if(d>0.08){const sp=d>7?0.17:d>3?0.11:0.07;
+  hero.gx+=dx/d*sp;hero.gy+=dy/d*sp;hero.dir=dx-dy>=0?1:-1;hero.walk+=sp*5}
+ else if(pending){const id=pending;pending=null;marker=null;interact(id)}
  const sx=hero.gx-0.9,sy=hero.gy+0.7,sdx=sx-sancho.gx,sdy=sy-sancho.gy,sd=Math.hypot(sdx,sdy);
- if(sd>0.25){sancho.gx+=sdx/sd*0.05;sancho.gy+=sdy/sd*0.05;sancho.dir=sdx-sdy>=0?1:-1;sancho.walk+=0.4}
+ if(sd>9){sancho.gx=sx;sancho.gy=sy}
+ else if(sd>0.25){const sp=Math.min(0.16,sd*0.06+0.04);sancho.gx+=sdx/sd*sp;sancho.gy+=sdy/sd*sp;sancho.dir=sdx-sdy>=0?1:-1;sancho.walk+=0.42}
+ const near=PLACES.find(p=>Math.hypot(hero.gx-p.gx,hero.gy-p.gy)<p.r);
+ if(near&&near.name!==locName){locName=near.name;
+  if(!visited.has(near.id)){visited.add(near.id);fx(2,0,'📍 '+near.name+' — '+near.sub+' · Glory +2')}}
+ if(!near)locName='';
 },33);
-cv.addEventListener('pointerdown',e=>{const S=Math.min(1.05,W/460);const[gx,gy]=uniso(W/2+(e.clientX-W/2)/S,H*0.06+(e.clientY-H*0.06)/S);
- for(const s of spots){const px=s.id==='sancho'?sancho.gx:s.gx,py=s.id==='sancho'?sancho.gy:s.gy;
-  if(Math.hypot(gx-px,gy-py)<s.r){hero.tx=px+(s.id==='windmill'?-1.6:1.2);hero.ty=py+1.1;marker=[hero.tx,hero.ty];
-   setTimeout(()=>interact(s.id),650);return}}
- hero.tx=Math.max(0,Math.min(10,gx));hero.ty=Math.max(0,Math.min(10,gy));marker=[hero.tx,hero.ty]});
+cv.addEventListener('pointerdown',e=>{
+ for(const p of PLACES){const[sx,sy]=iso(p.gx,p.gy);
+  if(Math.hypot(e.clientX-sx,e.clientY-(sy-30))<78){goPlace(p);return}}
+ const[sx,sy]=iso(sancho.gx,sancho.gy);
+ if(Math.hypot(e.clientX-sx,e.clientY-(sy-40))<55){pending=null;interact('sancho');return}
+ const[gx,gy]=uniso(e.clientX,e.clientY);
+ hero.tx=Math.max(1,Math.min(WORLD-1,gx));hero.ty=Math.max(1,Math.min(WORLD-1,gy));
+ pending=null;marker=[hero.tx,hero.ty]});
+function millAfter(){fx(30,-20);objective('South to the Sheep Plain — two armies await');
+ dlg('Sancho Panza','“Did I not tell your worship? They were only windmills.” — “Peace, Sancho. The sage Freston has turned those giants into mills to rob me of the glory.”',
+  [['Rise, undaunted (Glory +30)',()=>toast('Chapter VIII survived. Open the 🗺 map.')]])}
+function sheepAfter(){fx(15,-15);objective('East to El Toboso, or north to the castle');
+ dlg('Sancho Panza','“Sheep, señor! Only sheep — and the shepherds have stones!” — “Enchanters again, Sancho. Alifanfarón’s army has been turned to mutton.”',
+  [['Count the fallen (Glory +15)',()=>toast('The flock scatters. The plain is yours.')],
+   ['Eat. Sancho packed cheese.',()=>fx(0,15,'Sanity +15 · Manchego heals all')]])}
 function interact(id){
  if(id==='sancho')dlg('Sancho Panza','“Look, your worship — those are not giants, but windmills. What seem to be arms are the sails.”',
-  [['“Thou art not versed in adventures.”',()=>{sanity=Math.max(0,sanity-10);glory=Math.min(100,glory+10);meters();toast('Glory +10 · Sanity −10')}],
-   ['Share the wineskin',()=>{sanity=Math.min(100,sanity+10);meters();toast('Sanity +10')}]]);
+  [['“Thou art not versed in adventures.”',()=>fx(10,-10,'Glory +10 · Sanity −10')],
+   ['Share the wineskin',()=>fx(0,10,'Sanity +10')],
+   ['Where to, Sancho?',()=>toast('🗺 Map, bottom right — every road in La Mancha.')]]);
+ if(id==='village')dlg('Argamasilla','Home. The priest and the barber are eyeing your library of chivalry — Amadís, Palmerín, all of it. Your niece says a wizard stole the room.',
+  [['“The enchanter Freston did it!”',()=>fx(5,-10,'Glory +5 · Sanity −10 · The books burn anyway')],
+   ['Hide one book in the saddle',()=>fx(0,5,'Sanity +5 · Amadís rides with you')],
+   ['Ride out before they notice',()=>toast('East, to the venta inn.')]]);
  if(id==='inn')dlg('The Innkeeper','“A castle? Sir, this is a venta. But for a knight so courteous — a room, salt cod, and a vigil over your arms in the yard.”',
-  [['Keep the vigil',()=>{quest=Math.max(quest,1);glory=Math.min(100,glory+15);meters();toast('Knighted by basin. Now: the giants →')}],
-   ['Pay in promises',()=>toast('“Promises again…”')]]);
+  [['Keep the vigil',()=>{quest=Math.max(quest,1);fx(15,0,'Knighted by basin. Now: the giants, northeast →');objective('Northeast to Windmill Hill — charge the giants')}],
+   ['Pay in promises',()=>toast('“Promises again…”')],
+   ['Ask for news of the road',()=>toast('“Sheep armies south. A barber with a bright basin. Madness everywhere.”')]]);
+ if(id==='puerto')dlg('Puerto Lápice','Crossroads town: muleteers, wine, and every road in La Mancha. Sancho is already negotiating with a wineskin.',
+  [['Rest and eat',()=>fx(0,15,'Sanity +15 · Rested at Puerto Lápice')],
+   ['Proclaim your name in the plaza',()=>fx(10,-5,'Glory +10 · A dog barks. A child salutes.')],
+   ['Ask the road to Toboso',()=>toast('“East past the sheep plain, señor. Everyone knows Toboso.”')]]);
+ if(id==='mambrino')dlg('Don Quixote','“See there, Sancho — a knight wearing the golden helmet of Mambrino!” It is a barber. It is a shaving basin. It is shining.',
+  [['⚔ Seize the helmet!',()=>fx(15,-15,'Glory +15 · The basin-helm is yours. It fits perfectly.')],
+   ['Hear Sancho out',()=>interact('sancho')],
+   ['Pay the barber fairly',()=>fx(5,5,'Glory +5 · Sanity +5 · He throws in a shave')]]);
  if(id==='windmill'){if(quest<1)dlg('Don Quixote','“Fortune is arranging matters better than we could have shaped them. See there, friend Sancho — thirty or forty hulking giants!”',
-   [['Charge anyway!',charge],['First, the inn vigil',()=>toast('Tap the inn, west.')]]);
+   [['Charge anyway!',()=>charging='mill'],['First, the inn vigil',()=>toast('The venta lies southwest.')]]);
   else dlg('Don Quixote','“Fly not, cowards and caitiffs! It is a single knight who attacks you!”',
-   [['⚔ CHARGE THE GIANT',charge],['Hear Sancho out',()=>interact('sancho')]])}}
-function charge(){charging=1;hero.dir=1;const iv=setInterval(()=>{hero.gx+=0.09;hero.gy-=0.045;hero.walk+=0.5;
- if(hero.gx>7.6){clearInterval(iv);charging=0;down=90;glory=Math.min(100,glory+30);sanity=Math.max(0,sanity-20);meters();
-  hero.gx=6.4;hero.gy=3.4;hero.tx=hero.gx;hero.ty=hero.gy;
-  setTimeout(()=>dlg('Sancho Panza','“Did I not tell your worship to mind what you were about? They were only windmills.” — “Peace, Sancho. The sage Freston has turned those giants into mills to rob me of the glory.”',
-   [['Rise, undaunted (Glory +30)',()=>toast('Chapter VIII survived. Slice complete — more La Mancha soon.')]]),1600)}},33)}
+   [['⚔ CHARGE THE GIANT',()=>charging='mill'],['Hear Sancho out',()=>interact('sancho')]])}
+ if(id==='sheep')dlg('Don Quixote','“Two armies, Sancho! Alifanfarón of Trapobana against Pentapolín of the Bare Arm. The dust of battle rises!” It is a flock. It is two flocks.',
+  [['⚔ Charge between the armies!',()=>charging='sheep'],
+   ['Hear Sancho out',()=>fx(0,5,'“Sheep, señor.” · Sanity +5')],
+   ['Count them first',()=>toast('You count to forty. They keep moving. Enchantment.')]]);
+ if(id==='sierra')dlg('Sierra Morena','Wild mountains. A ragged man leaps from rock to rock — Cardenio, mad for love of Luscinda. Here a knight does penance, and writes letters.',
+  [['Do penance like Amadís',()=>fx(15,-10,'Glory +15 · Sanity −10 · Somersaults attempted')],
+   ['Send Sancho with a letter',()=>fx(5,0,'Glory +5 · “To Dulcinea, in Toboso. Do not eat the letter.”')],
+   ['Share bread with Cardenio',()=>fx(5,10,'Glory +5 · Sanity +10 · Two madmen, one loaf')]]);
+ if(id==='river')dlg('The Fulling Mills','All night: a dreadful, rhythmic pounding in the dark. Giants? Enchanted hammers? Sancho is holding Rocinante’s legs together so he cannot move.',
+  [['Advance at dawn, lance couched',()=>fx(10,-5,'Glory +10 · It was a waterwheel. A very loud waterwheel.')],
+   ['Wait for daylight first',()=>fx(0,10,'Sanity +10 · Sancho laughs until he cries')],
+   ['“I was born to revive chivalry”',()=>fx(10,-10,'Glory +10 · Sanity −10 · The wheel turns on')]]);
+ if(id==='toboso')dlg('El Toboso','“Here lives the peerless Dulcinea.” Three peasant girls on donkeys approach. One smells strongly of garlic. Enchantment, clearly.',
+  [['Kneel before the enchanted lady',()=>fx(15,-15,'Glory +15 · Sanity −15 · She rides on, unimpressed')],
+   ['Ask Sancho what he sees',()=>fx(0,5,'“A girl on a donkey, señor.” · Sanity +5')],
+   ['Swear vengeance on the enchanter',()=>fx(10,-5,'Glory +10 · Freston, wherever you are…')]]);
+ if(id==='castle')dlg('The Ducal Castle','A duke and duchess who have read your book. They receive you as a knight of legend — and offer Sancho an island to govern: Barataria.',
+  [['Accept the honours',()=>fx(20,-5,'Glory +20 · A feast! A flying horse! (Wooden.)')],
+   ['Sancho governs Barataria',()=>fx(15,5,'Glory +15 · Sanity +5 · Sancho judges wisely, eats little')],
+   ['“My lady Dulcinea awaits”',()=>toast('Toboso lies south, past the river road.')]])}
+// parchment map
+const mapEl=document.getElementById('map'),mapBox=document.getElementById('mapBox');
+PLACES.forEach(p=>{const b=document.createElement('button');b.className='mapDot';
+ b.style.left=(6+p.gx/WORLD*88)+'%';
+ b.style.top=(4+p.gy/WORLD*92)+'%';
+ b.innerHTML=p.icon+'<b>'+p.name+'</b>'+p.sub;
+ b.onclick=()=>{mapEl.classList.remove('on');goPlace(p)};mapBox.appendChild(b)});
+document.getElementById('mapBtn').onclick=()=>mapEl.classList.add('on');
+document.getElementById('mapClose').onclick=()=>mapEl.classList.remove('on');
 meters();draw();
-setTimeout(()=>dlg('Don Quixote','“In a village of La Mancha, whose name I do not care to remember…” Tap the inn for your vigil, then east — the giants await.',
- [['Begin the sally',null]]),600);
+setTimeout(()=>dlg('Don Quixote','“In a village of La Mancha, whose name I do not care to remember…” The whole province lies open now — villages, sheep armies, the Sierra, Toboso. Tap the ground to ride, or open the 🗺 MAP. First: the venta inn, east.',
+ [['Begin the sally',null],['Open the map',()=>mapEl.classList.add('on')]]),600);
+
 </script></body></html>
