@@ -22,7 +22,8 @@ function renderCorpus(f){
  $("#corpus").innerHTML=CORPUS.filter(s=>f==="all"||s.classification===f).map(s=>
   `<article class="card src"><span class="tag ${s.classification}">${s.classification.replace("-"," ")}</span>`+
   s.domains.map(d=>`<span class="tag">${d}</span>`).join("")+
-  `<h3>${s.title}</h3><p class="meta">${s.author} · ${s.date}</p><p>${s.summary}</p>`+
+  `<h3>${s.core_six?"☀ ":""}${s.title}</h3><p class="meta">${s.author} · ${s.date}</p><p>${s.summary}</p>`+
+  (s.passage_index?`<p class="small"><b>Passage index:</b> ${s.passage_index}</p>`:"")+
   `<p class="small">Provenance: ${s.provenance}</p>`+
   (s.url?`<p><a href="${s.url}" target="_blank" rel="noopener">Read the source ↗</a></p>`:"")+"</article>").join("")
   ||"<p class=card>Nothing under this classification yet.</p>";
@@ -37,13 +38,31 @@ Principles: ${b.principles.join(" ")}
 Boundaries: ${b.boundaries.join(" ")}
 Answer the consultation. Where a claim rests on a text, name author, work and passage, and tag its class in brackets, e.g. [primary], [later tradition], [scholarship], [interpretation], [invention]. Keep the answer under 350 words. End with one Delphic counsel line.`;
 }
+function retrieve(q){
+ const words=q.toLowerCase().replace(/[^a-z ]/g," ").split(/\s+/).filter(w=>w.length>3);
+ const scored=CORPUS.map(s=>{const hay=(s.title+" "+s.author+" "+s.domains.join(" ")+" "+s.summary).toLowerCase();
+  return{s,score:words.filter(w=>hay.includes(w)).length+(s.core_six?0.5:0)};})
+  .filter(x=>x.score>0.5).sort((a,b)=>b.score-a.score).slice(0,4).map(x=>x.s);
+ return scored.length?scored:CORPUS.filter(s=>s.core_six).slice(0,3);
+}
+function lanesFor(mode){
+ const om=$("#omodel").value;
+ const ollama=[
+  {id:"ollama-station",url:"http://127.0.0.1:11434/v1/chat/completions",model:om,headers:{}},
+  {id:"ollama-tailnet",url:"https://kairos-coder.tail34f827.ts.net:11435/v1/chat/completions",model:om,headers:{}}];
+ if(mode==="ollama")return ollama;
+ if(mode==="cloud")return LANES;
+ return[...ollama,...LANES];
+}
 const LANES=[
  {id:"kilo",url:"https://ai-gateway.kilo.ai/api/v1/chat/completions",model:"kilo-auto/free",headers:{}},
  {id:"horde",url:"https://oai.aihorde.net/v1/chat/completions",model:"koboldcpp/LLaMA2-13B-Tiefighter",headers:{Authorization:"Bearer 0000000000"}},
  {id:"pollinations",url:"https://text.pollinations.ai/openai",model:"openai",headers:{}}];
-async function consult(q){
- const msgs=[{role:"system",content:systemPrompt()},{role:"user",content:q}];
- for(const lane of LANES){
+async function consult(q,sources){
+ const srcText=sources.map(s=>`- ${s.title} (${s.author}, ${s.date}) [${s.classification}] — ${s.summary}`).join("\n");
+ const msgs=[{role:"system",content:systemPrompt()},
+  {role:"user",content:"Sources retrieved from the temple Library for this consultation:\n"+srcText+"\n\nConsultation: "+q}];
+ for(const lane of lanesFor($("#lane").value)){
   $("#oracle-status").textContent="Invoking… lane: "+lane.id;
   try{
    const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),60000);
@@ -60,15 +79,17 @@ async function consult(q){
 $("#ask").onclick=async()=>{
  const q=$("#question").value.trim(); if(!q)return;
  $("#ask").disabled=true;$("#answer").innerHTML="";
- const res=await consult(q);$("#ask").disabled=false;
+ const sources=retrieve(q);
+ $("#oracle-status").textContent="Retrieved from the Library: "+sources.map(s=>s.title).join(" · ");
+ const res=await consult(q,sources);$("#ask").disabled=false;
  if(!res){$("#oracle-status").innerHTML="<b>The oracle is silent.</b> No lane answered — no scripted stand-in is offered. Try again, or check the adapter contract in the README.";
   return;}
- $("#oracle-status").innerHTML=`Answered via <b>${res.lane}</b> · model ${res.model} · boot v${BOOT.version}. Interpretation, not revelation.`;
+ $("#oracle-status").innerHTML=`Answered via <b>${res.lane}</b> · model ${res.model} · boot v${BOOT.version} · sources consulted: ${sources.map(s=>s.title).join(" · ")}. Interpretation, not revelation.`;
  $("#answer").innerHTML=`<div class="card"><p class="meta small">You asked: ${q.replace(/</g,"&lt;")}</p><p class="response">${res.text.replace(/</g,"&lt;")}</p>
   <div class="row"><button class="btn" id="keep">Keep in the Stoa</button></div></div>`;
  $("#keep").onclick=()=>{
   const r=records();r.unshift({id:Date.now().toString(36),at:new Date().toISOString(),question:q,response:res.text,
-   lane:res.lane,model:res.model,boot_version:BOOT.version,sources:[...res.text.matchAll(/\[(primary|later tradition|scholarship|interpretation|invention)\]/g)].map(m=>m[1]),annotations:[]});
+   lane:res.lane,model:res.model,boot_version:BOOT.version,sources_consulted:sources.map(s=>s.id),sources:[...res.text.matchAll(/\[(primary|later tradition|scholarship|interpretation|invention)\]/g)].map(m=>m[1]),annotations:[]});
   saveRecords(r);renderRecords();$("#keep").textContent="Kept ✓";$("#keep").disabled=true;};
 };
 function renderRecords(){

@@ -47,3 +47,20 @@ server, so records are per-device by design.
 - The daemon's citations are model-generated within the boot rules; verify passages
   in the Library sources before quoting them as scholarship.
 - No claim of revelation, authentic oracle, or medical practice is made anywhere here.
+
+## Commission 002 — corpus & daemon phases (2026-12-30)
+Inspection: the older `apollo/` sanctuary is a game shell (Table/Voice/Prophecy/Studio
+tabs, mason frame, localStorage state) — preserved untouched; this temple integrates
+beside it, it does not replace the game. `llm/` is the local workbench (gateway
+loopback 8788, Ollama behind it, model roster in `llm/models.json` — llama3.2:3b
+lightweight, qwen3.5:9b reasoning). `titans/` is the house archive; Apollo is the
+Olympian above Livia (Memory), bounded below by Mnemosyne.
+- Core bibliography: six works marked `core_six` in the corpus, each with a passage
+  index. Paraphrase only — no ancient wording quoted, so no invented quotes.
+- Retrieval: keyword match over the corpus index before invocation; retrieved
+  entries are named to the daemon and shown to the visitor, and recorded.
+- Ollama adapter: station loopback and tailnet gate lanes, selectable in the
+  Adyton (Auto / Ollama only / Cloud only), model selectable. Local/tailnet only,
+  never public. Cloud lanes remain the fallback on GitHub Pages.
+- Oracle distinctions: primary / later tradition / scholarship / interpretation /
+  invention legend in the Adyton; every claim tagged; silence over stand-ins.
