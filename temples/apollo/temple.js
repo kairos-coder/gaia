@@ -1,12 +1,17 @@
 "use strict";
+/* Temple of Apollo — Build Order 004.
+   Chambers, passage-level retrieval, adapter lanes, consultation archive.
+   No scripted oracle: if no lane answers, the oracle is silent. */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-let BOOT=null,CORPUS=[];
+let BOOT=null,CORPUS=[],PASSAGES=[];
 const LS="temple-apollo-records-v1";
 const records=()=>{try{return JSON.parse(localStorage.getItem(LS))||[]}catch(e){return[]}};
 const saveRecords=r=>localStorage.setItem(LS,JSON.stringify(r));
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");
 function show(id){$$("section.chamber").forEach(s=>s.classList.toggle("on",s.id===id));
  $$("nav.chambers button").forEach(b=>b.classList.toggle("on",b.dataset.ch===id));
- location.hash=id;window.scrollTo(0,0);}
+ if(location.hash!=="#"+id)history.replaceState(null,"","#"+id);
+ window.scrollTo(0,0);}
 $$("nav.chambers button").forEach(b=>b.onclick=()=>show(b.dataset.ch));
 $$("[data-go]").forEach(b=>b.onclick=()=>show(b.dataset.go));
 async function load(){
@@ -15,17 +20,22 @@ async function load(){
  }catch(e){$("#boot-status").textContent="Boot configuration could not be loaded.";}
  try{const c=await(await fetch("corpus/index.json")).json();CORPUS=c.sources;renderCorpus("all");}
  catch(e){$("#corpus").innerHTML="<p class=card>Corpus index could not be loaded.</p>";}
+ try{const p=await(await fetch("corpus/passages.json")).json();PASSAGES=p.passages||[];}
+ catch(e){PASSAGES=[];}
  renderRecords();
  const h=location.hash.slice(1); if(h&&document.getElementById(h))show(h);
 }
 function renderCorpus(f){
- $("#corpus").innerHTML=CORPUS.filter(s=>f==="all"||s.classification===f).map(s=>
-  `<article class="card src"><span class="tag ${s.classification}">${s.classification.replace("-"," ")}</span>`+
+ $("#corpus").innerHTML=CORPUS.filter(s=>f==="all"||s.classification===f).map(s=>{
+  const ps=PASSAGES.filter(p=>p.source_id===s.id);
+  return `<article class="card src${s.core_six?" core":""}"><span class="tag ${s.classification}">${s.classification.replace("-"," ")}</span>`+
   s.domains.map(d=>`<span class="tag">${d}</span>`).join("")+
   `<h3>${s.core_six?"☀ ":""}${s.title}</h3><p class="meta">${s.author} · ${s.date}</p><p>${s.summary}</p>`+
   (s.passage_index?`<p class="small"><b>Passage index:</b> ${s.passage_index}</p>`:"")+
+  (ps.length?`<details class="passages"><summary>${ps.length} indexed passage${ps.length>1?"s":""} — paraphrase, inspect before consulting</summary>`+
+   ps.map(p=>`<p class="passage"><span class="tag ${p.classification}">${p.classification.replace("-"," ")}</span> <b>${esc(p.locator)}</b><br>${esc(p.paraphrase)} <span class="small">(${p.id})</span></p>`).join("")+"</details>":"")+
   `<p class="small">Provenance: ${s.provenance}</p>`+
-  (s.url?`<p><a href="${s.url}" target="_blank" rel="noopener">Read the source ↗</a></p>`:"")+"</article>").join("")
+  (s.url?`<p><a href="${s.url}" target="_blank" rel="noopener">Read the source ↗</a></p>`:"")+"</article>";}).join("")
   ||"<p class=card>Nothing under this classification yet.</p>";
 }
 $$(".filters button").forEach(b=>b.onclick=()=>{$$(".filters button").forEach(x=>x.classList.toggle("on",x===b));renderCorpus(b.dataset.f);});
@@ -36,32 +46,60 @@ Voice: ${b.voice}
 Source hierarchy, highest first: ${b.source_hierarchy.join(" > ")}.
 Principles: ${b.principles.join(" ")}
 Boundaries: ${b.boundaries.join(" ")}
-Answer the consultation. Where a claim rests on a text, name author, work and passage, and tag its class in brackets, e.g. [primary], [later tradition], [scholarship], [interpretation], [invention]. Keep the answer under 350 words. End with one Delphic counsel line.`;
+Answer the consultation. Ground claims in the retrieved passages where they bear on the matter, naming author, work and locator, and tag each claim's class in brackets, e.g. [primary], [later tradition], [scholarship], [interpretation], [invention]. Do not quote ancient wording; the passages supplied are paraphrase. Keep the answer under 350 words. End with one Delphic counsel line.`;
+}
+/* Retrieval: passage-level first, source-level fallback. Deterministic keyword
+   scoring over paraphrase/themes/locator; core-six sources carry a small prior.
+   Returns index entries only — never invented passages. */
+const words=q=>q.toLowerCase().replace(/[^a-z ]/g," ").split(/\s+/).filter(w=>w.length>3);
+function retrievePassages(q,limit){
+ const ws=words(q),core=new Set(CORPUS.filter(s=>s.core_six).map(s=>s.id));
+ return PASSAGES.map(p=>{
+   const hay=(p.locator+" "+p.themes.join(" ")+" "+p.paraphrase).toLowerCase();
+   const themeHits=ws.filter(w=>p.themes.some(t=>t.toLowerCase().includes(w))).length;
+   return{p,score:ws.filter(w=>hay.includes(w)).length+themeHits*2+(core.has(p.source_id)?0.5:0)};})
+  .filter(x=>x.score>0.5).sort((a,b)=>b.score-a.score).slice(0,limit||4).map(x=>x.p);
 }
 function retrieve(q){
- const words=q.toLowerCase().replace(/[^a-z ]/g," ").split(/\s+/).filter(w=>w.length>3);
+ const ws=words(q);
  const scored=CORPUS.map(s=>{const hay=(s.title+" "+s.author+" "+s.domains.join(" ")+" "+s.summary).toLowerCase();
-  return{s,score:words.filter(w=>hay.includes(w)).length+(s.core_six?0.5:0)};})
+  return{s,score:ws.filter(w=>hay.includes(w)).length+(s.core_six?0.5:0)};})
   .filter(x=>x.score>0.5).sort((a,b)=>b.score-a.score).slice(0,4).map(x=>x.s);
  return scored.length?scored:CORPUS.filter(s=>s.core_six).slice(0,3);
 }
-function lanesFor(mode){
- const om=$("#omodel").value;
- const ollama=[
-  {id:"ollama-station",url:"http://127.0.0.1:11434/v1/chat/completions",model:om,headers:{}},
-  {id:"ollama-tailnet",url:"https://kairos-coder.tail34f827.ts.net:11435/v1/chat/completions",model:om,headers:{}}];
- if(mode==="ollama")return ollama;
- if(mode==="cloud")return LANES;
- return[...ollama,...LANES];
+const sourceOf=p=>CORPUS.find(s=>s.id===p.source_id)||{title:p.source_id,author:"",date:""};
+function renderRetrieved(passages,sources){
+ const el=$("#retrieved"); if(!el)return;
+ el.innerHTML="<details open><summary>Evidence retrieved before invocation — inspect it</summary>"+
+  (passages.length?passages.map(p=>{const s=sourceOf(p);
+   return `<p class="passage"><span class="tag ${p.classification}">${p.classification.replace("-"," ")}</span> <b>${esc(s.title)}</b> · ${esc(p.locator)}<br>${esc(p.paraphrase)} <span class="small">(${p.id})</span></p>`;}).join("")
+   :"<p class='passage'>No passage matched; the daemon is given the source entries below instead.</p>")+
+  `<p class="small">Sources consulted: ${sources.map(s=>esc(s.title)).join(" · ")}</p></details>`;
 }
-const LANES=[
- {id:"kilo",url:"https://ai-gateway.kilo.ai/api/v1/chat/completions",model:"kilo-auto/free",headers:{}},
- {id:"horde",url:"https://oai.aihorde.net/v1/chat/completions",model:"koboldcpp/LLaMA2-13B-Tiefighter",headers:{Authorization:"Bearer 0000000000"}},
- {id:"pollinations",url:"https://text.pollinations.ai/openai",model:"openai",headers:{}}];
-async function consult(q,sources){
+/* Adapter registry: OpenAI-shaped chat completions, first answer wins and is
+   credited by lane and model. No key is hardcoded; Ollama lanes are
+   local/tailnet only and are never exposed publicly by this page. */
+const ADAPTERS={
+ ollama:()=>{const om=$("#omodel").value;return[
+  {id:"ollama-station",kind:"ollama",url:"http://127.0.0.1:11434/v1/chat/completions",model:om,headers:{}},
+  {id:"ollama-tailnet",kind:"ollama",url:"https://kairos-coder.tail34f827.ts.net:11435/v1/chat/completions",model:om,headers:{}}];},
+ cloud:()=>[
+  {id:"kilo",kind:"cloud",url:"https://ai-gateway.kilo.ai/api/v1/chat/completions",model:"kilo-auto/free",headers:{}},
+  {id:"horde",kind:"cloud",url:"https://oai.aihorde.net/v1/chat/completions",model:"koboldcpp/LLaMA2-13B-Tiefighter",headers:{Authorization:"Bearer 0000000000"}},
+  {id:"pollinations",kind:"cloud",url:"https://text.pollinations.ai/openai",model:"openai",headers:{}}]
+};
+function lanesFor(mode){
+ if(mode==="ollama")return ADAPTERS.ollama();
+ if(mode==="cloud")return ADAPTERS.cloud();
+ return[...ADAPTERS.ollama(),...ADAPTERS.cloud()];
+}
+async function consult(q,sources,passages){
  const srcText=sources.map(s=>`- ${s.title} (${s.author}, ${s.date}) [${s.classification}] — ${s.summary}`).join("\n");
+ const passText=passages.map(p=>{const s=sourceOf(p);
+  return `- [${p.classification}] ${s.title}, ${p.locator} (${p.id}): ${p.paraphrase}`;}).join("\n");
  const msgs=[{role:"system",content:systemPrompt()},
-  {role:"user",content:"Sources retrieved from the temple Library for this consultation:\n"+srcText+"\n\nConsultation: "+q}];
+  {role:"user",content:"Passages retrieved from the temple Library for this consultation (paraphrase, not quotation):\n"+
+   (passText||"(none matched)")+"\n\nSource entries consulted:\n"+srcText+"\n\nConsultation: "+q}];
  for(const lane of lanesFor($("#lane").value)){
   $("#oracle-status").textContent="Invoking… lane: "+lane.id;
   try{
@@ -79,36 +117,51 @@ async function consult(q,sources){
 $("#ask").onclick=async()=>{
  const q=$("#question").value.trim(); if(!q)return;
  $("#ask").disabled=true;$("#answer").innerHTML="";
- const sources=retrieve(q);
- $("#oracle-status").textContent="Retrieved from the Library: "+sources.map(s=>s.title).join(" · ");
- const res=await consult(q,sources);$("#ask").disabled=false;
- if(!res){$("#oracle-status").innerHTML="<b>The oracle is silent.</b> No lane answered — no scripted stand-in is offered. Try again, or check the adapter contract in the README.";
+ const passages=retrievePassages(q),sources=retrieve(q);
+ renderRetrieved(passages,sources);
+ $("#oracle-status").textContent="Retrieved "+passages.length+" passage(s) and "+sources.length+" source(s) from the Library. Invoking…";
+ const res=await consult(q,sources,passages);$("#ask").disabled=false;
+ if(!res){$("#oracle-status").innerHTML="<b>The oracle is silent.</b> No lane answered — no scripted stand-in is offered. The retrieved evidence above still stands; try again, or check the adapter contract in the README.";
   return;}
- $("#oracle-status").innerHTML=`Answered via <b>${res.lane}</b> · model ${res.model} · boot v${BOOT.version} · sources consulted: ${sources.map(s=>s.title).join(" · ")}. Interpretation, not revelation.`;
- $("#answer").innerHTML=`<div class="card"><p class="meta small">You asked: ${q.replace(/</g,"&lt;")}</p><p class="response">${res.text.replace(/</g,"&lt;")}</p>
+ $("#oracle-status").innerHTML=`Answered via <b>${res.lane}</b> · model ${res.model} · boot v${BOOT.version} · passages consulted: ${passages.map(p=>p.id).join(", ")||"none"} · sources: ${sources.map(s=>s.title).join(" · ")}. Interpretation, not revelation.`;
+ $("#answer").innerHTML=`<div class="card"><p class="meta small">You asked: ${esc(q)}</p><p class="response">${esc(res.text)}</p>
   <div class="row"><button class="btn" id="keep">Keep in the Stoa</button></div></div>`;
  $("#keep").onclick=()=>{
   const r=records();r.unshift({id:Date.now().toString(36),at:new Date().toISOString(),question:q,response:res.text,
-   lane:res.lane,model:res.model,boot_version:BOOT.version,sources_consulted:sources.map(s=>s.id),sources:[...res.text.matchAll(/\[(primary|later tradition|scholarship|interpretation|invention)\]/g)].map(m=>m[1]),annotations:[]});
+   lane:res.lane,model:res.model,boot_version:BOOT.version,
+   sources_consulted:sources.map(s=>s.id),passages_consulted:passages.map(p=>p.id),
+   sources:[...res.text.matchAll(/\[(primary|later tradition|scholarship|interpretation|invention)\]/g)].map(m=>m[1]),annotations:[]});
   saveRecords(r);renderRecords();$("#keep").textContent="Kept ✓";$("#keep").disabled=true;};
 };
+/* Consultation archive (Stoa): search, count, annotate, remove, export/import.
+   Records written before 004 (no passages_consulted) render unchanged. */
+let archiveQuery="";
 function renderRecords(){
- const r=records();
- $("#records").innerHTML=r.length?r.map((x,i)=>`<article class="card rec">
-  <p class="meta">${new Date(x.at).toLocaleString()} · ${x.lane} · ${x.model} · boot v${x.boot_version}${x.sources?.length?" · classes cited: "+[...new Set(x.sources)].join(", "):""}</p>
-  <p><b>${x.question.replace(/</g,"&lt;")}</b></p><p class="response">${x.response.replace(/</g,"&lt;")}</p>
-  ${(x.annotations||[]).map(a=>`<p class="note">${a.replace(/</g,"&lt;")}</p>`).join("")}
+ const all=records();
+ const q=archiveQuery.toLowerCase();
+ const r=q?all.filter(x=>(x.question+" "+x.response+" "+(x.annotations||[]).join(" ")+" "+(x.passages_consulted||[]).join(" ")).toLowerCase().includes(q)):all;
+ const count=$("#records-count");
+ if(count)count.textContent=all.length?("Showing "+r.length+" of "+all.length+" kept consultation"+(all.length>1?"s":"")+"."):"";
+ $("#records").innerHTML=r.length?r.map(x=>{const i=all.indexOf(x);return `<article class="card rec">
+  <p class="meta">${new Date(x.at).toLocaleString()} · ${x.lane} · ${x.model} · boot v${x.boot_version}${x.sources?.length?" · classes cited: "+[...new Set(x.sources)].join(", "):""}${x.passages_consulted?.length?" · passages: "+x.passages_consulted.join(", "):""}</p>
+  <p><b>${esc(x.question)}</b></p><p class="response">${esc(x.response)}</p>
+  ${(x.annotations||[]).map(a=>`<p class="note">${esc(a)}</p>`).join("")}
   <div class="row"><input type="text" placeholder="Add an annotation…" id="ann-${i}" style="flex:1;min-width:180px">
   <button class="btn ghost" onclick="annotate(${i})">Annotate</button>
-  <button class="btn ghost" onclick="dropRec(${i})">Remove</button></div></article>`).join("")
- :"<p class='card'>No consultations kept yet. Ask in the Adyton, then keep the answer here.</p>";
+  <button class="btn ghost" onclick="dropRec(${i})">Remove</button></div></article>`;}).join("")
+ :"<p class='card'>"+(all.length?"No kept consultation matches that search.":"No consultations kept yet. Ask in the Adyton, then keep the answer here.")+"</p>";
 }
 window.annotate=i=>{const v=$("#ann-"+i).value.trim();if(!v)return;const r=records();r[i].annotations=r[i].annotations||[];r[i].annotations.push(v);saveRecords(r);renderRecords();};
 window.dropRec=i=>{if(!confirm("Remove this consultation record?"))return;const r=records();r.splice(i,1);saveRecords(r);renderRecords();};
+const searchEl=$("#records-search");
+if(searchEl)searchEl.oninput=()=>{archiveQuery=searchEl.value.trim();renderRecords();};
 $("#export").onclick=()=>{const a=document.createElement("a");
  a.href=URL.createObjectURL(new Blob([JSON.stringify(records(),null,2)],{type:"application/json"}));
  a.download="temple-apollo-records.json";a.click();};
 $("#import-file").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{
  try{const r=JSON.parse(t);if(!Array.isArray(r))throw 0;saveRecords(r);renderRecords();alert("Records imported.");}
  catch(_){alert("That file is not a records export.");}});};
+/* Test/inspection surface: pure retrieval + state, no side effects. */
+window.TempleApollo={retrieve,retrievePassages,lanesFor,records,
+ get corpus(){return CORPUS},get passages(){return PASSAGES},get boot(){return BOOT}};
 load();

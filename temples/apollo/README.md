@@ -64,3 +64,16 @@ Olympian above Livia (Memory), bounded below by Mnemosyne.
   never public. Cloud lanes remain the fallback on GitHub Pages.
 - Oracle distinctions: primary / later tradition / scholarship / interpretation /
   invention legend in the Adyton; every claim tagged; silence over stand-ins.
+
+## Build Order 004 — full sanctuary upgrade (2026-12-30)
+Audit and phases in `AUDIT-004.md`. Visual reconstruction: original Delphi
+sanctuary illustration (pediment, fluted columns, Apollo with lyre in the
+cella, netted Omphalos, laurel/cypress under Parnassus), marble/gold system,
+dark Adyton, SVG chamber icons; imagery attribution in the Pronaos (original
+house illustration, no external image reproduced; Cinzel/Cormorant Garamond,
+SIL OFL). Passage corpus `corpus/passages.json` (18 paraphrase-only passages,
+inspectable in the Library); passage-level retrieval shown as evidence in the
+Adyton before the answer, even when the oracle is silent; adapter lanes behind
+an `ADAPTERS` registry (same contract/behaviour); Stoa archive search + count,
+records store `passages_consulted` (pre-004 records unchanged). Tests:
+`python3 tests/validate.py`.
