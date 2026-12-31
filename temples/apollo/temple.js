@@ -3,7 +3,7 @@
    Chambers, passage-level retrieval, adapter lanes, consultation archive.
    No scripted oracle: if no lane answers, the oracle is silent. */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-let BOOT=null,CORPUS=[],PASSAGES=[];
+let BOOT=null,CORPUS=[],PASSAGES=[],ASSETS=[],ANCHORS=[],INJECTIONS={};
 const LS="temple-apollo-records-v1";
 const records=()=>{try{return JSON.parse(localStorage.getItem(LS))||[]}catch(e){return[]}};
 const saveRecords=r=>localStorage.setItem(LS,JSON.stringify(r));
@@ -22,6 +22,9 @@ async function load(){
  catch(e){$("#corpus").innerHTML="<p class=card>Corpus index could not be loaded.</p>";}
  try{const p=await(await fetch("corpus/passages.json")).json();PASSAGES=p.passages||[];}
  catch(e){PASSAGES=[];}
+ try{ASSETS=(await(await fetch("corpus/assets.json")).json()).assets||[];}catch(e){ASSETS=[];}
+ try{ANCHORS=(await(await fetch("corpus/anchors.json")).json()).anchors||[];}catch(e){ANCHORS=[];}
+ try{const inj=await(await fetch("injections/python-and-delphi.json")).json();INJECTIONS[inj.id]=inj;}catch(e){}
  renderRecords();
  const h=location.hash.slice(1); if(h&&document.getElementById(h))show(h);
 }
@@ -93,13 +96,53 @@ function lanesFor(mode){
  if(mode==="cloud")return ADAPTERS.cloud();
  return[...ADAPTERS.ollama(),...ADAPTERS.cloud()];
 }
-async function consult(q,sources,passages){
+
+/* Evidence injection (Fragment 2): a named bundle of IDs resolved against
+   the corpus at consultation time. Boot stays identity/rules; the injection
+   is task evidence. Unresolved IDs are reported, never silently dropped. */
+function resolveInjection(id){
+ const inj=INJECTIONS[id]; if(!inj)return null;
+ const inc=inj.include||{};
+ const pick=(pool,ids)=>ids.map(x=>pool.find(y=>y.id===x)||{id:x,unresolved:true});
+ return{inj,passages:pick(PASSAGES,inc.passages||[]),sources:pick(CORPUS,inc.sources||[]),
+  assets:pick(ASSETS,inc.assets||[]),anchors:pick(ANCHORS,inc.anchors||[]),
+  book_spans:inc.book_spans||[],concepts:inc.concepts||[],rules:inj.rules||[]};
+}
+function injectionText(bundle){
+ if(!bundle)return "";
+ const lines=[`Evidence injection: ${bundle.inj.title} (${bundle.inj.id}) — ${bundle.inj.purpose}`,
+  "Rules: "+bundle.rules.join(" "),
+  "Book spans in bundle (Book of Apollo Ch. 3, verbatim Evelyn-White there; paraphrase here): "+bundle.book_spans.join(", ")];
+ for(const a of bundle.assets){
+  if(a.unresolved){lines.push(`- asset ${a.id}: UNRESOLVED`);continue;}
+  lines.push(`- [${a.evidence_class}] ${a.title} (${a.creator}, ${a.date}; ${a.collection}; rights ${a.rights_status}, source ${a.rights_source})`);
+ }
+ for(const an of bundle.anchors){
+  if(an.unresolved){lines.push(`- anchor ${an.id}: UNRESOLVED`);continue;}
+  lines.push(`- anchor ${an.id}: ${an.relationship_type}, confidence ${an.confidence}, ${an.evidence_class}, target ${an.target.locator} (${an.target.span_id||"no span"}). ${an.note}`);
+ }
+ return lines.join("\n");
+}
+function renderInjection(bundle){
+ const el=$("#retrieved"); if(!el||!bundle)return;
+ const d=document.createElement("details"); d.open=true;
+ d.innerHTML="<summary>Evidence injection — "+esc(bundle.inj.title)+" (inspect before invocation)</summary>"+
+  bundle.assets.map(a=>a.unresolved?`<p class="passage">asset ${esc(a.id)}: UNRESOLVED</p>`:
+   `<p class="passage"><span class="tag">${esc(a.evidence_class)}</span> <b>${esc(a.title)}</b><br><span class="small">${esc(a.creator)} · ${esc(a.date)} · ${esc(a.collection)} · rights ${esc(a.rights_status)}</span></p>`).join("")+
+  bundle.anchors.map(an=>an.unresolved?`<p class="passage">anchor ${esc(an.id)}: UNRESOLVED</p>`:
+   `<p class="passage"><b>${esc(an.id)}</b> · ${esc(an.relationship_type)} · confidence ${esc(an.confidence)} · ${esc(an.target.locator)}<br>${esc(an.note)}</p>`).join("")+
+  `<p class="small">Book spans: ${bundle.book_spans.map(esc).join(", ")} · Rules: ${bundle.rules.map(esc).join(" ")}</p>`;
+ el.appendChild(d);
+}
+
+async function consult(q,sources,passages,bundle){
  const srcText=sources.map(s=>`- ${s.title} (${s.author}, ${s.date}) [${s.classification}] — ${s.summary}`).join("\n");
  const passText=passages.map(p=>{const s=sourceOf(p);
   return `- [${p.classification}] ${s.title}, ${p.locator} (${p.id}): ${p.paraphrase}`;}).join("\n");
  const msgs=[{role:"system",content:systemPrompt()},
   {role:"user",content:"Passages retrieved from the temple Library for this consultation (paraphrase, not quotation):\n"+
-   (passText||"(none matched)")+"\n\nSource entries consulted:\n"+srcText+"\n\nConsultation: "+q}];
+   (passText||"(none matched)")+"\n\nSource entries consulted:\n"+srcText+
+   (bundle?"\n\n"+injectionText(bundle):"")+"\n\nConsultation: "+q}];
  for(const lane of lanesFor($("#lane").value)){
   $("#oracle-status").textContent="Invoking… lane: "+lane.id;
   try{
@@ -117,10 +160,13 @@ async function consult(q,sources,passages){
 $("#ask").onclick=async()=>{
  const q=$("#question").value.trim(); if(!q)return;
  $("#ask").disabled=true;$("#answer").innerHTML="";
- const passages=retrievePassages(q),sources=retrieve(q);
- renderRetrieved(passages,sources);
+ const bundle=resolveInjection($("#injection")?.value||"");
+ let passages=retrievePassages(q),sources=retrieve(q);
+ if(bundle){for(const p of bundle.passages)if(!p.unresolved&&!passages.some(x=>x.id===p.id))passages.push(p);
+  for(const s of bundle.sources)if(!s.unresolved&&!sources.some(x=>x.id===s.id))sources.push(s);}
+ renderRetrieved(passages,sources);renderInjection(bundle);
  $("#oracle-status").textContent="Retrieved "+passages.length+" passage(s) and "+sources.length+" source(s) from the Library. Invoking…";
- const res=await consult(q,sources,passages);$("#ask").disabled=false;
+ const res=await consult(q,sources,passages,bundle);$("#ask").disabled=false;
  if(!res){$("#oracle-status").innerHTML="<b>The oracle is silent.</b> No lane answered — no scripted stand-in is offered. The retrieved evidence above still stands; try again, or check the adapter contract in the README.";
   return;}
  $("#oracle-status").innerHTML=`Answered via <b>${res.lane}</b> · model ${res.model} · boot v${BOOT.version} · passages consulted: ${passages.map(p=>p.id).join(", ")||"none"} · sources: ${sources.map(s=>s.title).join(" · ")}. Interpretation, not revelation.`;
@@ -130,6 +176,10 @@ $("#ask").onclick=async()=>{
   const r=records();r.unshift({id:Date.now().toString(36),at:new Date().toISOString(),question:q,response:res.text,
    lane:res.lane,model:res.model,boot_version:BOOT.version,
    sources_consulted:sources.map(s=>s.id),passages_consulted:passages.map(p=>p.id),
+   injection_id:bundle?bundle.inj.id:null,
+   assets_consulted:bundle?bundle.assets.map(a=>a.id):[],
+   anchors_consulted:bundle?bundle.anchors.map(a=>a.id):[],
+   book_spans_consulted:bundle?bundle.book_spans:[],
    sources:[...res.text.matchAll(/\[(primary|later tradition|scholarship|interpretation|invention)\]/g)].map(m=>m[1]),annotations:[]});
   saveRecords(r);renderRecords();$("#keep").textContent="Kept ✓";$("#keep").disabled=true;};
 };
@@ -162,6 +212,6 @@ $("#import-file").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().t
  try{const r=JSON.parse(t);if(!Array.isArray(r))throw 0;saveRecords(r);renderRecords();alert("Records imported.");}
  catch(_){alert("That file is not a records export.");}});};
 /* Test/inspection surface: pure retrieval + state, no side effects. */
-window.TempleApollo={retrieve,retrievePassages,lanesFor,records,
+window.TempleApollo={retrieve,retrievePassages,lanesFor,records,resolveInjection,injectionText,
  get corpus(){return CORPUS},get passages(){return PASSAGES},get boot(){return BOOT}};
 load();
